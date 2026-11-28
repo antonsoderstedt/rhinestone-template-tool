@@ -1,7 +1,7 @@
 import type { Point, RhinestoneTemplate, Stone, StoneSizeId } from '../types/index';
 import { createAllOverTemplate } from '../allOver/allOverTemplate';
 import { createRhinestoneTemplate } from '../template/createTemplate';
-import { getMinimumCenterDistance, getMinimumEdgeSpacingMm, getRecommendedHoleDiameter } from '../profiles/materialProfiles';
+import { getDefaultMaterialProfile, getMinimumCenterDistance, getMinimumEdgeSpacingMm, getRecommendedHoleDiameter } from '../profiles/materialProfiles';
 import { getDensitySpacing, type DensityPreset } from '../spacing/density';
 
 /**
@@ -45,6 +45,8 @@ export interface RepeatableSheet {
   marginMm: number;
   stoneCount: number;
   stonesPerCm2: number;
+  /** The material profile the sheet was made for: the seam check and the repeated template use the same one. */
+  materialProfileId: string;
 }
 
 /** Where the sheet's corner is in a template (the same page margin the other generators use). */
@@ -112,6 +114,7 @@ export function createRepeatableSheet(options: CreateSheetOptions): RepeatableSh
   if (w > MAX_SHEET_MM || h > MAX_SHEET_MM) throw new Error(`createRepeatableSheet: a sheet this large (${w} x ${h} mm) does not go in a cutter; the largest side is ${MAX_SHEET_MM} mm.`);
 
   const { hole, pitch, margin } = resolve(options);
+  const materialProfileId = options.materialProfileId ?? getDefaultMaterialProfile().id;
   if (w < 2 * margin + 2 * pitch || h < 2 * margin + 2 * pitch) throw new Error(`createRepeatableSheet: a sheet of ${w} x ${h} mm is too small for stones of this size (at least ${Math.ceil(2 * margin + 2 * pitch)} mm each way).`);
 
   let points: Point[];
@@ -152,7 +155,7 @@ export function createRepeatableSheet(options: CreateSheetOptions): RepeatableSh
     stones,
     widthMm: w,
     heightMm: h,
-    metadata: { generatedBy: 'createRepeatableSheet', pattern: options.pattern, stoneSize: options.stoneSize, sheetWidthMm: w, sheetHeightMm: h, resolvedSpacingMm: pitch, seed: options.seed ?? 1 },
+    metadata: { generatedBy: 'createRepeatableSheet', pattern: options.pattern, stoneSize: options.stoneSize, sheetWidthMm: w, sheetHeightMm: h, resolvedSpacingMm: pitch, seed: options.seed ?? 1, materialProfileId },
   });
   return {
     pattern: options.pattern,
@@ -166,6 +169,7 @@ export function createRepeatableSheet(options: CreateSheetOptions): RepeatableSh
     marginMm: margin,
     stoneCount: points.length,
     stonesPerCm2: (points.length / (w * h)) * 100,
+    materialProfileId,
   };
 }
 
@@ -213,8 +217,8 @@ export interface SeamCheck {
 /** Checks the join of a sheet with copies of itself pressed to its right and below it. */
 export function checkSheetSeam(sheet: RepeatableSheet): SeamCheck {
   const minCentre = (() => {
-    const hole = sheet.template.stones[0]?.holeDiameterMm ?? getRecommendedHoleDiameter(sheet.stoneSize);
-    return getMinimumCenterDistance(hole / 2, hole / 2);
+    const hole = sheet.template.stones[0]?.holeDiameterMm ?? getRecommendedHoleDiameter(sheet.stoneSize, sheet.materialProfileId);
+    return getMinimumCenterDistance(hole / 2, hole / 2, sheet.materialProfileId);
   })();
   const band = sheet.pitchMm * 1.5;
   let min = Infinity;
@@ -254,7 +258,7 @@ export function repeatSheet(sheet: RepeatableSheet, columns: number, rows: numbe
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < columns; c++) for (const p of sheet.points) points.push({ x: p.x + c * sheet.widthMm, y: p.y + r * sheet.heightMm });
   }
-  const hole = sheet.template.stones[0]?.holeDiameterMm ?? getRecommendedHoleDiameter(sheet.stoneSize);
+  const hole = sheet.template.stones[0]?.holeDiameterMm ?? getRecommendedHoleDiameter(sheet.stoneSize, sheet.materialProfileId);
   const stones: Stone[] = points.map((p, i) => ({
     id: `${sheet.stoneSize.toLowerCase()}-sheets-${i + 1}`,
     center: { x: round(ORIGIN + p.x), y: round(ORIGIN + p.y) },
@@ -264,7 +268,14 @@ export function repeatSheet(sheet: RepeatableSheet, columns: number, rows: numbe
   }));
   const widthMm = columns * sheet.widthMm;
   const heightMm = rows * sheet.heightMm;
-  const template = createRhinestoneTemplate({ id: 'repeated-sheets', name: 'Repeated sheets', stones, widthMm, heightMm });
+  const template = createRhinestoneTemplate({
+    id: 'repeated-sheets',
+    name: 'Repeated sheets',
+    stones,
+    widthMm,
+    heightMm,
+    metadata: { generatedBy: 'repeatSheet', pattern: sheet.pattern, stoneSize: sheet.stoneSize, columns, rows, materialProfileId: sheet.materialProfileId },
+  });
   return { widthMm, heightMm, points, template };
 }
 

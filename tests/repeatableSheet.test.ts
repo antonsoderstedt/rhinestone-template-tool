@@ -121,6 +121,15 @@ describe('repeatable sheets (ADR 0072, step 2)', () => {
     expect(() => make({ widthMm: Number.NaN })).toThrow();
   });
 
+  it('remembers the material profile: in the sheet, its template and the repeated template, and the seam check uses it', () => {
+    const sheet = make({ widthMm: 60, heightMm: 60, materialProfileId: 'magic-flock-cricut-maker' });
+    expect(sheet.materialProfileId).toBe('magic-flock-cricut-maker');
+    expect(sheet.template.metadata?.['materialProfileId']).toBe('magic-flock-cricut-maker');
+    expect(repeatSheet(sheet, 2, 2).template.metadata?.['materialProfileId']).toBe('magic-flock-cricut-maker');
+    expect(make({ widthMm: 60, heightMm: 60 }).materialProfileId).toBe('magic-flock-cricut-maker'); // the default one
+    expect(checkSheetSeam(sheet).ok).toBe(true);
+  });
+
   it('refuses a fade: it does not repeat', () => {
     expect(() => createRepeatableSheet({ stoneSize: 'SS10', pattern: 'fade' as never })).toThrow(/fade/i);
   });
