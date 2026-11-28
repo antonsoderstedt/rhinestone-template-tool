@@ -143,6 +143,67 @@ describe('parametric templates', () => {
     expect(templateValues(t, { diameter: NaN })).toMatchObject({ diameter: 80 });
   });
 
+  describe('packaging', () => {
+    const packaging = () => PARAMETRIC_TEMPLATES.filter((t) => t.group === 'packaging');
+    const bounds = (b: BuildPart) => {
+      const m = partMesh(b);
+      const lo = [0, 1, 2].map((k) => Math.min(...m.positions.map((p) => p[k]!)));
+      const hi = [0, 1, 2].map((k) => Math.max(...m.positions.map((p) => p[k]!)));
+      return { lo, hi };
+    };
+
+    it('there are boxes, trays, tubes and cones, each with its own id', () => {
+      expect(packaging().map((t) => t.id)).toEqual(['round-box', 'tray', 'sliding-box', 'tapered-box', 'sloped-lid-box', 'pointed-lid-box', 'tube-with-caps', 'party-cone']);
+      expect(new Set(PARAMETRIC_TEMPLATES.map((t) => t.id)).size).toBe(PARAMETRIC_TEMPLATES.length);
+    });
+
+    it('a lid is wider than what it covers and starts where the box ends', () => {
+      for (const id of ['round-box', 'sloped-lid-box', 'pointed-lid-box']) {
+        const [box, lid] = findTemplate(id)!.parts(templateValues(findTemplate(id)!));
+        expect(lid!.width, id).toBeGreaterThan(box!.width);
+        expect(lid!.z, id).toBe(box!.height);
+        expect(lid!.open, id).toBe('bottom');
+      }
+    });
+
+    it('the sleeve of a sliding box is larger than the tray all round, so the tray fits in', () => {
+      const t = findTemplate('sliding-box')!;
+      const [tray, sleeve] = t.parts({ width: 60, depth: 90, height: 25, gap: 3 });
+      const a = bounds(tray!);
+      const b = bounds(sleeve!);
+      // seen along the sliding direction (y): the sleeve is wider and higher than the tray, and as long as it
+      expect(b.hi[0]! - b.lo[0]!).toBeGreaterThan(a.hi[0]! - a.lo[0]!);
+      expect(b.hi[1]! - b.lo[1]!).toBeGreaterThan(0);
+      expect(sleeve!.height).toBe(tray!.depth);
+      expect(sleeve!.depth).toBeGreaterThan(tray!.height);
+      expect(sleeve!.open).toBe('both');
+      // standing next to the tray, not inside it
+      expect(b.lo[0]!).toBeGreaterThan(a.hi[0]!);
+    });
+
+    it('a bucket is wider at the top than at the bottom, and open at the top', () => {
+      const [cup] = findTemplate('tapered-box')!.parts({ top: 100, height: 90, bottomPct: 60, sides: 4 });
+      const m = partMesh(cup!);
+      const widthAt = (z: number) => {
+        const xs = m.positions.filter((p) => Math.abs(p[2] - z) < 1e-6).map((p) => p[0]);
+        return Math.max(...xs) - Math.min(...xs);
+      };
+      expect(widthAt(90)).toBeCloseTo(100, 6);
+      expect(widthAt(0)).toBeCloseTo(60, 6);
+      // no face covers the opening: the highest ring is not a face of its own
+      const top = m.positions.map((p, i) => ({ z: p[2], i })).filter((q) => Math.abs(q.z - 90) < 1e-6).map((q) => q.i);
+      expect(m.faces.some((f) => f.length === top.length && f.every((i) => top.includes(i)))).toBe(false);
+    });
+
+    it('every one unfolds from its defaults to parts that fit an A4 page, at a normal size', () => {
+      for (const t of packaging()) {
+        const run = createPapercraft({ mesh: meshOfRecipe(recipeOfTemplate(t.id)!)!, scale: { by: 'largest', mm: longestSide(meshOfRecipe(recipeOfTemplate(t.id)!)!) }, page: { pageWidthMm: 210, pageHeightMm: 297, marginMm: 10, gapMm: 3 } });
+        expect(run.pattern.parts.length, t.id).toBeGreaterThan(0);
+        expect(run.pattern.warnings.filter((w) => w.code === 'part-too-large'), t.id).toEqual([]);
+      }
+    });
+  });
+
   it('every template has a name, a description, a label and a tip for each value', () => {
     for (const t of PARAMETRIC_TEMPLATES) {
       expect(t.name && t.description).toBeTruthy();

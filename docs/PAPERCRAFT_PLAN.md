@@ -79,7 +79,7 @@ Saved models in My Designs and sync, Swedish, phone layout, share link, version 
 
 ### Later
 Coloured faces with print-then-cut,
-slot-together models (no glue), curled horns and branching antlers. (Simplifying a heavy model to low-poly is done: ADR 0043; four-legged animals: ADR 0044; birds on two legs: ADR 0046; upright birds: ADR 0047; horns, manes and tufts: ADR 0048.)
+slot-together models (no glue), curled horns and branching antlers, a **freeform model editor** (drag corners and faces, extrude, split edges, undo, like Pepakura Designer; paused by the owner 2026-11-28, wanted later: the smallest first step is moving a corner or a face of a model, the full one a modelling editor), die-cut packaging patterns with tuck flaps (ADR 0071). (Simplifying a heavy model to low-poly is done: ADR 0043; four-legged animals: ADR 0044; birds on two legs: ADR 0046; upright birds: ADR 0047; horns, manes and tufts: ADR 0048.)
 
 ## Risks and open points
 
