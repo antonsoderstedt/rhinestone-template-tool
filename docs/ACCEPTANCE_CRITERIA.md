@@ -765,6 +765,15 @@ ADR 0056 · Tests: `tests/papercraftBuildOrder.test.ts`.
 - [x] An outdated generation request no longer writes warnings into the font, alphabet or stencil tool state (ADR 0070; `tests/produceSourceTemplate.test.ts`, one case per tool)
 - [ ] The pointer handlers of `EditorCanvas` and the project loading in `EditorShell` are still inside the components
 
+## Garment zones and repeatable sheets (ADR 0072, planned)
+
+- [ ] Garments with real parts and shapes (jeans back/front pocket, side, waistband; joggers), per size, with avoid areas
+- [ ] A zone is filled in its own shape with grid, offset rows, diagonal, scatter and a one-off fade
+- [ ] A sheet (about 290 x 290 mm) repeats seamlessly: exact repeat for grid, offset rows and diagonal, edge margin for scatter; a seam check and a 3 x 3 preview
+- [ ] The garment view shows the sheets laid out and numbered, with stones, sheets and packs per zone and per size
+- [ ] Own garment photo; mirror left/right; cutting file per sheet with registration marks
+- [ ] A real pair of jeans pressed sheet by sheet looks seamless (needs the owner)
+
 ## Papercraft: packaging templates (ADR 0071)
 
 - [x] Eight packaging templates (round box with a lid, tray, sliding box, bucket, box with a sloped lid, round box with a pointed lid, tube with two caps, cone) build from their defaults and extremes and unfold to parts that fit an A4 page (`tests/papercraftBuilder.test.ts`); each was opened in the running studio
