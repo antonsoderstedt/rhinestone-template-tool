@@ -438,3 +438,11 @@ export type { AllOverPattern, CreateAllOverTemplateOptions } from './allOver/all
 export { withBasePath } from './deploy/basePath';
 export { setFontCatalog, getFontCatalogRevision, subscribeFontCatalog, resolveFontAlias, isLegacyLibraryCopy, type FontCatalogFont } from './textOutline/fontRegistry';
 export { compactFromStones, compactStoneCount, compactToSvg, compactToDots, type CompactDesign, type CompactDots } from './templateImport/compactDesign';
+
+// Garment zones (ADR 0072)
+export { arcBand, distanceToPolygonEdge, polygonArea, polygonBounds } from './garment/polygon';
+export type { CornerBounds } from './garment/polygon';
+export { GARMENTS, GARMENT_SIZES, getGarment, getZoneShape, mirrorShape, shapeWithOwnMeasures } from './garment/garments';
+export type { AvoidArea, GarmentDefinition, GarmentId, GarmentSize, GarmentZone, ZoneShape } from './garment/garments';
+export { fillZone } from './garment/fillZone';
+export type { FadeFrom, FillZoneOptions, ZoneFill } from './garment/fillZone';

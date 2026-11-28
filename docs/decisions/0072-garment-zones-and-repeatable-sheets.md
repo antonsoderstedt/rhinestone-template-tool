@@ -1,6 +1,6 @@
 # ADR 0072: Garment zones and repeatable sheets
 
-**Status:** proposed (plan; nothing built yet) · **Date:** 2026-11-28
+**Status:** accepted; step 1 built (2026-11-28), steps 2 to 4 planned · **Date:** 2026-11-28
 
 ## Why
 
@@ -48,3 +48,21 @@ melt. **No source describes how to make the joins between sheets invisible**, so
   forgive about a millimetre or two, which is a guess until it is tried).
 - The real usable cutting area of the owner's 12 x 12 mat and the exact width of the owner's tape.
 - Whether to repeat one sheet looks too regular for scatter; turning and mirroring the sheet is the planned remedy.
+
+## Step 1 built: zones and filling (engine only, no UI yet)
+
+`src/lib/rhinestone-engine/garment/` (pure, mm, deterministic; tests in `tests/garmentZones.test.ts`):
+
+- **Garments** `jeans` (back pocket, front pocket, side of the leg, front of the leg, waistband) and `joggers` (pocket cascade, side of the leg,
+  front of the leg), each zone a polygon with its corner at (0, 0), for sizes XS to XXL. The waistband carries avoid areas (five belt loops, the
+  button). **The measures are approximate standard ones, a starting point** (a medium back pocket is 130 x 140 mm, the same numbers as the
+  existing "common sizes"); `shapeWithOwnMeasures` stretches a zone to measures the person took, `mirrorShape` flips it for the other side.
+- **`fillZone(shape, options)`** makes the pattern over the box round the zone with the existing `createAllOverTemplate` (grid, offset rows,
+  diagonal, scatter, fade) and keeps a stone only if it is inside the shape, at least the edge clearance from its edge (the stitching of a
+  pocket; default per zone) and outside and at least 2 mm from every avoid area. A hole never reaches an edge, whatever clearance is asked
+  for. The fade can start from any of the four sides. It reports the stones, the area, the stones per cm2 and how many were left out.
+- Mirroring a zone **refills** the mirrored shape, so a lattice meets the other side a little differently (the counts differ by a percent or
+  two). Mirroring the finished design (flipping its stones) is the better way and belongs to step 4.
+- Checked by making the tests fail on purpose: leaving out the avoid check, and leaving out the inside check, each fail a test.
+- Not done: the fade follows the four sides only, not a diagonal or the line of a seam; the shapes are simplified polygons, not traced from
+  a real garment; nothing of this is in the studio yet (step 3).

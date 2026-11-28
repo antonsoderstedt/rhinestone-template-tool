@@ -767,8 +767,8 @@ ADR 0056 · Tests: `tests/papercraftBuildOrder.test.ts`.
 
 ## Garment zones and repeatable sheets (ADR 0072, planned)
 
-- [ ] Garments with real parts and shapes (jeans back/front pocket, side, waistband; joggers), per size, with avoid areas
-- [ ] A zone is filled in its own shape with grid, offset rows, diagonal, scatter and a one-off fade
+- [x] Garments with parts and shapes in the engine (jeans: back/front pocket, side, front of the leg, waistband; joggers: pocket cascade, side, front of the leg), XS to XXL, approximate standard measures, own measures, mirroring, avoid areas (`tests/garmentZones.test.ts`; not in the studio yet)
+- [x] A zone is filled in its own shape with grid, offset rows, diagonal, scatter and a one-off fade from any of four sides, away from edges and avoid areas, deterministic, cuttable (engine only)
 - [ ] A sheet (about 290 x 290 mm) repeats seamlessly: exact repeat for grid, offset rows and diagonal, edge margin for scatter; a seam check and a 3 x 3 preview
 - [ ] The garment view shows the sheets laid out and numbered, with stones, sheets and packs per zone and per size
 - [ ] Own garment photo; mirror left/right; cutting file per sheet with registration marks
