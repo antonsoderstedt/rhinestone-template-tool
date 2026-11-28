@@ -53,7 +53,7 @@ export default function BuilderSection({ source, dispatch, selectedPart, onSelec
 
   return (
     <Section title={t('Build your own model')} defaultOpen={false}>
-      <p className="text-xs text-[var(--studio-ink-subtle)]">{t('Start from a template (shapes, boxes, trays, tubes) and change its sizes, or put a model together from simple parts.')}</p>
+      <p className="text-xs text-[var(--studio-ink-subtle)]">{t('Start from a template (shapes, boxes, trays, tubes, cones) and change its sizes, or put a model together from simple parts.')}</p>
       <div className="grid grid-cols-2 gap-2">
         {PARAMETRIC_TEMPLATES.filter((tpl) => tpl.group !== 'packaging').map((tpl) => {
           const active = template?.id === tpl.id;

@@ -2024,12 +2024,12 @@
   "Round box with a lid": "Rund ask med lock",
   "Round box with a pointed lid": "Rund ask med spetsigt lock",
   "Sliding box": "Skjutask",
-  "Start from a template (shapes, boxes, trays, tubes) and change its sizes, or put a model together from simple parts.": "Börja från en mall (former, askar, brickor, rör) och ändra måtten, eller bygg ihop en modell av enkla delar.",
   "The depth of the tray.": "Brickans djup.",
   "The height of the tray.": "Brickans höjd.",
   "The height of the walls.": "Väggarnas höjd.",
   "The width of the tray.": "Brickans bredd.",
   "Top of the lid": "Lockets topp",
   "Tray or open box": "Bricka eller öppen ask",
-  "Tube with two caps": "Rör med två kapsyler"
+  "Tube with two caps": "Rör med två kapsyler",
+  "Start from a template (shapes, boxes, trays, tubes, cones) and change its sizes, or put a model together from simple parts.": "Börja från en mall (former, askar, brickor, rör, koner) och ändra måtten, eller bygg ihop en modell av enkla delar."
 }

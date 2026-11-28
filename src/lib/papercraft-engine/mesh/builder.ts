@@ -262,7 +262,7 @@ export interface ParametricTemplate {
   id: string;
   name: string;
   description: string;
-  /** Where the studio lists it: the ready shapes, or the packaging (boxes, trays, tubes). */
+  /** Where the studio lists it: the ready shapes, or the packaging (boxes, trays, tubes, cones). */
   group?: 'shapes' | 'packaging';
   params: readonly TemplateParam[];
   parts(values: Record<string, number>): BuildPart[];
