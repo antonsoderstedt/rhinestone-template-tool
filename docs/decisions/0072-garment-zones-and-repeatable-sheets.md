@@ -1,6 +1,6 @@
 # ADR 0072: Garment zones and repeatable sheets
 
-**Status:** accepted; step 1 built (2026-11-28), steps 2 to 4 planned · **Date:** 2026-11-28
+**Status:** accepted; steps 1 and 2 built (2026-11-28/29), steps 3 and 4 planned · **Date:** 2026-11-28
 
 ## Why
 
@@ -66,3 +66,22 @@ melt. **No source describes how to make the joins between sheets invisible**, so
 - Checked by making the tests fail on purpose: leaving out the avoid check, and leaving out the inside check, each fail a test.
 - Not done: the fade follows the four sides only, not a diagonal or the line of a seam; the shapes are simplified polygons, not traced from
   a real garment; nothing of this is in the studio yet (step 3).
+
+## Step 2 built: repeatable sheets (engine only, no UI yet)
+
+`src/lib/rhinestone-engine/sheet/repeatableSheet.ts` (tests in `tests/repeatableSheet.test.ts`):
+
+- **`createRepeatableSheet`**: grid, offset rows, diagonal or scatter over a sheet (default 290 x 290 mm, any size up to 620 mm a side), in SS6 to SS16 and any
+  density. A fade is refused (it does not repeat). Stones keep `max(half a pitch, hole radius + the least bridge of material)` from every edge, so the
+  material round a hole is whole and a copy of the sheet beside it meets it at a legal distance. A lattice is **stretched a little** (never squeezed) to fit
+  a whole number of stones; scatter is Poisson-disc over the sheet less its margin.
+- **`checkSheetSeam`** (the sheet joined to copies of itself, right, below and the corner) and **`seamAcrossJoin`** (any two sheets, in either order):
+  the shortest distance across a join, and how wide the gap is compared with the pitch. **`repeatSheet`** presses a sheet columns x rows (the 3 x 3
+  preview and counts). **`READY_SHEETS`**: the four patterns in dense, medium and sparse.
+- **How seamless is it? Measured** (SS10, medium, 290 mm; the nearest stone across a join as a multiple of the pitch): **grid 1.06** (practically
+  invisible), **offset rows 1.5, diagonal 1.5, scatter 1.8** (a slightly lighter line at each join; every stone is still at a legal distance). A
+  perfect hex or diagonal lattice across a join is not possible with a margin of material round the holes (the stones would sit about a quarter
+  pitch from the edge, closer than the hole's radius). **Use the grid where the join must not be seen.** Whether even the lighter line shows on real
+  denim is not known.
+- Not done: turning or mirroring a sheet in a layout (the check works for any two sheets already, as an arrangement of points), sheets of the person's own
+  stones, the garment view (step 3).

@@ -446,3 +446,7 @@ export { GARMENTS, GARMENT_SIZES, getGarment, getZoneShape, mirrorShape, shapeWi
 export type { AvoidArea, GarmentDefinition, GarmentId, GarmentSize, GarmentZone, ZoneShape } from './garment/garments';
 export { fillZone } from './garment/fillZone';
 export type { FadeFrom, FillZoneOptions, ZoneFill } from './garment/fillZone';
+
+// Repeatable sheets (ADR 0072)
+export { createRepeatableSheet, checkSheetSeam, seamAcrossJoin, repeatSheet, READY_SHEETS, SHEET_PATTERNS, DEFAULT_SHEET_MM, MAX_SHEET_MM } from './sheet/repeatableSheet';
+export type { CreateSheetOptions, RepeatableSheet, SheetPattern, SeamCheck, JoinSide, RepeatedSheets, ReadySheet } from './sheet/repeatableSheet';
