@@ -765,6 +765,13 @@ ADR 0056 · Tests: `tests/papercraftBuildOrder.test.ts`.
 - [x] An outdated generation request no longer writes warnings into the font, alphabet or stencil tool state (ADR 0070; `tests/produceSourceTemplate.test.ts`, one case per tool)
 - [ ] The pointer handlers of `EditorCanvas` and the project loading in `EditorShell` are still inside the components
 
+## Papercraft: packaging templates (ADR 0071)
+
+- [x] Eight packaging templates (round box with a lid, tray, sliding box, bucket, box with a sloped lid, round box with a pointed lid, tube with two caps, cone) build from their defaults and extremes and unfold to parts that fit an A4 page (`tests/papercraftBuilder.test.ts`); each was opened in the running studio
+- [x] The studio lists the packaging under its own heading; Swedish texts added
+- [ ] A packaging template cut, folded and glued on real cardstock; the 4 mm lid and 3 mm sleeve room checked (needs the owner)
+- [ ] Die-cut packaging patterns with tuck flaps and locking bottoms (pillow box, gable box, tuck-end box): not built, would be a separate generator
+
 ## Papercraft: own models (ADR 0058)
 
 - [x] Parts (box, cylinder, cone, pyramid, frustum) are closed solids with outward faces; open ends leave out the lid (tested)

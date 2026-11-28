@@ -53,9 +53,9 @@ export default function BuilderSection({ source, dispatch, selectedPart, onSelec
 
   return (
     <Section title={t('Build your own model')} defaultOpen={false}>
-      <p className="text-xs text-[var(--studio-ink-subtle)]">{t('Start from a template and change its sizes, or put a model together from simple parts.')}</p>
+      <p className="text-xs text-[var(--studio-ink-subtle)]">{t('Start from a template (shapes, boxes, trays, tubes, cones) and change its sizes, or put a model together from simple parts.')}</p>
       <div className="grid grid-cols-2 gap-2">
-        {PARAMETRIC_TEMPLATES.map((tpl) => {
+        {PARAMETRIC_TEMPLATES.filter((tpl) => tpl.group !== 'packaging').map((tpl) => {
           const active = template?.id === tpl.id;
           return (
             <button
@@ -79,6 +79,24 @@ export default function BuilderSection({ source, dispatch, selectedPart, onSelec
         >
           {t('From parts')}
         </button>
+      </div>
+      <h3 className="pt-1 text-xs font-semibold uppercase tracking-[0.12em] text-[var(--studio-ink-subtle)]">{t('Packaging')}</h3>
+      <div className="grid grid-cols-2 gap-2">
+        {PARAMETRIC_TEMPLATES.filter((tpl) => tpl.group === 'packaging').map((tpl) => {
+          const active = template?.id === tpl.id;
+          return (
+            <button
+              key={tpl.id}
+              type="button"
+              aria-pressed={active}
+              title={t(tpl.description)}
+              onClick={() => { const r = recipeOfTemplate(tpl.id); if (r) start(r, t(tpl.name)); }}
+              className={`rounded-lg border px-2 py-2 text-center text-xs font-medium transition ${active ? 'border-violet-400/70 bg-violet-500/20 text-[var(--studio-ink)]' : 'border-[var(--studio-border)] bg-[var(--studio-well)] text-[var(--studio-ink-secondary)] hover:border-[var(--studio-border-strong)] hover:bg-[var(--studio-surface-hover)]'}`}
+            >
+              {t(tpl.name)}
+            </button>
+          );
+        })}
       </div>
 
       {recipe?.kind === 'parametric' && template && (

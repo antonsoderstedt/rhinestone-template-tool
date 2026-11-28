@@ -262,6 +262,8 @@ export interface ParametricTemplate {
   id: string;
   name: string;
   description: string;
+  /** Where the studio lists it: the ready shapes, or the packaging (boxes, trays, tubes, cones). */
+  group?: 'shapes' | 'packaging';
   params: readonly TemplateParam[];
   parts(values: Record<string, number>): BuildPart[];
 }
@@ -352,6 +354,129 @@ export const PARAMETRIC_TEMPLATES: readonly ParametricTemplate[] = [
       }
       return out;
     },
+  },
+  // ─── Packaging ──────────────────────────────────────────────────────────────
+  // Boxes, trays and tubes. A lid is a second shell a little larger than the box, standing on it, as in 'box-with-lid'.
+  {
+    id: 'round-box',
+    group: 'packaging',
+    name: 'Round box with a lid',
+    description: 'A round box and a lid. With 6 sides it is a hexagon box, with 3 a triangle box.',
+    params: [
+      mm('diameter', 'Diameter', 'How wide the box is.', 20, 300, 80),
+      mm('height', 'Height', 'The height of the box without the lid.', 10, 300, 50),
+      mm('lid', 'Lid height', 'How far the lid reaches down over the box.', 5, 100, 15),
+      count('sides', 'Sides', 'How many sides the box has. More sides are rounder but need more folds.', 3, 24, 16),
+    ],
+    parts: (v) => [
+      part('cylinder', { width: v.diameter, depth: v.diameter, height: v.height, sides: v.sides, open: 'top' }),
+      part('cylinder', { width: v.diameter + 4, depth: v.diameter + 4, height: v.lid, sides: v.sides, open: 'bottom', z: v.height }),
+    ],
+  },
+  {
+    id: 'tray',
+    group: 'packaging',
+    name: 'Tray or open box',
+    description: 'A box with no lid: a tray when it is low, a gift bag when it is tall.',
+    params: [
+      mm('width', 'Width', 'The width of the tray.', 20, 400, 120),
+      mm('depth', 'Depth', 'The depth of the tray.', 20, 400, 80),
+      mm('height', 'Height', 'The height of the walls.', 5, 400, 30),
+    ],
+    parts: (v) => [part('box', { width: v.width, depth: v.depth, height: v.height, open: 'top' })],
+  },
+  {
+    id: 'sliding-box',
+    group: 'packaging',
+    name: 'Sliding box',
+    description: 'A tray and a sleeve it slides into, like a matchbox. The sleeve stands next to the tray.',
+    params: [
+      mm('width', 'Width', 'The width of the tray.', 20, 300, 60),
+      mm('depth', 'Length', 'How long the tray is, the way it slides.', 20, 300, 90),
+      mm('height', 'Height', 'The height of the tray.', 10, 200, 25),
+      mm('gap', 'Room in the sleeve', 'How much larger the sleeve is than the tray all round, so the tray slides.', 1, 10, 3),
+    ],
+    parts: (v) => [
+      part('box', { width: v.width, depth: v.depth, height: v.height, open: 'top' }),
+      // The sleeve is a tube along the sliding direction: open at both ends, standing next to the tray.
+      part('box', { width: v.width + v.gap, depth: v.height + v.gap, height: v.depth, open: 'both', x: v.width + 30 }),
+    ],
+  },
+  {
+    id: 'tapered-box',
+    group: 'packaging',
+    name: 'Bucket or tapering box',
+    description: 'An open container that is narrower at the bottom: a popcorn box with 4 sides, a bucket when round.',
+    params: [
+      mm('top', 'Top width', 'How wide the opening is.', 30, 300, 100),
+      mm('height', 'Height', 'How tall it is.', 20, 400, 90),
+      { key: 'bottomPct', label: 'Bottom size', tip: 'How wide the bottom is compared with the opening, in percent.', min: 30, max: 95, step: 5, value: 65, unit: 'count' },
+      count('sides', 'Sides', 'How many sides it has. 4 is a box, more is rounder.', 3, 24, 4),
+    ],
+    // A frustum is narrow at the top, so it is turned upside down: its wide base becomes the opening.
+    parts: (v) => [part('frustum', { width: v.top, depth: v.top, height: v.height, sides: v.sides, topPct: v.bottomPct, open: 'bottom', rotX: 180, z: v.height })],
+  },
+  {
+    id: 'sloped-lid-box',
+    group: 'packaging',
+    name: 'Box with a sloped lid',
+    description: 'A box with a lid that slopes in towards the top, like a box of chocolates.',
+    params: [
+      mm('width', 'Width', 'The width of the box.', 30, 300, 100),
+      mm('depth', 'Depth', 'The depth of the box.', 30, 300, 70),
+      mm('height', 'Height', 'The height of the box without the lid.', 10, 300, 40),
+      mm('lid', 'Lid height', 'How tall the sloping lid is.', 10, 150, 30),
+      { key: 'topPct', label: 'Top of the lid', tip: 'How big the flat top of the lid is compared with its bottom, in percent.', min: 10, max: 90, step: 5, value: 60, unit: 'count' },
+    ],
+    parts: (v) => [
+      part('box', { width: v.width, depth: v.depth, height: v.height, open: 'top' }),
+      part('frustum', { width: v.width + 4, depth: v.depth + 4, height: v.lid, sides: 4, topPct: v.topPct, open: 'bottom', z: v.height }),
+    ],
+  },
+  {
+    id: 'pointed-lid-box',
+    group: 'packaging',
+    name: 'Round box with a pointed lid',
+    description: 'A round box with a cone for a lid: a treat box, a witch hat.',
+    params: [
+      mm('diameter', 'Diameter', 'How wide the box is.', 20, 300, 70),
+      mm('height', 'Height', 'The height of the box without the lid.', 10, 300, 45),
+      mm('point', 'Lid height', 'How tall the pointed lid is.', 10, 300, 70),
+      count('sides', 'Sides', 'How many sides the box has. More sides are rounder but need more folds.', 3, 24, 12),
+    ],
+    parts: (v) => [
+      part('cylinder', { width: v.diameter, depth: v.diameter, height: v.height, sides: v.sides, open: 'top' }),
+      part('cone', { width: v.diameter + 4, depth: v.diameter + 4, height: v.point, sides: v.sides, open: 'bottom', z: v.height }),
+    ],
+  },
+  {
+    id: 'tube-with-caps',
+    group: 'packaging',
+    name: 'Tube with two caps',
+    description: 'A tube for sweets or a poster, with a cap for each end. The second cap stands next to the tube.',
+    params: [
+      mm('diameter', 'Diameter', 'How wide the tube is.', 20, 200, 50),
+      mm('height', 'Length', 'How long the tube is.', 30, 500, 120),
+      mm('cap', 'Cap height', 'How far a cap reaches over the tube.', 5, 80, 20),
+      count('sides', 'Sides', 'How many sides the tube has. More sides are rounder but need more folds.', 3, 24, 16),
+    ],
+    parts: (v) => [
+      part('cylinder', { width: v.diameter, depth: v.diameter, height: v.height, sides: v.sides, open: 'both' }),
+      part('cylinder', { width: v.diameter + 4, depth: v.diameter + 4, height: v.cap, sides: v.sides, open: 'bottom', z: v.height }),
+      part('cylinder', { width: v.diameter + 4, depth: v.diameter + 4, height: v.cap, sides: v.sides, open: 'bottom', x: v.diameter + 30 }),
+    ],
+  },
+  {
+    id: 'party-cone',
+    group: 'packaging',
+    name: 'Cone',
+    description: 'A cone, open at the base: a party hat, or a cone of sweets standing on its rim.',
+    params: [
+      mm('diameter', 'Diameter', 'How wide the cone is at the base.', 20, 300, 80),
+      mm('height', 'Height', 'How tall the cone is.', 20, 500, 120),
+      count('sides', 'Sides', 'How many sides the cone has. More sides are rounder but need more folds.', 3, 24, 16),
+    ],
+    parts: (v) => [part('cone', { width: v.diameter, depth: v.diameter, height: v.height, sides: v.sides, open: 'bottom' })],
   },
 ];
 
