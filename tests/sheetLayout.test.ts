@@ -156,6 +156,14 @@ describe('sheets laid out on a garment zone (ADR 0072, step 3)', () => {
       expect(per('XXL')).toBeGreaterThan(per('XS'));
     });
 
+    it('lists the sizes in the order XS to XXL whatever order they were given in', () => {
+      const s = sheet({ widthMm: 100, heightMm: 100 });
+      const a = countSizeRun('jeans', { XL: 1, S: 1, M: 1 }, s, ['back-pocket']);
+      const b = countSizeRun('jeans', { M: 1, XL: 1, S: 1 }, s, ['back-pocket']);
+      expect(a.sizes.map((x) => x.size)).toEqual(['S', 'M', 'XL']);
+      expect(JSON.stringify(a)).toBe(JSON.stringify(b));
+    });
+
     it('an empty run is nothing, and a wrong number is refused', () => {
       expect(countSizeRun('jeans', {}, sheet())).toMatchObject({ garments: 0, stones: 0, packs: 0 });
       expect(() => countSizeRun('jeans', { M: 1.5 }, sheet())).toThrow(/whole number/);

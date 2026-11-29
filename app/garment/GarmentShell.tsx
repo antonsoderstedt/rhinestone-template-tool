@@ -42,7 +42,7 @@ const STONE_SIZES: readonly StoneSizeId[] = ['SS6', 'SS8', 'SS10', 'SS12', 'SS16
 /** A whole number from a text box, kept inside a range; an empty or odd entry falls back to the default. */
 function toNumber(value: string, fallback: number, min: number, max: number): number {
   const n = Number(value);
-  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+  return value.trim() !== '' && Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
 }
 
 export default function GarmentShell() {

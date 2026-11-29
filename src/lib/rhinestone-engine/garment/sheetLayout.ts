@@ -2,7 +2,7 @@ import type { Point } from '../types/index';
 import { getRecommendedHoleDiameter } from '../profiles/materialProfiles';
 import type { RepeatableSheet } from '../sheet/repeatableSheet';
 import { classifyZonePoint, zoneClearances } from './fillZone';
-import { getGarment, getZoneShape, type GarmentId, type GarmentSize, type ZoneShape } from './garments';
+import { GARMENT_SIZES, getGarment, getZoneShape, type GarmentId, type GarmentSize, type ZoneShape } from './garments';
 
 /**
  * Lays one repeatable sheet out over a garment zone, the way it is pressed: the same sheet again and again, edge to edge, one at a time (ADR 0072).
@@ -172,7 +172,9 @@ export interface SizeRunCount {
 /** Counts a run of garments in several sizes (how many of each) and says how many packs of stones that takes. */
 export function countSizeRun(garmentId: GarmentId, quantities: Partial<Record<GarmentSize, number>>, sheet: RepeatableSheet, zoneIds?: readonly string[], options: SheetLayoutOptions = {}): SizeRunCount {
   const sizes: SizeRunCount['sizes'] = [];
-  for (const [size, quantity] of Object.entries(quantities) as Array<[GarmentSize, number | undefined]>) {
+  // always in the order XS to XXL, whatever order the quantities were given in
+  for (const size of GARMENT_SIZES) {
+    const quantity = quantities[size];
     if (quantity === undefined) continue;
     if (!Number.isInteger(quantity) || quantity < 0 || quantity > 10000) throw new Error(`countSizeRun: the number of ${size} must be a whole number from 0 to 10000, got ${String(quantity)}.`);
     if (quantity === 0) continue;
