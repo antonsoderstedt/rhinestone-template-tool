@@ -454,3 +454,7 @@ export type { CreateSheetOptions, RepeatableSheet, SheetPattern, SeamCheck, Join
 // Sheets laid out on a garment zone, counts (ADR 0072, step 3)
 export { layoutSheetsOnZone, countGarment, countSizeRun, packsFor, ZONE_PIECES, STONES_PER_PACK, DEFAULT_SPARE_SHARE } from './garment/sheetLayout';
 export type { SheetLayout, SheetLayoutOptions, SheetPress, ZoneCount, GarmentCount, SizeRunCount } from './garment/sheetLayout';
+
+// Cutting file and mirror image of a sheet (ADR 0072, step 4)
+export { createSheetCuttingTemplate, createSheetCuttingSvg, sheetFileName, mirrorSheet, mirrorLayout } from './sheet/sheetCuttingFile';
+export type { SheetCuttingFileOptions } from './sheet/sheetCuttingFile';

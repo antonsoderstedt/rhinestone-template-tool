@@ -2088,5 +2088,19 @@
   "Waistband": "Linning",
   "{garments} garments need {stones} stones and {presses} presses: buy {packs} packs ({buy} stones with 10 % spare).": "{garments} plagg behöver {stones} stenar och {presses} pressningar: köp {packs} paket ({buy} stenar med 10 % reserv).",
   "{n} per whole sheet": "{n} per helt ark",
-  "{n} stones with 10 % spare": "{n} stenar med 10 % reserv"
+  "{n} stones with 10 % spare": "{n} stenar med 10 % reserv",
+  "The other side (mirror image)": "Andra sidan (spegelbild)",
+  "The cutting file": "Skärfilen",
+  "One file for the sheet: you cut it once and press it {n} times. A cut line runs round the sheet so the flock has the exact size, and its edge is what you line up against the garment or the press before.": "En fil för arket: du skär det en gång och pressar det {n} gånger. En skärlinje går runt arket så att flocken får exakt storlek, och kanten är det du passar mot plagget eller mot förra pressningen.",
+  "This is the sheet turned over, for the other side.": "Det här är arket vänt, för andra sidan.",
+  "No approved calibration yet, so the file is marked as uncalibrated. Calibrate your material before you cut.": "Ingen godkänd kalibrering än, så filen märks som okalibrerad. Kalibrera ditt material innan du skär.",
+  "Download the sheet (SVG)": "Ladda ner arket (SVG)",
+  "On your own photo": "På ditt eget foto",
+  "Choose a photo of your garment and place the part on it. The photo stays on your computer: it is not uploaded or saved.": "Välj ett foto av ditt plagg och placera delen på det. Fotot stannar på din dator: det laddas inte upp och sparas inte.",
+  "Choose a photo of the garment": "Välj ett foto av plagget",
+  "That is not an image. Choose a photo (JPG, PNG or WebP).": "Det där är ingen bild. Välj ett foto (JPG, PNG eller WebP).",
+  "The part placed on your photo": "Delen placerad på ditt foto",
+  "Across": "I sidled",
+  "Down": "Nedåt",
+  "Width of the part": "Delens bredd"
 }

@@ -1,6 +1,6 @@
 # ADR 0072: Garment zones and repeatable sheets
 
-**Status:** accepted; steps 1 to 3 built (2026-11-28/30), step 4 planned · **Date:** 2026-11-28
+**Status:** accepted; steps 1 to 4 built (2026-11-28/30) · **Date:** 2026-11-28
 
 ## Why
 
@@ -98,3 +98,18 @@ melt. **No source describes how to make the joins between sheets invisible**, so
   (a grid: "hard to see"; the other patterns: "a slightly lighter line may show"). The page says plainly that how the joins look on real fabric is not tried.
 - A sheet is **not rotated or mirrored** in a layout yet, and the stones are not shown mirrored for the other leg (step 4). No cutting file yet: the sheet is only counted and shown.
   The tiling starts at the zone's upper left corner; it does not search for the arrangement with the fewest presses (the sliders do that by hand).
+
+## Step 4 built: cutting file, mirror, own photo
+
+- **Cutting file** (`sheet/sheetCuttingFile.ts`): one SVG per SHEET (it is cut once and pressed many times), through the normal export: holes as circles, width and height in
+  mm, no `<use>`, no nested svg, no opacity. A **cut line round the sheet** (a `rect` cut shape) makes the flock exactly the sheet's size, so its edge is the reference
+  for laying a press against the garment's chalk line or the press before. Marked `uncalibrated-override` (and `-uncalibrated` in the file name) when there is no approved calibration.
+- **Registration marks were NOT built as marks.** Small marks need room; the margin round the holes (`max(pitch/2, hole/2 + least bridge)`, about 2 to 3 mm for dense SS10) has to
+  stay material, and outside the sheet there is no room on a 12 x 12 mat for a 290 mm sheet. The cut line is the reference instead. If the owner wants marks, the sheet can be made
+  a little smaller (say 280) to leave room; to be decided after trying a real press.
+- **Mirror**: `mirrorLayout` flips a finished layout across the zone (stones, presses, columns; the numbering is kept so the work goes the same way on both sides) and `mirrorSheet`
+  gives the sheet turned over (turn the cut flock over, or cut the mirrored file). The counts are the same by construction. A grid is its own mirror image; a scatter is not.
+- **Own photo** (`/garment`, "On your own photo"): a photo chosen in the browser (an object URL, never uploaded or saved) with the part drawn over it: position, width and
+  turn by sliders. Nothing from the photo is exported. This avoids bundling seller photos (the licence rule).
+- Still not done: the part is placed by sliders, not by clicking the garment's corners (no perspective); a garment is only the two kinds above; the 3 x 3 preview apart from the zone view;
+  whether any of it looks right pressed on real denim (needs the owner).
