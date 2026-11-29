@@ -40,19 +40,32 @@ export interface ZoneFill {
   removedByAvoid: number;
 }
 
+/** How far in from the edge and from an avoid area a stone's centre stays: the asked-for values (or the zone's own), never less than the hole's radius. */
+export function zoneClearances(shape: ZoneShape, holeDiameterMm: number, edgeMm?: number, avoidMm?: number): { edge: number; avoid: number } {
+  const one = (value: number | undefined, fallback: number, name: string): number => {
+    const v = value ?? fallback;
+    if (!Number.isFinite(v) || v < 0) throw new Error(`fillZone: ${name} must be a number of at least 0, got ${String(value)}.`);
+    // A stone's hole must never reach the edge, whatever was asked for.
+    return Math.max(v, holeDiameterMm / 2);
+  };
+  return { edge: one(edgeMm, shape.edgeClearanceMm, 'edgeClearanceMm'), avoid: one(avoidMm, 2, 'avoidClearanceMm') };
+}
+
+/** Whether a stone centre may stay in the zone: 'edge' if it is outside or too near the edge, 'avoid' if it is in or too near an avoid area. */
+export function classifyZonePoint(shape: ZoneShape, p: { x: number; y: number }, edgeClearance: number, avoidClearance: number): 'ok' | 'edge' | 'avoid' {
+  if (!pointInPolygon(p, shape.outline) || distanceToPolygonEdge(p, shape.outline) < edgeClearance - 1e-9) return 'edge';
+  for (const area of shape.avoid) {
+    if (pointInPolygon(p, area.outline) || distanceToPolygonEdge(p, area.outline) < avoidClearance - 1e-9) return 'avoid';
+  }
+  return 'ok';
+}
+
 /** The point of the template where the area's corner is (the all-over generator puts it at (10, 10) with no margin). */
 const ORIGIN = 10;
 
 export function fillZone(shape: ZoneShape, options: FillZoneOptions): ZoneFill {
   const hole = getRecommendedHoleDiameter(options.stoneSize, options.materialProfileId);
-  const clearance = (value: number | undefined, fallback: number, name: string): number => {
-    const v = value ?? fallback;
-    if (!Number.isFinite(v) || v < 0) throw new Error(`fillZone: ${name} must be a number of at least 0, got ${String(value)}.`);
-    // A stone's hole must never reach the edge, whatever was asked for.
-    return Math.max(v, hole / 2);
-  };
-  const edgeClearance = clearance(options.edgeClearanceMm, shape.edgeClearanceMm, 'edgeClearanceMm');
-  const avoidClearance = clearance(options.avoidClearanceMm, 2, 'avoidClearanceMm');
+  const { edge: edgeClearance, avoid: avoidClearance } = zoneClearances(shape, hole, options.edgeClearanceMm, options.avoidClearanceMm);
 
   // The fade runs down the page in the generator; for the other sides the box is turned or flipped.
   const from: FadeFrom = options.fadeFrom ?? 'top';
@@ -85,16 +98,10 @@ export function fillZone(shape: ZoneShape, options: FillZoneOptions): ZoneFill {
   let removedByEdge = 0;
   let removedByAvoid = 0;
   const kept = placed.filter((p) => {
-    if (!pointInPolygon(p, shape.outline) || distanceToPolygonEdge(p, shape.outline) < edgeClearance - 1e-9) {
-      removedByEdge++;
-      return false;
-    }
-    for (const area of shape.avoid) {
-      if (pointInPolygon(p, area.outline) || distanceToPolygonEdge(p, area.outline) < avoidClearance - 1e-9) {
-        removedByAvoid++;
-        return false;
-      }
-    }
+    const verdict = classifyZonePoint(shape, p, edgeClearance, avoidClearance);
+    if (verdict === 'edge') removedByEdge++;
+    if (verdict === 'avoid') removedByAvoid++;
+    if (verdict !== 'ok') return false;
     return true;
   });
 

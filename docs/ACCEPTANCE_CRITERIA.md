@@ -765,13 +765,14 @@ ADR 0056 · Tests: `tests/papercraftBuildOrder.test.ts`.
 - [x] An outdated generation request no longer writes warnings into the font, alphabet or stencil tool state (ADR 0070; `tests/produceSourceTemplate.test.ts`, one case per tool)
 - [ ] The pointer handlers of `EditorCanvas` and the project loading in `EditorShell` are still inside the components
 
-## Garment zones and repeatable sheets (ADR 0072, planned)
+## Garment zones and repeatable sheets (ADR 0072, steps 1 to 3 built)
 
 - [x] Garments with parts and shapes in the engine (jeans: back/front pocket, side, front of the leg, waistband; joggers: pocket cascade, side, front of the leg), XS to XXL, approximate standard measures, own measures, mirroring, avoid areas (`tests/garmentZones.test.ts`; not in the studio yet)
 - [x] A zone is filled in its own shape with grid, offset rows, diagonal, scatter and a one-off fade from any of four sides, away from edges and avoid areas, deterministic, cuttable (engine only)
 - [x] A sheet (290 x 290 mm default) is made for grid, offset rows, diagonal and scatter, with the material round every hole kept inside it; a seam check, `repeatSheet` for the 3 x 3 preview and 12 ready sheets; measured gap across a join as a multiple of the pitch: grid 1.06, offset rows 1.5, diagonal 1.5, scatter 1.8 (engine only; `tests/repeatableSheet.test.ts`)
-- [ ] The seam check and the 3 x 3 preview in the studio
-- [ ] The garment view shows the sheets laid out and numbered, with stones, sheets and packs per zone and per size
+- [x] Sheets laid out over a zone in pressing order (row by row, back and forth, empty sheets skipped), stones counted only inside the zone and away from avoid areas, the join grid slid to move the seams, packs of 144 with a 10 % spare, a whole garment (pieces per zone) and a run of sizes (`tests/sheetLayout.test.ts`)
+- [x] The garment view at `/garment` ("Cover a garment" in the menu): garment, size, part, own measures, the sheet (pattern, spacing, stone size, size), the zone drawn with the numbered sheets, counts per part, per garment and per run, and the seam check in words; checked in the running studio, Swedish texts added (`e2e/garment.spec.ts`)
+- [ ] A 3 x 3 preview of the sheet repeated, apart from the zone view (the zone view already shows the joins as dashed lines)
 - [ ] Own garment photo; mirror left/right; cutting file per sheet with registration marks
 - [ ] A real pair of jeans pressed sheet by sheet looks seamless (needs the owner)
 

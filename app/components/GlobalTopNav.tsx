@@ -7,12 +7,13 @@ import UnitSwitch from './UnitSwitch';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Box, CheckCircle2, FolderOpen, Gem, LibraryBig, Menu, Ruler, Settings2, ShieldAlert, Sparkles, SwatchBook, Type, X } from 'lucide-react';
+import { AlertTriangle, Box, CheckCircle2, FolderOpen, Gem, LibraryBig, Menu, Ruler, Settings2, ShieldAlert, Shirt, Sparkles, SwatchBook, Type, X } from 'lucide-react';
 import { readActiveCalibrationProfile } from '@/app/lib/workspaceVault';
 
 export const NAV_ITEMS = [
   { href: '/', label: 'Start page', shortLabel: 'Start', icon: Sparkles },
   { href: '/rhinestone', label: 'Rhinestone Studio', shortLabel: 'Stone', icon: Gem },
+  { href: '/garment', label: 'Cover a garment', shortLabel: 'Garment', icon: Shirt },
   { href: '/htv', label: 'HTV Studio', shortLabel: 'HTV', icon: SwatchBook },
   { href: '/papercraft', label: 'Papercraft Studio', shortLabel: 'Paper', icon: Box },
   { href: '/library', label: 'Library', shortLabel: 'Library', icon: LibraryBig },
