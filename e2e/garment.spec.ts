@@ -7,7 +7,7 @@ test('the garment view lays numbered sheets over a jeans leg and counts the ston
   const view = page.getByTestId('garment-view');
   await expect(view).toBeVisible();
 
-  await page.getByLabel('Part of the garment').selectOption('front-leg');
+  await page.getByRole('combobox', { name: 'Part of the garment' }).selectOption('front-leg');
   // a front leg is long: several numbered presses, in order
   await expect(view.locator('text')).not.toHaveCount(1);
   const numbers = await view.locator('text').allTextContents();
@@ -19,6 +19,6 @@ test('the garment view lays numbered sheets over a jeans leg and counts the ston
 
   // joggers have their own parts
   await page.getByRole('button', { name: 'Joggers' }).click();
-  await expect(page.getByLabel('Part of the garment')).toHaveValue('pocket-cascade');
+  await expect(page.getByRole('combobox', { name: 'Part of the garment' })).toHaveValue('pocket-cascade');
   expect(errors).toEqual([]);
 });
