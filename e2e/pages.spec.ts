@@ -1,7 +1,7 @@
 import { expect, test } from './fixtures';
 import { watchErrors } from './helpers';
 
-const PAGES = ['/', '/rhinestone/', '/htv/', '/papercraft/', '/papercraft/draw/', '/fonts/', '/admin/'];
+const PAGES = ['/', '/rhinestone/', '/garment/', '/htv/', '/papercraft/', '/papercraft/draw/', '/fonts/', '/admin/'];
 
 test.describe('every page opens without an error', () => {
   for (const path of PAGES) {

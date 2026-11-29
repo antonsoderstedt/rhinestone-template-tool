@@ -450,3 +450,7 @@ export type { FadeFrom, FillZoneOptions, ZoneFill } from './garment/fillZone';
 // Repeatable sheets (ADR 0072)
 export { createRepeatableSheet, checkSheetSeam, seamAcrossJoin, repeatSheet, READY_SHEETS, SHEET_PATTERNS, DEFAULT_SHEET_MM, MAX_SHEET_MM } from './sheet/repeatableSheet';
 export type { CreateSheetOptions, RepeatableSheet, SheetPattern, SeamCheck, JoinSide, RepeatedSheets, ReadySheet } from './sheet/repeatableSheet';
+
+// Sheets laid out on a garment zone, counts (ADR 0072, step 3)
+export { layoutSheetsOnZone, countGarment, countSizeRun, packsFor, ZONE_PIECES, STONES_PER_PACK, DEFAULT_SPARE_SHARE } from './garment/sheetLayout';
+export type { SheetLayout, SheetLayoutOptions, SheetPress, ZoneCount, GarmentCount, SizeRunCount } from './garment/sheetLayout';

@@ -1,6 +1,6 @@
 # ADR 0072: Garment zones and repeatable sheets
 
-**Status:** accepted; steps 1 and 2 built (2026-11-28/29), steps 3 and 4 planned · **Date:** 2026-11-28
+**Status:** accepted; steps 1 to 3 built (2026-11-28/30), step 4 planned · **Date:** 2026-11-28
 
 ## Why
 
@@ -85,3 +85,16 @@ melt. **No source describes how to make the joins between sheets invisible**, so
   denim is not known.
 - Not done: turning or mirroring a sheet in a layout (the check works for any two sheets already, as an arrangement of points), sheets of the person's own
   stones, the garment view (step 3).
+
+## Step 3 built: the garment view (`/garment`, "Cover a garment")
+
+- **Engine** (`garment/sheetLayout.ts`, `tests/sheetLayout.test.ts`): `layoutSheetsOnZone` tiles one sheet over the box round a zone, edge to edge, and keeps for every
+  press the stones that are inside the shape, clear of its edge and of the avoid areas (the same rule as `fillZone`, now shared as `classifyZonePoint`). Presses are
+  numbered row by row, back and forth, so the next one is always beside the last; a sheet with nothing on the zone is skipped. `offsetXMm`/`offsetYMm` slide the grid so
+  the person can choose where the joins fall. `countGarment` adds up the parts with how many of each a garment has (a pair of jeans: 2 back pockets, 2 front pockets,
+  2 side strips, 2 front legs, 1 waistband), `countSizeRun` a run of sizes, `packsFor` turns stones into whole packs of 144 with a 10 % spare.
+- **Page**: choose garment, size, part (own width and height replace the standard measures), the sheet (pattern, spacing, stone size, size, scatter variation); the zone is
+  drawn with the stones, the red avoid areas and the dashed sheets with their numbers; counts per part, for the whole garment and for a run; the seam check in words
+  (a grid: "hard to see"; the other patterns: "a slightly lighter line may show"). The page says plainly that how the joins look on real fabric is not tried.
+- A sheet is **not rotated or mirrored** in a layout yet, and the stones are not shown mirrored for the other leg (step 4). No cutting file yet: the sheet is only counted and shown.
+  The tiling starts at the zone's upper left corner; it does not search for the arrangement with the fewest presses (the sliders do that by hand).
