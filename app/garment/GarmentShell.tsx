@@ -1,7 +1,7 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Shirt } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { AlertTriangle, CheckCircle2, Download, Shirt } from 'lucide-react';
 import {
   DEFAULT_SHEET_MM,
   GARMENTS,
@@ -10,6 +10,10 @@ import {
   checkSheetSeam,
   countGarment,
   countSizeRun,
+  createSheetCuttingSvg,
+  mirrorLayout,
+  mirrorSheet,
+  sheetFileName,
   createRepeatableSheet,
   getGarment,
   getZoneShape,
@@ -24,6 +28,8 @@ import {
 } from '@/src/lib/rhinestone-engine/index';
 import { WorkspaceHero, WorkspaceMetricCard, WorkspacePage, WorkspaceSurface, workspaceInputClassName, workspaceSelectClassName } from '../components/workspace/WorkspaceChrome';
 import { useT } from '../lib/i18n';
+import { readActiveCalibrationProfile } from '../lib/workspaceVault';
+import GarmentPhotoPanel from './GarmentPhotoPanel';
 import { labelAt, outlinePath, seamVerdict, stonesPath, viewBoxFor } from './garmentView';
 
 const PATTERNS: ReadonlyArray<{ id: SheetPattern; label: string }> = [
@@ -60,7 +66,14 @@ export default function GarmentShell() {
   const [offsetY, setOffsetY] = useState(0);
   const [ownW, setOwnW] = useState('');
   const [ownH, setOwnH] = useState('');
+  const [mirrored, setMirrored] = useState(false);
+  const [calibrated, setCalibrated] = useState(false);
   const [quantities, setQuantities] = useState<Partial<Record<GarmentSize, number>>>({ M: 10 });
+
+  // the active calibration is in the browser's storage, so it is read after the page has loaded
+  useEffect(() => {
+    queueMicrotask(() => setCalibrated(Boolean(readActiveCalibrationProfile()?.approvedAt)));
+  }, []);
 
   const garment = getGarment(garmentId);
   const activeZoneId = garment.zones.some((z) => z.id === zoneId) ? zoneId : garment.zones[0]!.id;
@@ -79,7 +92,9 @@ export default function GarmentShell() {
   const baseShape = getZoneShape(garmentId, activeZoneId, size);
   const shape = Number(ownW) > 0 && Number(ownH) > 0 ? shapeWithOwnMeasures(baseShape, Math.min(Number(ownW), 2000), Math.min(Number(ownH), 2000)) : baseShape;
 
-  const layout = sheet ? layoutSheetsOnZone(shape, sheet, { offsetXMm: Math.min(offsetX, sheetW), offsetYMm: Math.min(offsetY, sheetH) }) : null;
+  const plainLayout = sheet ? layoutSheetsOnZone(shape, sheet, { offsetXMm: Math.min(offsetX, sheetW), offsetYMm: Math.min(offsetY, sheetH) }) : null;
+  // the other side of the garment: the finished layout seen in a mirror (counts are the same)
+  const layout = plainLayout && mirrored ? mirrorLayout(plainLayout, shape.widthMm) : plainLayout;
   const seam = sheet ? checkSheetSeam(sheet) : null;
   const garmentCount = sheet ? countGarment(garmentId, size, sheet) : null;
   const run = sheet ? countSizeRun(garmentId, quantities, sheet) : null;
@@ -88,6 +103,18 @@ export default function GarmentShell() {
   const box = viewBoxFor(shape.widthMm, shape.heightMm);
   const allPoints = layout ? layout.presses.flatMap((p) => p.points) : [];
   const verdict = seam ? seamVerdict(seam.ok, seam.meanGapRatio) : null;
+
+  function downloadSheet() {
+    if (!sheet) return;
+    const file = mirrored ? mirrorSheet(sheet) : sheet;
+    const blob = new Blob([createSheetCuttingSvg(file, { uncalibratedOverride: !calibrated })], { type: 'image/svg+xml' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = sheetFileName(sheet, mirrored, !calibrated);
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 
   function chooseGarment(id: GarmentId) {
     setGarmentId(id);
@@ -186,6 +213,10 @@ export default function GarmentShell() {
                 {t('Move the joins down')}: {Math.round(offsetY)} mm
                 <input type="range" min={0} max={sheetH} step={5} value={Math.min(offsetY, sheetH)} onChange={(e) => setOffsetY(Number(e.target.value))} />
               </label>
+              <label className="flex items-center gap-2 text-sm font-medium text-ink">
+                <input type="checkbox" checked={mirrored} onChange={(e) => setMirrored(e.target.checked)} />
+                {t('The other side (mirror image)')}
+              </label>
               {built.error ? <p role="alert" className="text-sm text-warning-700">{built.error}</p> : null}
             </WorkspaceSurface>
           </div>
@@ -242,6 +273,22 @@ export default function GarmentShell() {
               </WorkspaceSurface>
             ) : null}
 
+            {sheet ? (
+              <WorkspaceSurface className="flex flex-col gap-2 p-5">
+                <h2 className="text-base font-semibold text-ink">{t('The cutting file')}</h2>
+                <p className="text-sm leading-6 text-ink-secondary">
+                  {t('One file for the sheet: you cut it once and press it {n} times. A cut line runs round the sheet so the flock has the exact size, and its edge is what you line up against the garment or the press before.', { n: layout?.pressCount ?? 0 })}
+                  {mirrored ? ` ${t('This is the sheet turned over, for the other side.')}` : ''}
+                </p>
+                {!calibrated ? <p className="text-sm text-warning-700">{t('No approved calibration yet, so the file is marked as uncalibrated. Calibrate your material before you cut.')}</p> : null}
+                <div>
+                  <button type="button" onClick={downloadSheet} className="inline-flex items-center gap-2 rounded-full bg-accent-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-accent-700">
+                    <Download className="h-4 w-4" aria-hidden="true" />{t('Download the sheet (SVG)')}
+                  </button>
+                </div>
+              </WorkspaceSurface>
+            ) : null}
+
             {garmentCount ? (
               <WorkspaceSurface className="p-5">
                 <h2 className="text-base font-semibold text-ink">{t('The whole garment, size {size}', { size })}</h2>
@@ -283,6 +330,8 @@ export default function GarmentShell() {
                 </p>
               ) : null}
             </WorkspaceSurface>
+
+            <GarmentPhotoPanel outline={shape.outline} avoid={shape.avoid} points={allPoints} holeRadiusMm={holeRadius} zoneWidthMm={shape.widthMm} zoneHeightMm={shape.heightMm} />
 
             <p className="text-xs leading-5 text-ink-muted">{t('The sheet is made so it can be pressed next to a copy of itself. How the joins look on real fabric is not yet tried: test on a scrap first.')}</p>
           </div>

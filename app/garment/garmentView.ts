@@ -34,3 +34,28 @@ export function seamVerdict(ok: boolean, meanGapRatio: number): 'illegal' | 'eve
   if (!ok) return 'illegal';
   return meanGapRatio <= 1.25 ? 'even' : 'lighter-line';
 }
+
+export interface PhotoPlacementInput {
+  photoWidth: number;
+  photoHeight: number;
+  /** Where the middle of the part is, as a share (0 to 1) of the photo's width and height. */
+  centreXShare: number;
+  centreYShare: number;
+  /** How wide the part is on the photo, as a share of the photo's width. */
+  partWidthShare: number;
+  rotationDeg: number;
+  zoneWidthMm: number;
+  zoneHeightMm: number;
+}
+
+/** The SVG transform that puts a part drawn in millimetres onto a photo, and a line width in mm that is about one pixel wide on the photo. */
+export function photoPlacement(input: PhotoPlacementInput): { transform: string; pxPerMm: number; hairlineMm: number } {
+  const pxPerMm = input.zoneWidthMm > 0 ? (input.photoWidth * input.partWidthShare) / input.zoneWidthMm : 1;
+  const cx = r2(input.photoWidth * input.centreXShare);
+  const cy = r2(input.photoHeight * input.centreYShare);
+  return {
+    transform: `translate(${cx} ${cy}) rotate(${r2(input.rotationDeg)}) scale(${Math.round(pxPerMm * 1e6) / 1e6}) translate(${r2(-input.zoneWidthMm / 2)} ${r2(-input.zoneHeightMm / 2)})`,
+    pxPerMm,
+    hairlineMm: pxPerMm > 0 ? Math.max(2 / pxPerMm, 0.1) : 0.1,
+  };
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { labelAt, outlinePath, seamVerdict, stonesPath, viewBoxFor } from '../app/garment/garmentView';
+import { labelAt, photoPlacement, outlinePath, seamVerdict, stonesPath, viewBoxFor } from '../app/garment/garmentView';
 
 describe('garment view helpers', () => {
   it('draws an outline as one closed path, and nothing for no points', () => {
@@ -30,5 +30,13 @@ describe('garment view helpers', () => {
     expect(seamVerdict(false, 1)).toBe('illegal');
     expect(seamVerdict(true, 1.06)).toBe('even');
     expect(seamVerdict(true, 1.5)).toBe('lighter-line');
+  });
+
+  it('places the part on a photo: the middle of the part at the chosen spot, the part as wide as chosen, turned as asked', () => {
+    const p = photoPlacement({ photoWidth: 2000, photoHeight: 3000, centreXShare: 0.5, centreYShare: 0.25, partWidthShare: 0.2, rotationDeg: 10, zoneWidthMm: 100, zoneHeightMm: 200 });
+    expect(p.pxPerMm).toBe(4); // 20 % of 2000 px over 100 mm
+    expect(p.transform).toBe('translate(1000 750) rotate(10) scale(4) translate(-50 -100)');
+    expect(p.hairlineMm).toBe(0.5); // two photo pixels
+    expect(photoPlacement({ photoWidth: 100, photoHeight: 100, centreXShare: 0, centreYShare: 0, partWidthShare: 1, rotationDeg: 0, zoneWidthMm: 0, zoneHeightMm: 0 }).pxPerMm).toBe(1);
   });
 });

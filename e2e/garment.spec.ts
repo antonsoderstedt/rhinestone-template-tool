@@ -17,6 +17,19 @@ test('the garment view lays numbered sheets over a jeans leg and counts the ston
   await expect(page.getByTestId('seam-text')).toContainText('join');
   await expect(page.getByTestId('run-summary')).toContainText('packs');
 
+  // the cutting file of the sheet downloads as an SVG with the holes as circles and a cut line
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /Download the sheet/ }).click()]);
+  expect(download.suggestedFilename()).toMatch(/^sheet-grid-ss10-290x290.*\.svg$/);
+  const svg = await (await import('node:fs/promises')).readFile(await download.path(), 'utf8');
+  expect(svg).toContain('width="300mm"');
+  expect(svg).toContain('<circle');
+  expect(svg).toContain('cut-sheet-edge');
+
+  // the other side is a mirror image and has its own file name
+  await page.getByLabel('The other side (mirror image)').check();
+  const [mirroredDownload] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /Download the sheet/ }).click()]);
+  expect(mirroredDownload.suggestedFilename()).toContain('-mirrored');
+
   // joggers have their own parts
   await page.getByRole('button', { name: 'Joggers' }).click();
   await expect(page.getByRole('combobox', { name: 'Part of the garment' })).toHaveValue('pocket-cascade');

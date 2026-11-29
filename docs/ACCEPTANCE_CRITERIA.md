@@ -765,7 +765,7 @@ ADR 0056 · Tests: `tests/papercraftBuildOrder.test.ts`.
 - [x] An outdated generation request no longer writes warnings into the font, alphabet or stencil tool state (ADR 0070; `tests/produceSourceTemplate.test.ts`, one case per tool)
 - [ ] The pointer handlers of `EditorCanvas` and the project loading in `EditorShell` are still inside the components
 
-## Garment zones and repeatable sheets (ADR 0072, steps 1 to 3 built)
+## Garment zones and repeatable sheets (ADR 0072, steps 1 to 4 built)
 
 - [x] Garments with parts and shapes in the engine (jeans: back/front pocket, side, front of the leg, waistband; joggers: pocket cascade, side, front of the leg), XS to XXL, approximate standard measures, own measures, mirroring, avoid areas (`tests/garmentZones.test.ts`; not in the studio yet)
 - [x] A zone is filled in its own shape with grid, offset rows, diagonal, scatter and a one-off fade from any of four sides, away from edges and avoid areas, deterministic, cuttable (engine only)
@@ -773,7 +773,10 @@ ADR 0056 · Tests: `tests/papercraftBuildOrder.test.ts`.
 - [x] Sheets laid out over a zone in pressing order (row by row, back and forth, empty sheets skipped), stones counted only inside the zone and away from avoid areas, the join grid slid to move the seams, packs of 144 with a 10 % spare, a whole garment (pieces per zone) and a run of sizes (`tests/sheetLayout.test.ts`)
 - [x] The garment view at `/garment` ("Cover a garment" in the menu): garment, size, part, own measures, the sheet (pattern, spacing, stone size, size), the zone drawn with the numbered sheets, counts per part, per garment and per run, and the seam check in words; checked in the running studio, Swedish texts added (`e2e/garment.spec.ts`)
 - [ ] A 3 x 3 preview of the sheet repeated, apart from the zone view (the zone view already shows the joins as dashed lines)
-- [ ] Own garment photo; mirror left/right; cutting file per sheet with registration marks
+- [x] Mirror left/right: a layout mirrored across the zone (same count, same order) and a sheet turned over (`mirrorSheet`), with a toggle in the garment view (`tests/sheetCuttingFile.test.ts`)
+- [x] A cutting file per sheet: an SVG in mm, one circle per hole and a cut line round the sheet; marked uncalibrated without an approved calibration; downloaded from the garment view (`e2e/garment.spec.ts`)
+- [x] The part drawn on the person's own photo (position, size, turn); the photo stays in the browser, never uploaded
+- [ ] Registration MARKS in the margin: not built, see ADR 0072 step 4 (the margin has to stay material); the cut line is the reference instead
 - [ ] A real pair of jeans pressed sheet by sheet looks seamless (needs the owner)
 
 ## Papercraft: packaging templates (ADR 0071)
