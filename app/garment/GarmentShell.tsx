@@ -8,6 +8,8 @@ import {
   GARMENT_SIZES,
   MAX_SHEET_MM,
   checkSheetSeam,
+  checkTurnedSeam,
+  findFewestPresses,
   countGarment,
   countSizeRun,
   createSheetCuttingSvg,
@@ -30,6 +32,7 @@ import { WorkspaceHero, WorkspaceMetricCard, WorkspacePage, WorkspaceSurface, wo
 import { useT } from '../lib/i18n';
 import { readActiveCalibrationProfile } from '../lib/workspaceVault';
 import GarmentPhotoPanel from './GarmentPhotoPanel';
+import SheetPreview from './SheetPreview';
 import { labelAt, outlinePath, seamVerdict, stonesPath, viewBoxFor } from './garmentView';
 
 const PATTERNS: ReadonlyArray<{ id: SheetPattern; label: string }> = [
@@ -67,6 +70,8 @@ export default function GarmentShell() {
   const [ownW, setOwnW] = useState('');
   const [ownH, setOwnH] = useState('');
   const [mirrored, setMirrored] = useState(false);
+  const [turned, setTurned] = useState(false);
+  const [fewestNote, setFewestNote] = useState<{ from: number; to: number } | null>(null);
   const [calibrated, setCalibrated] = useState(false);
   const [quantities, setQuantities] = useState<Partial<Record<GarmentSize, number>>>({ M: 10 });
 
@@ -92,12 +97,13 @@ export default function GarmentShell() {
   const baseShape = getZoneShape(garmentId, activeZoneId, size);
   const shape = Number(ownW) > 0 && Number(ownH) > 0 ? shapeWithOwnMeasures(baseShape, Math.min(Number(ownW), 2000), Math.min(Number(ownH), 2000)) : baseShape;
 
-  const plainLayout = sheet ? layoutSheetsOnZone(shape, sheet, { offsetXMm: Math.min(offsetX, sheetW), offsetYMm: Math.min(offsetY, sheetH) }) : null;
+  const plainLayout = sheet ? layoutSheetsOnZone(shape, sheet, { offsetXMm: Math.min(offsetX, sheetW), offsetYMm: Math.min(offsetY, sheetH), turnAlternate: turned }) : null;
   // the other side of the garment: the finished layout seen in a mirror (counts are the same)
   const layout = plainLayout && mirrored ? mirrorLayout(plainLayout, shape.widthMm) : plainLayout;
   const seam = sheet ? checkSheetSeam(sheet) : null;
-  const garmentCount = sheet ? countGarment(garmentId, size, sheet) : null;
-  const run = sheet ? countSizeRun(garmentId, quantities, sheet) : null;
+  const turnedSeam = sheet && turned ? checkTurnedSeam(sheet) : null;
+  const garmentCount = sheet ? countGarment(garmentId, size, sheet, undefined, { turnAlternate: turned }) : null;
+  const run = sheet ? countSizeRun(garmentId, quantities, sheet, undefined, { turnAlternate: turned }) : null;
 
   const holeRadius = sheet ? getRecommendedHoleDiameter(sheet.stoneSize, sheet.materialProfileId) / 2 : 1.7;
   const box = viewBoxFor(shape.widthMm, shape.heightMm);
@@ -114,6 +120,16 @@ export default function GarmentShell() {
     a.download = sheetFileName(sheet, mirrored, !calibrated);
     a.click();
     URL.revokeObjectURL(url);
+  }
+
+  /** Moves the joins to where this part takes the fewest presses. */
+  function useFewestPresses() {
+    if (!sheet) return;
+    const now = layoutSheetsOnZone(shape, sheet, { offsetXMm: Math.min(offsetX, sheetW), offsetYMm: Math.min(offsetY, sheetH), turnAlternate: turned }).pressCount;
+    const best = findFewestPresses(shape, sheet, { turnAlternate: turned });
+    setOffsetX(best.offsetXMm);
+    setOffsetY(best.offsetYMm);
+    setFewestNote({ from: now, to: best.layout.pressCount });
   }
 
   function chooseGarment(id: GarmentId) {
@@ -213,6 +229,18 @@ export default function GarmentShell() {
                 {t('Move the joins down')}: {Math.round(offsetY)} mm
                 <input type="range" min={0} max={sheetH} step={5} value={Math.min(offsetY, sheetH)} onChange={(e) => setOffsetY(Number(e.target.value))} />
               </label>
+              <button type="button" onClick={useFewestPresses} disabled={!sheet} className="rounded-full border border-border bg-surface px-4 py-2 text-sm font-semibold text-ink-secondary hover:bg-surface-raised disabled:opacity-50">
+                {t('Find the fewest presses')}
+              </button>
+              {fewestNote ? (
+                <p role="status" className="text-xs leading-5 text-ink-muted" data-testid="fewest-note">
+                  {fewestNote.to < fewestNote.from ? t('The joins are moved: {to} presses instead of {from}.', fewestNote) : t('This is already the fewest presses for this part: {to}.', fewestNote)}
+                </p>
+              ) : null}
+              <label className="flex items-center gap-2 text-sm font-medium text-ink">
+                <input type="checkbox" checked={turned} onChange={(e) => setTurned(e.target.checked)} />
+                {t('Turn every second sheet half a turn')}
+              </label>
               <label className="flex items-center gap-2 text-sm font-medium text-ink">
                 <input type="checkbox" checked={mirrored} onChange={(e) => setMirrored(e.target.checked)} />
                 {t('The other side (mirror image)')}
@@ -272,6 +300,16 @@ export default function GarmentShell() {
                 </div>
               </WorkspaceSurface>
             ) : null}
+
+            {turnedSeam ? (
+              <p className={`rounded-2xl border px-4 py-3 text-sm ${turnedSeam.ok ? 'border-border/80 bg-surface text-ink-secondary' : 'border-warning-500/40 bg-warning-50 text-warning-700'}`} data-testid="turned-seam-text">
+                {turnedSeam.ok
+                  ? t('Turned sheets: every stone is a legal distance from the next across a join (shortest {mm} mm).', { mm: turnedSeam.minAcrossMm.toFixed(2) })
+                  : t('Turned sheets: some stones come too close across a join (shortest {mm} mm). Do not turn the sheets, or change the sheet.', { mm: turnedSeam.minAcrossMm.toFixed(2) })}
+              </p>
+            ) : null}
+
+            {sheet ? <SheetPreview sheet={sheet} turnAlternate={turned} /> : null}
 
             {sheet ? (
               <WorkspaceSurface className="flex flex-col gap-2 p-5">

@@ -35,3 +35,25 @@ test('the garment view lays numbered sheets over a jeans leg and counts the ston
   await expect(page.getByRole('combobox', { name: 'Part of the garment' })).toHaveValue('pocket-cascade');
   expect(errors).toEqual([]);
 });
+
+test('the fewest presses, the sheets turned and the 3 x 3 preview', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto('/garment/');
+  await page.getByRole('combobox', { name: 'Part of the garment' }).selectOption('front-leg');
+
+  // the sheets side by side: nine of them, with the joins marked
+  const preview = page.getByTestId('sheet-preview');
+  await expect(preview).toBeVisible();
+  await expect(preview.locator('line')).toHaveCount(4);
+
+  // the joins move to where the part takes the fewest presses, and the page says what it found
+  await page.getByRole('button', { name: 'Find the fewest presses' }).click();
+  await expect(page.getByTestId('fewest-note')).toContainText('presses');
+
+  // every second sheet turned: the joins with a turned copy are checked and the page says so
+  await page.getByLabel('Turn every second sheet half a turn').check();
+  await expect(page.getByTestId('turned-seam-text')).toContainText('legal distance');
+  await page.getByLabel('Turn every second sheet half a turn').uncheck();
+  await expect(page.getByTestId('turned-seam-text')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

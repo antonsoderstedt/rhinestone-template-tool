@@ -94,6 +94,18 @@ describe('POST /api/track/event', () => {
     expect((await handleTrack(post('/api/track/event', 'x'.repeat(20_000)), env(db), fetch, now)).status).toBe(413);
   });
 
+  it('refuses events from a person who has already stored the most a minute allows, and counts only their own last minute', async () => {
+    const good = { name: 'page_view', path: '/' };
+    const busy = fakeDb({ first: (q) => (q.includes('COUNT(*) AS n FROM events WHERE user') ? { n: 299 } : null) });
+    expect((await handleTrack(post('/api/track/event', { events: [good] }), env(busy.db), fetch, now)).status).toBe(200);
+    const over = fakeDb({ first: (q) => (q.includes('COUNT(*) AS n FROM events WHERE user') ? { n: 299 } : null) });
+    const refused = await handleTrack(post('/api/track/event', { events: [good, good] }), env(over.db), fetch, now);
+    expect(refused.status).toBe(429);
+    expect(inserts(over.calls)).toHaveLength(0);
+    const ask = over.calls.find((c) => c.query.includes('COUNT(*) AS n FROM events WHERE user'))!;
+    expect(ask.values).toEqual([await hashOwner('local-development'), '2026-11-27T09:59:00.000Z']);
+  });
+
   it('stores nothing when own events are switched off', async () => {
     const { db, calls } = fakeDb({ first: (q) => (q.includes('site_settings') ? { value: JSON.stringify({ ...DEFAULT_TRACKING, ownEvents: false, gtmId: 'GTM-ABC123' }) } : null) });
     const response = await handleTrack(post('/api/track/event', { events: [{ name: 'page_view', path: '/' }] }), env(db), fetch, now);

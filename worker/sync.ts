@@ -17,6 +17,8 @@ const KIND_SET: ReadonlySet<string> = new Set(SYNC_KINDS);
 const ID_PATTERN = /^[A-Za-z0-9._:~-]{1,160}$/;
 const CHUNK_CHARS = 300_000;
 const MAX_BODY_CHARS = 30_000_000;
+/** A device whose clock runs ahead would win every conflict for ever: a time further ahead than this is replaced by the server's time. */
+const MAX_CLOCK_AHEAD_MS = 5 * 60_000;
 
 let schemaReady = false;
 
@@ -49,7 +51,7 @@ export function chunkText(text: string, size = CHUNK_CHARS): string[] {
   return parts;
 }
 
-export async function handleSync(request: Request, env: SyncEnv, fetcher: typeof fetch = fetch): Promise<Response> {
+export async function handleSync(request: Request, env: SyncEnv, fetcher: typeof fetch = fetch, now: () => string = () => new Date().toISOString()): Promise<Response> {
   const access = await checkAccess(request, env, fetcher);
   if (!access.ok) return json({ error: access.message }, access.status);
   const owner = access.owner;
@@ -77,8 +79,10 @@ export async function handleSync(request: Request, env: SyncEnv, fetcher: typeof
     }
 
     if (request.method === 'PUT') {
-      const updatedAt = url.searchParams.get('updatedAt');
-      if (!isTimestamp(updatedAt)) return json({ error: 'Bad updatedAt.' }, 400);
+      const asked = url.searchParams.get('updatedAt');
+      if (!isTimestamp(asked)) return json({ error: 'Bad updatedAt.' }, 400);
+      const serverTime = now();
+      const updatedAt = Date.parse(asked) > Date.parse(serverTime) + MAX_CLOCK_AHEAD_MS ? serverTime : asked;
       const deleted = url.searchParams.get('deleted') === '1';
       // The workspace settings, the language and the unit exist once and are never deleted.
       if (deleted && kind === 'settings' && ['workspace', 'language', 'unit'].includes(id)) return json({ error: 'This item cannot be deleted.' }, 400);

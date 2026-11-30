@@ -28,6 +28,8 @@ const DAY_MS = 86_400_000;
 const PRUNE_EVERY_MS = 60 * 60 * 1000;
 const CONFIG_TTL_MS = 30_000;
 const SETTINGS_KEY = 'tracking';
+/** One person cannot store more than this many events a minute (a browser sends a handful: a loop or a script would send thousands). */
+const MAX_EVENTS_PER_MINUTE = 300;
 
 let schemaReady = false;
 let lastPrune = 0;
@@ -109,6 +111,8 @@ export async function handleTrack(request: Request, env: SyncEnv, fetcher: typeo
     if (!config.ownEvents || events.length === 0) return json({ ok: true, stored: 0 });
 
     const user = await hashOwner(access.owner);
+    const recent = await db.prepare('SELECT COUNT(*) AS n FROM events WHERE user = ? AND ts >= ?').bind(user, new Date(nowMs - 60_000).toISOString()).first<Count>();
+    if ((recent?.n ?? 0) + events.length > MAX_EVENTS_PER_MINUTE) return json({ error: 'Too many events.' }, 429);
     await db.batch(
       events.map((e) =>
         db

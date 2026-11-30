@@ -822,3 +822,15 @@ These must hold across all phases:
 - [x] Solid artwork is one clean outline row and an evenly spread honeycomb inside, also round holes; the spread of closest-neighbour distances is smaller and more stones sit in a honeycomb than with the old onion rows (`tests/relaxFill.test.ts`, on the owner's lips artwork)
 - [x] Nothing closer than the material allows, deterministic, cuttable on a heart, a badge and rings
 - [ ] The owner looks at a few of their own artworks (script lettering, thin parts) and says whether the fill is right
+
+## Ops and press planning (ADR 0074)
+
+- [x] Every admin change is written to an audit log by the Worker, with who, what and when, and never the body; the log cannot be switched off or edited through the API (tests/workerAudit.test.ts)
+- [x] The audit log can be read in the admin panel under "Change log"
+- [x] A person can store at most 300 events a minute; more are refused with 429 (tests/workerTrack.test.ts)
+- [x] A sync time more than 5 minutes ahead of the server is replaced by the server's time (tests/workerSync.test.ts)
+- [x] Every page has an error page, and the root has a last-resort one and a not-found page (tests/errorBoundaries.test.ts)
+- [x] "Find the fewest presses" moves the joins to where the part takes the fewest presses, and is never worse than from the corner (tests/sheetPlacement.test.ts)
+- [x] Every second sheet can be turned half a turn, with the joins checked (tests/sheetPlacement.test.ts)
+- [x] A 3 x 3 preview of the sheet shows the joins (e2e/garment.spec.ts)
+

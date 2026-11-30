@@ -1,3 +1,5 @@
+import { checkAccess } from './access';
+import { auditDetail, handleAudit, isAuditable, recordAudit } from './audit';
 import { handleCatalog } from './catalog';
 import { handleLibrary } from './library';
 import { handleSiteMeta } from './siteMeta';
@@ -14,17 +16,29 @@ const TRACK_ADMIN_PATHS: ReadonlySet<string> = new Set(['/api/admin/tracking', '
  */
 const worker = {
   async fetch(request: Request, env: SyncEnv): Promise<Response> {
-    const { pathname } = new URL(request.url);
+    const url = new URL(request.url);
+    const { pathname } = url;
     try {
-      if (pathname.startsWith('/api/library/') || pathname.startsWith('/api/admin/library/')) return await handleLibrary(request, env);
-      if (pathname.startsWith('/api/site/') || pathname === '/api/admin/metadata') return await handleSiteMeta(request, env);
-      if (pathname.startsWith('/api/track/') || TRACK_ADMIN_PATHS.has(pathname)) return await handleTrack(request, env);
-      if (pathname.startsWith('/api/catalog/') || pathname.startsWith('/api/admin/')) return await handleCatalog(request, env);
-      return await handleSync(request, env);
+      const response = await route(request, env, pathname);
+      // every admin change that went through is written to the audit log (ADR 0074)
+      if (response.ok && isAuditable(request.method, pathname)) {
+        const access = await checkAccess(request, env);
+        if (access.ok) await recordAudit(env.DB, { ts: new Date().toISOString(), owner: access.owner, method: request.method, path: pathname, detail: auditDetail(url), status: response.status });
+      }
+      return response;
     } catch {
       return new Response(JSON.stringify({ error: 'The request failed.' }), { status: 500, headers: { 'content-type': 'application/json' } });
     }
   },
 };
+
+async function route(request: Request, env: SyncEnv, pathname: string): Promise<Response> {
+  if (pathname === '/api/admin/audit') return handleAudit(request, env);
+  if (pathname.startsWith('/api/library/') || pathname.startsWith('/api/admin/library/')) return handleLibrary(request, env);
+  if (pathname.startsWith('/api/site/') || pathname === '/api/admin/metadata') return handleSiteMeta(request, env);
+  if (pathname.startsWith('/api/track/') || TRACK_ADMIN_PATHS.has(pathname)) return handleTrack(request, env);
+  if (pathname.startsWith('/api/catalog/') || pathname.startsWith('/api/admin/')) return handleCatalog(request, env);
+  return handleSync(request, env);
+}
 
 export default worker;

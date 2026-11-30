@@ -1,6 +1,7 @@
 import type { Point } from '../types/index';
 import { getRecommendedHoleDiameter } from '../profiles/materialProfiles';
-import type { RepeatableSheet } from '../sheet/repeatableSheet';
+import { seamAcrossJoin, type RepeatableSheet } from '../sheet/repeatableSheet';
+import { getMinimumCenterDistance } from '../profiles/materialProfiles';
 import { classifyZonePoint, zoneClearances } from './fillZone';
 import { GARMENT_SIZES, getGarment, getZoneShape, type GarmentId, type GarmentSize, type ZoneShape } from './garments';
 
@@ -39,6 +40,11 @@ export interface SheetLayoutOptions {
   spareShare?: number;
   edgeClearanceMm?: number;
   avoidClearanceMm?: number;
+  /**
+   * Turn every second sheet half a turn (like a chessboard: the sheet is turned round, never over, so it is the same cut file). The joins then
+   * meet a turned copy, which `checkTurnedSeam` checks. Default false.
+   */
+  turnAlternate?: boolean;
 }
 
 export interface SheetLayout {
@@ -90,14 +96,16 @@ export function layoutSheetsOnZone(shape: ZoneShape, sheet: RepeatableSheet, opt
 
   let leftOutByEdge = 0;
   let leftOutByAvoid = 0;
+  const turned = options.turnAlternate === true;
   const found: Array<Omit<SheetPress, 'order'>> = [];
   for (let row = 0; row < rows; row++) {
     for (let column = 0; column < columns; column++) {
       const xMm = startX + column * w;
       const yMm = startY + row * h;
       const points: Point[] = [];
+      const turn = turned && (row + column) % 2 === 1;
       for (const p of sheet.points) {
-        const q = { x: xMm + p.x, y: yMm + p.y };
+        const q = turn ? { x: xMm + (w - p.x), y: yMm + (h - p.y) } : { x: xMm + p.x, y: yMm + p.y };
         // a quick reject: far outside the box round the zone
         if (q.x < -edge || q.y < -edge || q.x > shape.widthMm + edge || q.y > shape.heightMm + edge) continue;
         const verdict = classifyZonePoint(shape, q, edge, avoid);
@@ -117,6 +125,88 @@ export function layoutSheetsOnZone(shape: ZoneShape, sheet: RepeatableSheet, opt
   const totalStones = presses.reduce((sum, press) => sum + press.stoneCount, 0);
   const { stonesToBuy, packs } = packsFor(totalStones, options.spareShare);
   return { sheetWidthMm: w, sheetHeightMm: h, presses, pressCount: presses.length, columns, rows, totalStones, stonesToBuy, packs, stonesPerSheet: sheet.stoneCount, leftOutByEdge, leftOutByAvoid };
+}
+
+/** The sheet turned half a turn in its own plane: the same cut file, pressed the other way round. */
+export function turnSheet(sheet: RepeatableSheet): RepeatableSheet {
+  return { ...sheet, points: sheet.points.map((p) => ({ x: sheet.widthMm - p.x, y: sheet.heightMm - p.y })) };
+}
+
+export interface TurnedSeamCheck {
+  /** The shortest distance across a join between the sheet and a turned copy (right and below, either way round). */
+  minAcrossMm: number;
+  /** Whether no stone is closer to another across such a join than a stone can be cut. */
+  ok: boolean;
+}
+
+/** Checks the joins of a chessboard of sheets, every second one turned: each sheet meets a turned copy to its right and below it. */
+export function checkTurnedSeam(sheet: RepeatableSheet): TurnedSeamCheck {
+  const other = turnSheet(sheet);
+  const hole = getRecommendedHoleDiameter(sheet.stoneSize, sheet.materialProfileId);
+  const minCentre = getMinimumCenterDistance(hole / 2, hole / 2, sheet.materialProfileId);
+  const minAcrossMm = Math.min(
+    seamAcrossJoin(sheet, other, 'right'),
+    seamAcrossJoin(other, sheet, 'right'),
+    seamAcrossJoin(sheet, other, 'below'),
+    seamAcrossJoin(other, sheet, 'below'),
+  );
+  return { minAcrossMm, ok: minAcrossMm >= minCentre - 1e-6 };
+}
+
+/** The sheet pressed `columns` x `rows` times edge to edge, optionally every second one turned: the points only, for a quick preview. */
+export function tileSheetPoints(sheet: RepeatableSheet, columns: number, rows: number, turnAlternate = false): Point[] {
+  if (!Number.isInteger(columns) || !Number.isInteger(rows) || columns < 1 || rows < 1 || columns * rows > 100) {
+    throw new Error(`tileSheetPoints: columns and rows must be whole numbers of at least 1 (at most 100 sheets in all), got ${columns} x ${rows}.`);
+  }
+  const turnedPoints = turnAlternate ? turnSheet(sheet).points : sheet.points;
+  const out: Point[] = [];
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < columns; c++) {
+      const source = (r + c) % 2 === 1 ? turnedPoints : sheet.points;
+      for (const p of source) out.push({ x: c * sheet.widthMm + p.x, y: r * sheet.heightMm + p.y });
+    }
+  }
+  return out;
+}
+
+export interface FewestPresses {
+  offsetXMm: number;
+  offsetYMm: number;
+  layout: SheetLayout;
+  /** How many positions of the sheet grid were tried. */
+  tried: number;
+}
+
+/** A press that uses less than this share of the sheet is a sliver: a whole press for a few stones. */
+const SLIVER_SHARE = 0.1;
+
+/**
+ * Looks for where to put the joins so the part takes the fewest presses: the fewest sheets, then the fewest slivers (a press for only a few
+ * stones), then the smallest offset, so the answer is always the same. Tries a coarse grid of positions, then a finer one round the best.
+ */
+export function findFewestPresses(shape: ZoneShape, sheet: RepeatableSheet, options: Omit<SheetLayoutOptions, 'offsetXMm' | 'offsetYMm'> = {}): FewestPresses {
+  const score = (l: SheetLayout) => [l.pressCount, l.presses.filter((p) => p.fillShare < SLIVER_SHARE).length] as const;
+  const rounded = (v: number) => Math.round(v * 10) / 10;
+  const found: { best: FewestPresses | null; tried: number } = { best: null, tried: 0 };
+  const consider = (offsetXMm: number, offsetYMm: number) => {
+    const x = rounded(Math.min(sheet.widthMm, Math.max(0, offsetXMm)));
+    const y = rounded(Math.min(sheet.heightMm, Math.max(0, offsetYMm)));
+    found.tried++;
+    const layout = layoutSheetsOnZone(shape, sheet, { ...options, offsetXMm: x, offsetYMm: y });
+    const current = found.best;
+    if (current) {
+      const [a1, a2] = score(layout);
+      const [b1, b2] = score(current.layout);
+      if (!(a1 < b1 || (a1 === b1 && a2 < b2))) return;
+    }
+    found.best = { offsetXMm: x, offsetYMm: y, layout, tried: 0 };
+  };
+  const coarseX = sheet.widthMm / 6;
+  const coarseY = sheet.heightMm / 6;
+  for (let j = 0; j <= 6; j++) for (let i = 0; i <= 6; i++) consider(i * coarseX, j * coarseY);
+  const centre = found.best!;
+  for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) if (i !== 0 || j !== 0) consider(centre.offsetXMm + (i * coarseX) / 4, centre.offsetYMm + (j * coarseY) / 4);
+  return { ...found.best!, tried: found.tried };
 }
 
 /** How many of each zone one garment has (a pair of jeans has two back pockets and two legs). The waistband is one. */
