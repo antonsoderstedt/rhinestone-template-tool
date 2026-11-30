@@ -4,7 +4,7 @@ import { STONE_COLOUR_PRESETS } from '../stoneColours';
 import { DotsPicture } from './TextStyleGallery';
 import type { TextThumbnail } from '../textStyleThumbnails';
 import { AlertTriangle, Info } from 'lucide-react';
-import type { StoneSizeId } from '@/src/lib/rhinestone-engine/index';
+import { STONE_SIZES_SMALL_TO_LARGE, type StoneSizeId } from '@/src/lib/rhinestone-engine/index';
 import type { ArtworkLook } from '@/src/lib/rhinestone-engine/index';
 import { ARTWORK_LOOKS, type ArtworkInfo } from '../artworkGeneration';
 import NumericInput from './NumericInput';
@@ -24,6 +24,9 @@ export function ArtworkLookControl({
   onRowCountChange,
   exactSpacing = false,
   onExactSpacingChange,
+  stoneSize,
+  edgeStoneSize = null,
+  onEdgeStoneSizeChange,
   thumbnails,
 }: {
   /** The artwork in each look, as stones. */
@@ -35,6 +38,11 @@ export function ArtworkLookControl({
   /** Solid look only: keep to the chosen spacing. */
   exactSpacing?: boolean;
   onExactSpacingChange?: (exact: boolean) => void;
+  /** The chosen stone size: with two sizes it fills the inside. */
+  stoneSize?: StoneSizeId;
+  /** Solid look with two sizes: the smaller stone along the edge; null = one size. */
+  edgeStoneSize?: StoneSizeId | null;
+  onEdgeStoneSizeChange?: (size: StoneSizeId | null) => void;
 }) {
   const t = useT();
   const current = ARTWORK_LOOKS.find((option) => option.look === look)!;
@@ -60,6 +68,37 @@ export function ArtworkLookControl({
         ))}
       </div>
       <p className="text-xs text-ink-muted">{current.help}</p>
+      {look === 'solid' && stoneSize && onEdgeStoneSizeChange && (() => {
+        const smaller = STONE_SIZES_SMALL_TO_LARGE.slice(0, STONE_SIZES_SMALL_TO_LARGE.indexOf(stoneSize));
+        if (smaller.length === 0) return null;
+        // two steps smaller by default (SS10 gets SS6 along the edge), as far down as there is
+        const suggested = smaller[Math.max(0, smaller.length - 2)]!;
+        const active = edgeStoneSize !== null && smaller.includes(edgeStoneSize) ? edgeStoneSize : null;
+        return (
+          <div className="space-y-1.5" data-testid="two-sizes">
+            <label className="flex items-start gap-2 text-sm text-ink-secondary">
+              <input type="checkbox" checked={active !== null} onChange={(event) => onEdgeStoneSizeChange(event.target.checked ? suggested : null)} className="mt-0.5 h-3.5 w-3.5 rounded" />
+              <span>
+                {t('Smaller stones along the edge')}
+                <span className="block text-xs text-ink-muted">{t('Small stones follow the outline and fill the thin parts; the stone size below fills the inside.')}</span>
+              </span>
+            </label>
+            {active !== null && (
+              <label className="flex items-center gap-2 pl-5 text-sm text-ink-secondary">
+                {t('Edge stones')}
+                <select
+                  aria-label={t('Edge stones')}
+                  value={active}
+                  onChange={(event) => onEdgeStoneSizeChange(event.target.value as StoneSizeId)}
+                  className="rounded-md border border-[var(--studio-border-strong)] bg-[var(--studio-well)] px-2 py-1 text-sm text-[var(--studio-ink)]"
+                >
+                  {smaller.map((size) => <option key={size} value={size}>{size}</option>)}
+                </select>
+              </label>
+            )}
+          </div>
+        );
+      })()}
       {look === 'solid' && onExactSpacingChange && (
         <label className="flex items-start gap-2 text-sm text-ink-secondary">
           <input type="checkbox" checked={exactSpacing} onChange={(event) => onExactSpacingChange(event.target.checked)} className="mt-0.5 h-3.5 w-3.5 rounded" />

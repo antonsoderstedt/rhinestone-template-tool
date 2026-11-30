@@ -295,4 +295,25 @@ describe('Project format — serializeRhinestoneProject', () => {
     const parsed = parseRhinestoneProject(json);
     expect(parsed).toEqual(project);
   });
+
+  it('keeps the two-size and exact-spacing settings of artwork, and refuses an edge stone that is not a stone size', () => {
+    const state = (extra: Record<string, unknown>) => JSON.stringify({
+      schemaVersion: 1,
+      savedAt: '2026-07-30T12:00:00.000Z',
+      projectName: 'Two sizes',
+      generatorState: {
+        generatorId: 'svg-upload', uploadedSvgText: '<svg xmlns="http://www.w3.org/2000/svg"/>', stoneSize: 'SS10', includeGuideBox: false, includeLabels: false, paddingMm: 5,
+        targetWidthMm: 100, targetHeightMm: 50, preserveAspectRatio: true, coverageMode: 'fill', densityPreset: 'standard', customSpacingMm: 4,
+        cleanupEnabled: true, cleanupSimplify: true, cleanupSimplifyTol: 0.5, cleanupRemoveTiny: false, cleanupMinLength: 2, cleanupRemoveDups: true, cleanupDupTol: 0.1,
+        fillMode: 'fill', fillPattern: 'grid', placementPattern: 'default', ...extra,
+      },
+    });
+    const parsed = parseRhinestoneProject(state({ edgeStoneSize: 'SS6', exactSpacing: true }));
+    expect(parsed.generatorState).toMatchObject({ edgeStoneSize: 'SS6', exactSpacing: true });
+    // saved as null (one size): stays null; an older file without the setting has none
+    expect(parseRhinestoneProject(state({ edgeStoneSize: null })).generatorState).toMatchObject({ edgeStoneSize: null });
+    expect((parseRhinestoneProject(state({})).generatorState as { edgeStoneSize?: unknown }).edgeStoneSize).toBeUndefined();
+    expect(() => parseRhinestoneProject(state({ edgeStoneSize: 'SS99' }))).toThrow(/edgeStoneSize/);
+    expect(() => parseRhinestoneProject(state({ exactSpacing: 'yes' }))).toThrow(/exactSpacing/);
+  });
 });

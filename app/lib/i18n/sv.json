@@ -2140,5 +2140,8 @@
   "{n} stones selected": "{n} stenar markerade",
   "Made {width} mm wide so the detail is wider than a {size} stone. Change the size below if you like.": "Gjord {width} mm bred så att detaljerna blir bredare än en {size}-sten. Ändra storleken nedan om du vill.",
   "This artwork is too fine for the stone you had chosen, so {size} stones are used at {width} mm. Change them below if you like.": "Den här bilden är för fin för stenen du hade valt, så {size}-stenar används vid {width} mm. Ändra dem nedan om du vill.",
-  "As big as the mat takes ({width} mm), and still too fine for {size} stones: some detail is lost.": "Så stor som mattan tar ({width} mm), och fortfarande för fin för {size}-stenar: en del detaljer går förlorade."
+  "As big as the mat takes ({width} mm), and still too fine for {size} stones: some detail is lost.": "Så stor som mattan tar ({width} mm), och fortfarande för fin för {size}-stenar: en del detaljer går förlorade.",
+  "Smaller stones along the edge": "Mindre stenar längs kanten",
+  "Small stones follow the outline and fill the thin parts; the stone size below fills the inside.": "Små stenar följer konturen och fyller de smala delarna; stenstorleken nedan fyller insidan.",
+  "Edge stones": "Kantstenar"
 }

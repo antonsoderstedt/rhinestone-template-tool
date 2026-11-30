@@ -33,4 +33,4 @@ A stronger honeycomb pull (weight 2) and 100 rounds ordered more but opened hole
 ## Not built, on purpose
 
 **Several stone sizes in one design** (for example SS6 along the edge and SS10 inside). It would help: small stones follow a thin outline and a corner, large ones fill the middle, which is how many commercial templates look. The data model allows it (every stone has its own size and hole diameter),
-but the layout, the relaxation and the collision rules all assume one hole size, and the cutting file needs a clearance per pair of sizes. It is a feature of its own, proposed as the next step for the fill.
+but the layout, the relaxation and the collision rules all assume one hole size, and the cutting file needs a clearance per pair of sizes. It was built the same day: see ADR 0076.

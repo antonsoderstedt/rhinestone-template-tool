@@ -836,6 +836,8 @@ export default function EditorShell() {
             imageThreshold: project.generatorState.imageThreshold ?? 128,
             imageDetail: project.generatorState.imageDetail ?? 128,
             imageInvert: project.generatorState.imageInvert ?? false,
+            exactSpacing: project.generatorState.exactSpacing ?? false,
+            edgeStoneSize: project.generatorState.edgeStoneSize ?? null,
             cleanupEnabled: project.generatorState.cleanupEnabled,
             cleanupSimplify: project.generatorState.cleanupSimplify,
             cleanupSimplifyTol: project.generatorState.cleanupSimplifyTol,

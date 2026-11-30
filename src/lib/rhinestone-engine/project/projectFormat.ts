@@ -137,6 +137,10 @@ export interface SvgUploadProjectState {
   imageThreshold?: number;
   imageDetail?: number;
   imageInvert?: boolean;
+  /** Solid look: keep to the chosen spacing (ADR 0073). */
+  exactSpacing?: boolean;
+  /** Solid look with two stone sizes: the smaller stone along the edge; `stoneSize` fills the inside (ADR 0076). */
+  edgeStoneSize?: StoneSizeId | null;
   cleanupEnabled: boolean;
   cleanupSimplify: boolean;
   cleanupSimplifyTol: number;
@@ -553,6 +557,8 @@ function validateSvgUpload(s: UnknownRecord): SvgUploadProjectState {
     imageThreshold: s.imageThreshold === undefined ? undefined : requireFiniteNumber(s, 'imageThreshold', ctx),
     imageDetail: s.imageDetail === undefined ? undefined : requireFiniteNumber(s, 'imageDetail', ctx),
     imageInvert: s.imageInvert === undefined ? undefined : requireBoolean(s, 'imageInvert', ctx),
+    exactSpacing: s.exactSpacing === undefined ? undefined : requireBoolean(s, 'exactSpacing', ctx),
+    edgeStoneSize: s.edgeStoneSize === undefined ? undefined : s.edgeStoneSize === null ? null : requireEnum<StoneSizeId>(s, 'edgeStoneSize', ctx, VALID_STONE_SIZES),
     cleanupEnabled: requireBoolean(s, 'cleanupEnabled', ctx),
     cleanupSimplify: requireBoolean(s, 'cleanupSimplify', ctx),
     cleanupSimplifyTol: requireFiniteNumber(s, 'cleanupSimplifyTol', ctx),

@@ -16,8 +16,9 @@ import { getDensitySpacing, type DensityPreset } from '../spacing/density';
 import { buildArtworkLayers, type PlacedShape, type ArtworkLayer, type ArtworkLayers, type BuildLayersOptions } from './layers';
 import { buildRegionField, emptyMask, type RegionField } from './regionField';
 import { analyseFeasibility, type FeasibilityReport } from './feasibility';
-import { layoutRows, type StoneKind } from './rowsLayout';
+import { layoutRows, type PlacedStone, type StoneKind } from './rowsLayout';
 import { relaxFill } from './relax';
+import { layoutMixedSolid } from './mixedFill';
 
 export type ArtworkLook = 'outline' | 'rows' | 'solid';
 
@@ -47,6 +48,11 @@ export interface CreateArtworkTemplateOptions {
   overhang?: boolean;
   /** Solid look: keep to the chosen spacing instead of spreading the stones up to 10 % further apart to even out the fill (ADR 0073). */
   exactSpacing?: boolean;
+  /**
+   * Solid look with two stone sizes: this smaller stone goes along the edge and `stoneSize` (the larger) fills the inside (ADR 0076). Ignored for the other
+   * looks, and when it is not smaller than `stoneSize`.
+   */
+  edgeStoneSize?: StoneSizeId;
   grid?: BuildLayersOptions['grid'];
   /** Also work out whether the artwork is fine enough for the stones (costs about 0.1 s). */
   analyse?: boolean;
@@ -73,28 +79,29 @@ export interface ArtworkTemplateResult {
 const SOLID_EDGE_ROWS = 1;
 
 class Occupancy {
-  private readonly buckets = new Map<string, Array<[number, number]>>();
-  constructor(private readonly size: number) {}
+  private readonly buckets = new Map<string, Array<[number, number, number]>>();
+  constructor(private readonly size: number, private readonly materialProfileId?: string) {}
   private key(x: number, y: number) {
     return `${Math.floor(x / this.size)},${Math.floor(y / this.size)}`;
   }
-  clear(x: number, y: number, minDistance: number): boolean {
+  /** Whether a stone of this hole radius can go here: no stone of the same layer or another is closer than the material allows for the two sizes. */
+  clear(x: number, y: number, radius: number): boolean {
     const cx = Math.floor(x / this.size);
     const cy = Math.floor(y / this.size);
     for (let dy = -1; dy <= 1; dy++) {
       for (let dx = -1; dx <= 1; dx++) {
-        for (const [px, py] of this.buckets.get(`${cx + dx},${cy + dy}`) ?? []) {
-          if (Math.hypot(px - x, py - y) < minDistance) return false;
+        for (const [px, py, pr] of this.buckets.get(`${cx + dx},${cy + dy}`) ?? []) {
+          if (Math.hypot(px - x, py - y) < getMinimumCenterDistance(radius, pr, this.materialProfileId)) return false;
         }
       }
     }
     return true;
   }
-  add(x: number, y: number) {
+  add(x: number, y: number, radius: number) {
     const key = this.key(x, y);
     const list = this.buckets.get(key);
-    if (list) list.push([x, y]);
-    else this.buckets.set(key, [[x, y]]);
+    if (list) list.push([x, y, radius]);
+    else this.buckets.set(key, [[x, y, radius]]);
   }
 }
 
@@ -123,8 +130,19 @@ export function createArtworkTemplate(options: CreateArtworkTemplateOptions): Ar
   // Layers painted later are on top: they get their stones first, and lower layers give way where they meet.
   // Solid = every row, each following the outline of the one outside it (like the rings of an onion, which is how a commercial
   // template looks), and a lattice only for what the rows leave in the middle.
+  // two stone sizes (solid look only): the smaller one along the edge, the chosen one inside
+  const edgeSize = look === 'solid' && options.edgeStoneSize && getRecommendedHoleDiameter(options.edgeStoneSize, materialProfileId) < hole ? options.edgeStoneSize : null;
+  const edgeHole = edgeSize ? getRecommendedHoleDiameter(edgeSize, materialProfileId) : hole;
+  const edgeMinCentre = getMinimumCenterDistance(edgeHole / 2, edgeHole / 2, materialProfileId);
+  const edgePitch = !edgeSize
+    ? pitch
+    : options.densityPreset
+      ? Math.max(edgeMinCentre, getDensitySpacing({ stoneSize: edgeSize, materialProfileId, preset: options.densityPreset, customSpacingMm: options.customSpacingMm }).spacingMm)
+      : options.customSpacingMm !== undefined
+        ? Math.max(edgeMinCentre, options.customSpacingMm)
+        : getRecommendedCenterDistance(edgeSize, materialProfileId);
   const rows: number | 'all' = look === 'outline' ? 1 : look === 'solid' ? 'all' : Math.max(1, Math.floor(options.rowCount ?? 3));
-  const occupancy = new Occupancy(Math.max(minCentre, 1));
+  const occupancy = new Occupancy(Math.max(minCentre, getMinimumCenterDistance(edgeHole / 2, hole / 2, materialProfileId), 1), materialProfileId);
   const stones: Stone[] = [];
   const layerSummary: ArtworkTemplateResult['layers'] = built.layers.map((layer) => ({ colour: layer.colour, areaMm2: layer.areaMm2, role: layer.role, reason: layer.reason, stones: 0 }));
 
@@ -137,17 +155,29 @@ export function createArtworkTemplate(options: CreateArtworkTemplateOptions): Ar
     if (role === 'ignore') continue;
     const stoneColour = options.layerStoneColours?.[layer.colour] ?? (stoneLayerCount > 1 ? layer.colour : undefined);
     const field = buildRegionField(layer.mask);
-    const laidOut = layoutRows(field, { holeDiameterMm: hole, pitchMm: pitch, minCentreDistanceMm: minCentre, rows: look === 'solid' ? SOLID_EDGE_ROWS : rows, overhang: options.overhang ?? look === 'solid', fillRemainder: look === 'solid', latticeClearance: 0.92 });
-    const placed = look === 'solid' ? relaxFill(field, laidOut, { pitchMm: pitch, minCentreDistanceMm: minCentre, insetMm: hole / 2, ...(options.exactSpacing ? { spread: 1 } : {}) }) : laidOut;
+    const placed: Array<PlacedStone & { size?: 'edge' | 'inner' }> = edgeSize
+      ? layoutMixedSolid(field, {
+          edge: { holeDiameterMm: edgeHole, pitchMm: edgePitch, minCentreDistanceMm: edgeMinCentre },
+          inner: { holeDiameterMm: hole, pitchMm: pitch, minCentreDistanceMm: minCentre },
+          minCentreDistanceBetweenMm: getMinimumCenterDistance(edgeHole / 2, hole / 2, materialProfileId),
+          overhang: options.overhang ?? true,
+          exactSpacing: options.exactSpacing,
+        })
+      : look === 'solid'
+        ? relaxFill(field, layoutRows(field, { holeDiameterMm: hole, pitchMm: pitch, minCentreDistanceMm: minCentre, rows: SOLID_EDGE_ROWS, overhang: options.overhang ?? true, fillRemainder: true, latticeClearance: 0.92 }), { pitchMm: pitch, minCentreDistanceMm: minCentre, insetMm: hole / 2, ...(options.exactSpacing ? { spread: 1 } : {}) })
+        : layoutRows(field, { holeDiameterMm: hole, pitchMm: pitch, minCentreDistanceMm: minCentre, rows, overhang: options.overhang ?? false, fillRemainder: false, latticeClearance: 0.92 });
     for (const p of placed) {
-      if (!occupancy.clear(p.x, p.y, minCentre)) continue;
-      occupancy.add(p.x, p.y);
-      const kind: StoneKind = p.kind;
+      const small = p.size === 'edge';
+      const stoneHole = small ? edgeHole : hole;
+      if (!occupancy.clear(p.x, p.y, stoneHole / 2)) continue;
+      occupancy.add(p.x, p.y, stoneHole / 2);
+      // in a two-size fill the large stones are the fill, however their own first row was laid
+      const kind: StoneKind = p.size === 'inner' ? 'fill' : p.kind;
       stones.push({
         id: '',
         center: { x: p.x, y: p.y },
-        stoneSize,
-        holeDiameterMm: hole,
+        stoneSize: small ? edgeSize! : stoneSize,
+        holeDiameterMm: stoneHole,
         metadata: {
           layerColour: layer.colour,
           ...(stoneColour ? { stoneColour } : {}),
@@ -184,6 +214,7 @@ export function createArtworkTemplate(options: CreateArtworkTemplateOptions): Ar
       look,
       rows,
       stoneSize,
+      ...(edgeSize ? { edgeStoneSize: edgeSize } : {}),
       resolvedSpacingMm: pitch,
       materialProfileId: materialProfileId ?? 'magic-flock-cricut-maker',
       layerCount: built.layers.length,

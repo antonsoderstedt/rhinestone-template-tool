@@ -20,6 +20,19 @@ describe('test patch', () => {
     expect(measured.pitchMm).toBeLessThan(5);
   });
 
+  it('a design with two stone sizes is tested with the size that has most stones, at the spacing of those stones', () => {
+    const small = (x: number, y: number) => ({ center: { x, y }, holeDiameterMm: 2.54, stoneSize: 'SS6' });
+    // 12 small stones 3.5 mm apart, and 3 large ones far apart that must not set the spacing
+    const stones = [...Array.from({ length: 12 }, (_, i) => small(10 + i * 3.5, 10)), stone(10, 50), stone(30, 50), stone(50, 50)];
+    const measured = measureForTestPatch(stones)!;
+    expect(measured.stoneSize).toBe('SS6');
+    expect(measured.holeDiameterMm).toBeCloseTo(2.54);
+    expect(measured.pitchMm).toBeLessThan(4);
+    // on a tie the larger stone is chosen
+    const tie = [small(0, 0), small(4, 0), stone(0, 20), stone(5, 20)];
+    expect(measureForTestPatch(tie)!.stoneSize).toBe('SS10');
+  });
+
   it('never goes below what the material can be cut at, whatever the design does', () => {
     const crowded = [stone(0, 0), stone(1, 0), stone(2, 0), stone(3, 0)];
     const measured = measureForTestPatch(crowded)!;
