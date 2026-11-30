@@ -6,6 +6,7 @@ import StoneProfileControl from '../controls/StoneProfileControl';
 import DensityControl from '../controls/DensityControl';
 import PhysicalDimensionsControl from '../controls/PhysicalDimensionsControl';
 import NumericInput from '../controls/NumericInput';
+import { aspectRatioOf, linkedSize, sizeWhenLocking } from '../controls/linkedSize';
 import ShapeGalleryPicker from '../controls/ShapeGalleryPicker';
 import LibraryAssetPicker from '../controls/LibraryAssetPicker';
 import { useLookThumbnails } from '../useLookThumbnails';
@@ -21,6 +22,9 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
   // Why the last file was refused, shown under the file picker until a good file is loaded.
   const [uploadError, setUploadError] = useState<string | null>(null);
   const currentTemplateSize = state.template ? getTemplatePhysicalSize(state.template) : null;
+  // the artwork's own proportions, so that with the ratio locked a new width gives the matching height (and the other way round)
+  const sizes = { widthMm: svgTool.targetWidthMm, heightMm: svgTool.targetHeightMm };
+  const aspect = aspectRatioOf(artworkInfo?.feasibility, svgTool.targetWidthMm, svgTool.targetHeightMm);
   const scaledWidthMm = typeof svgTool.targetWidthMm === 'number'
     ? svgTool.targetWidthMm
     : currentTemplateSize?.widthMm ?? null;
@@ -159,9 +163,9 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
             widthMm={svgTool.targetWidthMm}
             heightMm={svgTool.targetHeightMm}
             preserveAspectRatio={svgTool.preserveAspectRatio}
-            onWidthChange={(val) => dispatch({ type: 'UPDATE_SVG_TOOL', updates: { targetWidthMm: val } })}
-            onHeightChange={(val) => dispatch({ type: 'UPDATE_SVG_TOOL', updates: { targetHeightMm: val } })}
-            onPreserveAspectRatioChange={(val) => dispatch({ type: 'UPDATE_SVG_TOOL', updates: { preserveAspectRatio: val } })}
+            onWidthChange={(val) => dispatch({ type: 'UPDATE_SVG_TOOL', updates: linkedSize('width', val, sizes, svgTool.preserveAspectRatio, aspect) })}
+            onHeightChange={(val) => dispatch({ type: 'UPDATE_SVG_TOOL', updates: linkedSize('height', val, sizes, svgTool.preserveAspectRatio, aspect) })}
+            onPreserveAspectRatioChange={(val) => dispatch({ type: 'UPDATE_SVG_TOOL', updates: val ? { preserveAspectRatio: true, ...sizeWhenLocking(sizes, aspect) } : { preserveAspectRatio: false } })}
           />
 
           {artworkInfo && (
