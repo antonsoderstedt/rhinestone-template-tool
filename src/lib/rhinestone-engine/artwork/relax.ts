@@ -14,6 +14,8 @@ import type { PlacedStone } from './rowsLayout';
 
 /** How much further than the pitch the stones push each other apart (the room that is left over is shared out). */
 const SPREAD = 1.1;
+/** How strongly the stones are pulled towards a honeycomb, compared with being pushed apart (ADR 0073, third round). */
+const SNAP_WEIGHT = 0.5;
 
 export interface RelaxOptions {
   /** The centre-to-centre distance the fill aims for (mm). */
@@ -112,10 +114,52 @@ function makeAllowed(field: RegionField, o: RelaxOptions): Allowed {
   };
 }
 
+/**
+ * A pull towards a honeycomb. Each stone reads the direction of the honeycomb round it from its neighbours (the phase of the sixfold
+ * angle sum), and every neighbour says where the stone would lie if the honeycomb were perfect: one `length` away from it, along the
+ * nearest of the six directions. The pull is the mean of those places minus where the stone is.
+ */
+function latticeSnap(pts: PlacedStone[], fixed: boolean[], buckets: Buckets, reach: number, length: number): { x: Float64Array; y: Float64Array } {
+  const x = new Float64Array(pts.length);
+  const y = new Float64Array(pts.length);
+  const SIXTH = Math.PI / 3;
+  for (let i = 0; i < pts.length; i++) {
+    if (fixed[i]) continue;
+    const p = pts[i]!;
+    const near: number[] = [];
+    buckets.near(p.x, p.y, reach, (j) => {
+      if (j !== i && Math.hypot(pts[j]!.x - p.x, pts[j]!.y - p.y) < reach) near.push(j);
+    });
+    if (near.length < 2) continue;
+    let re = 0;
+    let im = 0;
+    for (const j of near) {
+      const a = Math.atan2(pts[j]!.y - p.y, pts[j]!.x - p.x);
+      re += Math.cos(6 * a);
+      im += Math.sin(6 * a);
+    }
+    const theta = Math.atan2(im, re) / 6;
+    let tx = 0;
+    let ty = 0;
+    for (const j of near) {
+      const q = pts[j]!;
+      const a = Math.atan2(p.y - q.y, p.x - q.x);
+      const phi = theta + Math.round((a - theta) / SIXTH) * SIXTH;
+      tx += q.x + Math.cos(phi) * length - p.x;
+      ty += q.y + Math.sin(phi) * length - p.y;
+    }
+    x[i] = tx / near.length;
+    y[i] = ty / near.length;
+  }
+  return { x, y };
+}
+
 /** Pushes the free stones apart for a number of rounds; the fixed ones never move. */
 function push(field: RegionField, pts: PlacedStone[], fixed: boolean[], o: RelaxOptions, allowed: Allowed, rounds: number): void {
   // the stones are pushed apart a little further than the pitch, so room left over beside the edge row is shared by every row instead of left as an empty strip
   const reach = o.pitchMm * (o.spread ?? SPREAD);
+  // the honeycomb the stones are pulled towards has the chosen spacing, a little more where the stones may spread
+  const snapLength = o.pitchMm * (1 + ((o.spread ?? SPREAD) - 1) * 0.3);
   const h = field.cell;
   for (let round = 0; round < rounds; round++) {
     const buckets = build(pts, reach);
@@ -144,11 +188,13 @@ function push(field: RegionField, pts: PlacedStone[], fixed: boolean[], o: Relax
     // a round's step shrinks as the stones settle
     const gain = 0.5 * (1 - round / (rounds * 1.25));
     const cap = o.pitchMm * 0.3;
+    const snap = latticeSnap(pts, fixed, buckets, o.pitchMm * 1.35, snapLength);
+    const settle = 1 - round / (rounds * 1.25);
     for (let i = 0; i < pts.length; i++) {
       if (fixed[i]) continue;
       const p = pts[i]!;
-      let mx = fx[i]! * gain;
-      let my = fy[i]! * gain;
+      let mx = fx[i]! * gain + snap.x[i]! * SNAP_WEIGHT * settle;
+      let my = fy[i]! * gain + snap.y[i]! * SNAP_WEIGHT * settle;
       const m = Math.hypot(mx, my);
       if (m > cap) {
         mx = (mx / m) * cap;
