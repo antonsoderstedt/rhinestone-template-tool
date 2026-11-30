@@ -482,7 +482,7 @@ export default function DesignsPage() {
         title={t('Rename design')}
         label={t('Design name')}
         initialValue={renameTarget?.name ?? ''}
-        confirmLabel="Rename"
+        confirmLabel={t('Rename')}
         onSubmit={(value) => { void submitRename(value); }}
         onCancel={() => setRenameTarget(null)}
       />

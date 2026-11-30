@@ -66,6 +66,13 @@ const GarmentPreviewPanel = dynamic(() => import('../components/GarmentPreviewPa
 /** Deleting at least this many stones in one step shows an Undo toast (every delete does). */
 const DELETE_UNDO_THRESHOLD = 1;
 
+/** A cheap fingerprint of where the stones are: the same design gives the same text, an edit (almost certainly) another. */
+function designSignature(stones: ReadonlyArray<{ center: { x: number; y: number }; holeDiameterMm: number }>): string {
+  let sum = 0;
+  for (const s of stones) sum += s.center.x * 31 + s.center.y * 17 + s.holeDiameterMm * 7;
+  return `${stones.length}:${sum.toFixed(3)}`;
+}
+
 export default function EditorShell() {
   const t = useT();
   const { theme, toggleTheme } = useStudioTheme();
@@ -74,6 +81,8 @@ export default function EditorShell() {
   const [state, dispatch] = useReducer(editorReducer, DEFAULT_EDITOR_STATE);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const templateLibraryRepositoryRef = useRef<TemplateLibraryRepository | null>(null);
+  // What the design looked like when it was last saved to My Designs, so "New" only asks when there is something to lose.
+  const savedDesignSignatureRef = useRef<string | null>(null);
   const generationRequestRef = useRef(0);
   const lastSpacingAdjustmentCountRef = useRef<number | null>(null);
   const handledQueryRef = useRef<string | null>(null);
@@ -689,6 +698,14 @@ export default function EditorShell() {
   // ─── Topbar Actions ────────────────────────────────────────────────────────
 
   const handleNewProject = useCallback(() => {
+    const stones = effectiveTemplate?.stones ?? [];
+    const unsavedWork = stones.length > 0 && designSignature(stones) !== savedDesignSignatureRef.current;
+    if (!unsavedWork) {
+      // an empty design, or one that is saved as it is: nothing to lose, so no question
+      resetToNewProject();
+      setToast({ message: 'Started a new project.', tone: 'info' });
+      return;
+    }
     setPendingDialog({
       kind: 'new-project',
       title: 'Start a new project?',
@@ -696,7 +713,7 @@ export default function EditorShell() {
       confirmLabel: 'Start new project',
       icon: 'sparkles',
     });
-  }, []);
+  }, [effectiveTemplate, resetToNewProject]);
 
   const handleOpenProject = useCallback(() => {
     fileInputRef.current?.click();
@@ -1133,6 +1150,7 @@ export default function EditorShell() {
 
     await templateLibraryRepositoryRef.current.save(entry);
     setActiveLibraryTemplateId(entry.templateId);
+    savedDesignSignatureRef.current = designSignature(effectiveTemplate.stones);
     await refreshTemplateLibrary();
     setToast({ message: activeLibraryTemplateId ? 'Saved to My Designs.' : 'Saved to My Designs. Find it under Open or on the My Designs page.', tone: 'success' });
   }, [activeLibraryTemplateId, buildCurrentLibraryEntry, effectiveTemplate, refreshTemplateLibrary, state.projectName]);
@@ -1585,7 +1603,7 @@ export default function EditorShell() {
         open={Boolean(pendingGeneratorAction)}
         title={t('Regenerate from source settings?')}
         description={t('The current design is editable. Regenerating will replace your manual stone edits with a new generated baseline from the source panel.')}
-        confirmLabel="Regenerate and replace edits"
+        confirmLabel={t('Regenerate and replace edits')}
         onConfirm={() => applyPendingGeneratorAction('replace')}
         onCancel={() => applyPendingGeneratorAction('cancel')}
         tertiaryAction={{

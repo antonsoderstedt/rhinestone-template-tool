@@ -2173,5 +2173,6 @@
   "Template has no stones. At least one stone is required before exporting.": "Mallen har inga stenar. Minst en sten krävs innan du kan exportera.",
   "Create a design from a generator or add at least one stone to the template.": "Skapa en design med en generator eller lägg till minst en sten i mallen.",
   "Cut a calibration sheet and confirm the stone-to-hole fit before production use.": "Skär ett kalibreringsark och bekräfta att stenen passar i hålet innan produktion.",
-  "Open the setup workflow, approve the active calibration profile, and then export again.": "Öppna kalibreringsguiden, godkänn den aktiva kalibreringsprofilen och exportera sedan igen."
+  "Open the setup workflow, approve the active calibration profile, and then export again.": "Öppna kalibreringsguiden, godkänn den aktiva kalibreringsprofilen och exportera sedan igen.",
+  "Regenerate and replace edits": "Bygg om och ersätt ändringarna"
 }
