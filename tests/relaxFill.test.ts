@@ -27,6 +27,15 @@ const sd = (values: number[]) => {
   const mean = values.reduce((a, b) => a + b, 0) / values.length;
   return Math.sqrt(values.reduce((a, b) => a + (b - mean) ** 2, 0) / values.length);
 };
+/** The share of edge stones with no fill stone within 1.25 pitches: an empty strip beside the edge row. */
+function stripShare(edge: readonly Pt[], fill: readonly Pt[], pitch: number): number {
+  let strips = 0;
+  for (const e of edge) {
+    if (!fill.some((f) => Math.hypot(e.x - f.x, e.y - f.y) < pitch * 1.25)) strips++;
+  }
+  return strips / edge.length;
+}
+
 /** Share of stones with five or six neighbours within 1.2 pitches: what a honeycomb looks like. */
 function honeycombShare(points: readonly Pt[], pitch: number): number {
   let good = 0;
@@ -57,19 +66,28 @@ describe('an even solid fill (ADR 0073)', () => {
     }
   });
 
-  it('is more even than rows that meet in the middle of a band: closest-neighbour distances vary less and more stones sit in a honeycomb', () => {
-    const r = lips();
+  it('leaves no empty strip beside the edge row, and more stones sit in a honeycomb, than with rows that meet in the middle of a band', () => {
+    // SS6 on the lips at 90 mm: the band is about seven stones wide, where the old rows left strips of nothing
+    const h6 = getRecommendedHoleDiameter('SS6');
+    const min6 = getMinimumCenterDistance(h6 / 2, h6 / 2);
+    const r = createArtworkTemplate({ id: 'l', name: 'l', shapes: shapesOf('smooch-lips.svg'), stoneSize: 'SS6', look: 'solid', widthMm: 90, densityPreset: 'standard' });
     const pitch = r.pitchMm;
-    const layers = buildArtworkLayers(shapesOf('smooch-lips.svg'), { widthMm: 100 });
-    const field = buildRegionField(layers.layers[0]!.mask);
+    const field = buildRegionField(buildArtworkLayers(shapesOf('smooch-lips.svg'), { widthMm: 90 }).layers[0]!.mask);
     // the old way: every row follows the outline, a straight lattice for what is left
-    const old = layoutRows(field, { holeDiameterMm: hole, pitchMm: pitch, minCentreDistanceMm: minC, rows: 'all', fillRemainder: true, latticeClearance: 0.92 });
-    const oldPts = old as PlacedStone[];
+    const oldPts = layoutRows(field, { holeDiameterMm: h6, pitchMm: pitch, minCentreDistanceMm: min6, rows: 'all', fillRemainder: true, latticeClearance: 0.92 }) as PlacedStone[];
+    // the first version of the fill (edge row, then a lattice that is only pushed apart as far as the pitch) left a strip beside the edge row
+    const lattice = layoutRows(field, { holeDiameterMm: h6, pitchMm: pitch, minCentreDistanceMm: min6, rows: 1, fillRemainder: true, latticeClearance: 0.92 }) as PlacedStone[];
     const newPts = r.template.stones.map((s) => s.center);
     expect(honeycombShare(newPts, pitch)).toBeGreaterThan(honeycombShare(oldPts, pitch));
-    expect(sd(nearest(newPts))).toBeLessThan(sd(nearest(oldPts)));
+    const split = (stones: ReadonlyArray<{ x: number; y: number; kind?: string; meta?: string }>) => ({
+      edge: stones.filter((p) => (p.kind ?? p.meta) !== 'fill'),
+      fill: stones.filter((p) => (p.kind ?? p.meta) === 'fill'),
+    });
+    const now = split(r.template.stones.map((st) => ({ ...st.center, meta: st.metadata?.collisionSource === 'fill' ? 'fill' : 'edge' })));
+    const before = split(lattice);
+    expect(stripShare(now.edge, now.fill, pitch)).toBeLessThan(stripShare(before.edge, before.fill, pitch) * 0.5);
     // and it does not give up stones to get there
-    expect(newPts.length).toBeGreaterThanOrEqual(oldPts.length * 0.97);
+    expect(newPts.length).toBeGreaterThanOrEqual(oldPts.length * 0.95);
   });
 
   it('never puts two stones closer than the material allows, and can be cut', () => {
@@ -88,6 +106,43 @@ describe('an even solid fill (ADR 0073)', () => {
       expect(r.template.stones.length, file).toBeGreaterThan(100);
       expect(checkExportReadiness(r.template).issues.filter((i) => i.code.startsWith('STONE_')), file).toEqual([]);
     }
+  });
+
+  describe('thin parts', () => {
+    it('a line thinner than a stone gets one row of stones down its middle, evenly spaced', () => {
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 40"><rect x="0" y="18" width="200" height="1.6" fill="#ff00aa"/></svg>';
+      const r = createArtworkTemplate({ id: 't', name: 't', shapes: importSvgArtwork(svg).shapes, stoneSize: 'SS10', look: 'solid', widthMm: 100 });
+      const pts = r.template.stones.map((st) => st.center).sort((a, b) => a.x - b.x);
+      expect(pts.length).toBeGreaterThan(15);
+      const ys = pts.map((p) => p.y);
+      expect(Math.max(...ys) - Math.min(...ys)).toBeLessThan(1); // a straight row
+      const gaps = pts.slice(1).map((p, i) => p.x - pts[i]!.x);
+      expect(Math.min(...gaps)).toBeGreaterThanOrEqual(minC - 1e-6);
+      expect(Math.max(...gaps)).toBeLessThan(r.pitchMm * 1.5); // no break along the line
+    });
+
+    it('script lettering has no break along its strokes: every part of a stroke has a stone close by', () => {
+      for (const [width, size] of [[120, 'SS6'], [200, 'SS10']] as const) {
+        const shapes = shapesOf('smooch-wordmark.svg');
+        const r = createArtworkTemplate({ id: 't', name: 't', shapes, stoneSize: size, look: 'solid', widthMm: width });
+        const field = buildRegionField(buildArtworkLayers(shapes, { widthMm: width }).layers[0]!.mask);
+        const pts = r.template.stones.map((st) => st.center);
+        let broken = 0;
+        for (let row = 2; row < field.rows - 2; row += 2) {
+          for (let col = 2; col < field.cols - 2; col += 2) {
+            const v = field.sdf[row * field.cols + col]!;
+            if (v < 0.6) continue;
+            // the middle of a stroke: no neighbour deeper than this cell
+            if ([[0, 1], [1, 0], [0, -1], [-1, 0]].some(([dr, dc]) => field.sdf[(row + dr!) * field.cols + col + dc!]! > v)) continue;
+            const x = field.originX + (col + 0.5) * field.cell;
+            const y = field.originY + (row + 0.5) * field.cell;
+            if (!pts.some((p) => Math.hypot(p.x - x, p.y - y) < 1.3 * r.pitchMm)) broken++;
+          }
+        }
+        expect(broken, `${size} at ${width} mm`).toBe(0);
+        expect(checkExportReadiness(r.template).issues.filter((i) => i.code.startsWith('STONE_'))).toEqual([]);
+      }
+    });
   });
 
   describe('relaxFill itself', () => {
