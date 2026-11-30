@@ -75,7 +75,7 @@ describe('createArtworkTemplate', () => {
         expect(codes.filter((c) => c.startsWith('STONE_')), `${file} ${look}`).toEqual([]);
       }
     }
-  });
+  }, 30_000); // six layouts and checks of 200 mm artwork: about 2 s here, over 5 s on a busy CI machine
 
   it('more rows means more stones, solid the most', () => {
     const counts = (['outline', 'rows', 'solid'] as const).map((look) => make('smooch-lips.svg', look).template.stones.length);
