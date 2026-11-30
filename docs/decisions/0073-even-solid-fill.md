@@ -47,3 +47,20 @@ Tried and dropped: a pull towards the middle of the two neighbours along a strok
 
 The spread of 1.1 means the stones can sit up to 10 % further apart than the spacing chosen. Some users want exactly the chosen spacing, so the solid look has a checkbox, "Keep the exact spacing" (`exactSpacing` on `createArtworkTemplate`, `spread: 1` on `relaxFill`). It is off by default. With it on, no stone is pushed further from another than the pitch, so the fill is a little denser and the empty strip beside the edge row can come back. The hard floor (no stone closer than the material allows) is the same either way.
 
+## Third round: a pull towards a honeycomb
+
+The owner looked at a heart-shaped band (SS6 and SS10) and said the fill was still not right. Measured, the spacing was fine (the nearest neighbour is within 3 % of the pitch)
+but the stones did not sit like a honeycomb: 35 % (SS6) and 51 % (SS10) of them had neighbours that were not at sixty-degree angles, which shows as rows that run into each other.
+
+`relaxFill` now adds a second force next to the push: each free stone reads the direction of the honeycomb round it (the phase of the sixfold sum of the angles to its neighbours
+within 1.35 pitches), and each neighbour says where the stone would lie if the honeycomb were perfect (one spacing away, along the nearest of the six directions). The pull is the mean
+of those places, at half the weight of the push (`SNAP_WEIGHT`), fading as the stones settle. Measured on the heart band, the badly ordered share fell to 12 % (SS6) and 22 % (SS10); on the solid
+heart from 12.8 % to 6.0 %.
+
+The price: a few more small empty places (stones within 0.72 pitches of nothing: 1 % to 3 % of the area on SS6, 2 % to 4 % on SS10) and about 3 % fewer stones on the band, because a straighter honeycomb
+leaves room where a crowded one squeezed a stone in. A stronger pull ordered more but opened more holes (weight 2: 10 % badly ordered, 6 % holes on SS6), so 0.5 is the balance. A polishing round with
+the pull off ordered nothing and filled nothing, and an adapted scale or a lower hole threshold made no measurable difference; none of them are kept.
+
+What is still not perfect, and cannot be in general: a band whose width is not a whole number of rows has to put the extra room somewhere, and where a row has to end (a dislocation in the honeycomb) a stone has
+a neighbour too few or too many. Wider areas come out better than bands three to five stones wide.
+

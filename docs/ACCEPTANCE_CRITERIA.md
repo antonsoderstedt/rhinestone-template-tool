@@ -834,3 +834,9 @@ These must hold across all phases:
 - [x] Every second sheet can be turned half a turn, with the joins checked (tests/sheetPlacement.test.ts)
 - [x] A 3 x 3 preview of the sheet shows the joins (e2e/garment.spec.ts)
 
+## Artwork: a honeycomb pull (ADR 0073, third round)
+
+- [x] On a heart-shaped band of SS6 and SS10 stones fewer than 30 % of the stones are badly ordered (measured 12 % and 22 %; 35 % and 51 % before), and every stone can be cut (tests/relaxFill.test.ts)
+- [x] On a solid shape the fill is at least 25 % less badly ordered than the lattice it started from (tests/relaxFill.test.ts)
+- [ ] Looked at by the owner on their own artwork
+
