@@ -18,7 +18,8 @@ test('a solid fill with two stone sizes puts small stones along the edge and exp
 
   // one size to begin with
   const radii = async () => new Set(await page.locator('main svg circle').evaluateAll((circles) => circles.map((c) => c.getAttribute('r'))));
-  expect((await radii()).size).toBe(1);
+  await expect.poll(async () => (await radii()).size, { timeout: 30_000 }).toBe(1);
+  await expect(page.getByRole('button', { name: 'Solid' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Solid' }).click();
   await page.getByLabel('Smaller stones along the edge').check();

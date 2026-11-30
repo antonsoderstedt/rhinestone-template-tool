@@ -24,7 +24,7 @@ export function TemplateImportToolProperties({ state, dispatch }: ToolProperties
           updates: {
             pendingSvgText: null,
             pendingFileName: fileName,
-            importError: 'No identifiable stones found. Use SVG Convert Shape if this file contains artwork rather than a rhinestone template.',
+            importError: 'No identifiable stones found. Use Artwork if this file contains artwork rather than a rhinestone template.',
             importSummary: null,
           },
         });
@@ -84,7 +84,7 @@ export function TemplateImportToolProperties({ state, dispatch }: ToolProperties
   return (
     <div className="space-y-4">
       <div className="rounded-xl border border-info-500/30 bg-info-50 px-3 py-3 text-xs text-info-600">
-        {t('Imports circles already positioned as stones. For a logo or ordinary vector shape, choose SVG Convert Shape instead.')}
+        {t('Imports circles already positioned as stones. For a logo or ordinary vector shape, choose Artwork instead.')}
       </div>
 
       <label className="flex flex-col gap-1.5">

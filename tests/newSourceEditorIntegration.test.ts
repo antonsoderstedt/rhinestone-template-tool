@@ -232,7 +232,7 @@ describe('main editor integration — existing template import', () => {
     );
     expect(html).toContain('Template Import');
     expect(html).toContain('Import stones to canvas');
-    expect(html).toContain('SVG Convert Shape');
+    expect(html).toContain('Artwork');
   });
 
   it('preserves imported diameter, color, position, ID, and deterministic template identity', () => {

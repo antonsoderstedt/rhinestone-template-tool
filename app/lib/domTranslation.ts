@@ -41,6 +41,12 @@ export const SENTENCE_PATTERNS: ReadonlyArray<{ pattern: RegExp; to: (m: RegExpE
   { pattern: /^(\d+) days? ago$/, to: (m) => `för ${m[1]} dagar sedan` },
   { pattern: /^(\d+) stones$/, to: (m) => `${m[1]} stenar` },
   { pattern: /^(\d+) stone$/, to: () => '1 sten' },
+  { pattern: /^(.+) \((.+)\) requires physical calibration before production use\. Cut a calibration sheet first\.$/, to: (m) => `${m[1]} (${m[2]}) kräver fysisk kalibrering innan produktion. Skär ett kalibreringsark först.` },
+  { pattern: /^(.+) requires an approved calibration profile before production export\.$/, to: (m) => `${m[1]} kräver en godkänd kalibreringsprofil innan produktionsexport.` },
+  { pattern: /^Estimated output: ([\d.]+) × ([\d.]+) mm, (\d+) stone\(s\)\. Values are provisional until calibrated\.$/, to: (m) => `Beräknad storlek: ${m[1]} × ${m[2]} mm, ${m[3]} sten(ar). Värdena är preliminära tills kalibrering är gjord.` },
+  { pattern: /^(SS\d+): the standard value for this material \(([\d.]+) mm\)\. Not measured on yours; a test patch is worth cutting\.$/, to: (m) => `${m[1]}: standardvärdet för det här materialet (${m[2]} mm). Inte uppmätt på ditt; en testbit är värd att skära.` },
+  { pattern: /^(SS\d+): measured on your material \(([\d.]+) mm\), in "(.+)"\.$/, to: (m) => `${m[1]}: uppmätt på ditt material (${m[2]} mm), i "${m[3]}".` },
+  { pattern: /^(SS\d+): only a starting value\. Calibrate it before you cut for real\.$/, to: (m) => `${m[1]}: bara ett startvärde. Kalibrera det innan du skär på riktigt.` },
 ];
 
 /** The text with its surrounding whitespace kept, translated when the whole trimmed text is a known string. */

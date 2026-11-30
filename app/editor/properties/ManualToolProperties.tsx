@@ -171,17 +171,17 @@ export function ManualToolProperties({ state, dispatch }: ToolPropertiesProps) {
 
       <div className="rounded-xl border border-border bg-surface-sunken px-3 py-3 text-xs text-ink-muted">
         {manualTool.interactionMode === 'erase'
-          ? 'Erase mode removes stones directly under the cursor path without switching to Select.'
-          : `Draw mode uses about ${recommendedDrawSpacingMm.toFixed(1)} mm center-to-center spacing for ${manualTool.addStoneSize}. Smart assist can search about ${manualTool.assistBrushSizeMm.toFixed(1)} mm for a better spot.`}
+          ? t('Erase mode removes stones directly under the cursor path without switching to Select.')
+          : t('Draw mode uses about {spacing} mm center-to-center spacing for {size}. Smart assist can search about {brush} mm for a better spot.', { spacing: recommendedDrawSpacingMm.toFixed(1), size: manualTool.addStoneSize, brush: manualTool.assistBrushSizeMm.toFixed(1) })}
       </div>
       
       <div className="pt-4 border-t border-border space-y-2">
         <p className="text-xs text-ink-secondary">{t('Keyboard shortcuts:')}</p>
         <ul className="text-xs text-ink-muted space-y-1">
-          <li>• Place mode: click one stone or drag a line</li>
-          <li>• Erase mode: click or drag to remove stones</li>
-          <li>• Move whole design selects everything and switches to Select</li>
-          <li>• Ctrl/Cmd + wheel zooms · wheel pans the canvas</li>
+          <li>• {t('Place mode: click one stone or drag a line')}</li>
+          <li>• {t('Erase mode: click or drag to remove stones')}</li>
+          <li>• {t('Move whole design selects everything and switches to Select')}</li>
+          <li>• {t('Ctrl/Cmd + wheel zooms · wheel pans the canvas')}</li>
         </ul>
       </div>
     </div>

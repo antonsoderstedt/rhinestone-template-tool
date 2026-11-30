@@ -84,7 +84,7 @@ export function RhinestoneFontToolProperties({ state, dispatch, outlineFontStatu
         </select>
         {calibration && (
           <span className="text-xs text-ink-muted">
-            Hole size for this stone: {calibration.diameterMm} mm
+            {t('Hole size for this stone: {mm} mm', { mm: calibration.diameterMm })}
           </span>
         )}
         {selectedFontDefinition.limitations && selectedFontDefinition.limitations.length > 0 && (

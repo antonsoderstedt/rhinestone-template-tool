@@ -73,7 +73,7 @@ export function SvgAlphabetToolProperties({ state, dispatch, outlineFontStatus }
         </select>
         {calibration && (
           <span className="text-xs text-ink-muted">
-            Hole size for this stone: {calibration.diameterMm} mm
+            {t('Hole size for this stone: {mm} mm', { mm: calibration.diameterMm })}
           </span>
         )}
         {selectedAlphabet.limitations && selectedAlphabet.limitations.length > 0 && (
