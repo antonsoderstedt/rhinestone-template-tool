@@ -840,3 +840,11 @@ These must hold across all phases:
 - [x] On a solid shape the fill is at least 25 % less badly ordered than the lattice it started from (tests/relaxFill.test.ts)
 - [ ] Looked at by the owner on their own artwork
 
+## Auto size and studio fixes (ADR 0075)
+
+- [x] An uploaded SVG or picture is sized by the tool so its detail is wider than the stone: robust artwork keeps 100 mm, a script wordmark grows, a stone that cannot fit gives way to a smaller one, and the panel says why (tests/autoSize.test.ts, verified in the browser)
+- [x] With Lock ratio on, changing the width changes the height and the other way round (tests/linkedSize.test.ts, verified in the browser)
+- [x] The export dialog shows the file name box at full width and a preview in which the stones can be seen (tests/exportPreview.test.ts)
+- [x] A Swedish reader's studio hydrates without error; the status bar and the selection texts are Swedish
+- [ ] Several stone sizes in one design: not built (ADR 0075)
+

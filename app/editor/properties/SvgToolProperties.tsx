@@ -6,6 +6,8 @@ import StoneProfileControl from '../controls/StoneProfileControl';
 import DensityControl from '../controls/DensityControl';
 import PhysicalDimensionsControl from '../controls/PhysicalDimensionsControl';
 import NumericInput from '../controls/NumericInput';
+import { sizingForImage, sizingForSvg, type UploadSizing } from '../autoSizeUpload';
+import { aspectRatioOf, linkedSize, sizeWhenLocking } from '../controls/linkedSize';
 import ShapeGalleryPicker from '../controls/ShapeGalleryPicker';
 import LibraryAssetPicker from '../controls/LibraryAssetPicker';
 import { useLookThumbnails } from '../useLookThumbnails';
@@ -20,7 +22,12 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
   const lookThumbnails = useLookThumbnails(svgTool);
   // Why the last file was refused, shown under the file picker until a good file is loaded.
   const [uploadError, setUploadError] = useState<string | null>(null);
+  // What the tool decided about the size of the file that was just chosen, shown under the size boxes.
+  const [autoSizeNote, setAutoSizeNote] = useState<UploadSizing['size'] | null>(null);
   const currentTemplateSize = state.template ? getTemplatePhysicalSize(state.template) : null;
+  // the artwork's own proportions, so that with the ratio locked a new width gives the matching height (and the other way round)
+  const sizes = { widthMm: svgTool.targetWidthMm, heightMm: svgTool.targetHeightMm };
+  const aspect = aspectRatioOf(artworkInfo?.feasibility, svgTool.targetWidthMm, svgTool.targetHeightMm);
   const scaledWidthMm = typeof svgTool.targetWidthMm === 'number'
     ? svgTool.targetWidthMm
     : currentTemplateSize?.widthMm ?? null;
@@ -63,17 +70,26 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
             imageFileName: null,
           },
         });
+        // the size that looks best with this stone, instead of a fixed 100 mm (ADR 0075)
+        const sized = sizingForSvg(svgText, svgTool.stoneSize);
+        setAutoSizeNote(sized?.size ?? null);
+        if (sized) dispatch({ type: 'UPDATE_SVG_TOOL', updates: sized.updates });
       } else {
         setUploadError(null);
+        const dataUrl = reader.result as string;
         dispatch({
           type: 'UPDATE_SVG_TOOL',
           updates: {
             assetKind: 'image',
-            uploadedImageDataUrl: reader.result as string,
+            uploadedImageDataUrl: dataUrl,
             imageFileName: file.name,
             uploadedSvgText: null,
             svgFileName: null,
           },
+        });
+        void sizingForImage(dataUrl, svgTool).then((sized) => {
+          setAutoSizeNote(sized?.size ?? null);
+          if (sized) dispatch({ type: 'UPDATE_SVG_TOOL', updates: sized.updates });
         });
       }
     };
@@ -155,13 +171,20 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
               {t('Scaled to {width} × {height} mm — change below. Stone count: {count}.', { width: scaledWidthMm.toFixed(1), height: scaledHeightMm.toFixed(1), count: scaledStoneCount ?? 0 })}
             </p>
           )}
+          {autoSizeNote && autoSizeNote.reason !== 'default' && (
+            <p className="rounded-xl border border-info-500/30 bg-info-500/10 px-3 py-2 text-xs text-info-700" data-testid="auto-size-note">
+              {autoSizeNote.reason === 'grown' && t('Made {width} mm wide so the detail is wider than a {size} stone. Change the size below if you like.', { width: Math.round(autoSizeNote.widthMm), size: autoSizeNote.stoneSize })}
+              {autoSizeNote.reason === 'smaller-stone' && t('This artwork is too fine for the stone you had chosen, so {size} stones are used at {width} mm. Change them below if you like.', { size: autoSizeNote.stoneSize, width: Math.round(autoSizeNote.widthMm) })}
+              {autoSizeNote.reason === 'limit' && t('As big as the mat takes ({width} mm), and still too fine for {size} stones: some detail is lost.', { width: Math.round(autoSizeNote.widthMm), size: autoSizeNote.stoneSize })}
+            </p>
+          )}
           <PhysicalDimensionsControl
             widthMm={svgTool.targetWidthMm}
             heightMm={svgTool.targetHeightMm}
             preserveAspectRatio={svgTool.preserveAspectRatio}
-            onWidthChange={(val) => dispatch({ type: 'UPDATE_SVG_TOOL', updates: { targetWidthMm: val } })}
-            onHeightChange={(val) => dispatch({ type: 'UPDATE_SVG_TOOL', updates: { targetHeightMm: val } })}
-            onPreserveAspectRatioChange={(val) => dispatch({ type: 'UPDATE_SVG_TOOL', updates: { preserveAspectRatio: val } })}
+            onWidthChange={(val) => dispatch({ type: 'UPDATE_SVG_TOOL', updates: linkedSize('width', val, sizes, svgTool.preserveAspectRatio, aspect) })}
+            onHeightChange={(val) => dispatch({ type: 'UPDATE_SVG_TOOL', updates: linkedSize('height', val, sizes, svgTool.preserveAspectRatio, aspect) })}
+            onPreserveAspectRatioChange={(val) => dispatch({ type: 'UPDATE_SVG_TOOL', updates: val ? { preserveAspectRatio: true, ...sizeWhenLocking(sizes, aspect) } : { preserveAspectRatio: false } })}
           />
 
           {artworkInfo && (

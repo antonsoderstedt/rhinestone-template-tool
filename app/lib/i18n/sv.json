@@ -2127,5 +2127,18 @@
   "This is already the fewest presses for this part: {to}.": "Det här är redan det minsta antalet pressningar för delen: {to}.",
   "Turn every second sheet half a turn": "Vänd vartannat ark ett halvt varv",
   "Turned sheets: every stone is a legal distance from the next across a join (shortest {mm} mm).": "Vända ark: varje sten ligger på ett tillåtet avstånd från nästa över en skarv (kortast {mm} mm).",
-  "Turned sheets: some stones come too close across a join (shortest {mm} mm). Do not turn the sheets, or change the sheet.": "Vända ark: vissa stenar kommer för nära varandra över en skarv (kortast {mm} mm). Vänd inte arken, eller ändra arket."
+  "Turned sheets: some stones come too close across a join (shortest {mm} mm). Do not turn the sheets, or change the sheet.": "Vända ark: vissa stenar kommer för nära varandra över en skarv (kortast {mm} mm). Vänd inte arken, eller ändra arket.",
+  "Autosaved {time}": "Autosparad {time}",
+  "{n} stone": "{n} sten",
+  "{n} error": "{n} fel",
+  "{n} errors": "{n} fel",
+  "{n} warning": "{n} varning",
+  "{n} warnings": "{n} varningar",
+  "Click to place {size} stone": "Klicka för att lägga en {size}-sten",
+  "Snap: {mm} mm grid": "Fäst mot: {mm} mm rutnät",
+  "{n} stone selected": "{n} sten markerad",
+  "{n} stones selected": "{n} stenar markerade",
+  "Made {width} mm wide so the detail is wider than a {size} stone. Change the size below if you like.": "Gjord {width} mm bred så att detaljerna blir bredare än en {size}-sten. Ändra storleken nedan om du vill.",
+  "This artwork is too fine for the stone you had chosen, so {size} stones are used at {width} mm. Change them below if you like.": "Den här bilden är för fin för stenen du hade valt, så {size}-stenar används vid {width} mm. Ändra dem nedan om du vill.",
+  "As big as the mat takes ({width} mm), and still too fine for {size} stones: some detail is lost.": "Så stor som mattan tar ({width} mm), och fortfarande för fin för {size}-stenar: en del detaljer går förlorade."
 }

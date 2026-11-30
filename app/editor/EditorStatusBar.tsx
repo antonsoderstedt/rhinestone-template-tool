@@ -47,8 +47,8 @@ export default function EditorStatusBar({
   const stoneCount = template?.stones.length ?? 0;
   const statusCopy = getEditableStatusCopy(isEditable);
   const autosaveLabel = autosaveUpdatedAt
-    ? `Autosaved ${new Date(autosaveUpdatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
-    : 'Autosave on';
+    ? t('Autosaved {time}', { time: new Date(autosaveUpdatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) })
+    : t('Autosave on');
   
   const physicalSize = template && template.stones.length > 0
     ? (() => {
@@ -62,11 +62,11 @@ export default function EditorStatusBar({
     : exportReady
     ? 'Ready to export'
     : exportErrorCount > 0
-      ? `${exportErrorCount} error${exportErrorCount !== 1 ? 's' : ''}`
+      ? (exportErrorCount === 1 ? t('{n} error', { n: exportErrorCount }) : t('{n} errors', { n: exportErrorCount }))
       : needsCalibration
         ? 'Needs calibration'
       : template
-        ? `${exportWarningCount} warning${exportWarningCount !== 1 ? 's' : ''}`
+        ? (exportWarningCount === 1 ? t('{n} warning', { n: exportWarningCount }) : t('{n} warnings', { n: exportWarningCount }))
         : 'No template';
 
   const workflowToneClass = !template
@@ -84,7 +84,7 @@ export default function EditorStatusBar({
   return (
     <footer tabIndex={isMobile ? 0 : undefined} aria-label={t('Design status')} className="flex flex-wrap items-center justify-between gap-3 max-lg:flex-nowrap max-lg:overflow-x-auto max-lg:whitespace-nowrap max-lg:px-3 border-t border-[var(--studio-border)] bg-[var(--studio-well)] px-4 py-1.5 text-xs text-[var(--studio-ink-muted)]">
       <div className="flex flex-wrap items-center gap-3 max-lg:shrink-0 max-lg:flex-nowrap">
-        <span className="font-medium">{stoneCount} stone{stoneCount !== 1 && 's'}</span>
+        <span className="font-medium">{stoneCount === 1 ? t('{n} stone', { n: stoneCount }) : t('{n} stones', { n: stoneCount })}</span>
         <span className="font-mono">{physicalSize}</span>
         {spacingAdjustmentNote && (
           <span className="rounded-full border border-warning-500/30 bg-warning-50 px-2.5 py-1 font-medium text-warning-700">

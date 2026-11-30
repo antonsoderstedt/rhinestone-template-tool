@@ -1496,7 +1496,7 @@ export default function EditorShell() {
 
   if (autosaveDecision === 'deciding') {
     return (
-      <div data-theme={theme} className="flex h-full min-h-0 flex-1 items-center justify-center bg-[var(--studio-bg)] text-sm text-[var(--studio-ink-muted)]">
+      <div data-theme={theme} suppressHydrationWarning className="flex h-full min-h-0 flex-1 items-center justify-center bg-[var(--studio-bg)] text-sm text-[var(--studio-ink-muted)]">
         {t('Loading your workspace…')}
       </div>
     );

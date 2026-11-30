@@ -8,7 +8,7 @@ import dynamic from 'next/dynamic';
  */
 const PapercraftShell = dynamic(() => import('./PapercraftShell'), {
   ssr: false,
-  loading: () => <div className="flex min-h-full flex-1 items-center justify-center bg-surface text-sm text-ink-secondary">Loading Papercraft Studio…</div>,
+  loading: () => <div suppressHydrationWarning className="flex min-h-full flex-1 items-center justify-center bg-surface text-sm text-ink-secondary">Loading Papercraft Studio…</div>,
 });
 
 export default function PapercraftLoader() {

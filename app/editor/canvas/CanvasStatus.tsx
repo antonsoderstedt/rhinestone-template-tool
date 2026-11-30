@@ -30,9 +30,9 @@ export function CanvasStatus({ state, stoneCount, hoverPosition, hoverSuggestedF
     {/* Manual Tool Status */}
     {state.activeTool === 'manual' && (
       <div className="absolute bottom-3 left-3 max-w-[calc(100%-6rem)] rounded-md border border-[var(--studio-border)] bg-[var(--studio-well)]/90 px-3 py-2 text-xs text-[var(--studio-ink-muted)] shadow-sm backdrop-blur-sm lg:bottom-4 lg:left-4">
-        <div>Click to place {state.manualTool.addStoneSize} stone</div>
+        <div>{t('Click to place {size} stone', { size: state.manualTool.addStoneSize })}</div>
         {state.manualTool.snapToGrid && (
-          <div className="mt-1 text-[var(--studio-ink-muted)]">Snap: {state.manualTool.gridSnapSize}mm grid</div>
+          <div className="mt-1 text-[var(--studio-ink-muted)]">{t('Snap: {mm} mm grid', { mm: state.manualTool.gridSnapSize })}</div>
         )}
         {hoverPosition && (
           <div className="mt-1 font-mono tabular-nums text-[var(--studio-ink-muted)]">
@@ -48,7 +48,7 @@ export function CanvasStatus({ state, stoneCount, hoverPosition, hoverSuggestedF
     {/* Select Tool Status */}
     {state.activeTool === 'select' && state.selectedStoneIds.size > 0 && (
       <div className="absolute bottom-3 left-3 max-w-[calc(100%-6rem)] rounded-md border border-[var(--studio-border)] bg-[var(--studio-well)]/90 px-3 py-2 text-xs text-[var(--studio-ink-muted)] shadow-sm backdrop-blur-sm lg:bottom-4 lg:left-4">
-        {state.selectedStoneIds.size} stone{state.selectedStoneIds.size > 1 ? 's' : ''} selected
+        {state.selectedStoneIds.size === 1 ? t('{n} stone selected', { n: 1 }) : t('{n} stones selected', { n: state.selectedStoneIds.size })}
         <div className="mt-1 text-[var(--studio-ink-muted)]">{t('Delete or drag to move')}</div>
       </div>
     )}
