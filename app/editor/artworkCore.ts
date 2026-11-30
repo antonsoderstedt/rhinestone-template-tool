@@ -75,6 +75,7 @@ export function generateSvgArtwork(
     stoneSize: svgTool.stoneSize,
     look: overrides.look ?? lookFromCoverage(svgTool.coverageMode),
     rowCount: svgTool.contourSettings.rowCount,
+    exactSpacing: svgTool.exactSpacing,
     widthMm: typeof svgTool.targetWidthMm === 'number' ? svgTool.targetWidthMm : undefined,
     heightMm: typeof svgTool.targetHeightMm === 'number' ? svgTool.targetHeightMm : undefined,
     preserveAspectRatio: svgTool.preserveAspectRatio,

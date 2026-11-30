@@ -104,6 +104,8 @@ export interface SvgToolState {
   layerStoneColours: Record<string, string>;
   /** Show the artwork as drawn, faintly, behind the stones. A view setting: not part of the design, not saved. */
   showSourceBehind: boolean;
+  /** Solid look: keep to the chosen spacing instead of spreading the stones a little to even out the fill. */
+  exactSpacing: boolean;
 }
 
 // ─── Grid Tool State ──────────────────────────────────────────────────────────

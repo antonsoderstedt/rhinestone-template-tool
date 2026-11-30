@@ -123,6 +123,7 @@ export const DEFAULT_SVG_TOOL_STATE: SvgToolState = {
   layerRoles: {},
   layerStoneColours: {},
   showSourceBehind: false,
+  exactSpacing: false,
 };
 
 export const DEFAULT_GRID_TOOL_STATE: GridToolState = {

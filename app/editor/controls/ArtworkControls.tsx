@@ -22,6 +22,8 @@ export function ArtworkLookControl({
   rowCount,
   onLookChange,
   onRowCountChange,
+  exactSpacing = false,
+  onExactSpacingChange,
   thumbnails,
 }: {
   /** The artwork in each look, as stones. */
@@ -30,6 +32,9 @@ export function ArtworkLookControl({
   rowCount: number;
   onLookChange: (look: ArtworkLook) => void;
   onRowCountChange: (rows: number) => void;
+  /** Solid look only: keep to the chosen spacing. */
+  exactSpacing?: boolean;
+  onExactSpacingChange?: (exact: boolean) => void;
 }) {
   const t = useT();
   const current = ARTWORK_LOOKS.find((option) => option.look === look)!;
@@ -55,6 +60,15 @@ export function ArtworkLookControl({
         ))}
       </div>
       <p className="text-xs text-ink-muted">{current.help}</p>
+      {look === 'solid' && onExactSpacingChange && (
+        <label className="flex items-start gap-2 text-sm text-ink-secondary">
+          <input type="checkbox" checked={exactSpacing} onChange={(event) => onExactSpacingChange(event.target.checked)} className="mt-0.5 h-3.5 w-3.5 rounded" />
+          <span>
+            {t('Keep the exact spacing')}
+            <span className="block text-xs text-ink-muted">{t('Off: the stones are spread up to 10 % further apart where there is room, for an even fill.')}</span>
+          </span>
+        </label>
+      )}
       {look === 'rows' && (
         <NumericInput
           label={t('Rows')}

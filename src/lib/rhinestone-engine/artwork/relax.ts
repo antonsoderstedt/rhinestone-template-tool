@@ -24,6 +24,11 @@ export interface RelaxOptions {
   insetMm: number;
   /** Rounds of pushing per pass. Default 40. */
   iterations?: number;
+  /**
+   * How much further than the pitch the stones push each other apart, as a multiple of the pitch. Default 1.1 (the room left over beside the
+   * edge row is shared out). 1 keeps to the chosen spacing: no stone is pushed further from another than the pitch.
+   */
+  spread?: number;
 }
 
 /**
@@ -110,7 +115,7 @@ function makeAllowed(field: RegionField, o: RelaxOptions): Allowed {
 /** Pushes the free stones apart for a number of rounds; the fixed ones never move. */
 function push(field: RegionField, pts: PlacedStone[], fixed: boolean[], o: RelaxOptions, allowed: Allowed, rounds: number): void {
   // the stones are pushed apart a little further than the pitch, so room left over beside the edge row is shared by every row instead of left as an empty strip
-  const reach = o.pitchMm * SPREAD;
+  const reach = o.pitchMm * (o.spread ?? SPREAD);
   const h = field.cell;
   for (let round = 0; round < rounds; round++) {
     const buckets = build(pts, reach);
