@@ -846,5 +846,13 @@ These must hold across all phases:
 - [x] With Lock ratio on, changing the width changes the height and the other way round (tests/linkedSize.test.ts, verified in the browser)
 - [x] The export dialog shows the file name box at full width and a preview in which the stones can be seen (tests/exportPreview.test.ts)
 - [x] A Swedish reader's studio hydrates without error; the status bar and the selection texts are Swedish
-- [ ] Several stone sizes in one design: not built (ADR 0075)
+- [x] Several stone sizes in one design: see ADR 0076
+
+## Two stone sizes in one solid fill (ADR 0076)
+
+- [x] Solid look has "Smaller stones along the edge": the smaller stone along the outline and in thin parts, the chosen stone in clusters inside (tests/mixedFill.test.ts, e2e/rhinestone.spec.ts)
+- [x] No two stones closer than the material allows for their two sizes, and the export has no cutting problem (tests/mixedFill.test.ts)
+- [x] The exported SVG has both sizes with the hole of each; the setting is saved in the project file
+- [x] The test patch takes the size with most stones (tests/testPatch.test.ts)
+- [ ] Looked at by the owner on their own artwork
 

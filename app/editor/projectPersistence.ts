@@ -203,6 +203,8 @@ export function buildGeneratorStateFromEditorState(state: EditorState): Generato
         imageThreshold: state.svgTool.imageThreshold,
         imageDetail: state.svgTool.imageDetail,
         imageInvert: state.svgTool.imageInvert,
+        exactSpacing: state.svgTool.exactSpacing,
+        edgeStoneSize: state.svgTool.edgeStoneSize,
         cleanupEnabled: state.svgTool.cleanupEnabled,
         cleanupSimplify: state.svgTool.cleanupSimplify,
         cleanupSimplifyTol: state.svgTool.cleanupSimplifyTol,

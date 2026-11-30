@@ -106,6 +106,8 @@ export interface SvgToolState {
   showSourceBehind: boolean;
   /** Solid look: keep to the chosen spacing instead of spreading the stones a little to even out the fill. */
   exactSpacing: boolean;
+  /** Solid look with two sizes: the smaller stone along the edge (the chosen stone size fills the inside). null = one size. */
+  edgeStoneSize: StoneSizeId | null;
 }
 
 // ─── Grid Tool State ──────────────────────────────────────────────────────────

@@ -16,9 +16,14 @@ export function measureForTestPatch(
   stones: ReadonlyArray<{ center: { x: number; y: number }; holeDiameterMm: number; stoneSize: string }>,
 ): { holeDiameterMm: number; pitchMm: number; stoneSize: string } | null {
   if (stones.length === 0) return null;
+  // A design with two stone sizes is tested with the size that has most stones (the larger on a tie): a patch is one size, with the spacing of that size's stones.
+  const counts = new Map<string, number>();
+  for (const s of stones) counts.set(s.stoneSize, (counts.get(s.stoneSize) ?? 0) + 1);
+  const holeOf = (size: string) => stones.find((s) => s.stoneSize === size)!.holeDiameterMm;
+  const stoneSize = [...counts.keys()].sort((a, b) => counts.get(b)! - counts.get(a)! || holeOf(b) - holeOf(a))[0]!;
+  stones = stones.filter((s) => s.stoneSize === stoneSize);
   const holes = stones.map((s) => s.holeDiameterMm).sort((a, b) => a - b);
   const holeDiameterMm = holes[Math.floor(holes.length / 2)]!;
-  const stoneSize = stones[0]!.stoneSize;
 
   // Distance from each stone to its nearest neighbour (a sample of the design is enough). The tight spots are what a test
   // should prove, so take the 10th percentile rather than the typical distance.

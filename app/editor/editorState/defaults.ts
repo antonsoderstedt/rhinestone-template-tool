@@ -124,6 +124,7 @@ export const DEFAULT_SVG_TOOL_STATE: SvgToolState = {
   layerStoneColours: {},
   showSourceBehind: false,
   exactSpacing: false,
+  edgeStoneSize: null,
 };
 
 export const DEFAULT_GRID_TOOL_STATE: GridToolState = {
