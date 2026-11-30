@@ -816,3 +816,9 @@ These must hold across all phases:
 4. Collision detection is never disabled.
 5. All engine functions have corresponding unit tests.
 6. A new stone size can be added by adding one profile entry — no algorithm changes needed.
+
+## Artwork: an even solid fill (ADR 0073)
+
+- [x] Solid artwork is one clean outline row and an evenly spread honeycomb inside, also round holes; the spread of closest-neighbour distances is smaller and more stones sit in a honeycomb than with the old onion rows (`tests/relaxFill.test.ts`, on the owner's lips artwork)
+- [x] Nothing closer than the material allows, deterministic, cuttable on a heart, a badge and rings
+- [ ] The owner looks at a few of their own artworks (script lettering, thin parts) and says whether the fill is right
