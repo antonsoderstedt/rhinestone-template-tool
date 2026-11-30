@@ -60,6 +60,8 @@ test('upload a design to the library, hide it, and delete it', async ({ page }) 
   await page.getByRole('button', { name: /^Hide e2e.?upload/i }).click();
   await expect(page.getByRole('button', { name: /^Show e2e.?upload/i })).toBeVisible();
   await page.getByRole('button', { name: /^Show e2e.?upload/i }).click();
+  // wait until the showing has gone through (the button is Hide again) before deleting: the two requests must not overlap
+  await expect(page.getByRole('button', { name: /^Hide e2e.?upload/i })).toBeVisible();
   await page.getByRole('button', { name: /^Delete e2e.?upload/i }).click();
   await expect(page.getByLabel(/^Select e2e.?upload/i)).toBeHidden();
   expect((await page.request.get(`/api/library/file?kind=design&id=${uploaded.id}`)).status()).toBe(404);
