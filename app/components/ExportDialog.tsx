@@ -204,8 +204,7 @@ function ExportDialogContent({
                       className="mt-0.5"
                     />
                     <span>
-                      I understand this file uses unverified default hole sizes. It will be marked
-                      “uncalibrated” and saved as <code>-uncalibrated.svg</code>.
+                      {t('I understand this file uses unverified default hole sizes. It will be marked “uncalibrated” and saved as')} <code>-uncalibrated.svg</code>.
                     </span>
                   </label>
                 </>

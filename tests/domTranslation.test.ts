@@ -39,4 +39,13 @@ describe('translating text that is not written through t() (plan A9)', () => {
     expect(shouldSkip({ tagName: 'DIV', closest: () => null })).toBe(false);
     expect(shouldSkip(null)).toBe(true);
   });
+
+  it('translates the messages the engine and the calibration status make in English (Swedish mode showed them untranslated)', () => {
+    expect(translateExact('sv', 'Estimated output: 212.8 × 41.9 mm, 184 stone(s). Values are provisional until calibrated.')).toBe('Beräknad storlek: 212.8 × 41.9 mm, 184 sten(ar). Värdena är preliminära tills kalibrering är gjord.');
+    expect(translateExact('sv', 'SS10: the standard value for this material (3.43 mm). Not measured on yours; a test patch is worth cutting.')).toContain('standardvärdet');
+    expect(translateExact('sv', 'SS6: measured on your material (2.5 mm), in "My profile".')).toBe('SS6: uppmätt på ditt material (2.5 mm), i "My profile".');
+    expect(translateExact('sv', 'SS12: only a starting value. Calibrate it before you cut for real.')).toContain('startvärde');
+    expect(translateExact('sv', 'Fits a 12 × 12 in mat.')).toBe('Ryms på en 12 × 12 tum-matta.');
+  });
 });
+

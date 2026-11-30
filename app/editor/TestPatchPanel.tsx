@@ -47,7 +47,7 @@ export default function TestPatchPanel({
         {t('Cut a small test first')}
       </p>
       <p className="mt-1 leading-5 text-zinc-400">
-        {TEST_PATCH_COLUMNS} × {TEST_PATCH_ROWS} stones with the same hole size and spacing as this design. Cut it on a scrap of the material and press in a few stones before you cut the real thing.
+        {t('{columns} × {rows} stones with the same hole size and spacing as this design. Cut it on a scrap of the material and press in a few stones before you cut the real thing.', { columns: TEST_PATCH_COLUMNS, rows: TEST_PATCH_ROWS })}
       </p>
       <button
         type="button"

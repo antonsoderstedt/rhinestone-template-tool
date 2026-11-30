@@ -276,7 +276,7 @@ export function SelectToolProperties({ state, dispatch }: ToolPropertiesProps) {
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <label className="block text-xs font-medium text-ink-secondary">{t('Align')}</label>
-            {!actionState.canAlign && <span className="text-xs text-ink-muted">Select at least two stones</span>}
+            {!actionState.canAlign && <span className="text-xs text-ink-muted">{t('Select at least two stones')}</span>}
           </div>
           <div className="grid grid-cols-3 gap-1.5">
             <button onClick={() => dispatch({ type: 'ALIGN_STONES', stoneIds: Array.from(state.selectedStoneIds), direction: 'left' })} disabled={!actionState.canAlign} className="rounded-lg border border-border bg-surface-sunken px-2 py-2 text-xs text-ink transition hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-40" title={actionState.alignReason ?? 'Align selected stones to the left'}><MoveHorizontal className="mx-auto h-3.5 w-3.5 rotate-180" /></button>
@@ -338,9 +338,9 @@ export function SelectToolProperties({ state, dispatch }: ToolPropertiesProps) {
       <div className="pt-4 border-t border-border space-y-2">
         <p className="text-xs text-ink-secondary">{t('Keyboard shortcuts:')}</p>
         <ul className="text-xs text-ink-muted space-y-1">
-          <li>• Cmd/Ctrl+Z to undo</li>
-          <li>• Cmd/Ctrl+Shift+Z to redo</li>
-          <li>• Ctrl/Cmd + wheel zooms · wheel pans the canvas</li>
+          <li>• {t('Cmd/Ctrl+Z to undo')}</li>
+          <li>• {t('Cmd/Ctrl+Shift+Z to redo')}</li>
+          <li>• {t('Ctrl/Cmd + wheel zooms · wheel pans the canvas')}</li>
         </ul>
       </div>
     </div>

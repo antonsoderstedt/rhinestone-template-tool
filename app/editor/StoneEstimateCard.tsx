@@ -123,9 +123,9 @@ export default function StoneEstimateCard({ stones }: StoneEstimateCardProps) {
 
       <p className="text-xs leading-5 text-[var(--studio-ink-muted)]">
         {estimate.totalCost !== null
-          ? <>Total <strong className="text-[var(--studio-ink)]">{formatMoney(estimate.totalCost)}</strong>{estimate.costComplete ? '' : ' (only the sizes you gave a price)'}. </>
-          : 'Type what a pack costs to see the total. '}
-        A gross is {STONES_PER_GROSS} stones. Spare covers stones you drop or set wrong.
+          ? <>{t('Total')} <strong className="text-[var(--studio-ink)]">{formatMoney(estimate.totalCost)}</strong>{estimate.costComplete ? '' : ` ${t('(only the sizes you gave a price)')}`}. </>
+          : `${t('Type what a pack costs to see the total.')} `}
+        {t('A gross is {n} stones. Spare covers stones you drop or set wrong.', { n: STONES_PER_GROSS })}
       </p>
     </div>
   );
