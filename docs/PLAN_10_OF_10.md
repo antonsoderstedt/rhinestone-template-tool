@@ -1,0 +1,163 @@
+# Rhinestone studio: improvement plan (towards 10/10)
+
+**Language of this file:** English, so any AI or developer can continue. The owner speaks Swedish: **always reply to the owner in Swedish.**
+**Created:** 2026-11-30. **How to use it:** work top to bottom inside a phase; tick the box when the item is merged AND its acceptance criteria hold; add a line with the PR number. Do not tick from memory: check the running app (this repo's docs have lagged the code before).
+
+**Older plans that overlap (read before building, many items there are already done):** `docs/IMPROVEMENT_PLAN.md` and `docs/IMPROVEMENT_BACKLOG.md` (2026-11-19, items A1–J15), `docs/PRODUCT_ROADMAP.md`, `docs/PROJECT_HANDOFF.md`. Those status columns lag the code: verify in the running app. This file is the current, owner-approved list (2026-11-30).
+
+Legend: size S (a few hours), M (a day), L (several days). `Dep:` = do that first.
+
+---
+
+## 0. Read this first (context for a new AI)
+
+**The product.** A private tool (Cloudflare Workers, behind Access, URL in `docs/decisions/0034-private-deployment-on-cloudflare.md`) that turns text, artwork and shapes into rhinestone templates (SVG with one `<circle>` per hole, millimetres) for a Cricut cutter. Studios: Rhinestone (`/rhinestone`, the one this plan is about), HTV, Papercraft, plus `/garment` (sheets laid on jeans/joggers), library, fonts, admin.
+
+**Hard rules (from `AGENTS.md`, do not break them):**
+- Next.js here is NOT the one you know: read the relevant guide in `node_modules/next/dist/docs/` before writing Next code. Pages live in `/app/`, engine in `/src/lib/rhinestone-engine/`; the engine never imports from `/app/`.
+- Engine = pure functions, deterministic, millimetres only, no `Math.random()`/`Date.now()`, collision detection never disabled.
+- Exported SVG: every hole a `<circle>`, `width`/`height` in `mm`, no `<canvas>`, no raster, no nested `<svg>`, no `<use>`, no opacity < 1 on cut shapes.
+- Engine first, tests before UI wiring. Every architectural decision gets an ADR in `docs/decisions/` (next number: 0077). Changing an algorithm means updating the relevant spec/ADR. Acceptance criteria live in `docs/ACCEPTANCE_CRITERIA.md`: add a section per feature and tick boxes honestly.
+- Never claim a file exists without checking (`ls`).
+
+**Working conventions learned the hard way:**
+- Every `t('…')` string needs a Swedish entry in `app/lib/i18n/sv.json` (test `tests/i18n.test.ts`). Add keys at the END of the file (do not re-sort: it makes a huge diff). Strings made far from components are caught by `app/lib/domTranslation.ts` (exact text or `SENTENCE_PATTERNS`). Dynamic text with numbers: use `t('… {n} …', { n })`, not template literals.
+- Do not run `npm run build` while `npm run dev` is running (shared `.next`, hangs the dev server). Dev server: `preview_start` name `web` (port 3000). Its HMR websocket fails in the browser pane, so **reload the page after edits**. Stop the preview before `npm run deploy:cloudflare`.
+- React Compiler lint (`react-hooks/preserve-manual-memoization`) rejects `useMemo` with engine-derived deps: compute plainly.
+- macOS: `sed -i ''`; zsh: quote globs and do not pass `--include=*.ts` unquoted.
+- Tests: `npx vitest run` (≈45 s, ~3,000 tests), `npx tsc --noEmit`, `npx eslint app src worker tests e2e`. E2E (Playwright) runs against a real Worker build in CI only; locally use the dev server in a browser. Tests that take seconds need an explicit timeout (CI is 2–3× slower).
+- **Mutation-check every new test**: break the code on purpose and confirm the test fails. Twice a test passed while the thing it claimed to test did nothing.
+- Measure before claiming an algorithm is better (see ADR 0073 for the metrics used: nearest-neighbour spread, honeycomb order ψ6, empty-place share). Several "improvements" were removed because they measured the same.
+- Git/deploy: the owner allows commit, push, PR, merge and deploy without asking. Flow: branch → PR → wait for CI (validate + e2e) → `gh pr merge --merge --delete-branch` → `git checkout main && git pull` → `npm run deploy:cloudflare`. A CI e2e failure that passes on rerun is a flaky test: fix the test, do not just rerun.
+- Commit messages end with `Co-Authored-By: …` as the harness instructs; PR bodies end with the Claude Code attribution line.
+- Things only the owner can do (leave them, list them in the final report): physical test pressing on jeans, real cutting/calibration tests, R2 bucket + token for scheduled backup, Google Analytics ids, Access login checks, approving a calibration profile, judging results on their own artwork.
+
+**Where things are (rhinestone studio):**
+- Editor UI: `app/editor/` (`EditorShell.tsx` state + glue, `EditorCanvas.tsx` canvas, `properties/*` right panel, `controls/*`, `editorState/*` reducer/types/defaults, `projectPersistence.ts` + `src/lib/rhinestone-engine/project/projectFormat.ts` save format).
+- Artwork pipeline: `src/lib/rhinestone-engine/artwork/` — `layers.ts` (shapes→colour layers), `regionField.ts` (distance field), `rowsLayout.ts` (edge rows + lattice), `relax.ts` (honeycomb relaxation, ADR 0073), `mixedFill.ts` (two stone sizes, ADR 0076), `autoSize.ts` (size on upload, ADR 0075), `feasibility.ts`, `artworkTemplate.ts` (the entry point `createArtworkTemplate`).
+- Text/fonts: `src/lib/rhinestone-engine/textOutline/`, `rhinestoneFont/`, `svgAlphabet/`, `letterStencil/`.
+- Garment/sheets: `src/lib/rhinestone-engine/garment/`, `sheet/`, page `app/garment/`.
+- Export: `src/lib/rhinestone-engine/export*/`, dialog `app/components/ExportDialog.tsx`, readiness checks `exportQa/exportReadiness.ts`, quick fixes `app/editor/QuickFixes.tsx` + `quickFixItems.ts`.
+- Worker/API: `worker/*.ts` (sync, track, catalog, library, siteMeta, audit), tests with a real D1 in `tests/workerRealD1.test.ts`.
+- Docs: ADRs 0072 (garment), 0073 (even fill), 0074 (ops + press planning), 0075 (auto size + fixes), 0076 (two stone sizes).
+
+**Done so far (do not redo):** garment view with numbered sheets and cutting file (0072); even honeycomb solid fill + exact-spacing option (0073); audit log, event rate limit, sync clock guard, error pages, fewest presses, turned sheets, 3×3 preview (0074); auto size on upload, linked width/height, export dialog fixes, hydration fix (0075); two stone sizes for solid artwork (0076); many Swedish text fixes; "New" asks only for unsaved work.
+
+**Known open defects (small, fix when passing):**
+- Project name keeps the first auto-name ("Hej Sulay design") when the text changes.
+- Mobile: onboarding card and "restored session" toast overlap near the tool bar; status bar scrolls sideways.
+- Some export-readiness messages are still English in Swedish mode (`exportQa/exportReadiness.ts` has ~15 message shapes; add `SENTENCE_PATTERNS`).
+- The advice box ("fits SS10 at N mm") analyses one stone size even with two sizes on (safe side, not exact).
+- Fills on scripts/bands 3–5 stones wide are fine but not perfect (limit explained in ADR 0073); the owner has asked for "100 %". Needs a concrete screenshot of what looks wrong before more work.
+
+---
+
+## Phase 1: the result must look great at first sight
+
+### 1.1 Realistic preview of the finished pressing  — M/L
+- [ ] **Goal:** show the design as glittering stones on the chosen flock colour (and optionally on a garment mockup), not as purple dots on a grid. This is what sells and what lets the owner judge a design.
+- **Approach:** a "Preview" toggle on the canvas (next to the existing shiny-stones toggle): render stones with a radial-gradient facet look per stone colour (`stoneColours.ts` has the palette), flock colour background (new setting, default black), subtle shadow; optional garment mockup reusing `/garment` photo overlay (`app/garment/GarmentPhotoPanel.tsx`, `garmentView.ts`). Pure SVG, no canvas rasterisation for export (preview only).
+- **Acceptance:** toggle works at 5,000 stones without jank (single `<path>` per colour where possible, as `stonesPath` does); design with two stone sizes shows both; export is unchanged (test: exported SVG bytes identical with the preview on/off).
+- **Where:** `app/editor/EditorCanvas.tsx` (stone drawing), `app/editor/canvas/*`, new `app/editor/canvas/PreviewLayer.tsx`.
+
+### 1.2 Look suggestions on upload (three ready options)  — M   Dep: none
+- [ ] **Goal:** after an upload, show 3 thumbnails (e.g. "Clean outline", "Even fill", "Big stones inside, small along the edge") chosen by the tool from measurements; one click applies it. The user never has to hunt among sliders to get a good result.
+- **Approach:** `useLookThumbnails.ts` already renders a thumbnail per look. Extend `autoSize.ts` into `chooseArtworkSetup(layers, stoneSize)` returning ranked setups {look, edgeStoneSize, exactSpacing, size}. Rank with the existing metrics (empty-place share `emptyShare` in `relax.ts`, share of thin area from `feasibility.ts`). Lettering → solid with small stones; wide shapes → two sizes; very thin line art → outline.
+- **Acceptance:** unit tests with the fixtures in `tests/fixtures/artwork/` (heart → fill; thin-letters → outline or small stones; wordmark → small stones); the owner confirms on 5 of their own logos; deterministic.
+
+### 1.3 Two stone sizes for text, stencils and grid  — M   Dep: ADR 0076
+- [ ] **Goal:** the setting "Smaller stones along the edge" for filled text (`mode: filled letters`) and rhinestone-font text, not only uploaded artwork.
+- **Approach:** the text pipeline produces artwork-like layers for filled letters — find where (`textOutline/outlineTextTemplate.ts`) and call `layoutMixedSolid` (`artwork/mixedFill.ts`) per glyph field; persist `edgeStoneSize` in `TextToolState` + `projectFormat.ts` (same pattern as artwork: type, parse with `requireEnum`, persist in `projectPersistence.ts`, restore in `EditorShell.tsx`, pass to generation, add to `useLookThumbnails` key).
+- **Acceptance:** collision rules per size pair hold (copy `tests/mixedFill.test.ts`), export has both sizes, saved/restored projects keep the setting, Swedish strings.
+
+### 1.4 Fill quality, round 5 (only with a concrete complaint)  — M
+- [ ] Ask the owner to circle what looks wrong on a screenshot of their own artwork. Likely candidates: ragged inner rows in bands 3–5 stones wide; channels between honeycomb patches; the edge row spacing vs the first inner row. Use the measurement tools in ADR 0073 before changing anything, and record what was tried in the ADR (including what did not help).
+
+### 1.5 Smarter defaults per stone/material  — S
+- [ ] Default density, edge/inner stone pairing and default size follow the calibration/material profile (`profiles/materialProfiles.ts`), so a fresh upload needs no tuning. Acceptance: a test per material profile that the default layout has no collision issues.
+
+---
+
+## Phase 2: production confidence (what lets the owner take money for it)
+
+### 2.1 Calibration guide, not a form  — M/L
+- [ ] **Goal:** a step-by-step wizard: cut the test sheet → pick which hole seats each stone size (photo-friendly UI) → profile saved and active everywhere → reminder when the profile is older than N months or the blade/material changes.
+- **Where:** `app/setup/*`, `app/lib/workspaceVault`, `calibrationStatus.ts`, `src/lib/rhinestone-engine/calibration/*`. Keep "self-attested" honesty: the app cannot verify a cut; never auto-approve (approving is the owner's decision).
+- **Acceptance:** unit tests for profile selection/expiry; e2e for the wizard with a fake profile; Swedish strings.
+
+### 2.2 Pre-export checks with one-click fixes  — M
+- [ ] Extend `exportQa/exportReadiness.ts` + `QuickFixes.tsx`: too-tight pairs (offer "spread"), strokes thinner than the stone (offer "use smaller stone"/"make bigger" using `autoSize.ts`), stones past the mat (offer "fit to mat"), mixed sizes needing a test patch per size. Each issue: message (translatable), suggestion, an action button.
+- **Acceptance:** a test per issue code asserting the fix removes the issue; messages have Swedish entries/patterns (see known defects).
+
+### 2.3 Job cost and time (quote sheet)  — S/M   Dep: 3.2
+- [ ] One panel/print view: stones per size and colour, packs (`estimateStoneUsage`, `stoneEstimateSettings.ts`), flock area used, presses (`garment/sheetLayout.ts`), estimated minutes (editable per-press minutes), price per garment from owner-entered prices. Export as PDF/print (see 3.3).
+- **Acceptance:** pure calculation module with tests; no hard-coded prices (the owner types them, as the stone estimate already does).
+
+### 2.4 Automatic backup  — S (owner needed)
+- [ ] The Worker already has D1 backup/restore (ADR 0066). Needs the owner's R2 bucket and token for a scheduled run, and a visible "last backed up" marker (`app/lib/backupReminder.ts` exists). Do the code part; list the owner's part.
+
+### 2.5 Real sharing behind login  — M/L (needs a decision)
+- [ ] Today a share link carries the whole design in the address (`app/lib/shareLink.ts`). A true view-only link with comments needs either an Access policy that allows the customer, or a signed token route that is excluded from Access. **Ask the owner which** before building (security decision). Then: read-only viewer route, expiring tokens in D1, audit-logged creation (`worker/audit.ts` logs admin changes automatically).
+
+---
+
+## Phase 3: pleasant to work in
+
+### 3.1 Better editing tools  — M/L
+- [ ] Mirror/rotate/duplicate selection; snap to even rows; "fill gaps" (add stones in holes of the selection, reuse `fillHoles` logic in `relax.ts`); "even out" for a selection only (reuse `relaxFill` with the unselected stones fixed); group and lock parts (`app/editor/DesignPartsPanel.tsx`, `designParts.ts` already model parts).
+- **Where:** `app/editor/properties/SelectToolProperties.tsx`, `editorState/*`, engine editor functions in `src/lib/rhinestone-engine/editor/`.
+- **Acceptance:** engine functions pure + tested (collision floor never broken), undo/redo works for each, keyboard shortcuts documented in the shortcuts dialog.
+
+### 3.2 Colours as a first-class thing  — M
+- [ ] Several stone colours in one design with a palette panel, and an order list: "SS10 crystal ×420, SS6 jet ×310 …". Layer colours already exist (`layerStoneColours`); per-stone colour exists (`stoneColour` metadata). Needs UI + the order list (feeds 2.3) + legend in the export preview.
+- **Acceptance:** order list sums to the stone count; colour survives save/open/share.
+
+### 3.3 Print/PDF output  — M
+- [ ] True-size PDF (the export dialog has "Print true size" via an HTML page; make a real PDF with a 50 mm scale square, per-mat pages, colour legend). Keep SVG the primary export.
+
+### 3.4 Text improvements  — M
+- [ ] Text on a curve (arc/circle) with live preview; multi-line with line spacing UI; font preview grid that shows the user's own text (`TextStyleGallery.tsx` already shows thumbnails of "YOUR": use the real text).
+
+### 3.5 Starter layouts  — S/M
+- [ ] Ready layouts: name + number (jersey), team + year, left chest logo, back print. The editor has `starterDesigns.ts` and "Try: A name / Jersey number…" chips: grow into a chooser with garment placement (links to `/garment`).
+
+### 3.6 History timeline  — S
+- [ ] `VersionHistoryDialog.tsx` works (5 versions, localStorage). Add thumbnails, names ("before spacing change"), and make the project name follow the text until the user renames it.
+
+### 3.7 Mobile and tablet  — M
+- [ ] Fix the overlap (onboarding card + toast), larger touch targets (min 44 px), bottom sheet for the right panel, status bar without sideways scroll, pinch-zoom on the canvas (`app/lib/touchGestures.ts` exists). Test at 375×812 and 768×1024.
+
+### 3.8 Accessibility and performance gates  — S/M
+- [ ] Lighthouse budget in CI (`.github/workflows/ci.yml`, none today); keyboard-only path through Text → Export; focus order in dialogs; contrast check of the dark theme; `prefers-reduced-motion`.
+
+---
+
+## Phase 4: nice to have
+
+- [ ] **Pattern fills for big areas:** hexagon, square, diagonal, random variation (seeded), star/snow/stripe motifs (`sheet/repeatableSheet.ts` has grid/hex/diagonal/scatter; expose in the artwork tool for large shapes).
+- [ ] **Per-size test patch:** a patch for each stone size in a mixed design (today `app/editor/testPatch.ts` uses the size with most stones).
+- [ ] **More export formats:** direct Cricut-friendly package (SVG already works), PDF (3.3), keep DXF/EPS.
+- [ ] **Import from Illustrator/Canva** with a clear error report for unsupported SVG features (`svg/svgImport.ts` returns warnings: show them).
+- [ ] **Contextual hints:** "stones very near the edge: use smaller stones?", "design 3 mm too wide for the mat: fit?" (builds on 2.2).
+- [ ] **Browser coverage in CI:** Firefox and WebKit projects in `playwright.config.ts` (CI installs Playwright browsers; watch run time).
+- [ ] **Automated 3D tests** for Papercraft (headless Chromium with swiftshader is already configured for CI).
+- [ ] **Code health:** split `app/editor/EditorCanvas.tsx` (~1,700 lines) and `EditorShell.tsx` (~1,800 lines) further (ADR 0069/0070 started), review the 38 skipped tests (most need the owner's local letter library: `tests/helpers/letterLibrary.ts`), review old phase boxes in `docs/ACCEPTANCE_CRITERIA.md` (~lines 592–674).
+- [ ] **Ops leftovers:** `events` retention is built; Open Graph image is pointless behind Access; sync conflict resolution is last-write-wins with a 5-minute future clamp (0074): consider per-field merge only if the owner reports lost edits.
+- [ ] **Papercraft free-form model editor** (Pepakura style): the owner paused it on 2026-11-28; do not start without asking.
+
+---
+
+## Suggested order (if credits are limited)
+
+1. 1.2 look suggestions → 1.3 two sizes for text (biggest visible effect, uses what exists)
+2. 1.1 realistic preview
+3. 3.2 colours + order list → 2.3 quote sheet
+4. 2.1 calibration wizard → 2.2 pre-export fixes
+5. 3.7 mobile, 3.6 history/name, small defects from section 0
+6. Everything in phase 4 as time allows
+
+## Progress log
+
+Add one line per finished item: `YYYY-MM-DD  item  PR #  what was verified (browser/e2e/owner)`.
+
+- 2026-11-30  (plan created; items above are all open)
