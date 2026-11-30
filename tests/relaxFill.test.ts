@@ -23,10 +23,6 @@ function nearest(points: readonly Pt[]): number[] {
     return best;
   });
 }
-const sd = (values: number[]) => {
-  const mean = values.reduce((a, b) => a + b, 0) / values.length;
-  return Math.sqrt(values.reduce((a, b) => a + (b - mean) ** 2, 0) / values.length);
-};
 /** The share of edge stones with no fill stone within 1.25 pitches: an empty strip beside the edge row. */
 function stripShare(edge: readonly Pt[], fill: readonly Pt[], pitch: number): number {
   let strips = 0;

@@ -126,7 +126,7 @@ export function SelectToolProperties({ state, dispatch }: ToolPropertiesProps) {
         </div>
       ) : (
         <div className="rounded-md border border-[var(--studio-border)] bg-[var(--studio-well)] px-4 py-3 shadow-sm">
-          <p className="text-sm font-medium text-[var(--studio-ink)]">{selectedCount} stone{selectedCount > 1 ? 's' : ''} selected</p>
+          <p className="text-sm font-medium text-[var(--studio-ink)]">{selectedCount === 1 ? t('{n} stone selected', { n: 1 }) : t('{n} stones selected', { n: selectedCount })}</p>
           <p className="mt-1 text-xs text-[var(--studio-ink-muted)]">{t('Selection actions only affect the highlighted stones.')}</p>
           {editableTemplate.isEditable && (
             <div className="mt-3">

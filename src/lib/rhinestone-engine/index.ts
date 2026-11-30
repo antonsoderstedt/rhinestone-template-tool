@@ -231,6 +231,8 @@ export type { RasterImage, RasterLayersOptions } from './artwork/rasterLayers';
 export { buildRasterLayers } from './artwork/rasterLayers';
 export type { FeasibilityReport, FeasibilityVerdict, StoneSizeFeasibility, FeasibilityOptions } from './artwork/feasibility';
 export { analyseFeasibility } from './artwork/feasibility';
+export { chooseArtworkSize, STONE_SIZES_SMALL_TO_LARGE } from './artwork/autoSize';
+export type { AutoSize, AutoSizeOptions } from './artwork/autoSize';
 
 // Spacing / density controls
 export type { DensityPreset, GetDensitySpacingOptions, DensitySpacingResult } from './spacing/density';

@@ -1,5 +1,6 @@
 'use client';
 
+import { previewSvgOf } from './exportPreview';
 import { useState, type ReactNode } from 'react';
 import { AlertTriangle, Copy, Download, Printer, X } from 'lucide-react';
 import Modal from '../editor/ui/Modal';
@@ -68,7 +69,7 @@ function ExportDialogContent({
 
   const needsCalibration = Boolean(calibration?.needsCalibration);
   const matFit = widthMm !== null && heightMm !== null ? getMatFit(widthMm, heightMm) : null;
-  const previewSrc = svg ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}` : null;
+  const previewSrc = svg ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(previewSvgOf(svg, widthMm, heightMm))}` : null;
   const sanitizedFilename = sanitizeExportFilename(filename, defaultFilename || 'design');
   const downloadFilename = needsCalibration && !/-uncalibrated\.svg$/i.test(sanitizedFilename)
     ? sanitizedFilename.replace(/\.svg$/i, '-uncalibrated.svg')
@@ -223,8 +224,8 @@ function ExportDialogContent({
         </div>
       </div>
 
-      <div className="flex flex-col gap-3 border-t border-zinc-800 px-5 py-4 sm:flex-row sm:items-end">
-        <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs font-medium uppercase tracking-wide text-zinc-400">
+      <div className="flex flex-col gap-3 border-t border-zinc-800 px-5 py-4">
+        <label className="flex min-w-0 flex-col gap-1 text-xs font-medium uppercase tracking-wide text-zinc-400">
           {t('File name')}
           <input
             type="text"
@@ -237,7 +238,7 @@ function ExportDialogContent({
             Saved as {downloadFilename}
           </span>
         </label>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           <button
             type="button"
             onClick={onClose}
