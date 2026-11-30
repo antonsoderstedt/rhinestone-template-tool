@@ -4,13 +4,14 @@ import { ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 import { WorkspaceHero, WorkspacePage } from '../components/workspace/WorkspaceChrome';
 import { useT } from '../lib/i18n';
+import AuditAdmin from './AuditAdmin';
 import CatalogAdmin from './CatalogAdmin';
 import LibraryAdmin from './LibraryAdmin';
 import MetaAdmin from './MetaAdmin';
 import StatsAdmin from './StatsAdmin';
 import TrackingAdmin from './TrackingAdmin';
 
-type Tab = 'templates' | 'statistics' | 'tracking' | 'site' | 'libraries';
+type Tab = 'templates' | 'statistics' | 'tracking' | 'site' | 'libraries' | 'log';
 
 export default function AdminPage() {
   const t = useT();
@@ -21,6 +22,7 @@ export default function AdminPage() {
     { id: 'statistics', name: t('Statistics') },
     { id: 'tracking', name: t('Tracking') },
     { id: 'site', name: t('Site text') },
+    { id: 'log', name: t('Change log') },
   ];
   return (
     <WorkspacePage tone="neutral">
@@ -48,7 +50,7 @@ export default function AdminPage() {
           ))}
         </div>
         <div role="tabpanel" id={`admin-panel-${tab}`} aria-labelledby={`admin-tab-${tab}`}>
-          {tab === 'templates' ? <CatalogAdmin /> : tab === 'libraries' ? <LibraryAdmin /> : tab === 'statistics' ? <StatsAdmin /> : tab === 'tracking' ? <TrackingAdmin /> : <MetaAdmin />}
+          {tab === 'templates' ? <CatalogAdmin /> : tab === 'libraries' ? <LibraryAdmin /> : tab === 'statistics' ? <StatsAdmin /> : tab === 'tracking' ? <TrackingAdmin /> : tab === 'log' ? <AuditAdmin /> : <MetaAdmin />}
         </div>
       </div>
     </WorkspacePage>

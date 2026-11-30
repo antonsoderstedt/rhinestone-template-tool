@@ -6,6 +6,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Miniflare } from 'miniflare';
 import worker from '../worker/index';
+import { resetAuditState } from '../worker/audit';
 import { resetCatalogSchemaFlag } from '../worker/catalog';
 import { resetLibraryState } from '../worker/library';
 import { resetSiteMetaState } from '../worker/siteMeta';
@@ -21,7 +22,7 @@ beforeAll(async () => {
   mf = new Miniflare({ modules: true, script: 'export default { fetch() { return new Response("ok"); } }', d1Databases: { DB: 'real-d1-test' } });
   db = (await mf.getD1Database('DB')) as unknown as D1Database;
   env = { DB: db, ALLOW_UNAUTHENTICATED: 'true' };
-  for (const reset of [resetCatalogSchemaFlag, resetLibraryState, resetSiteMetaState, resetSchemaFlag, resetTrackState]) reset();
+  for (const reset of [resetCatalogSchemaFlag, resetLibraryState, resetSiteMetaState, resetSchemaFlag, resetTrackState, resetAuditState]) reset();
 });
 
 afterAll(async () => {
@@ -195,9 +196,29 @@ describe('site text and statistics', () => {
   });
 });
 
+describe('the audit log', () => {
+  it('has a row for every admin change made above, newest first, with no body, and nothing for reads or refused changes', async () => {
+    const before = await count('audit_log');
+    expect(before).toBeGreaterThan(0);
+    expect((await send('PUT', '/api/admin/tracking', 'not json')).status).toBe(400); // refused
+    await call('/api/admin/stats'); // a read
+    expect(await count('audit_log')).toBe(before);
+
+    expect((await send('DELETE', '/api/admin/events')).status).toBe(200);
+    expect(await count('audit_log')).toBe(before + 1);
+    const body = (await (await call('/api/admin/audit?limit=3')).json()) as { rows: { ts: string; owner: string; method: string; path: string; detail: string; status: number }[] };
+    expect(body.rows[0]).toMatchObject({ owner: 'local-development', method: 'DELETE', path: '/api/admin/events', status: 200 });
+    expect(body.rows).toHaveLength(3);
+    expect(body.rows.map((r) => r.ts)).toEqual([...body.rows.map((r) => r.ts)].sort().reverse());
+    // an upload of a template names its kind and id, never what was in it
+    const stored = await db.prepare("SELECT detail FROM audit_log WHERE path = '/api/admin/library/item'").all<{ detail: string }>();
+    for (const row of stored.results) expect(row.detail).not.toContain('not really a font');
+  });
+});
+
 describe('the database after all of it', () => {
   it('has every table the Worker needs, so the schema statements are valid SQLite', async () => {
     const { results } = await db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '_cf%' AND name NOT LIKE 'sqlite%' ORDER BY name").all<{ name: string }>();
-    expect(results.map((r) => r.name)).toEqual(['catalog_chunks', 'catalog_templates', 'chunks', 'events', 'items', 'library_chunks', 'library_items', 'library_overrides', 'site_settings']);
+    expect(results.map((r) => r.name)).toEqual(['audit_log', 'catalog_chunks', 'catalog_templates', 'chunks', 'events', 'items', 'library_chunks', 'library_items', 'library_overrides', 'site_settings']);
   });
 });

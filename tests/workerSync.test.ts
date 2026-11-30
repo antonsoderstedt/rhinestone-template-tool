@@ -57,4 +57,21 @@ describe('sync API rules', () => {
     const response = await handleSync(new Request('https://x/api/sync/manifest'), { DB: db, TEAM_DOMAIN: 'https://t.cloudflareaccess.com', POLICY_AUD: 'a' });
     expect(response.status).toBe(403);
   });
+
+  it('does not let a clock that runs ahead win every conflict: a time more than five minutes ahead becomes the server time', async () => {
+    const stored: unknown[][] = [];
+    const statement = (query: string): D1PreparedStatement => {
+      let values: unknown[] = [];
+      const self: D1PreparedStatement = { bind: (...v) => { values = v; return self; }, run: async () => undefined, all: async () => ({ results: [] }), first: async () => null };
+      (self as unknown as { query: string; values: () => unknown[] }).query = query;
+      (self as unknown as { values: () => unknown[] }).values = () => values;
+      return self;
+    };
+    const db: D1Database = { prepare: statement, batch: async (list) => { for (const s of list) { const x = s as unknown as { query: string; values: () => unknown[] }; if (x.query.startsWith('INSERT INTO items')) stored.push(x.values()); } return []; } };
+    const serverNow = () => '2026-11-24T10:00:00.000Z';
+    const ahead = await handleSync(put('kind=template&id=a&updatedAt=2030-01-01T00:00:00.000Z', 'x'), env(db), fetch, serverNow);
+    expect(((await ahead.json()) as { updatedAt: string }).updatedAt).toBe('2026-11-24T10:00:00.000Z');
+    await handleSync(put('kind=template&id=b&updatedAt=2026-11-24T10:04:00.000Z', 'x'), env(db), fetch, serverNow); // four minutes ahead: left alone
+    expect(stored.map((v) => v[3])).toEqual(['2026-11-24T10:00:00.000Z', '2026-11-24T10:04:00.000Z']);
+  });
 });

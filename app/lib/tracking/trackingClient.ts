@@ -57,6 +57,16 @@ export function fetchStats(days: number, fetcher: typeof fetch = fetch): Promise
   }, fetcher);
 }
 
+export interface AuditRow { ts: string; owner: string; method: string; path: string; detail: string; status: number }
+
+/** The latest admin changes (the audit log, ADR 0074). */
+export function fetchAudit(fetcher: typeof fetch = fetch): Promise<TrackingResult<AuditRow[]>> {
+  return getJson('/api/admin/audit?limit=200', (body) => {
+    const rows = (body as { rows?: unknown } | null)?.rows;
+    return Array.isArray(rows) ? (rows as AuditRow[]) : null;
+  }, fetcher);
+}
+
 export function fetchTrackingSettings(fetcher: typeof fetch = fetch): Promise<TrackingResult<TrackingConfig>> {
   return getJson('/api/admin/tracking', (body) => {
     const settings = (body as { settings?: TrackingConfig } | null)?.settings;
