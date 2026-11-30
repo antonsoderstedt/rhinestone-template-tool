@@ -17,6 +17,7 @@ import { buildArtworkLayers, type PlacedShape, type ArtworkLayer, type ArtworkLa
 import { buildRegionField, emptyMask, type RegionField } from './regionField';
 import { analyseFeasibility, type FeasibilityReport } from './feasibility';
 import { layoutRows, type StoneKind } from './rowsLayout';
+import { relaxFill } from './relax';
 
 export type ArtworkLook = 'outline' | 'rows' | 'solid';
 
@@ -65,6 +66,9 @@ export interface ArtworkTemplateResult {
   feasibility: FeasibilityReport | null;
   warnings: string[];
 }
+
+/** How many rows follow the outline before the fill takes over (the fill is then spread out evenly). */
+const SOLID_EDGE_ROWS = 1;
 
 class Occupancy {
   private readonly buckets = new Map<string, Array<[number, number]>>();
@@ -131,7 +135,8 @@ export function createArtworkTemplate(options: CreateArtworkTemplateOptions): Ar
     if (role === 'ignore') continue;
     const stoneColour = options.layerStoneColours?.[layer.colour] ?? (stoneLayerCount > 1 ? layer.colour : undefined);
     const field = buildRegionField(layer.mask);
-    const placed = layoutRows(field, { holeDiameterMm: hole, pitchMm: pitch, minCentreDistanceMm: minCentre, rows, overhang: options.overhang, fillRemainder: look === 'solid', latticeClearance: 0.92 });
+    const laidOut = layoutRows(field, { holeDiameterMm: hole, pitchMm: pitch, minCentreDistanceMm: minCentre, rows: look === 'solid' ? SOLID_EDGE_ROWS : rows, overhang: options.overhang, fillRemainder: look === 'solid', latticeClearance: 0.92 });
+    const placed = look === 'solid' ? relaxFill(field, laidOut, { pitchMm: pitch, minCentreDistanceMm: minCentre, insetMm: hole / 2 }) : laidOut;
     for (const p of placed) {
       if (!occupancy.clear(p.x, p.y, minCentre)) continue;
       occupancy.add(p.x, p.y);
