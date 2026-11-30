@@ -45,6 +45,8 @@ export interface CreateArtworkTemplateOptions {
   ignoreBackground?: boolean;
   /** Give parts thinner than a stone one row down the middle (stones reach past the edge). For letters. */
   overhang?: boolean;
+  /** Solid look: keep to the chosen spacing instead of spreading the stones up to 10 % further apart to even out the fill (ADR 0073). */
+  exactSpacing?: boolean;
   grid?: BuildLayersOptions['grid'];
   /** Also work out whether the artwork is fine enough for the stones (costs about 0.1 s). */
   analyse?: boolean;
@@ -136,7 +138,7 @@ export function createArtworkTemplate(options: CreateArtworkTemplateOptions): Ar
     const stoneColour = options.layerStoneColours?.[layer.colour] ?? (stoneLayerCount > 1 ? layer.colour : undefined);
     const field = buildRegionField(layer.mask);
     const laidOut = layoutRows(field, { holeDiameterMm: hole, pitchMm: pitch, minCentreDistanceMm: minCentre, rows: look === 'solid' ? SOLID_EDGE_ROWS : rows, overhang: options.overhang ?? look === 'solid', fillRemainder: look === 'solid', latticeClearance: 0.92 });
-    const placed = look === 'solid' ? relaxFill(field, laidOut, { pitchMm: pitch, minCentreDistanceMm: minCentre, insetMm: hole / 2 }) : laidOut;
+    const placed = look === 'solid' ? relaxFill(field, laidOut, { pitchMm: pitch, minCentreDistanceMm: minCentre, insetMm: hole / 2, ...(options.exactSpacing ? { spread: 1 } : {}) }) : laidOut;
     for (const p of placed) {
       if (!occupancy.clear(p.x, p.y, minCentre)) continue;
       occupancy.add(p.x, p.y);

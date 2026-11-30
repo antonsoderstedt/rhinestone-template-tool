@@ -42,3 +42,8 @@ Tried and dropped: a pull towards the middle of the two neighbours along a strok
 
 - The edge row is spaced along the outline, not pushed, so there can be a slightly wider gap between it and the first row inside where the honeycomb does not line up with the curve.
 - No choice of "old style" in the studio; the old rows are still there as `rows`.
+
+## A choice: keep the exact spacing
+
+The spread of 1.1 means the stones can sit up to 10 % further apart than the spacing chosen. Some users want exactly the chosen spacing, so the solid look has a checkbox, "Keep the exact spacing" (`exactSpacing` on `createArtworkTemplate`, `spread: 1` on `relaxFill`). It is off by default. With it on, no stone is pushed further from another than the pitch, so the fill is a little denser and the empty strip beside the edge row can come back. The hard floor (no stone closer than the material allows) is the same either way.
+

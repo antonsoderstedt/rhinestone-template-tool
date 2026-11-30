@@ -2102,5 +2102,7 @@
   "The part placed on your photo": "Delen placerad på ditt foto",
   "Across": "I sidled",
   "Down": "Nedåt",
-  "Width of the part": "Delens bredd"
+  "Width of the part": "Delens bredd",
+  "Keep the exact spacing": "Håll exakt valt avstånd",
+  "Off: the stones are spread up to 10 % further apart where there is room, for an even fill.": "Av: stenarna sprids upp till 10 % längre isär där det finns plats, för en jämn fyllning."
 }

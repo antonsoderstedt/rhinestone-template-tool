@@ -52,6 +52,18 @@ describe('an even solid fill (ADR 0073)', () => {
   const minC = getMinimumCenterDistance(hole / 2, hole / 2);
   const lips = () => createArtworkTemplate({ id: 'l', name: 'l', shapes: shapesOf('smooch-lips.svg'), stoneSize: 'SS10', look: 'solid', widthMm: 100 });
 
+  it('can keep to the chosen spacing: closer than the default spread, never closer than the material allows, and still deterministic', () => {
+    const make = (exactSpacing: boolean) => createArtworkTemplate({ id: 'l', name: 'l', shapes: shapesOf('smooch-lips.svg'), stoneSize: 'SS10', look: 'solid', widthMm: 100, exactSpacing });
+    const spread = make(false);
+    const exact = make(true);
+    const mean = (r: typeof spread) => { const d = nearest(r.template.stones.map((s) => s.center)); return d.reduce((a, b) => a + b, 0) / d.length; };
+    // measured: the default spreads the fill up to 10 % further apart, so its stones sit further from each other on average
+    expect(mean(exact)).toBeLessThan(mean(spread));
+    expect(Math.min(...nearest(exact.template.stones.map((s) => s.center)))).toBeGreaterThanOrEqual(minC - 1e-6);
+    expect(JSON.stringify(make(true).template.stones.map((s) => s.center))).toBe(JSON.stringify(exact.template.stones.map((s) => s.center)));
+    expect(checkExportReadiness(exact.template).issues.filter((i) => ['STONE_OVERLAP', 'STONE_COLLISION', 'STONE_TIGHT_GAP'].includes(i.code))).toEqual([]);
+  });
+
   it('keeps the outline as a clean row, and the fill inside it is a honeycomb', () => {
     const r = lips();
     const edge = r.template.stones.filter((s) => s.metadata?.collisionSource === 'outline');

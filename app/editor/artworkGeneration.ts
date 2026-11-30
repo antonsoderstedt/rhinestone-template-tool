@@ -33,6 +33,7 @@ export function generateRasterArtwork(svgTool: SvgToolState, image: RasterImage)
     stoneSize: svgTool.stoneSize,
     look: lookFromCoverage(svgTool.coverageMode),
     rowCount: svgTool.contourSettings.rowCount,
+    exactSpacing: svgTool.exactSpacing,
     densityPreset: usePreset ? svgTool.densityPreset : undefined,
     customSpacingMm: custom,
     layerRoles: svgTool.layerRoles,

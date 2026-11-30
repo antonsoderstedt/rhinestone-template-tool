@@ -112,6 +112,8 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
               const option = ARTWORK_LOOKS.find((entry) => entry.look === look)!;
               dispatch({ type: 'UPDATE_SVG_TOOL', updates: { coverageMode: option.coverageMode, fillMode: look === 'outline' ? 'outline' : 'outline-fill' } });
             }}
+            exactSpacing={svgTool.exactSpacing}
+            onExactSpacingChange={(exactSpacing) => dispatch({ type: 'UPDATE_SVG_TOOL', updates: { exactSpacing } })}
             onRowCountChange={(rowCount) => dispatch({ type: 'UPDATE_SVG_TOOL', updates: { contourSettings: { ...svgTool.contourSettings, rowCount } } })}
           />
 
