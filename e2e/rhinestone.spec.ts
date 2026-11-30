@@ -38,3 +38,25 @@ test('a solid fill with two stone sizes puts small stones along the edge and exp
   expect(new Set(svg.match(/data-hole-diameter-mm="[\d.]+"/g)).size).toBe(2);
   expect(errors).toEqual([]);
 });
+
+test('New asks before throwing work away, and does not ask when the design is saved as it is', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto('/rhinestone/');
+  await page.locator('textarea').first().fill('SAVE ME');
+  await expect.poll(() => page.locator('svg circle').count(), { timeout: 30_000 }).toBeGreaterThan(20);
+
+  // work that is not saved: it asks, and Cancel keeps the design
+  await page.getByRole('button', { name: 'New', exact: true }).first().click();
+  await expect(page.getByRole('dialog').getByText('Start a new project?')).toBeVisible();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(await page.locator('svg circle').count()).toBeGreaterThan(20);
+
+  // saved as it is: no question, a new empty project
+  await page.getByRole('button', { name: 'Save', exact: true }).first().click();
+  await expect(page.getByText(/Saved to My Designs/).first()).toBeVisible();
+  await page.getByRole('button', { name: 'New', exact: true }).first().click();
+  await expect(page.getByText('Started a new project.').first()).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
