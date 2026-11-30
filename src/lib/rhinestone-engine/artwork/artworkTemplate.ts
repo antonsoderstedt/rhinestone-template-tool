@@ -135,7 +135,7 @@ export function createArtworkTemplate(options: CreateArtworkTemplateOptions): Ar
     if (role === 'ignore') continue;
     const stoneColour = options.layerStoneColours?.[layer.colour] ?? (stoneLayerCount > 1 ? layer.colour : undefined);
     const field = buildRegionField(layer.mask);
-    const laidOut = layoutRows(field, { holeDiameterMm: hole, pitchMm: pitch, minCentreDistanceMm: minCentre, rows: look === 'solid' ? SOLID_EDGE_ROWS : rows, overhang: options.overhang, fillRemainder: look === 'solid', latticeClearance: 0.92 });
+    const laidOut = layoutRows(field, { holeDiameterMm: hole, pitchMm: pitch, minCentreDistanceMm: minCentre, rows: look === 'solid' ? SOLID_EDGE_ROWS : rows, overhang: options.overhang ?? look === 'solid', fillRemainder: look === 'solid', latticeClearance: 0.92 });
     const placed = look === 'solid' ? relaxFill(field, laidOut, { pitchMm: pitch, minCentreDistanceMm: minCentre, insetMm: hole / 2 }) : laidOut;
     for (const p of placed) {
       if (!occupancy.clear(p.x, p.y, minCentre)) continue;

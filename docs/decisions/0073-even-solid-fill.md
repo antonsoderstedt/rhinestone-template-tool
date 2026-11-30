@@ -25,8 +25,20 @@ On the lips artwork (SS6, 90.8 mm, standard spacing): closest-neighbour distance
 after. About 0.1 to 0.4 s for 2000 to 4000 stones. Tests (`tests/relaxFill.test.ts`) compare with the old layout on the lips: more stones in a honeycomb, a smaller spread,
 at least 97 % of the stones; and that `relaxFill` itself makes a difference (taking the pushing out makes the test fail).
 
+## Second round: strips beside the edge row and thin parts (same day)
+
+Looking at the owner's lips at SS6 showed the first version still left **strips of nothing** between the edge row and the honeycomb (the stones were only pushed apart
+as far as the pitch, so room that was left over stayed as a gap beside the walls). Now the stones push each other apart a little further than the pitch (`SPREAD = 1.1`),
+so the leftover room is shared by every row. Measured: the share of edge stones with no fill stone within 1.25 pitches fell to less than half (test; it fails with `SPREAD = 1`).
+
+**Thin parts** (strokes of lettering, narrow bands): a part whose middle is less than `inset + pitch/2` deep cannot hold two rows. There the edge-row stones are not fixed:
+they move like the fill, may lie as close to the edge as the middle of the part is deep (so a line thinner than a stone gets one row down its middle), and holes are
+searched cell by cell (a coarse grid skipped a stroke 1 mm wide). `overhang` is now on by default for solid. Measured on the script wordmark (SS6 at 120 mm): ridge points more than
+1.3 pitches from a stone went from 4 of 235 to 0.
+
+Tried and dropped: a pull towards the middle of the two neighbours along a stroke (no measurable change).
+
 ## Not done
 
-- Very thin strokes (script lettering) still get few stones: that is the existing `overhang` option, not this change.
 - The edge row is spaced along the outline, not pushed, so there can be a slightly wider gap between it and the first row inside where the honeycomb does not line up with the curve.
 - No choice of "old style" in the studio; the old rows are still there as `rows`.

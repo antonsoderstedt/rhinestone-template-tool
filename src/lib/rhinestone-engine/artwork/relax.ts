@@ -12,6 +12,9 @@
 import { sampleField, type RegionField } from './regionField';
 import type { PlacedStone } from './rowsLayout';
 
+/** How much further than the pitch the stones push each other apart (the room that is left over is shared out). */
+const SPREAD = 1.1;
+
 export interface RelaxOptions {
   /** The centre-to-centre distance the fill aims for (mm). */
   pitchMm: number;
@@ -21,6 +24,32 @@ export interface RelaxOptions {
   insetMm: number;
   /** Rounds of pushing per pass. Default 40. */
   iterations?: number;
+}
+
+/**
+ * How deep the middle of the part a point is in lies: the greatest depth within a window round it. A part with a middle less than `thinLimit`
+ * deep is too narrow for two rows of stones, so it gets one row down its middle.
+ */
+function ridgeDepths(field: RegionField, radiusMm: number): Float32Array {
+  const { cols, rows, sdf } = field;
+  const r = Math.max(1, Math.ceil(radiusMm / field.cell));
+  const horizontal = new Float32Array(sdf.length);
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
+      let best = -Infinity;
+      for (let k = Math.max(0, x - r); k <= Math.min(cols - 1, x + r); k++) best = Math.max(best, sdf[y * cols + k]!);
+      horizontal[y * cols + x] = best;
+    }
+  }
+  const out = new Float32Array(sdf.length);
+  for (let x = 0; x < cols; x++) {
+    for (let y = 0; y < rows; y++) {
+      let best = -Infinity;
+      for (let k = Math.max(0, y - r); k <= Math.min(rows - 1, y + r); k++) best = Math.max(best, horizontal[k * cols + x]!);
+      out[y * cols + x] = best;
+    }
+  }
+  return out;
 }
 
 class Buckets {
@@ -54,9 +83,34 @@ function build(points: ReadonlyArray<{ x: number; y: number }>, size: number): B
   return b;
 }
 
+/** What the relaxation needs to know about where a stone may lie. */
+interface Allowed {
+  /** Whether the part at (x, y) is too narrow for two rows. */
+  thin(x: number, y: number): boolean;
+  /** How deep a centre must be there: half a hole, or the depth of the middle of a part that is shallower than that. */
+  depth(x: number, y: number): number;
+}
+
+function makeAllowed(field: RegionField, o: RelaxOptions): Allowed {
+  const thinLimit = o.insetMm + o.pitchMm / 2;
+  const ridge = ridgeDepths(field, thinLimit * 1.25);
+  const at = (x: number, y: number) => {
+    const col = Math.floor((x - field.originX) / field.cell);
+    const row = Math.floor((y - field.originY) / field.cell);
+    if (col < 0 || row < 0 || col >= field.cols || row >= field.rows) return -Infinity;
+    return ridge[row * field.cols + col]!;
+  };
+  return {
+    thin: (x, y) => at(x, y) < thinLimit,
+    // a cell of slack, because the field is on a grid
+    depth: (x, y) => Math.min(o.insetMm, Math.max(at(x, y), field.cell)) - field.cell,
+  };
+}
+
 /** Pushes the free stones apart for a number of rounds; the fixed ones never move. */
-function push(field: RegionField, pts: PlacedStone[], fixed: boolean[], o: RelaxOptions, rounds: number): void {
-  const reach = o.pitchMm * 1.0;
+function push(field: RegionField, pts: PlacedStone[], fixed: boolean[], o: RelaxOptions, allowed: Allowed, rounds: number): void {
+  // the stones are pushed apart a little further than the pitch, so room left over beside the edge row is shared by every row instead of left as an empty strip
+  const reach = o.pitchMm * SPREAD;
   const h = field.cell;
   for (let round = 0; round < rounds; round++) {
     const buckets = build(pts, reach);
@@ -100,7 +154,8 @@ function push(field: RegionField, pts: PlacedStone[], fixed: boolean[], o: Relax
       // keep inside the shape: step back along the slope of the field until the centre is deep enough
       for (let k = 0; k < 4; k++) {
         const depth = sampleField(field, x, y);
-        if (depth >= o.insetMm) break;
+        const limit = allowed.depth(x, y);
+        if (depth >= limit) break;
         const gx = sampleField(field, x + h, y) - sampleField(field, x - h, y);
         const gy = sampleField(field, x, y + h) - sampleField(field, x, y - h);
         const g = Math.hypot(gx, gy);
@@ -109,11 +164,11 @@ function push(field: RegionField, pts: PlacedStone[], fixed: boolean[], o: Relax
           y = p.y;
           break;
         }
-        const need = Number.isFinite(depth) ? o.insetMm - depth : o.pitchMm * 0.25;
+        const need = Number.isFinite(depth) ? limit - depth : o.pitchMm * 0.25;
         x += (gx / g) * need;
         y += (gy / g) * need;
       }
-      if (sampleField(field, x, y) >= o.insetMm - field.cell) {
+      if (sampleField(field, x, y) >= allowed.depth(x, y) - field.cell) {
         p.x = x;
         p.y = y;
       }
@@ -140,15 +195,19 @@ function dropCrowded(pts: PlacedStone[], fixed: boolean[], distance: number): { 
 }
 
 /** Puts a stone in every hole that is bigger than the honeycomb leaves, deepest first. Returns how many were added. */
-function fillHoles(field: RegionField, pts: PlacedStone[], fixed: boolean[], o: RelaxOptions, lastRow: number, holeShare: number): number {
+function fillHoles(field: RegionField, pts: PlacedStone[], fixed: boolean[], o: RelaxOptions, allowed: Allowed, lastRow: number, holeShare: number): number {
   const need = Math.max(o.minCentreDistanceMm, o.pitchMm * holeShare);
-  const step = Math.max(field.cell, o.pitchMm / 4);
+  // candidates: a coarse grid over the shape, and every cell of the narrow parts (a part 1 mm wide would fall between the points of a coarse grid)
+  const every = Math.max(1, Math.round(o.pitchMm / 4 / field.cell));
   const buckets = build(pts, need);
   const candidates: Array<{ x: number; y: number; depth: number }> = [];
-  for (let y = field.originY + step / 2; y < field.originY + field.rows * field.cell; y += step) {
-    for (let x = field.originX + step / 2; x < field.originX + field.cols * field.cell; x += step) {
-      const depth = sampleField(field, x, y);
-      if (depth >= o.insetMm) candidates.push({ x, y, depth });
+  for (let row = 0; row < field.rows; row++) {
+    for (let col = 0; col < field.cols; col++) {
+      const x = field.originX + (col + 0.5) * field.cell;
+      const y = field.originY + (row + 0.5) * field.cell;
+      const depth = field.sdf[row * field.cols + col]!;
+      if (depth < allowed.depth(x, y)) continue;
+      if (allowed.thin(x, y) || (col % every === 0 && row % every === 0)) candidates.push({ x, y, depth });
     }
   }
   candidates.sort((a, b) => b.depth - a.depth || a.y - b.y || a.x - b.x);
@@ -174,17 +233,16 @@ function fillHoles(field: RegionField, pts: PlacedStone[], fixed: boolean[], o: 
 export function relaxFill(field: RegionField, placed: readonly PlacedStone[], options: RelaxOptions): PlacedStone[] {
   const rounds = options.iterations ?? 40;
   let pts: PlacedStone[] = placed.map((p) => ({ ...p }));
-  let fixed = pts.map((p) => p.kind !== 'fill');
+  const allowed = makeAllowed(field, options);
+  // the edge rows stay put, except in parts too narrow for two rows: there the rows from the two sides would run into each other, so
+  // those stones are moved like the fill, into one row down the middle
+  let fixed = pts.map((p) => p.kind !== 'fill' && !allowed.thin(p.x, p.y));
   const lastRow = pts.reduce((m, p) => Math.max(m, p.row), 0);
-  if (!fixed.some((f) => !f) && !pts.some((p) => p.kind === 'fill')) {
-    // nothing free yet: the holes are filled below
-  }
-
-  push(field, pts, fixed, options, rounds);
+  push(field, pts, fixed, options, allowed, rounds);
   // holes that remain get a stone, then everything settles again; a stone left too close to another is dropped
   for (let pass = 0; pass < 3; pass++) {
-    const added = fillHoles(field, pts, fixed, options, lastRow, 0.95);
-    push(field, pts, fixed, options, rounds);
+    const added = fillHoles(field, pts, fixed, options, allowed, lastRow, 0.95);
+    push(field, pts, fixed, options, allowed, rounds);
     const kept = dropCrowded(pts, fixed, Math.max(options.minCentreDistanceMm, options.pitchMm * 0.8));
     const dropped = pts.length - kept.pts.length;
     pts = kept.pts;
