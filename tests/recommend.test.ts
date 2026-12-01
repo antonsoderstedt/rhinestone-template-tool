@@ -1,7 +1,10 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { buildArtworkLayers, chooseArtworkSize, defaultEdgeStoneSize, importSvgArtwork, recommendSetup, type StoneSizeId } from '../src/lib/rhinestone-engine/index';
+
+// each test builds layers of several fixtures (about 1 s here, over 5 s on a busy CI machine)
+vi.setConfig({ testTimeout: 30_000 });
 
 /** The layers at the size the tool would make them (as the upload does). */
 function setupFor(file: string, stoneSize: StoneSizeId) {
