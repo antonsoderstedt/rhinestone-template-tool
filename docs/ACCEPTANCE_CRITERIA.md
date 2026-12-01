@@ -872,3 +872,7 @@ These must hold across all phases:
 - [x] Shiny stones are drawn also when the grid is off (their gradients were defined only with the grid on)
 - [ ] Garment mockup behind the design: not built
 
+## Defaults are cuttable (plan 1.5)
+
+- [x] For three fixtures, six stone sizes and three densities, the size, stone and setup the tool chooses itself give a layout with no stone too close to another (tests/defaultsAreCuttable.test.ts)
+
