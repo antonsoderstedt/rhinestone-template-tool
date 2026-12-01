@@ -61,6 +61,8 @@ export const SENTENCE_PATTERNS: ReadonlyArray<{ pattern: RegExp; to: (m: RegExpE
   { pattern: /^The design is ([\d.]+) × ([\d.]+) mm\. (.+)$/, to: (m) => `Designen är ${m[1]} × ${m[2]} mm. ${SV[m[3]!] ?? m[3]}` },
   { pattern: /^Stone size (SS\d+) is not listed as supported by (.+)\. Verify compatibility before cutting\.$/, to: (m) => `Stenstorlek ${m[1]} står inte som stödd av ${m[2]}. Kontrollera att den passar innan du skär.` },
   { pattern: /^Template has (\d+) stone\(s\) but minimum required is (\d+)\.$/, to: (m) => `Mallen har ${m[1]} sten(ar) men minimum är ${m[2]}.` },
+  { pattern: /^View link copied\. It works until (.+)\.$/, to: (m) => `Visningslänken är kopierad. Den gäller till ${m[1]}.` },
+  { pattern: /^View link made: (.+)$/, to: (m) => `Visningslänk skapad: ${m[1]}` },
   { pattern: /^Estimated output: ([\d.]+) × ([\d.]+) mm, (\d+) stone\(s\)\. Values are provisional until calibrated\.$/, to: (m) => `Beräknad storlek: ${m[1]} × ${m[2]} mm, ${m[3]} sten(ar). Värdena är preliminära tills kalibrering är gjord.` },
   { pattern: /^(SS\d+): the standard value for this material \(([\d.]+) mm\)\. Not measured on yours; a test patch is worth cutting\.$/, to: (m) => `${m[1]}: standardvärdet för det här materialet (${m[2]} mm). Inte uppmätt på ditt; en testbit är värd att skära.` },
   { pattern: /^(SS\d+): measured on your material \(([\d.]+) mm\), in "(.+)"\.$/, to: (m) => `${m[1]}: uppmätt på ditt material (${m[2]} mm), i "${m[3]}".` },

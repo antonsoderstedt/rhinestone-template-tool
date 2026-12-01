@@ -29,6 +29,11 @@ const r3 = (v: number) => Math.round(v * 1000) / 1000;
 /** One closed disc as path data (two arcs). */
 const disc = (cx: number, cy: number, radius: number) => `M${r3(cx - radius)} ${r3(cy)}a${r3(radius)} ${r3(radius)} 0 1 0 ${r3(radius * 2)} 0a${r3(radius)} ${r3(radius)} 0 1 0 ${r3(-radius * 2)} 0`;
 
+/** The stones themselves, one disc each, as one path (for a page that draws only the preview, such as a view link). */
+export function bodyPath(stones: readonly PreviewStone[]): string {
+  return stones.map((s) => disc(s.center.x, s.center.y, s.holeDiameterMm / 2)).join('');
+}
+
 /** A soft shadow under every stone: the stone's own size, moved a little down and to the right (the light comes from the upper left). */
 export function shadowPath(stones: readonly PreviewStone[]): string {
   return stones.map((s) => {

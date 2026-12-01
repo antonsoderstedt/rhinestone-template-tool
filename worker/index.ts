@@ -3,6 +3,7 @@ import { auditDetail, handleAudit, isAuditable, recordAudit } from './audit';
 import { handleBackup, runBackup } from './backup';
 import { handleCatalog } from './catalog';
 import { handleLibrary } from './library';
+import { handleShare } from './share';
 import { handleSiteMeta } from './siteMeta';
 import { handleSync } from './sync';
 import { handleTrack } from './track';
@@ -34,6 +35,7 @@ const worker = {
 };
 
 async function route(request: Request, env: SyncEnv, pathname: string): Promise<Response> {
+  if (pathname === '/api/share' || pathname.startsWith('/api/share/')) return handleShare(request, env);
   if (pathname === '/api/admin/audit') return handleAudit(request, env);
   if (pathname.startsWith('/api/admin/backups')) return handleBackup(request, env as BackupEnv);
   if (pathname.startsWith('/api/library/') || pathname.startsWith('/api/admin/library/')) return handleLibrary(request, env);

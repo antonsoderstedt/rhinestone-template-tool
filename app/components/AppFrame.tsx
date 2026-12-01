@@ -11,17 +11,23 @@ function isStudioRoute(pathname: string): boolean {
   return pathname.startsWith('/rhinestone') || pathname.startsWith('/htv') || pathname.startsWith('/papercraft');
 }
 
+/** The page a customer opens from a view link: no menu, nothing of the studio. */
+function isBareRoute(pathname: string): boolean {
+  return pathname.startsWith('/share');
+}
+
 export default function AppFrame({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const t = useT();
   const studioRoute = isStudioRoute(pathname);
+  const bare = isBareRoute(pathname);
 
   return (
     <div className={studioRoute ? 'flex h-dvh min-h-dvh flex-col overflow-hidden' : 'flex min-h-full flex-col'}>
       <LanguageSync />
       <DomTranslator />
       <SkipLink label={studioRoute ? t('Skip to editor') : t('Skip to main content')} />
-      <GlobalTopNav />
+      {!bare && <GlobalTopNav />}
       {studioRoute ? (
         // The studios render their own <main id="main-content"> around the canvas.
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{children}</div>
