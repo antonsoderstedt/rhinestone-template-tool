@@ -2264,5 +2264,9 @@
   "Sign in again to make a view link.": "Logga in igen för att skapa en visningslänk.",
   "Could not make the link.": "Kunde inte skapa länken.",
   "The link is revoked: it no longer opens.": "Länken är återkallad: den öppnas inte längre.",
-  "Could not revoke the link.": "Kunde inte återkalla länken."
+  "Could not revoke the link.": "Kunde inte återkalla länken.",
+  "Order list by size and colour": "Inköpslista per storlek och färg",
+  "Order list": "Inköpslista",
+  "No colour chosen": "Ingen färg vald",
+  "Copy the order list": "Kopiera inköpslistan"
 }

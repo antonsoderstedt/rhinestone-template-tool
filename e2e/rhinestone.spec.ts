@@ -196,3 +196,25 @@ test('a view link opens for someone with no login, shows the design, and stops w
   await visitor.close();
   expect(errors).toEqual([]);
 });
+
+test('a coloured design gets an order list by size and colour that adds up to the stones', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto('/rhinestone/');
+  await page.locator('textarea').first().fill('ORDER');
+  await expect.poll(() => page.locator('svg circle').count(), { timeout: 30_000 }).toBeGreaterThan(20);
+
+  await page.locator('button', { hasText: /^Inspect$/i }).first().click();
+  await page.getByText('Stone colour', { exact: true }).first().click();
+  await page.getByRole('button', { name: 'Gold', exact: true }).first().click();
+  await page.getByText('Stones to buy', { exact: true }).first().click();
+
+  const list = page.getByLabel('Order list by size and colour');
+  await expect(list).toBeVisible();
+  await expect(list).toContainText('Gold');
+  // every stone is in some line of the list
+  const counts = await list.locator('li span.font-mono').allTextContents();
+  const sum = counts.reduce((total, text) => total + Number(text.replace('×', '')), 0);
+  const shown = await page.getByText(/\d+ stones/).first().textContent();
+  expect(sum).toBe(Number(shown?.match(/(\d[\d,]*) stones/)?.[1]?.replace(/,/g, '')));
+  expect(errors).toEqual([]);
+});
