@@ -12,7 +12,7 @@ import ShapeGalleryPicker from '../controls/ShapeGalleryPicker';
 import LibraryAssetPicker from '../controls/LibraryAssetPicker';
 import { useLookThumbnails } from '../useLookThumbnails';
 import { ArtworkAdvice, ArtworkLayersList, ArtworkLookControl } from '../controls/ArtworkControls';
-import { ARTWORK_LOOKS, lookFromCoverage } from '../artworkGeneration';
+import { setupFromState, setupUpdates, type ArtworkSetupId } from '../artworkGeneration';
 import { useT } from '../../lib/i18n';
 import { ToolPropertiesProps } from './shared';
 
@@ -24,6 +24,8 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
   const [uploadError, setUploadError] = useState<string | null>(null);
   // What the tool decided about the size of the file that was just chosen, shown under the size boxes.
   const [autoSizeNote, setAutoSizeNote] = useState<UploadSizing['size'] | null>(null);
+  // The setup the tool chose for the file that was just chosen, marked as recommended in the Look control.
+  const [recommendedSetup, setRecommendedSetup] = useState<ArtworkSetupId | null>(null);
   const currentTemplateSize = state.template ? getTemplatePhysicalSize(state.template) : null;
   // the artwork's own proportions, so that with the ratio locked a new width gives the matching height (and the other way round)
   const sizes = { widthMm: svgTool.targetWidthMm, heightMm: svgTool.targetHeightMm };
@@ -37,6 +39,16 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
   const scaledStoneCount = state.template?.stones.length ?? 0;
   const currentArtworkName = svgTool.assetKind === 'image' ? svgTool.imageFileName : svgTool.svgFileName;
   const uploadInputId = 'artwork-upload-input';
+  /** The size, the stone and the look the tool chose for a file: what the first look at the result should be (ADR 0077). */
+  const applySizing = (sized: UploadSizing) => {
+    const setup: ArtworkSetupId | null = sized.setup ? (sized.setup.edgeStoneSize ? 'two-sizes' : sized.setup.look) : null;
+    setRecommendedSetup(setup);
+    dispatch({
+      type: 'UPDATE_SVG_TOOL',
+      updates: { ...sized.updates, ...(setup && sized.setup ? setupUpdates(setup, sized.updates.stoneSize ?? svgTool.stoneSize, sized.setup.edgeStoneSize) : {}) },
+    });
+  };
+
   const loadArtworkFile = (file: File | null | undefined) => {
     if (!file) return;
 
@@ -73,7 +85,7 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
         // the size that looks best with this stone, instead of a fixed 100 mm (ADR 0075)
         const sized = sizingForSvg(svgText, svgTool.stoneSize);
         setAutoSizeNote(sized?.size ?? null);
-        if (sized) dispatch({ type: 'UPDATE_SVG_TOOL', updates: sized.updates });
+        if (sized) applySizing(sized);
       } else {
         setUploadError(null);
         const dataUrl = reader.result as string;
@@ -89,7 +101,7 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
         });
         void sizingForImage(dataUrl, svgTool).then((sized) => {
           setAutoSizeNote(sized?.size ?? null);
-          if (sized) dispatch({ type: 'UPDATE_SVG_TOOL', updates: sized.updates });
+          if (sized) applySizing(sized);
         });
       }
     };
@@ -122,12 +134,10 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
     <>
           <ArtworkLookControl
             thumbnails={lookThumbnails}
-            look={lookFromCoverage(svgTool.coverageMode)}
+            setup={setupFromState(svgTool.coverageMode, svgTool.edgeStoneSize)}
+            recommended={recommendedSetup}
             rowCount={svgTool.contourSettings.rowCount}
-            onLookChange={(look) => {
-              const option = ARTWORK_LOOKS.find((entry) => entry.look === look)!;
-              dispatch({ type: 'UPDATE_SVG_TOOL', updates: { coverageMode: option.coverageMode, fillMode: look === 'outline' ? 'outline' : 'outline-fill' } });
-            }}
+            onSetupChange={(setup) => dispatch({ type: 'UPDATE_SVG_TOOL', updates: setupUpdates(setup, svgTool.stoneSize, svgTool.edgeStoneSize) })}
             stoneSize={svgTool.stoneSize}
             edgeStoneSize={svgTool.edgeStoneSize}
             onEdgeStoneSizeChange={(edgeStoneSize) => dispatch({ type: 'UPDATE_SVG_TOOL', updates: { edgeStoneSize } })}

@@ -6,7 +6,8 @@
 import { buildRasterLayers, createArtworkTemplate, type ArtworkLook, type RasterImage } from '@/src/lib/rhinestone-engine/index';
 import { dotsOf, type TextThumbnail } from './textStyleThumbnails';
 import type { SvgToolState } from './EditorState';
-import { ARTWORK_LOOKS, generateSvgArtwork, lookFromCoverage, type ArtworkGeneration } from './artworkCore';
+import { ARTWORK_SETUPS, generateSvgArtwork, lookFromCoverage, type ArtworkGeneration, type ArtworkSetupId } from './artworkCore';
+import { defaultEdgeStoneSize } from '@/src/lib/rhinestone-engine/index';
 
 export * from './artworkCore';
 
@@ -56,15 +57,19 @@ export function generateRasterArtwork(svgTool: SvgToolState, image: RasterImage)
 /** Past this many stones a picture of each look would take too long to make, so none is made. */
 const THUMBNAIL_STONE_LIMIT = 6000;
 
-/** Small pictures of the artwork in each look, made by the same generator (no size advice, so it is quicker). */
-export function generateLookThumbnails(svgTool: SvgToolState): Partial<Record<ArtworkLook, TextThumbnail>> {
-  const pictures: Partial<Record<ArtworkLook, TextThumbnail>> = {};
+/** Small pictures of the artwork in each setup, made by the same generator (no size advice, so it is quicker). */
+export function generateLookThumbnails(svgTool: SvgToolState): Partial<Record<ArtworkSetupId, TextThumbnail>> {
+  const pictures: Partial<Record<ArtworkSetupId, TextThumbnail>> = {};
   if (!svgTool.uploadedSvgText) return pictures;
-  for (const option of ARTWORK_LOOKS) {
-    const { template } = generateSvgArtwork(svgTool, undefined, { look: option.look, analyse: false });
+  const twoSizes = defaultEdgeStoneSize(svgTool.stoneSize);
+  for (const option of ARTWORK_SETUPS) {
+    // the setups do not depend on what the tool is set to now: a plain look is one size, "two sizes" is the smaller edge stone
+    if (option.id === 'two-sizes' && twoSizes === null) continue;
+    const look: ArtworkLook = option.id === 'two-sizes' ? 'solid' : option.id;
+    const { template } = generateSvgArtwork(svgTool, undefined, { look, analyse: false, edgeStoneSize: option.id === 'two-sizes' ? twoSizes : null });
     if (template.stones.length > THUMBNAIL_STONE_LIMIT) return {};
     const drawn = dotsOf(template);
-    if (drawn) pictures[option.look] = { ...drawn, isSample: false };
+    if (drawn) pictures[option.id] = { ...drawn, isSample: false };
   }
   return pictures;
 }

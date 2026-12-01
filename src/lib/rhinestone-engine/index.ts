@@ -233,6 +233,8 @@ export type { FeasibilityReport, FeasibilityVerdict, StoneSizeFeasibility, Feasi
 export { analyseFeasibility } from './artwork/feasibility';
 export { chooseArtworkSize, STONE_SIZES_SMALL_TO_LARGE } from './artwork/autoSize';
 export type { AutoSize, AutoSizeOptions } from './artwork/autoSize';
+export { recommendSetup, defaultEdgeStoneSize } from './artwork/recommend';
+export type { ArtworkSetup } from './artwork/recommend';
 
 // Spacing / density controls
 export type { DensityPreset, GetDensitySpacingOptions, DensitySpacingResult } from './spacing/density';

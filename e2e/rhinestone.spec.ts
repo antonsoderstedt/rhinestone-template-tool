@@ -9,20 +9,24 @@ test('a name becomes stones and exports as a Cricut-safe SVG', async ({ page }) 
   expect(svg).not.toMatch(/<use\b|<image\b|<canvas\b|<svg[^>]*>[\s\S]*<svg\b/);
 });
 
-test('a solid fill with two stone sizes puts small stones along the edge and exports both sizes', async ({ page }) => {
+test('an uploaded artwork gets the setup that suits it, and the other setups are one click away', async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto('/rhinestone/');
   await page.getByRole('button', { name: 'Artwork', exact: true }).first().click();
   await page.locator('#artwork-upload-input').setInputFiles('tests/fixtures/artwork/smooch-lips.svg');
   await expect.poll(() => page.locator('svg circle').count(), { timeout: 30_000 }).toBeGreaterThan(50);
 
-  // one size to begin with
   const radii = async () => new Set(await page.locator('main svg circle').evaluateAll((circles) => circles.map((c) => c.getAttribute('r'))));
-  await expect.poll(async () => (await radii()).size, { timeout: 30_000 }).toBe(1);
-  await expect(page.getByRole('button', { name: 'Solid' })).toBeVisible();
+  // wide lips: the tool picks two sizes itself and says so
+  await expect.poll(async () => (await radii()).size, { timeout: 30_000 }).toBe(2);
+  await expect(page.getByTestId('recommended-setup')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Two sizes/ })).toHaveAttribute('aria-pressed', 'true');
 
-  await page.getByRole('button', { name: 'Solid' }).click();
-  await page.getByLabel('Smaller stones along the edge').check();
+  // one size with a click, and back again
+  await page.getByRole('button', { name: /^Solid/ }).click();
+  await expect.poll(async () => (await radii()).size, { timeout: 30_000 }).toBe(1);
+  await expect(page.getByRole('button', { name: /^Solid/ })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: /Two sizes/ }).click();
   await expect.poll(async () => (await radii()).size, { timeout: 30_000 }).toBe(2);
 
   // the file has both sizes, with the hole of each

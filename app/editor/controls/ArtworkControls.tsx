@@ -4,9 +4,8 @@ import { STONE_COLOUR_PRESETS } from '../stoneColours';
 import { DotsPicture } from './TextStyleGallery';
 import type { TextThumbnail } from '../textStyleThumbnails';
 import { AlertTriangle, Info } from 'lucide-react';
-import { STONE_SIZES_SMALL_TO_LARGE, type StoneSizeId } from '@/src/lib/rhinestone-engine/index';
-import type { ArtworkLook } from '@/src/lib/rhinestone-engine/index';
-import { ARTWORK_LOOKS, type ArtworkInfo } from '../artworkGeneration';
+import { STONE_SIZES_SMALL_TO_LARGE, defaultEdgeStoneSize, type StoneSizeId } from '@/src/lib/rhinestone-engine/index';
+import { ARTWORK_SETUPS, type ArtworkInfo, type ArtworkSetupId } from '../artworkGeneration';
 import NumericInput from './NumericInput';
 import {
   editorFieldLabelClassName,
@@ -16,11 +15,12 @@ import {
 } from './controlStyles';
 
 import { useT } from '../../lib/i18n';
-/** How the stones are laid out: one of three looks, each shown with what it does. */
+/** How the stones are laid out: one of the setups, each shown with what it does. The one the tool recommends for this artwork is marked. */
 export function ArtworkLookControl({
-  look,
+  setup,
+  recommended = null,
   rowCount,
-  onLookChange,
+  onSetupChange,
   onRowCountChange,
   exactSpacing = false,
   onExactSpacingChange,
@@ -30,10 +30,12 @@ export function ArtworkLookControl({
   thumbnails,
 }: {
   /** The artwork in each look, as stones. */
-  thumbnails?: Partial<Record<ArtworkLook, TextThumbnail>>;
-  look: ArtworkLook;
+  thumbnails?: Partial<Record<ArtworkSetupId, TextThumbnail>>;
+  setup: ArtworkSetupId;
+  /** The setup the tool chose for this artwork when it was uploaded. */
+  recommended?: ArtworkSetupId | null;
   rowCount: number;
-  onLookChange: (look: ArtworkLook) => void;
+  onSetupChange: (setup: ArtworkSetupId) => void;
   onRowCountChange: (rows: number) => void;
   /** Solid look only: keep to the chosen spacing. */
   exactSpacing?: boolean;
@@ -45,34 +47,37 @@ export function ArtworkLookControl({
   onEdgeStoneSizeChange?: (size: StoneSizeId | null) => void;
 }) {
   const t = useT();
-  const current = ARTWORK_LOOKS.find((option) => option.look === look)!;
+  const look = setup === 'two-sizes' ? 'solid' : setup;
+  // "two sizes" is only offered when a smaller stone exists
+  const options = ARTWORK_SETUPS.filter((option) => option.id !== 'two-sizes' || (stoneSize !== undefined && defaultEdgeStoneSize(stoneSize) !== null));
+  const current = options.find((option) => option.id === setup) ?? options[0]!;
   return (
     <div className="space-y-2">
       <div className={editorFieldLabelClassName}>{t('Look')}</div>
-      <div role="group" aria-label={t('Look')} className="grid grid-cols-3 gap-1.5">
-        {ARTWORK_LOOKS.map((option) => (
+      <div role="group" aria-label={t('Look')} className="grid grid-cols-2 gap-1.5">
+        {options.map((option) => (
           <button
-            key={option.look}
+            key={option.id}
             type="button"
-            onClick={() => onLookChange(option.look)}
-            aria-pressed={look === option.look}
-            className={`${editorSegmentBaseClassName} text-center ${look === option.look ? editorSegmentActiveClassName : editorSegmentIdleClassName}`}
+            onClick={() => onSetupChange(option.id)}
+            aria-pressed={setup === option.id}
+            className={`${editorSegmentBaseClassName} text-center ${setup === option.id ? editorSegmentActiveClassName : editorSegmentIdleClassName}`}
           >
-            {thumbnails?.[option.look] && (
+            {thumbnails?.[option.id] && (
               <span className="mb-1 block text-center">
-                <DotsPicture thumbnail={thumbnails[option.look]!} />
+                <DotsPicture thumbnail={thumbnails[option.id]!} />
               </span>
             )}
-            <span className="text-sm font-medium">{option.label}</span>
+            <span className="text-sm font-medium">{t(option.label)}</span>
+            {recommended === option.id && <span className="mt-0.5 block text-xs font-semibold uppercase tracking-wide text-accent-600" data-testid="recommended-setup">{t('Recommended')}</span>}
           </button>
         ))}
       </div>
-      <p className="text-xs text-ink-muted">{current.help}</p>
+      <p className="text-xs text-ink-muted">{t(current.help)}</p>
       {look === 'solid' && stoneSize && onEdgeStoneSizeChange && (() => {
         const smaller = STONE_SIZES_SMALL_TO_LARGE.slice(0, STONE_SIZES_SMALL_TO_LARGE.indexOf(stoneSize));
         if (smaller.length === 0) return null;
-        // two steps smaller by default (SS10 gets SS6 along the edge), as far down as there is
-        const suggested = smaller[Math.max(0, smaller.length - 2)]!;
+        const suggested = defaultEdgeStoneSize(stoneSize)!;
         const active = edgeStoneSize !== null && smaller.includes(edgeStoneSize) ? edgeStoneSize : null;
         return (
           <div className="space-y-1.5" data-testid="two-sizes">
