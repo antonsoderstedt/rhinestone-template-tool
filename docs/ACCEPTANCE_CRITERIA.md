@@ -866,3 +866,9 @@ These must hold across all phases:
 - [x] Filled letters of a real font can have smaller stones along the edge and in thin strokes; each stone has the hole of its size, none closer than the material allows; saved and restored with the project (tests/textTwoSizes.test.ts, e2e/rhinestone.spec.ts)
 - [ ] Rhinestone-font text, stencils and grid: not applicable (stones come from the font or the grid, not a shape fill)
 
+## Preview of the finished pressing (plan 1.1)
+
+- [x] A Preview button shows the design as stones on a flock colour with shadows and sparks, without the grid; six flock colours; a stone with no colour is a clear crystal; the exported file is byte-for-byte the same with it on or off (tests/previewLayers.test.ts, e2e/rhinestone.spec.ts)
+- [x] Shiny stones are drawn also when the grid is off (their gradients were defined only with the grid on)
+- [ ] Garment mockup behind the design: not built
+

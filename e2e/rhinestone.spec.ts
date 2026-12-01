@@ -83,3 +83,38 @@ test('filled letters offer smaller stones along the edge, and outline text does 
   await expect(page.getByTestId('two-sizes')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('the preview shows the stones on the flock, and the exported file is the same with it on or off', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto('/rhinestone/');
+  await page.locator('textarea').first().fill('GLAM');
+  await expect.poll(() => page.locator('svg circle').count(), { timeout: 30_000 }).toBeGreaterThan(20);
+
+  const download = async () => {
+    await page.getByRole('button', { name: /^Export$/ }).first().click();
+    const dialog = page.getByRole('dialog');
+    await dialog.waitFor();
+    const checkbox = dialog.locator('input[type=checkbox]').first();
+    if (await checkbox.count()) await checkbox.check();
+    const [file] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: /^Download (uncalibrated )?SVG$/ }).click()]);
+    return readDownload(file);
+  };
+  const before = await download();
+
+  await expect(page.getByTestId('preview-flock')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Toggle preview' }).click();
+  await expect(page.getByTestId('preview-flock')).toBeVisible();
+  await expect(page.getByTestId('preview-shadows')).toBeVisible();
+  await expect(page.getByTestId('preview-sparks')).toBeVisible();
+  await page.getByTestId('flock-picker').getByRole('button', { name: 'Red' }).click();
+  await expect(page.getByTestId('preview-flock')).toHaveAttribute('fill', '#a8232b');
+  // the grid is not drawn in the preview
+  await expect(page.locator('main svg pattern#grid-minor')).toHaveCount(0);
+
+  const during = await download();
+  expect(during).toBe(before);
+
+  await page.getByRole('button', { name: 'Toggle preview' }).click();
+  await expect(page.getByTestId('preview-flock')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
