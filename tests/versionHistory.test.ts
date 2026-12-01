@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_VERSIONS_PER_DESIGN, MAX_VERSION_CHARS, addVersion, readVersions, recordVersion, removeVersions, writeVersions, type DesignVersion } from '../app/lib/versionHistory';
+import { MAX_VERSIONS_PER_DESIGN, MAX_VERSION_CHARS, addVersion, readVersions, recordVersion, removeVersions, writeVersions, labelVersion, stoneChange, versionThumbnail, type DesignVersion } from '../app/lib/versionHistory';
 
 const version = (n: number, json = `{"n":${n}}`): DesignVersion => ({ savedAt: `2026-11-0${n}T10:00:00Z`, name: 'Mia design', stoneCount: n * 10, projectJson: json });
 
@@ -55,7 +55,6 @@ describe('version history (plan F5)', () => {
   });
 });
 
-import { labelVersion, stoneChange, versionThumbnail } from '../app/lib/versionHistory';
 
 describe('version labels, change and thumbnail (plan 3.6)', () => {
   const v = (savedAt: string, stoneCount: number, json = '{}') => ({ savedAt, name: 'n', stoneCount, projectJson: json });
@@ -81,5 +80,7 @@ describe('version labels, change and thumbnail (plan 3.6)', () => {
     expect(versionThumbnail('not json')).toBeNull();
     expect(versionThumbnail('{}')).toBeNull();
     expect(versionThumbnail(JSON.stringify({ generatorState: { stones: [{ x: 1, y: 2 }] } }))!.dots).toHaveLength(1);
+    // a corrupt hole size does not give an invalid viewBox
+    expect(versionThumbnail(JSON.stringify({ generatorState: { stones: [{ x: 1, y: 2, holeDiameterMm: 'x' }] } }))!.viewBox).not.toContain('NaN');
   });
 });

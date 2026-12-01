@@ -125,7 +125,8 @@ export function versionThumbnail(projectJson: string, maxDots = 400): VersionThu
     const minY = Math.min(...stones.map((s) => s.y));
     const maxY = Math.max(...stones.map((s) => s.y));
     const pad = 2;
-    const r = Math.max(0.5, (stones[0]!.holeDiameterMm ?? 3) / 2);
+    const hole = stones[0]!.holeDiameterMm;
+    const r = Math.max(0.5, (typeof hole === 'number' && Number.isFinite(hole) && hole > 0 ? hole : 3) / 2);
     return {
       viewBox: `${minX - pad - r} ${minY - pad - r} ${maxX - minX + 2 * (pad + r)} ${maxY - minY + 2 * (pad + r)}`,
       dots: sample.map((s) => ({ x: s.x, y: s.y, r })),
