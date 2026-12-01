@@ -161,4 +161,4 @@ Legend: size S (a few hours), M (a day), L (several days). `Dep:` = do that firs
 Add one line per finished item: `YYYY-MM-DD  item  PR #  what was verified (browser/e2e/owner)`.
 
 - 2026-11-30  (plan created; items above are all open)
-- 2026-12-01  1.2 look suggestions  (PR to be filled)  verified in browser (lips → two sizes, owner's logo → solid at 230 mm), unit tests + e2e
+- 2026-12-01  1.2 look suggestions  PR #74  verified in browser (lips → two sizes, owner's logo → solid at 230 mm), unit tests + e2e
