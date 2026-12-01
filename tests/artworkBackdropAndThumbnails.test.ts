@@ -26,7 +26,8 @@ describe('the artwork as drawn, behind the stones', () => {
 describe('look thumbnails', () => {
   it('shows the artwork in every look, from the real generator', () => {
     const pictures = generateLookThumbnails(tool);
-    expect(Object.keys(pictures).sort()).toEqual(ARTWORK_LOOKS.map((l) => l.look).sort());
+    // the three looks, and two sizes when a smaller stone exists (the tool here uses SS10)
+    expect(Object.keys(pictures).sort()).toEqual([...ARTWORK_LOOKS.map((l) => l.look), 'two-sizes'].sort());
     const outline = pictures.outline!.dots.length;
     const solid = pictures.solid!.dots.length;
     expect(outline).toBeGreaterThan(20);

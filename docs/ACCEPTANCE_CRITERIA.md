@@ -856,3 +856,8 @@ These must hold across all phases:
 - [x] The test patch takes the size with most stones (tests/testPatch.test.ts)
 - [ ] Looked at by the owner on their own artwork
 
+## The tool picks the setup on upload (ADR 0077)
+
+- [x] Wide artwork gets two stone sizes on upload, strokes get an ordinary fill, near-all-thin artwork with no smaller stone gets its outline; the choice is marked Recommended and is one click to change (tests/recommend.test.ts, tests/artworkSetups.test.ts, e2e/rhinestone.spec.ts)
+- [ ] Looked at by the owner on five of their own logos
+

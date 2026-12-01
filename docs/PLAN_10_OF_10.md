@@ -61,7 +61,7 @@ Legend: size S (a few hours), M (a day), L (several days). `Dep:` = do that firs
 - **Where:** `app/editor/EditorCanvas.tsx` (stone drawing), `app/editor/canvas/*`, new `app/editor/canvas/PreviewLayer.tsx`.
 
 ### 1.2 Look suggestions on upload (three ready options)  — M   Dep: none
-- [ ] **Goal:** after an upload, show 3 thumbnails (e.g. "Clean outline", "Even fill", "Big stones inside, small along the edge") chosen by the tool from measurements; one click applies it. The user never has to hunt among sliders to get a good result.
+- [x] (2026-12-01, ADR 0077) built as a fourth chip "Two sizes" with a "Recommended" mark and automatic choice on upload instead of three separate options; verified in the browser on the lips (two sizes) and the logo (solid). **Goal:** after an upload, show 3 thumbnails (e.g. "Clean outline", "Even fill", "Big stones inside, small along the edge") chosen by the tool from measurements; one click applies it. The user never has to hunt among sliders to get a good result.
 - **Approach:** `useLookThumbnails.ts` already renders a thumbnail per look. Extend `autoSize.ts` into `chooseArtworkSetup(layers, stoneSize)` returning ranked setups {look, edgeStoneSize, exactSpacing, size}. Rank with the existing metrics (empty-place share `emptyShare` in `relax.ts`, share of thin area from `feasibility.ts`). Lettering → solid with small stones; wide shapes → two sizes; very thin line art → outline.
 - **Acceptance:** unit tests with the fixtures in `tests/fixtures/artwork/` (heart → fill; thin-letters → outline or small stones; wordmark → small stones); the owner confirms on 5 of their own logos; deterministic.
 
@@ -161,3 +161,4 @@ Legend: size S (a few hours), M (a day), L (several days). `Dep:` = do that firs
 Add one line per finished item: `YYYY-MM-DD  item  PR #  what was verified (browser/e2e/owner)`.
 
 - 2026-11-30  (plan created; items above are all open)
+- 2026-12-01  1.2 look suggestions  (PR to be filled)  verified in browser (lips → two sizes, owner's logo → solid at 230 mm), unit tests + e2e

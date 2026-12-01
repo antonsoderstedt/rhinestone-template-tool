@@ -7,6 +7,7 @@
 // Deep imports, not the engine's index: this file is bundled into the artwork worker, which must not pull in the fonts,
 // storage and export code the index re-exports.
 import { createArtworkTemplate, type ArtworkLook } from '@/src/lib/rhinestone-engine/artwork/artworkTemplate';
+import { defaultEdgeStoneSize } from '@/src/lib/rhinestone-engine/artwork/recommend';
 import type { FeasibilityReport } from '@/src/lib/rhinestone-engine/artwork/feasibility';
 import type { PlacedShape } from '@/src/lib/rhinestone-engine/artwork/layers';
 import { importSvgArtwork, type ImportedShape, type SvgImportResult } from '@/src/lib/rhinestone-engine/svg/svgImport';
@@ -36,6 +37,36 @@ export const ARTWORK_LOOKS: ReadonlyArray<{ look: ArtworkLook; label: string; he
   { look: 'solid', label: 'Solid', help: 'Filled with stones, edge to centre.', coverageMode: 'outline-fill' },
 ];
 
+/**
+ * What the user chooses from: the three looks and a fourth, the solid look with two stone sizes. The fourth is the same look with a smaller edge stone, so it
+ * is kept in the state as the look plus `edgeStoneSize`, not as a field of its own.
+ */
+export type ArtworkSetupId = ArtworkLook | 'two-sizes';
+
+export const ARTWORK_SETUPS: ReadonlyArray<{ id: ArtworkSetupId; label: string; help: string }> = [
+  { id: 'outline', label: 'Outline', help: 'One row of stones along the edge.' },
+  { id: 'rows', label: 'Rows', help: 'A few rows following the edge.' },
+  { id: 'solid', label: 'Solid', help: 'Filled with stones, edge to centre.' },
+  { id: 'two-sizes', label: 'Two sizes', help: 'Small stones along the edge and in thin parts, larger ones filling the inside.' },
+];
+
+/** Which of the four the tool is set to. */
+export function setupFromState(coverageMode: TemplateCoverageMode, edgeStoneSize: StoneSizeId | null): ArtworkSetupId {
+  const look = lookFromCoverage(coverageMode);
+  return look === 'solid' && edgeStoneSize !== null ? 'two-sizes' : look;
+}
+
+/** What to change in the tool state to choose a setup (the stone size is the one the inside is made of). */
+export function setupUpdates(id: ArtworkSetupId, stoneSize: StoneSizeId, edgeStoneSize: StoneSizeId | null): Pick<SvgToolState, 'coverageMode' | 'fillMode' | 'edgeStoneSize'> {
+  const look: ArtworkLook = id === 'two-sizes' ? 'solid' : id;
+  const option = ARTWORK_LOOKS.find((entry) => entry.look === look)!;
+  return {
+    coverageMode: option.coverageMode,
+    fillMode: look === 'outline' ? 'outline' : 'outline-fill',
+    edgeStoneSize: id === 'two-sizes' ? (edgeStoneSize ?? defaultEdgeStoneSize(stoneSize)) : null,
+  };
+}
+
 export function lookFromCoverage(mode: TemplateCoverageMode): ArtworkLook {
   if (mode === 'outline') return 'outline';
   if (mode === 'contour') return 'rows';
@@ -61,7 +92,7 @@ export interface ArtworkGeneration {
 export function generateSvgArtwork(
   svgTool: SvgToolState,
   shapesOverride?: readonly ImportedShape[],
-  overrides: { look?: ArtworkLook; analyse?: boolean } = {},
+  overrides: { look?: ArtworkLook; analyse?: boolean; edgeStoneSize?: StoneSizeId | null } = {},
 ): ArtworkGeneration {
   const imported = shapesOverride ? null : getImportedArtwork(svgTool.uploadedSvgText ?? '');
   const shapes = shapesOverride ?? imported!.shapes;
@@ -76,7 +107,7 @@ export function generateSvgArtwork(
     look: overrides.look ?? lookFromCoverage(svgTool.coverageMode),
     rowCount: svgTool.contourSettings.rowCount,
     exactSpacing: svgTool.exactSpacing,
-    edgeStoneSize: svgTool.edgeStoneSize ?? undefined,
+    edgeStoneSize: (overrides.edgeStoneSize !== undefined ? overrides.edgeStoneSize : svgTool.edgeStoneSize) ?? undefined,
     widthMm: typeof svgTool.targetWidthMm === 'number' ? svgTool.targetWidthMm : undefined,
     heightMm: typeof svgTool.targetHeightMm === 'number' ? svgTool.targetHeightMm : undefined,
     preserveAspectRatio: svgTool.preserveAspectRatio,

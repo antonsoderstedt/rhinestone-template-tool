@@ -1,16 +1,15 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import type { ArtworkLook } from '@/src/lib/rhinestone-engine/index';
 import type { SvgToolState } from './EditorState';
-import { generateLookThumbnails } from './artworkGeneration';
+import { generateLookThumbnails, type ArtworkSetupId } from './artworkGeneration';
 import type { TextThumbnail } from './textStyleThumbnails';
 
 /**
  * The artwork in each look, as small pictures for the Look control. Made a moment after the settings stop changing, so
  * typing a size does not wait for three extra layouts. `undefined` until they are ready, and for a picture file.
  */
-export function useLookThumbnails(svgTool: SvgToolState): Partial<Record<ArtworkLook, TextThumbnail>> | undefined {
+export function useLookThumbnails(svgTool: SvgToolState): Partial<Record<ArtworkSetupId, TextThumbnail>> | undefined {
   const enabled = svgTool.assetKind !== 'image' && Boolean(svgTool.uploadedSvgText);
   const key = JSON.stringify([
     svgTool.uploadedSvgText?.length,
@@ -25,13 +24,12 @@ export function useLookThumbnails(svgTool: SvgToolState): Partial<Record<Artwork
     svgTool.layerStoneColours,
     svgTool.contourSettings.rowCount,
     svgTool.exactSpacing,
-    svgTool.edgeStoneSize,
   ]);
   const latest = useRef(svgTool);
   useEffect(() => {
     latest.current = svgTool;
   });
-  const [result, setResult] = useState<{ key: string; pictures: Partial<Record<ArtworkLook, TextThumbnail>> } | null>(null);
+  const [result, setResult] = useState<{ key: string; pictures: Partial<Record<ArtworkSetupId, TextThumbnail>> } | null>(null);
 
   useEffect(() => {
     if (!enabled) return;
