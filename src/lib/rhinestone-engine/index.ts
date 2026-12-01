@@ -474,3 +474,6 @@ export type { TransformableStone, SelectionTransformResult, SelectionTransformOp
 // Even out the spacing of a selection
 export { evenOutSelection } from './editor/evenOutSelection';
 export type { EvenOutStone, EvenOutOptions, EvenOutResult } from './editor/evenOutSelection';
+
+// True-size PDF
+export { createTrueSizePdf, readSvgCircles, PDF_CHECK_SQUARE_MM } from './export/pdfExport';
