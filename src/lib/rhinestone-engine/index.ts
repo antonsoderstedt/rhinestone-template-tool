@@ -205,6 +205,8 @@ export {
 // Stone usage / cost estimate
 export { createJobQuote, DEFAULT_JOB_QUOTE_SETTINGS } from './estimate/jobQuote';
 export type { JobQuote, JobQuoteSettings } from './estimate/jobQuote';
+export { createOrderList, orderListText } from './estimate/orderList';
+export type { OrderStone, OrderListOptions, OrderLine, OrderList } from './estimate/orderList';
 export type { StoneUsageInput, StoneUsageOptions, StoneUsageLine, StoneUsageEstimate } from './estimate/stoneEstimate';
 export {
   STONES_PER_GROSS,

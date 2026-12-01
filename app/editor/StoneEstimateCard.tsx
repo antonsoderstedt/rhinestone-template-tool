@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { estimateStoneUsage, STONES_PER_GROSS, type StoneSizeId } from '@/src/lib/rhinestone-engine/index';
+import { createOrderList, estimateStoneUsage, orderListText, STONES_PER_GROSS, type StoneSizeId } from '@/src/lib/rhinestone-engine/index';
+import { describeStoneColour, inkOn, stoneColourOf } from './stoneColours';
 import {
   DEFAULT_STONE_ESTIMATE_SETTINGS,
   PACK_SIZE_OPTIONS,
@@ -13,7 +14,7 @@ import { editorFieldLabelClassName, editorInputClassName, editorSelectClassName 
 
 import { useT } from '../lib/i18n';
 interface StoneEstimateCardProps {
-  stones: ReadonlyArray<{ stoneSize: StoneSizeId }>;
+  stones: ReadonlyArray<{ stoneSize: StoneSizeId; metadata?: Record<string, unknown> }>;
 }
 
 function formatMoney(value: number): string {
@@ -43,6 +44,16 @@ export default function StoneEstimateCard({ stones }: StoneEstimateCardProps) {
     }),
     [settings, stones],
   );
+
+  const orderList = useMemo(
+    () => createOrderList(
+      stones.map((stone) => ({ stoneSize: stone.stoneSize, colour: stoneColourOf(stone) })),
+      { wastePercent: settings.wastePercent, packSizeStones: settings.packSizeStones, pricePerPackBySize: settings.pricePerPackBySize, colourLabel: describeStoneColour },
+    ),
+    [settings, stones],
+  );
+  const hasColours = orderList.lines.some((line) => line.colour !== null);
+  const [copied, setCopied] = useState(false);
 
   if (estimate.lines.length === 0) {
     return <p className="text-xs leading-5 text-[var(--studio-ink-muted)]">{t('Add stones to see how many to buy.')}</p>;
@@ -120,6 +131,33 @@ export default function StoneEstimateCard({ stones }: StoneEstimateCardProps) {
           </li>
         ))}
       </ul>
+
+      {hasColours && (
+        <div className="space-y-2" aria-label={t('Order list by size and colour')}>
+          <p className={editorFieldLabelClassName}>{t('Order list')}</p>
+          <ul className="space-y-1">
+            {orderList.lines.map((line) => (
+              <li key={`${line.stoneSize}-${line.colour ?? 'none'}`} className="flex items-center gap-2 text-xs text-[var(--studio-ink-secondary)]">
+                <span
+                  aria-hidden="true"
+                  className="inline-block h-4 w-4 shrink-0 rounded-full border border-[var(--studio-border-strong)]"
+                  style={line.colour ? { backgroundColor: line.colour, color: inkOn(line.colour) } : undefined}
+                />
+                <span className="flex-1">{line.stoneSize} {line.colourLabel || t('No colour chosen')}</span>
+                <span className="font-mono text-[var(--studio-ink)]">×{line.count}</span>
+                <span className="w-20 text-right text-[var(--studio-ink-muted)]">{line.packs} {line.packs === 1 ? 'pack' : 'packs'}</span>
+              </li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            onClick={() => { void navigator.clipboard?.writeText(orderListText(orderList)).then(() => setCopied(true)).catch(() => setCopied(false)); }}
+            className="rounded-md border border-[var(--studio-border)] px-3 py-1.5 text-xs font-semibold text-[var(--studio-ink)] hover:bg-[var(--studio-hover-overlay-soft)]"
+          >
+            {copied ? t('Copied') : t('Copy the order list')}
+          </button>
+        </div>
+      )}
 
       <p className="text-xs leading-5 text-[var(--studio-ink-muted)]">
         {estimate.totalCost !== null

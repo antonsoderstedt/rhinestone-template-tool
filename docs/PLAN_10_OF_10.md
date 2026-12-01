@@ -109,7 +109,7 @@ Legend: size S (a few hours), M (a day), L (several days). `Dep:` = do that firs
 - **Acceptance:** engine functions pure + tested (collision floor never broken), undo/redo works for each, keyboard shortcuts documented in the shortcuts dialog.
 
 ### 3.2 Colours as a first-class thing  — M
-- [ ] Several stone colours in one design with a palette panel, and an order list: "SS10 crystal ×420, SS6 jet ×310 …". Layer colours already exist (`layerStoneColours`); per-stone colour exists (`stoneColour` metadata). Needs UI + the order list (feeds 2.3) + legend in the export preview.
+- [x] (2026-12-01) Order list per size and colour (`createOrderList`, `orderListText`, "Stones to buy" panel, copy as text); colour round-trips through save/open (tested). NOT built: legend in the export preview, per-colour lines in the quote (2.3). Original goal: several stone colours in one design with a palette panel, and an order list: "SS10 crystal ×420, SS6 jet ×310 …". Layer colours already exist (`layerStoneColours`); per-stone colour exists (`stoneColour` metadata). Needs UI + the order list (feeds 2.3) + legend in the export preview.
 - **Acceptance:** order list sums to the stone count; colour survives save/open/share.
 
 ### 3.3 Print/PDF output  — M
