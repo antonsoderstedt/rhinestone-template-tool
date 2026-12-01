@@ -17,6 +17,8 @@ export interface DesignVersion {
   name: string;
   stoneCount: number;
   projectJson: string;
+  /** A name the owner gave this version ("before spacing change"). Optional. */
+  label?: string;
 }
 
 export type RecordResult = { kept: true; versions: DesignVersion[] } | { kept: false; reason: 'too-big' | 'same-as-latest'; versions: DesignVersion[] };
@@ -72,5 +74,64 @@ export function removeVersions(storage: Pick<Storage, 'removeItem'> | null | und
     storage?.removeItem(storageKey(designId));
   } catch {
     // nothing to do
+  }
+}
+
+export const MAX_LABEL_CHARS = 60;
+
+/** A copy of the list where the version saved at `savedAt` has this label (blank removes it). Other versions are untouched. */
+export function labelVersion(versions: readonly DesignVersion[], savedAt: string, label: string): DesignVersion[] {
+  const clean = label.trim().slice(0, MAX_LABEL_CHARS);
+  return versions.map((version) => {
+    if (version.savedAt !== savedAt) return version;
+    const { label: _old, ...rest } = version;
+    void _old;
+    return clean ? { ...rest, label: clean } : rest;
+  });
+}
+
+/** Stones added (+) or taken away (-) compared with the next older version; null for the oldest one. */
+export function stoneChange(versions: readonly DesignVersion[], index: number): number | null {
+  const older = versions[index + 1];
+  const here = versions[index];
+  if (!here || !older) return null;
+  return here.stoneCount - older.stoneCount;
+}
+
+export interface VersionThumbnail {
+  /** `minX minY width height` for an SVG viewBox, in mm. */
+  viewBox: string;
+  dots: Array<{ x: number; y: number; r: number }>;
+  /** Stones in the design (the dots are a sample when there are many). */
+  total: number;
+}
+
+/**
+ * A small picture of a version for the list: its stones as dots. Read straight from the saved project text so nothing extra is stored;
+ * a sample of at most `maxDots` stones is drawn. Null when the text holds no stones. Pure.
+ */
+export function versionThumbnail(projectJson: string, maxDots = 400): VersionThumbnail | null {
+  try {
+    const project = JSON.parse(projectJson) as { editableState?: { stones?: unknown }; generatorState?: { stones?: unknown } };
+    const raw = project.editableState?.stones ?? project.generatorState?.stones;
+    if (!Array.isArray(raw)) return null;
+    const stones = raw.filter((s): s is { x: number; y: number; holeDiameterMm?: number } =>
+      typeof s === 'object' && s !== null && Number.isFinite((s as { x: unknown }).x) && Number.isFinite((s as { y: unknown }).y));
+    if (stones.length === 0) return null;
+    const step = Math.max(1, Math.ceil(stones.length / Math.max(1, maxDots)));
+    const sample = stones.filter((_, i) => i % step === 0);
+    const minX = Math.min(...stones.map((s) => s.x));
+    const maxX = Math.max(...stones.map((s) => s.x));
+    const minY = Math.min(...stones.map((s) => s.y));
+    const maxY = Math.max(...stones.map((s) => s.y));
+    const pad = 2;
+    const r = Math.max(0.5, (stones[0]!.holeDiameterMm ?? 3) / 2);
+    return {
+      viewBox: `${minX - pad - r} ${minY - pad - r} ${maxX - minX + 2 * (pad + r)} ${maxY - minY + 2 * (pad + r)}`,
+      dots: sample.map((s) => ({ x: s.x, y: s.y, r })),
+      total: stones.length,
+    };
+  } catch {
+    return null;
   }
 }
