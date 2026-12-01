@@ -54,3 +54,32 @@ describe('version history (plan F5)', () => {
     expect(writeVersions({ setItem: () => { throw new Error('quota'); }, removeItem: () => undefined }, 'a', [version(1)])).toBe(false);
   });
 });
+
+import { labelVersion, stoneChange, versionThumbnail } from '../app/lib/versionHistory';
+
+describe('version labels, change and thumbnail (plan 3.6)', () => {
+  const v = (savedAt: string, stoneCount: number, json = '{}') => ({ savedAt, name: 'n', stoneCount, projectJson: json });
+  it('labels one version, trims, caps, and blank removes', () => {
+    const list = [v('b', 10), v('a', 8)];
+    const labelled = labelVersion(list, 'a', '  before spacing change  ');
+    expect(labelled[1].label).toBe('before spacing change');
+    expect(labelled[0]).toBe(list[0]);
+    expect(labelVersion(labelled, 'a', '   ')[1].label).toBeUndefined();
+    expect(labelVersion(list, 'a', 'x'.repeat(200))[1].label).toHaveLength(60);
+  });
+  it('stone change against the next older version', () => {
+    const list = [v('c', 12), v('b', 10), v('a', 10)];
+    expect(stoneChange(list, 0)).toBe(2);
+    expect(stoneChange(list, 1)).toBe(0);
+    expect(stoneChange(list, 2)).toBeNull();
+  });
+  it('thumbnail comes from the saved text, samples big designs and survives junk', () => {
+    const stones = Array.from({ length: 1000 }, (_, i) => ({ x: i % 50, y: Math.floor(i / 50), holeDiameterMm: 3 }));
+    const t = versionThumbnail(JSON.stringify({ editableState: { stones } }), 100)!;
+    expect(t.total).toBe(1000);
+    expect(t.dots.length).toBeLessThanOrEqual(100);
+    expect(versionThumbnail('not json')).toBeNull();
+    expect(versionThumbnail('{}')).toBeNull();
+    expect(versionThumbnail(JSON.stringify({ generatorState: { stones: [{ x: 1, y: 2 }] } }))!.dots).toHaveLength(1);
+  });
+});

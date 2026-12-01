@@ -2279,5 +2279,7 @@
   "Even out the selection": "Jämna ut markeringen",
   "Pushes crowded stones in the selection apart. Other stones stay put.": "Trycker isär trånga stenar i markeringen. Övriga stenar ligger kvar.",
   "A PDF at true size with a 50 mm check square. The SVG is still the file to cut from.": "En PDF i verklig storlek med en kontrollruta på 50 mm. SVG är fortfarande filen att skära från.",
-  "Save as PDF": "Spara som PDF"
+  "Save as PDF": "Spara som PDF",
+  "Picture of this version": "Bild av den här versionen",
+  "Name this version": "Namnge versionen"
 }

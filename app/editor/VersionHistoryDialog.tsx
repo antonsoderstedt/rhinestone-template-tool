@@ -3,7 +3,7 @@
 import { History, X } from 'lucide-react';
 import Modal from './ui/Modal';
 import { formatRelativeTime } from '../lib/relativeTime';
-import type { DesignVersion } from '../lib/versionHistory';
+import { stoneChange, versionThumbnail, MAX_LABEL_CHARS, type DesignVersion } from '../lib/versionHistory';
 
 import { useT } from '../lib/i18n';
 const TITLE_ID = 'version-history-title';
@@ -16,6 +16,7 @@ export default function VersionHistoryDialog({
   versions,
   now,
   onRestore,
+  onRename,
 }: {
   open: boolean;
   onClose: () => void;
@@ -23,6 +24,7 @@ export default function VersionHistoryDialog({
   versions: readonly DesignVersion[];
   now: Date;
   onRestore: (version: DesignVersion) => void;
+  onRename?: (version: DesignVersion, label: string) => void;
 }) {
   const t = useT();
   return (
@@ -45,21 +47,41 @@ export default function VersionHistoryDialog({
           <>
             <p className="mt-2 text-sm text-zinc-400">{t('Going back to a version keeps what you have now as a version too, so you can come back.')}</p>
             <ul className="mt-3 space-y-2">
-              {versions.map((version) => (
-                <li key={version.savedAt} className="flex items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-zinc-900/60 px-3 py-2">
-                  <span className="text-sm">
-                    {formatRelativeTime(version.savedAt, now)}
-                    <span className="ml-2 text-xs text-zinc-400">{version.stoneCount} stones</span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => onRestore(version)}
-                    className="rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium hover:bg-zinc-800 focus:outline-none focus:ring-2 focus:ring-purple-400"
-                  >
-                    {t('Go back to this')}
-                  </button>
-                </li>
-              ))}
+              {versions.map((version, index) => {
+                const thumb = versionThumbnail(version.projectJson);
+                const change = stoneChange(versions, index);
+                return (
+                  <li key={version.savedAt} className="flex items-center gap-3 rounded-lg border border-zinc-800 bg-zinc-900/60 px-3 py-2">
+                    <svg viewBox={thumb?.viewBox ?? '0 0 10 10'} role="img" aria-label={t('Picture of this version')} className="h-14 w-14 shrink-0 rounded-md bg-zinc-950">
+                      {thumb?.dots.map((dot, i) => <circle key={i} cx={dot.x} cy={dot.y} r={dot.r} fill="#e4e4e7" />)}
+                    </svg>
+                    <div className="min-w-0 flex-1">
+                      {onRename ? (
+                        <input
+                          type="text"
+                          defaultValue={version.label ?? ''}
+                          maxLength={MAX_LABEL_CHARS}
+                          placeholder={t('Name this version')}
+                          aria-label={t('Name this version')}
+                          onBlur={(event) => { if (event.target.value.trim() !== (version.label ?? '')) onRename(version, event.target.value); }}
+                          className="w-full rounded border border-transparent bg-transparent px-1 py-0.5 text-sm text-zinc-100 placeholder:text-zinc-500 hover:border-zinc-700 focus:border-purple-400 focus:outline-none focus:ring-2 focus:ring-purple-400"
+                        />
+                      ) : version.label ? <span className="text-sm">{version.label}</span> : null}
+                      <span className="block px-1 text-xs text-zinc-400">
+                        {formatRelativeTime(version.savedAt, now)} · {version.stoneCount} stones
+                        {change !== null && change !== 0 && <> ({change > 0 ? '+' : ''}{change})</>}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onRestore(version)}
+                      className="shrink-0 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium hover:bg-zinc-800 focus:outline-none focus:ring-2 focus:ring-purple-400"
+                    >
+                      {t('Go back to this')}
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           </>
         )}
