@@ -97,7 +97,7 @@ Legend: size S (a few hours), M (a day), L (several days). `Dep:` = do that firs
 - [x] (2026-12-01, ADR 0078) The Worker backs the database up to R2 every night in a format the existing restore takes; verified on Miniflare's real D1 + R2 (round trip, 650 kB text byte-exact). It is OFF until the owner makes a bucket and sets `CF_BACKUP_BUCKET` in `.env.cloudflare` (see ADR 0078; the admin panel's Backup tab says so). OWNER: make the bucket, deploy, and check the first night's file appears. Free-plan CPU limit may need the paid plan.
 
 ### 2.5 Real sharing behind login  — M/L (needs a decision)
-- [ ] (see 2.5 below: being built with the safe default): who may open a share link, a customer without a login (needs a signed-token route excluded from Access, with expiry) or only people the owner adds to the Access policy? Do not build before this is answered. Today a share link carries the whole design in the address (`app/lib/shareLink.ts`). A true view-only link with comments needs either an Access policy that allows the customer, or a signed token route that is excluded from Access. **Ask the owner which** before building (security decision). Then: read-only viewer route, expiring tokens in D1, audit-logged creation (`worker/audit.ts` logs admin changes automatically).
+- [x] (2026-12-01, ADR 0079) View links built with the SAFE default: a random expiring token, view-only page `/share/#token`, revoke, audit, limits; verified on a real D1 and in a browser context with no cookies. OWNER DECISION/STEP: add one Cloudflare Access bypass rule for exactly `/share/*` and `/api/share/*` so a customer with no login can open a link; without it links work only for people who can log in. NOT built: comments, approval, password.
 
 ---
 

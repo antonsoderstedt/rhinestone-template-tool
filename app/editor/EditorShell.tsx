@@ -1685,7 +1685,7 @@ export default function EditorShell() {
                   onDownloaded={(message) => setToast({ message, tone: gate.uncalibrated ? 'warning' : 'success' })}
                 />
               )}
-              <SharePanel getProjectJson={() => { const project = buildProjectFileFromEditorState(state); return project ? JSON.stringify(project) : null; }} onDone={(message, tone) => setToast({ message, tone })} />
+              <SharePanel designName={state.projectName} getStones={() => effectiveTemplate?.stones ?? []} getProjectJson={() => { const project = buildProjectFileFromEditorState(state); return project ? JSON.stringify(project) : null; }} onDone={(message, tone) => setToast({ message, tone })} />
               <DesignSpaceGuide widthMm={exportPreview?.widthMm ?? null} heightMm={exportPreview?.heightMm ?? null} />
               <MoreFormatsPanel
                 template={effectiveTemplate}

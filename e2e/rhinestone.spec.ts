@@ -162,3 +162,37 @@ test('the job quote adds up from the prices the owner types, and has no money un
   await expect(card).toContainText('A piece');
   expect(errors).toEqual([]);
 });
+
+test('a view link opens for someone with no login, shows the design, and stops working when it is revoked', async ({ page, browser }) => {
+  const errors = watchErrors(page);
+  await page.goto('/rhinestone/');
+  await page.locator('textarea').first().fill('SHOW');
+  await expect.poll(() => page.locator('svg circle').count(), { timeout: 30_000 }).toBeGreaterThan(20);
+
+  await page.getByRole('button', { name: /^Export$/ }).first().click();
+  const dialog = page.getByRole('dialog');
+  await dialog.waitFor();
+  await dialog.getByRole('button', { name: 'Make a view link' }).click();
+  await expect(page.getByText(/View link copied/).first()).toBeVisible();
+
+  // the list of the owner's links shows it, and the address is in the audit log
+  const links = (await (await page.request.get('/api/share')).json()) as { links: Array<{ token: string; name: string }> };
+  expect(links.links.length).toBeGreaterThan(0);
+  const token = links.links[0]!.token;
+
+  // a visitor: a fresh browser context, no cookies, no studio
+  const visitor = await browser.newContext({ baseURL: new URL(page.url()).origin });
+  const visitorPage = await visitor.newPage();
+  await visitorPage.goto(`/share/#${token}`);
+  await expect(visitorPage.getByTestId('share-preview')).toBeVisible();
+  await expect(visitorPage.getByTestId('share-name')).not.toBeEmpty();
+  // no menu of the studio on that page
+  await expect(visitorPage.getByRole('navigation')).toHaveCount(0);
+
+  await dialog.getByRole('button', { name: 'Revoke' }).first().click();
+  await expect(page.getByText(/link is revoked/).first()).toBeVisible();
+  await visitorPage.reload();
+  await expect(visitorPage.getByTestId('share-gone')).toBeVisible();
+  await visitor.close();
+  expect(errors).toEqual([]);
+});

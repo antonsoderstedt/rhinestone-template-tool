@@ -14,6 +14,7 @@ export default function TrackingManager() {
 
   useEffect(() => {
     if (process.env.NEXT_PUBLIC_SYNC_ENABLED !== '1') return undefined;
+    if (window.location.pathname.startsWith('/share')) return undefined;
     void startTracking();
     const onHide = () => { if (document.visibilityState === 'hidden') flushTracking(); };
     document.addEventListener('visibilitychange', onHide);
@@ -26,7 +27,7 @@ export default function TrackingManager() {
 
   useEffect(() => {
     const path = pathname ?? '/';
-    if (studioOfPath(path) === 'admin') return;
+    if (studioOfPath(path) === 'admin' || path.startsWith('/share')) return;
     track('page_view', {}, '', path);
   }, [pathname]);
 

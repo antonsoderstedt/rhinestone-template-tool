@@ -35,6 +35,8 @@ export default function SyncManager() {
   useEffect(() => {
     // Only the build made for the private deployment has a sync server (scripts/deploy-private.sh sets this).
     if (process.env.NEXT_PUBLIC_SYNC_ENABLED !== '1') return undefined;
+    // a customer who opened a view link is not the owner: nothing of theirs is synced
+    if (window.location.pathname.startsWith('/share')) return undefined;
     const start = window.setTimeout(() => void runSyncNow(true), 1500);
     const onVisible = () => { if (document.visibilityState === 'visible') void runSyncNow(); };
     const onOnline = () => void runSyncNow(true);
