@@ -17,7 +17,7 @@ export interface TransformableStone {
 
 export interface SelectionTransformResult<T extends TransformableStone> {
   stones: T[];
-  /** False when nothing changed: the selection was empty, or the result would collide. */
+  /** False when nothing changed: the selection was empty, the result would collide or leave the page, or there was nothing to do (see `reason`). */
   changed: boolean;
   /** Why nothing changed, when `changed` is false. */
   reason: 'empty-selection' | 'would-collide' | 'outside-page' | 'no-change' | null;

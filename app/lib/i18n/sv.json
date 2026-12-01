@@ -2280,5 +2280,6 @@
   "Pushes crowded stones in the selection apart. Other stones stay put.": "Trycker isär trånga stenar i markeringen. Övriga stenar ligger kvar.",
   "Picture of this version": "Bild av den här versionen",
   "Name this version": "Namnge versionen",
-  "Nothing to even out: the stones already have room.": "Inget att jämna ut: stenarna har redan plats."
+  "Nothing to even out: the stones already have room.": "Inget att jämna ut: stenarna har redan plats.",
+  "Not done: the stones would land outside the page.": "Inte gjort: stenarna skulle hamna utanför sidan."
 }

@@ -115,7 +115,7 @@ export function versionThumbnail(projectJson: string, maxDots = 400): VersionThu
     const project = JSON.parse(projectJson) as { editableState?: { stones?: unknown }; generatorState?: { stones?: unknown } };
     const raw = project.editableState?.stones ?? project.generatorState?.stones;
     if (!Array.isArray(raw)) return null;
-    const stones = raw.filter((s): s is { x: number; y: number; holeDiameterMm?: number } =>
+    const stones = raw.filter((s): s is { x: number; y: number; holeDiameterMm?: unknown } =>
       typeof s === 'object' && s !== null && Number.isFinite((s as { x: unknown }).x) && Number.isFinite((s as { y: unknown }).y));
     if (stones.length === 0) return null;
     const step = Math.max(1, Math.ceil(stones.length / Math.max(1, maxDots)));

@@ -22,7 +22,8 @@ export function SelectToolProperties({ state, dispatch }: ToolPropertiesProps) {
     const result = run(editableTemplate.stones, state.selectedStoneIds);
     if (!result.changed) {
       setTransformNote(
-        result.reason === 'would-collide' || result.reason === 'outside-page' ? t('Not done: the stones would land on other stones.')
+        result.reason === 'would-collide' ? t('Not done: the stones would land on other stones.')
+          : result.reason === 'outside-page' ? t('Not done: the stones would land outside the page.')
           : result.reason === 'no-change' ? t('Nothing to even out: the stones already have room.')
             : t('Select some stones first.'),
       );
