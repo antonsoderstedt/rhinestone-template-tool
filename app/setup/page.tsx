@@ -61,6 +61,7 @@ export default function SetupPage() {
                 {ready ? 'Approved — ready to export' : 'Not approved yet'}
               </div>
               <p className="mt-3 text-sm leading-6 text-ink-secondary">{gate.nextStep}</p>
+              {gate.freshness.message && <p className="mt-2 text-sm font-medium leading-6 text-warning-700" data-testid="setup-freshness">{gate.freshness.message}</p>}
               <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-xs text-ink-secondary">
                 <div><dt className="inline font-semibold text-ink">{t('Active profile:')} </dt><dd className="inline">{gate.activeProfileName ?? 'none'}</dd></div>
                 <div className="flex items-center gap-1">

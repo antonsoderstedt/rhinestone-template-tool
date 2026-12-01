@@ -1,3 +1,4 @@
+import { calibrationFreshness, type CalibrationFreshness } from './calibrationFreshness';
 import type { WorkspaceVault } from './workspaceVault';
 
 export type WorkspaceRecoverySummary = {
@@ -17,6 +18,8 @@ export type CalibrationGateSummary = {
   lastApprovedAt: string | null;
   workflowState: 'Ready' | 'Warning';
   nextStep: string;
+  /** How old the active approval is, and whether a new test is due. */
+  freshness: CalibrationFreshness;
 };
 
 export type RecoveryActionPlan = {
@@ -25,7 +28,7 @@ export type RecoveryActionPlan = {
   href: string;
 };
 
-export function getCalibrationGateSummary(vault: WorkspaceVault, activeProfileId: string | null = null): CalibrationGateSummary {
+export function getCalibrationGateSummary(vault: WorkspaceVault, activeProfileId: string | null = null, now: Date = new Date()): CalibrationGateSummary {
   const profiles = [...vault.calibrationProfiles].sort((left, right) => (right.updatedAt ?? '').localeCompare(left.updatedAt ?? ''));
   const activeProfile = profiles.find((profile) => profile.id === activeProfileId)
     ?? profiles.find((profile) => profile.approvedAt)
@@ -42,6 +45,7 @@ export function getCalibrationGateSummary(vault: WorkspaceVault, activeProfileId
     approvedCalibrationCount: approvedProfiles.length,
     lastApprovedAt: lastApproved?.approvedAt ?? null,
     workflowState,
+    freshness: calibrationFreshness(activeProfile?.approvedAt ? activeProfile : lastApproved, now),
     nextStep: approvedProfiles.length > 0
       ? 'Production is gated by an approved profile. Keep this setup visible before export.'
       : 'Approve the active calibration profile before the next production cut.',

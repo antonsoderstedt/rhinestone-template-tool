@@ -50,6 +50,8 @@ export const SENTENCE_PATTERNS: ReadonlyArray<{ pattern: RegExp; to: (m: RegExpE
   { pattern: /^Made the artwork (\d+) mm wide so its thin parts get stones\.$/, to: (m) => `Gjorde bilden ${m[1]} mm bred så att de tunna delarna får stenar.` },
   { pattern: /^Using (SS\d+) stones so the thin parts get stones\.$/, to: (m) => `Använder ${m[1]}-stenar så att de tunna delarna får stenar.` },
   { pattern: /^Using (SS\d+) stones: fewer stones to cut, weed and set\.$/, to: (m) => `Använder ${m[1]}-stenar: färre stenar att skära, rensa och sätta.` },
+  { pattern: /^This calibration is (\d+) months old\. A worn blade changes the holes: cut a new test patch before a big job\.$/, to: (m) => `Den här kalibreringen är ${m[1]} månader gammal. En sliten kniv ändrar hålen: skär en ny testbit före ett stort jobb.` },
+  { pattern: /^This calibration is (\d+) months old\. Plan a new test patch soon\.$/, to: (m) => `Den här kalibreringen är ${m[1]} månader gammal. Planera en ny testbit snart.` },
   { pattern: /^Estimated output: ([\d.]+) × ([\d.]+) mm, (\d+) stone\(s\)\. Values are provisional until calibrated\.$/, to: (m) => `Beräknad storlek: ${m[1]} × ${m[2]} mm, ${m[3]} sten(ar). Värdena är preliminära tills kalibrering är gjord.` },
   { pattern: /^(SS\d+): the standard value for this material \(([\d.]+) mm\)\. Not measured on yours; a test patch is worth cutting\.$/, to: (m) => `${m[1]}: standardvärdet för det här materialet (${m[2]} mm). Inte uppmätt på ditt; en testbit är värd att skära.` },
   { pattern: /^(SS\d+): measured on your material \(([\d.]+) mm\), in "(.+)"\.$/, to: (m) => `${m[1]}: uppmätt på ditt material (${m[2]} mm), i "${m[3]}".` },

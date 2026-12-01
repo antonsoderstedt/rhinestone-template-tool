@@ -16,6 +16,7 @@ import type { StoneSizeId, ExportReadinessResult } from '@/src/lib/rhinestone-en
 import {
   deleteCalibrationProfile,
   makeWorkspaceId,
+  requestCalibrationRecheck,
   readActiveCalibrationProfileId,
   readWorkspaceVault,
   setActiveCalibrationProfile,
@@ -23,6 +24,7 @@ import {
   writeWorkspaceVault,
 } from '@/app/lib/workspaceVault';
 import type { CalibrationProfile } from '@/app/lib/workspaceVault';
+import { calibrationFreshness } from '../lib/calibrationFreshness';
 import ExportReadinessPanel from './ExportReadinessPanel';
 import SvgExportActions from './SvgExportActions';
 import Badge from '@/app/editor/ui/Badge';
@@ -88,6 +90,13 @@ function defaultHoleMap(): HoleMap {
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────
+
+/** Saves the vault and tells the rest of the page (the status at the top of the Setup page listens for this) that it changed. */
+function saveVault(vault: Parameters<typeof writeWorkspaceVault>[0]): boolean {
+  const ok = writeWorkspaceVault(vault);
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('storage'));
+  return ok;
+}
 
 export default function CalibrationWorkflow({ view = 'measure' }: { view?: 'measure' | 'approve' }) {
   const t = useT();
@@ -218,7 +227,7 @@ export default function CalibrationWorkflow({ view = 'measure' }: { view?: 'meas
 
     const vault = readWorkspaceVault();
     const nextVault = upsertCalibrationProfile(vault, profile);
-    writeWorkspaceVault(nextVault);
+    saveVault(nextVault);
     setSavedProfiles(nextVault.calibrationProfiles);
     setActiveProfileId(profile.id);
     setProfileName(name);
@@ -228,16 +237,24 @@ export default function CalibrationWorkflow({ view = 'measure' }: { view?: 'meas
     const nextProfile: CalibrationProfile = {
       ...profile,
       approvedAt: profile.approvedAt ? undefined : new Date().toISOString(),
+      // approving again settles the doubt the owner raised about the blade or the material
+      recheckRequestedAt: profile.approvedAt ? profile.recheckRequestedAt : undefined,
       updatedAt: new Date().toISOString(),
     };
 
     const vault = readWorkspaceVault();
     const nextVault = upsertCalibrationProfile(vault, nextProfile);
-    writeWorkspaceVault(nextVault);
+    saveVault(nextVault);
     setSavedProfiles(nextVault.calibrationProfiles);
     if (nextProfile.approvedAt) {
       setActiveProfileId(profile.id);
     }
+  }
+
+  function handleRequestRecheck(profile: CalibrationProfile) {
+    const nextVault = requestCalibrationRecheck(readWorkspaceVault(), profile.id, new Date().toISOString());
+    saveVault(nextVault);
+    setSavedProfiles(nextVault.calibrationProfiles);
   }
 
   function handleExportProfiles() {
@@ -296,7 +313,7 @@ export default function CalibrationWorkflow({ view = 'measure' }: { view?: 'meas
       const merged = [...vault.calibrationProfiles, ...importedProfiles];
       const deduplicated = Array.from(new Map(merged.map((profile) => [profile.id, profile])).values())
         .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
-      writeWorkspaceVault({ ...vault, calibrationProfiles: deduplicated });
+      saveVault({ ...vault, calibrationProfiles: deduplicated });
       setSavedProfiles(deduplicated);
       setImportError(null);
     } catch (error) {
@@ -321,7 +338,7 @@ export default function CalibrationWorkflow({ view = 'measure' }: { view?: 'meas
   function handleDeleteProfile(profileId: string) {
     const vault = readWorkspaceVault();
     const nextVault = deleteCalibrationProfile(vault, profileId);
-    writeWorkspaceVault(nextVault);
+    saveVault(nextVault);
     setSavedProfiles(nextVault.calibrationProfiles);
     if (activeProfileId === profileId) {
       setActiveProfileId(null);
@@ -598,6 +615,10 @@ export default function CalibrationWorkflow({ view = 'measure' }: { view?: 'meas
                       {profile.updatedAt.slice(0, 10)} · {profile.overrides.length} sizes
                       {profile.approvedAt ? ` · approved ${profile.approvedAt.slice(0, 10)}` : ''}
                     </p>
+                    {(() => {
+                      const freshness = calibrationFreshness(profile, new Date());
+                      return freshness.message ? <p className="mt-1 text-xs font-medium text-warning-700" data-testid="calibration-freshness">{freshness.message}</p> : null;
+                    })()}
                   </div>
                   <div className="flex gap-2 flex-wrap">
                     <button
@@ -614,6 +635,15 @@ export default function CalibrationWorkflow({ view = 'measure' }: { view?: 'meas
                     >
                       {profile.approvedAt ? 'Unapprove' : 'Approve'}
                     </button>
+                    {profile.approvedAt && !profile.recheckRequestedAt && (
+                      <button
+                        onClick={() => handleRequestRecheck(profile)}
+                        title={t('Use this when you have changed the blade or started a new roll of flock')}
+                        className="rounded border border-border px-2.5 py-1.5 text-xs text-ink hover:bg-sand-50"
+                      >
+                        {t('Blade or material changed')}
+                      </button>
+                    )}
                     <button
                       onClick={() => handleDeleteProfile(profile.id)}
                       className="rounded border border-danger-300 px-2.5 py-1.5 text-xs text-danger-600 hover:bg-danger-50"
