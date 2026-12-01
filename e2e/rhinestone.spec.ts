@@ -142,3 +142,23 @@ test('artwork that is too small for its stone gets a fix at export time, and the
   await expect(page.getByText(/Made the artwork \d+ mm wide/)).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('the job quote adds up from the prices the owner types, and has no money until then', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto('/rhinestone/');
+  await page.locator('textarea').first().fill('QUOTE');
+  await expect.poll(() => page.locator('svg circle').count(), { timeout: 30_000 }).toBeGreaterThan(20);
+
+  await page.locator('button', { hasText: /^Inspect$/i }).first().click();
+  await page.getByText('Job quote', { exact: true }).first().click();
+  const card = page.getByTestId('job-quote');
+  await expect(card).toBeVisible();
+  await expect(card.getByTestId('job-quote-total')).toContainText('—');
+  await expect(card).toContainText('not complete');
+
+  await card.getByLabel('Pieces').fill('4');
+  await card.getByLabel('Hourly rate').fill('300');
+  await expect(card.getByTestId('job-quote-total')).not.toContainText('—');
+  await expect(card).toContainText('A piece');
+  expect(errors).toEqual([]);
+});

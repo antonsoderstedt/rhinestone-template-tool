@@ -2194,5 +2194,18 @@
   "Each size needs its own hole size confirmed on your material. Cut a small test patch of each before the real job (the test patch in the export dialog uses the size with most stones).": "Varje storlek behöver sin egen hålstorlek bekräftad på ditt material. Skär en liten testbit av varje innan det riktiga jobbet (testbiten i exportdialogen använder den storlek som har flest stenar).",
   "Blade or material changed": "Kniv eller material bytt",
   "Use this when you have changed the blade or started a new roll of flock": "Använd när du har bytt kniv eller börjat på en ny rulle flock",
-  "You changed the blade or the material since this calibration was approved. Cut a new test and approve again.": "Du har bytt kniv eller material sedan kalibreringen godkändes. Skär ett nytt test och godkänn igen."
+  "You changed the blade or the material since this calibration was approved. Cut a new test and approve again.": "Du har bytt kniv eller material sedan kalibreringen godkändes. Skär ett nytt test och godkänn igen.",
+  "Add stones to see what the job costs.": "Lägg till stenar för att se vad jobbet kostar.",
+  "Flock price per m²": "Flockpris per m²",
+  "Hourly rate": "Timpris",
+  "Set-up time": "Ställtid",
+  "Minutes per 100 stones": "Minuter per 100 stenar",
+  "The quote": "Offerten",
+  "Stones in the job": "Stenar i jobbet",
+  "A piece": "Per styck",
+  "Some prices are not typed, so the total is not complete. Type the price per pack in \"Stones to buy\", the flock price and your hourly rate.": "Några priser är inte inskrivna, så totalen är inte komplett. Skriv in pris per paket under \"Stenar att köpa\", flockpriset och ditt timpris.",
+  "Copy the quote": "Kopiera offerten",
+  "Copied": "Kopierat",
+  "Job quote": "Offertunderlag",
+  "What a job costs and takes: stones, flock and work. You type the prices.": "Vad ett jobb kostar och tar: stenar, flock och arbete. Du skriver in priserna."
 }

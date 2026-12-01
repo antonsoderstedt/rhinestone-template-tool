@@ -886,3 +886,8 @@ These must hold across all phases:
 - [x] An approved calibration older than 4 months is called "aging", older than 6 "stale", and one marked "blade or material changed" is in doubt until approved again; shown on the Setup page, on each profile and in the export dialog, and it never blocks export (tests/calibrationFreshness.test.ts, verified in the browser)
 - [ ] A photo-friendly picker for the hole that seats each stone size: not built
 
+## Job quote (plan 2.3)
+
+- [x] A quote from stones, flock and time with the owner's own prices; no price is invented (a part without a price has no cost and the quote is marked incomplete); stones are bought for the whole job, not per piece (tests/jobQuote.test.ts, tests/jobQuoteSettings.test.ts, e2e/rhinestone.spec.ts)
+- [ ] Presses per garment and a printable quote: not built
+

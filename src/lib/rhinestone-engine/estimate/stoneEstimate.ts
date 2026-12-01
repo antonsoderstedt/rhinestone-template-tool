@@ -71,14 +71,21 @@ export function estimateStoneUsage(
   stones: readonly StoneUsageInput[],
   options: StoneUsageOptions = {},
 ): StoneUsageEstimate {
-  const wastePercent = sanitizeWastePercent(options.wastePercent);
-  const packSizeStones = sanitizePackSize(options.packSizeStones);
-  const prices = options.pricePerPackBySize ?? {};
-
   const counts = new Map<StoneSizeId, number>();
   for (const stone of stones) {
     counts.set(stone.stoneSize, (counts.get(stone.stoneSize) ?? 0) + 1);
   }
+  return estimateStoneUsageFromCounts(counts, options);
+}
+
+/** The same from the number of stones of each size, for a job of many pieces (no list of every stone). */
+export function estimateStoneUsageFromCounts(
+  counts: ReadonlyMap<StoneSizeId, number>,
+  options: StoneUsageOptions = {},
+): StoneUsageEstimate {
+  const wastePercent = sanitizeWastePercent(options.wastePercent);
+  const packSizeStones = sanitizePackSize(options.packSizeStones);
+  const prices = options.pricePerPackBySize ?? {};
 
   // Smallest size first so the list reads the same every time.
   const sizes = [...counts.keys()].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));

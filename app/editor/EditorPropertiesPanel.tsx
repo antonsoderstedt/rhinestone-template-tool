@@ -7,6 +7,7 @@ import ExportReadinessPanel from '../components/ExportReadinessPanel';
 import QuickFixes from './QuickFixes';
 import DesignPartsPanel from './DesignPartsPanel';
 import StoneEstimateCard from './StoneEstimateCard';
+import JobQuoteCard from './JobQuoteCard';
 import StoneColourCounts from './controls/StoneColourCounts';
 import StoneColourPicker from './controls/StoneColourPicker';
 import { detailSuggestion, generatorStoneSize, getQuickFixes, nextLargerStone, type QuickFixAction } from './quickFixItems';
@@ -161,6 +162,12 @@ export default function EditorPropertiesPanel({ state, dispatch, mode, outlineFo
           <PanelSection title={t('Stones to buy')} description={t('How many stones and packs this design needs.')} defaultOpen={false}>
             <StoneColourCounts stones={stones} />
             <StoneEstimateCard stones={stones} />
+          </PanelSection>
+        )}
+
+        {stones && stones.length > 0 && exportReadiness && (
+          <PanelSection title={t('Job quote')} description={t('What a job costs and takes: stones, flock and work. You type the prices.')} defaultOpen={false}>
+            <JobQuoteCard stones={stones} widthMm={exportReadiness.summary.widthMm} heightMm={exportReadiness.summary.heightMm} />
           </PanelSection>
         )}
 

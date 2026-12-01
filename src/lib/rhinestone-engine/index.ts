@@ -203,6 +203,8 @@ export {
 } from './sizing/matFit';
 
 // Stone usage / cost estimate
+export { createJobQuote, DEFAULT_JOB_QUOTE_SETTINGS } from './estimate/jobQuote';
+export type { JobQuote, JobQuoteSettings } from './estimate/jobQuote';
 export type { StoneUsageInput, StoneUsageOptions, StoneUsageLine, StoneUsageEstimate } from './estimate/stoneEstimate';
 export {
   STONES_PER_GROSS,
