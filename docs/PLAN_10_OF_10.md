@@ -90,7 +90,7 @@ Legend: size S (a few hours), M (a day), L (several days). `Dep:` = do that firs
 - **Acceptance:** a test per issue code asserting the fix removes the issue; messages have Swedish entries/patterns (see known defects).
 
 ### 2.3 Job cost and time (quote sheet)  — S/M   Dep: 3.2
-- [ ] One panel/print view: stones per size and colour, packs (`estimateStoneUsage`, `stoneEstimateSettings.ts`), flock area used, presses (`garment/sheetLayout.ts`), estimated minutes (editable per-press minutes), price per garment from owner-entered prices. Export as PDF/print (see 3.3).
+- [x] (2026-12-01) Inspect panel "Job quote": pieces, flock price per m², hourly rate, margin, set-up minutes and minutes per 100 stones, all typed by the owner and remembered; stones are bought for the whole job (`createJobQuote`, `estimateStoneUsageFromCounts`); a part with no price has no cost and the quote says it is incomplete; "Copy the quote" as text. NOT built: presses per garment (needs the garment layout, see `/garment`), a print/PDF view (3.3), per-colour lines (3.2). One panel/print view: stones per size and colour, packs (`estimateStoneUsage`, `stoneEstimateSettings.ts`), flock area used, presses (`garment/sheetLayout.ts`), estimated minutes (editable per-press minutes), price per garment from owner-entered prices. Export as PDF/print (see 3.3).
 - **Acceptance:** pure calculation module with tests; no hard-coded prices (the owner types them, as the stone estimate already does).
 
 ### 2.4 Automatic backup  — S (owner needed)
@@ -168,3 +168,4 @@ Add one line per finished item: `YYYY-MM-DD  item  PR #  what was verified (brow
 - 2026-12-01  Phase 1 status: 1.1, 1.2, 1.3, 1.5 done; 1.4 waits for the owner
 - 2026-12-01  2.2 export-time fixes  PR #78  browser (wordmark at 80 mm: 35 → 233 stones with the fix), unit tests, e2e
 - 2026-12-01  2.1 calibration freshness (partly)  PR #79  browser (7-month-old profile shows the warning; "Blade or material changed" flips it to in-doubt), unit tests
+- 2026-12-01  2.3 job quote  PR #80  browser (5 pieces: flock 18.66, time 825.00, total 1,012.39 with 20 % margin, checked by hand), unit tests, e2e
