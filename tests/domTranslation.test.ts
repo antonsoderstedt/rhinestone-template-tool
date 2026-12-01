@@ -47,5 +47,14 @@ describe('translating text that is not written through t() (plan A9)', () => {
     expect(translateExact('sv', 'SS12: only a starting value. Calibrate it before you cut for real.')).toContain('startvärde');
     expect(translateExact('sv', 'Fits a 12 × 12 in mat.')).toBe('Ryms på en 12 × 12 tum-matta.');
   });
+
+  it('translates the export-time fixes and their toasts', () => {
+    expect(translateExact('sv', '27 % of the artwork is thinner than SS10 stones')).toBe('27 % av bilden är tunnare än SS10-stenar');
+    expect(translateExact('sv', 'Make it 230 mm wide')).toBe('Gör den 230 mm bred');
+    expect(translateExact('sv', 'Use SS6 stones')).toBe('Använd SS6-stenar');
+    expect(translateExact('sv', '2 stone sizes in this design: SS6 and SS10')).toBe('2 stenstorlekar i den här designen: SS6 och SS10');
+    expect(translateExact('sv', 'Made the artwork 230 mm wide so its thin parts get stones.')).toContain('230 mm bred');
+    expect(translateExact('sv', 'Using SS12 stones: fewer stones to cut, weed and set.')).toContain('SS12-stenar');
+  });
 });
 

@@ -9,7 +9,7 @@ import DesignPartsPanel from './DesignPartsPanel';
 import StoneEstimateCard from './StoneEstimateCard';
 import StoneColourCounts from './controls/StoneColourCounts';
 import StoneColourPicker from './controls/StoneColourPicker';
-import { getQuickFixes, type QuickFixAction } from './quickFixItems';
+import { detailSuggestion, generatorStoneSize, getQuickFixes, nextLargerStone, type QuickFixAction } from './quickFixItems';
 import { EditorState, EditorAction, EditorTool } from './EditorState';
 import NumericInput from './controls/NumericInput';
 import { type OutlineFontStatus } from './controls/FontPicker';
@@ -88,7 +88,14 @@ export default function EditorPropertiesPanel({ state, dispatch, mode, outlineFo
   }
 
   if (mode === 'inspector') {
-    const quickFixes = getQuickFixes(exportReadiness ?? null, { enlargement: overlapEnlargement });
+    const sourceTool = getSourcePanelTool(state);
+    const generator = generatorStoneSize(state, sourceTool);
+    const quickFixes = getQuickFixes(exportReadiness ?? null, {
+      enlargement: overlapEnlargement,
+      detail: sourceTool === 'svg' && !state.editableTemplate.isEditable ? detailSuggestion(artworkInfo?.feasibility ?? null, state.svgTool.stoneSize) : null,
+      largerStone: generator ? nextLargerStone(generator.stoneSize) : null,
+      stoneSizes: stones?.map((s) => s.stoneSize),
+    });
     return (
       <div className="rhinestone-studio-panel flex h-full w-full flex-col gap-3 overflow-y-auto overscroll-contain bg-[var(--studio-surface)] p-3 backdrop-blur-xl">
         {quickFixes.length > 0 && onQuickFix && (

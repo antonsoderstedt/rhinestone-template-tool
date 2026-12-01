@@ -876,3 +876,8 @@ These must hold across all phases:
 
 - [x] For three fixtures, six stone sizes and three densities, the size, stone and setup the tool chooses itself give a layout with no stone too close to another (tests/defaultsAreCuttable.test.ts)
 
+## Export-time fixes (plan 2.2)
+
+- [x] Artwork with thin parts gets a fix that makes it wider or turns to a smaller stone; a design with very many stones can use a larger stone; a design with two stone sizes is told to test each (tests/quickFixItems.test.ts, e2e/rhinestone.spec.ts)
+- [ ] Stones very near the edge: not built
+
