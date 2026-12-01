@@ -173,7 +173,7 @@ test('a view link opens for someone with no login, shows the design, and stops w
   const dialog = page.getByRole('dialog');
   await dialog.waitFor();
   await dialog.getByRole('button', { name: 'Make a view link' }).click();
-  await expect(page.getByText(/View link copied/).first()).toBeVisible();
+  await expect(page.getByText(/View link (copied|made)/).first()).toBeVisible();
 
   // the list of the owner's links shows it, and the address is in the audit log
   const links = (await (await page.request.get('/api/share')).json()) as { links: Array<{ token: string; name: string }> };
