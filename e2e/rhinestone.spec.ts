@@ -16,7 +16,7 @@ test('an uploaded artwork gets the setup that suits it, and the other setups are
   await page.locator('#artwork-upload-input').setInputFiles('tests/fixtures/artwork/smooch-lips.svg');
   await expect.poll(() => page.locator('svg circle').count(), { timeout: 30_000 }).toBeGreaterThan(50);
 
-  const radii = async () => new Set(await page.locator('main svg circle').evaluateAll((circles) => circles.map((c) => c.getAttribute('r'))));
+  const radii = async () => new Set(await page.locator('main svg.touch-none circle').evaluateAll((circles) => circles.map((c) => c.getAttribute('r'))));
   // wide lips: the tool picks two sizes itself and says so
   await expect.poll(async () => (await radii()).size, { timeout: 30_000 }).toBe(2);
   await expect(page.getByTestId('recommended-setup')).toBeVisible();
