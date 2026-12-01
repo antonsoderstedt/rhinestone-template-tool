@@ -28,7 +28,7 @@ import EditorCanvas from './EditorCanvas';
 import EditorStatusBar from './EditorStatusBar';
 import EditorDialog from './EditorDialog';
 import { buildFitToMatPlan, canResizeDesign } from './fitToMat';
-import { hasSpacingIssues, type QuickFixAction } from './quickFixItems';
+import { detailSuggestion, generatorStoneSize, hasSpacingIssues, nextLargerStone, type QuickFixAction } from './quickFixItems';
 import dynamic from 'next/dynamic';
 import PromptDialog from '../components/PromptDialog';
 import { readSvgSizeMm } from '../components/exportDialogHelpers';
@@ -631,12 +631,37 @@ export default function EditorShell() {
     });
   }, [editorDispatch, exportReadiness, state]);
 
+  /** Makes the thin parts of the artwork fit: the artwork wider, or a smaller stone (the same fix the Artwork panel offers, here at export time). */
+  const handleFitDetail = useCallback(() => {
+    const suggestion = detailSuggestion(artworkInfo?.feasibility ?? null, state.svgTool.stoneSize);
+    if (!suggestion || !artworkInfo?.feasibility) return;
+    if (suggestion.kind === 'wider') {
+      const ratio = artworkInfo.feasibility.heightMm / Math.max(artworkInfo.feasibility.widthMm, 1e-6);
+      editorDispatch({ type: 'UPDATE_SVG_TOOL', updates: { targetWidthMm: suggestion.widthMm, targetHeightMm: Number((suggestion.widthMm * ratio).toFixed(1)), preserveAspectRatio: true } });
+      setToast({ message: `Made the artwork ${suggestion.widthMm} mm wide so its thin parts get stones.`, tone: 'info', action: { label: 'Undo', onClick: () => { dispatch({ type: 'UNDO' }); setToast(null); } } });
+    } else {
+      editorDispatch({ type: 'UPDATE_SVG_TOOL', updates: { stoneSize: suggestion.stoneSize } });
+      setToast({ message: `Using ${suggestion.stoneSize} stones so the thin parts get stones.`, tone: 'info' });
+    }
+  }, [artworkInfo, editorDispatch, state.svgTool.stoneSize]);
+
+  const handleLargerStones = useCallback(() => {
+    const generator = generatorStoneSize(state, sourceTool);
+    const next = generator ? nextLargerStone(generator.stoneSize) : null;
+    if (!generator || !next) return;
+    const updates = { stoneSize: next };
+    editorDispatch(generator.tool === 'svg' ? { type: 'UPDATE_SVG_TOOL', updates } : generator.tool === 'text' ? { type: 'UPDATE_TEXT_TOOL', updates } : { type: 'UPDATE_GRID_TOOL', updates });
+    setToast({ message: `Using ${next} stones: fewer stones to cut, weed and set.`, tone: 'info' });
+  }, [editorDispatch, sourceTool, state]);
+
   const handleQuickFix = useCallback((action: QuickFixAction) => {
-    if (action === 'auto-fix-spacing') handleAutoFixSpacing();
+    if (action === 'artwork-fit-detail') handleFitDetail();
+    else if (action === 'larger-stones') handleLargerStones();
+    else if (action === 'auto-fix-spacing') handleAutoFixSpacing();
     else if (action === 'enlarge-cuttable') handleEnlargeCuttable();
     else if (action === 'split-parts') setExportDialogOpen(true);
     else handleFitToMat(action === 'fit-12x12' ? '12x12' : '12x24');
-  }, [handleAutoFixSpacing, handleEnlargeCuttable, handleFitToMat]);
+  }, [handleAutoFixSpacing, handleEnlargeCuttable, handleFitDetail, handleFitToMat, handleLargerStones]);
 
   const applyPendingGeneratorAction = useCallback((mode: 'replace' | 'keep' | 'cancel') => {
     if (!pendingGeneratorAction) return;

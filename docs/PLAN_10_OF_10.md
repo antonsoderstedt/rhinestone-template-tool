@@ -86,7 +86,7 @@ Legend: size S (a few hours), M (a day), L (several days). `Dep:` = do that firs
 - **Acceptance:** unit tests for profile selection/expiry; e2e for the wizard with a fake profile; Swedish strings.
 
 ### 2.2 Pre-export checks with one-click fixes  — M
-- [ ] Extend `exportQa/exportReadiness.ts` + `QuickFixes.tsx`: too-tight pairs (offer "spread"), strokes thinner than the stone (offer "use smaller stone"/"make bigger" using `autoSize.ts`), stones past the mat (offer "fit to mat"), mixed sizes needing a test patch per size. Each issue: message (translatable), suggestion, an action button.
+- [x] (2026-12-01) Quick fixes in the Inspect panel now also: thin parts of artwork ("Make it N mm wide" or "Use SSx stones"), many stones ("Use a larger stone" for generator-made designs), two stone sizes (info: test each). Existing: spacing, enlarge, fit to mat, split. Swedish via `SENTENCE_PATTERNS`. Not done: "stones very near the edge" and the remaining English readiness messages in `exportQa/exportReadiness.ts`. Extend `exportQa/exportReadiness.ts` + `QuickFixes.tsx`: too-tight pairs (offer "spread"), strokes thinner than the stone (offer "use smaller stone"/"make bigger" using `autoSize.ts`), stones past the mat (offer "fit to mat"), mixed sizes needing a test patch per size. Each issue: message (translatable), suggestion, an action button.
 - **Acceptance:** a test per issue code asserting the fix removes the issue; messages have Swedish entries/patterns (see known defects).
 
 ### 2.3 Job cost and time (quote sheet)  — S/M   Dep: 3.2
@@ -166,3 +166,4 @@ Add one line per finished item: `YYYY-MM-DD  item  PR #  what was verified (brow
 - 2026-12-01  1.1 realistic preview  PR #76  browser (black and red flock), unit tests, e2e (export identical); also fixed shiny stones being blank when the grid was off (gradients were only defined with the grid on)
 - 2026-12-01  1.5 defaults are cuttable  PR #77  sweep test over 54 combinations, all pass; engine unchanged
 - 2026-12-01  Phase 1 status: 1.1, 1.2, 1.3, 1.5 done; 1.4 waits for the owner
+- 2026-12-01  2.2 export-time fixes  PR #78  browser (wordmark at 80 mm: 35 → 233 stones with the fix), unit tests, e2e

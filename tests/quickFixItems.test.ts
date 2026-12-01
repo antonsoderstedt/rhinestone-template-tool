@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { checkExportReadiness } from '../src/lib/rhinestone-engine/index';
 import type { RhinestoneTemplate, Stone } from '../src/lib/rhinestone-engine/index';
-import { getQuickFixes, hasSpacingIssues } from '../app/editor/quickFixItems';
+import { detailSuggestion, generatorStoneSize, getQuickFixes, hasSpacingIssues, nextLargerStone } from '../app/editor/quickFixItems';
 
 function stone(id: string, x: number, y: number): Stone {
   return { id, center: { x, y }, stoneSize: 'SS10', holeDiameterMm: 3 };
@@ -62,5 +62,66 @@ describe('getQuickFixes', () => {
     expect(withOption.some((item) => item.id === 'spacing')).toBe(false);
     // without the option the ordinary nudge is offered
     expect(getQuickFixes(result).find((item) => item.id === 'spacing')?.action).toBe('auto-fix-spacing');
+  });
+});
+
+describe('the fixes added for export time (plan 2.2)', () => {
+  const report = (perSize: Array<{ stoneSize: 'SS6' | 'SS10' | 'SS16'; verdict: 'good' | 'some-detail-lost' | 'too-small'; thinAreaShare: number; suggestedWidthMm: number | null }>, width = 100, height = 30) => ({
+    widthMm: width, heightMm: height, areaMm2: 1000, thinnestPartMm: 2,
+    perSize: perSize.map((p) => ({ ...p, holeDiameterMm: 3, lostShapes: 0, totalShapes: 5 })),
+  });
+
+  it('says what to do about thin parts: a wider design, in whole 10 mm, when it fits the mat', () => {
+    const s = detailSuggestion(report([{ stoneSize: 'SS10', verdict: 'too-small', thinAreaShare: 0.27, suggestedWidthMm: 221 }]), 'SS10');
+    expect(s).toEqual({ kind: 'wider', widthMm: 230, sharePercent: 27, stoneSize: 'SS10' });
+    expect(detailSuggestion(report([{ stoneSize: 'SS10', verdict: 'good', thinAreaShare: 0.01, suggestedWidthMm: null }]), 'SS10')).toBeNull();
+    expect(detailSuggestion(null, 'SS10')).toBeNull();
+    // a stone the analysis did not cover gives no advice
+    expect(detailSuggestion(report([{ stoneSize: 'SS6', verdict: 'good', thinAreaShare: 0, suggestedWidthMm: null }]), 'SS10')).toBeNull();
+  });
+
+  it('turns to a smaller stone that is fine when a wider design would not fit the mat', () => {
+    const r = report([
+      { stoneSize: 'SS6', verdict: 'good', thinAreaShare: 0.01, suggestedWidthMm: null },
+      { stoneSize: 'SS16', verdict: 'too-small', thinAreaShare: 0.4, suggestedWidthMm: 900 },
+    ]);
+    expect(detailSuggestion(r, 'SS16')).toEqual({ kind: 'smaller-stone', stoneSize: 'SS6', fromStoneSize: 'SS16', sharePercent: 40 });
+    // none smaller is good: nothing to offer
+    const none = report([{ stoneSize: 'SS6', verdict: 'too-small', thinAreaShare: 0.5, suggestedWidthMm: 900 }]);
+    expect(detailSuggestion(none, 'SS6')).toBeNull();
+  });
+
+  it('puts the thin-detail fix in the list with a button that says what it does', () => {
+    const result = checkExportReadiness(template([stone('a', 10, 10), stone('b', 30, 10)]));
+    const wider = getQuickFixes(result, { detail: { kind: 'wider', widthMm: 230, sharePercent: 27, stoneSize: 'SS10' } }).find((i) => i.id === 'thin-detail')!;
+    expect(wider).toMatchObject({ action: 'artwork-fit-detail', actionLabel: 'Make it 230 mm wide', title: '27 % of the artwork is thinner than SS10 stones' });
+    const smaller = getQuickFixes(result, { detail: { kind: 'smaller-stone', stoneSize: 'SS6', fromStoneSize: 'SS16', sharePercent: 40 } }).find((i) => i.id === 'thin-detail')!;
+    expect(smaller).toMatchObject({ actionLabel: 'Use SS6 stones', title: '40 % of the artwork is thinner than SS16 stones' });
+    expect(getQuickFixes(result).find((i) => i.id === 'thin-detail')).toBeUndefined();
+  });
+
+  it('offers larger stones for a design with very many stones, and only when a larger stone exists', () => {
+    const many = checkExportReadiness(template(Array.from({ length: 2500 }, (_, i) => stone(`s${i}`, 10 + (i % 50) * 6, 10 + Math.floor(i / 50) * 6))));
+    const fix = getQuickFixes(many, { largerStone: 'SS12' }).find((i) => i.id === 'many-stones')!;
+    expect(fix).toMatchObject({ action: 'larger-stones', actionLabel: 'Use SS12 stones' });
+    expect(getQuickFixes(many).find((i) => i.id === 'many-stones')).toMatchObject({ action: null });
+    expect(nextLargerStone('SS10')).toBe('SS12');
+    expect(nextLargerStone('SS20')).toBeNull();
+  });
+
+  it('tells a design with two stone sizes to test each, smallest first, and says nothing for one size', () => {
+    const result = checkExportReadiness(template([stone('a', 10, 10), stone('b', 30, 10)]));
+    const info = getQuickFixes(result, { stoneSizes: ['SS10', 'SS6', 'SS10'] }).find((i) => i.id === 'mixed-sizes')!;
+    expect(info).toMatchObject({ tone: 'info', action: null, title: '2 stone sizes in this design: SS6 and SS10' });
+    expect(getQuickFixes(result, { stoneSizes: ['SS10', 'SS10'] }).find((i) => i.id === 'mixed-sizes')).toBeUndefined();
+  });
+
+  it('finds the generator whose stone size a fix may change, and none for a design edited by hand', () => {
+    const base = { activeTool: 'svg', editableTemplate: { isEditable: false }, svgTool: { stoneSize: 'SS10' as const }, textTool: { stoneSize: 'SS8' as const }, gridTool: { stoneSize: 'SS6' as const } };
+    expect(generatorStoneSize(base, 'svg')).toEqual({ tool: 'svg', stoneSize: 'SS10' });
+    expect(generatorStoneSize(base, 'text')).toEqual({ tool: 'text', stoneSize: 'SS8' });
+    expect(generatorStoneSize(base, 'grid')).toEqual({ tool: 'grid', stoneSize: 'SS6' });
+    expect(generatorStoneSize(base, 'manual')).toBeNull();
+    expect(generatorStoneSize({ ...base, editableTemplate: { isEditable: true } }, 'svg')).toBeNull();
   });
 });

@@ -195,8 +195,8 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
             widthMm={svgTool.targetWidthMm}
             heightMm={svgTool.targetHeightMm}
             preserveAspectRatio={svgTool.preserveAspectRatio}
-            onWidthChange={(val) => dispatch({ type: 'UPDATE_SVG_TOOL', updates: linkedSize('width', val, sizes, svgTool.preserveAspectRatio, aspect) })}
-            onHeightChange={(val) => dispatch({ type: 'UPDATE_SVG_TOOL', updates: linkedSize('height', val, sizes, svgTool.preserveAspectRatio, aspect) })}
+            onWidthChange={(val) => { setAutoSizeNote(null); dispatch({ type: 'UPDATE_SVG_TOOL', updates: linkedSize('width', val, sizes, svgTool.preserveAspectRatio, aspect) }); }}
+            onHeightChange={(val) => { setAutoSizeNote(null); dispatch({ type: 'UPDATE_SVG_TOOL', updates: linkedSize('height', val, sizes, svgTool.preserveAspectRatio, aspect) }); }}
             onPreserveAspectRatioChange={(val) => dispatch({ type: 'UPDATE_SVG_TOOL', updates: val ? { preserveAspectRatio: true, ...sizeWhenLocking(sizes, aspect) } : { preserveAspectRatio: false } })}
           />
 

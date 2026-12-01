@@ -118,3 +118,27 @@ test('the preview shows the stones on the flock, and the exported file is the sa
   await expect(page.getByTestId('preview-flock')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('artwork that is too small for its stone gets a fix at export time, and the fix gives it stones', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto('/rhinestone/');
+  await page.getByRole('button', { name: 'Artwork', exact: true }).first().click();
+  await page.locator('#artwork-upload-input').setInputFiles('tests/fixtures/artwork/smooch-wordmark.svg');
+  await expect.poll(() => page.locator('svg circle').count(), { timeout: 30_000 }).toBeGreaterThan(50);
+
+  // the tool sized it so the detail fits; making it small again leaves thin parts without stones
+  const width = page.locator('label', { hasText: /^Width/ }).first().locator('input');
+  await width.fill('80');
+  await width.blur();
+  await expect(page.getByText(/Stone count: \d\d?\b/)).toBeVisible({ timeout: 30_000 });
+
+  await page.locator('button', { hasText: /^Inspect$/i }).first().click();
+  const fixes = page.getByRole('list', { name: 'Problems you can fix' });
+  await expect(fixes).toContainText('thinner than SS10 stones');
+  await fixes.getByRole('button', { name: /^Make it \d+ mm wide$/ }).click();
+
+  // the fix went through: more stones, and the problem is gone
+  await expect(fixes).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.getByText(/Made the artwork \d+ mm wide/)).toBeVisible();
+  expect(errors).toEqual([]);
+});
