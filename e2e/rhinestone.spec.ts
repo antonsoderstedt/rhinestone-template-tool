@@ -203,6 +203,7 @@ test('a coloured design gets an order list by size and colour that adds up to th
   await page.locator('textarea').first().fill('ORDER');
   await expect.poll(() => page.locator('svg circle').count(), { timeout: 30_000 }).toBeGreaterThan(20);
 
+  await page.locator('button', { hasText: /^Inspect$/i }).first().click();
   await page.getByText('Stone colour', { exact: true }).first().click();
   await page.getByRole('button', { name: 'Gold', exact: true }).first().click();
   await page.getByText('Stones to buy', { exact: true }).first().click();
