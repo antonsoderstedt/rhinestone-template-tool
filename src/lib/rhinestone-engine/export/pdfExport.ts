@@ -72,7 +72,7 @@ export function createTrueSizePdf(svg: string, options: TrueSizePdfOptions): Uin
   // colour legend: how many holes of each colour
   const counts = new Map<string, number>();
   for (const c of circles) if (c.colour) counts.set(c.colour, (counts.get(c.colour) ?? 0) + 1);
-  const legend = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const legend = [...counts.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
 
   const belowMm = Math.max(PDF_CHECK_SQUARE_MM, legend.length * 6 + 8) + MARGIN_MM;
   const pageWmm = Math.max(Math.ceil(widthMm + MARGIN_MM * 2), PDF_CHECK_SQUARE_MM + 80 + MARGIN_MM * 2);

@@ -9,7 +9,7 @@ const template: RhinestoneTemplate = {
     { id: 'c', center: { x: 15, y: 5 }, holeDiameterMm: 3, stoneSize: 'SS10' },
   ],
 };
-const text = (bytes: Uint8Array) => String.fromCharCode(...bytes);
+const text = (bytes: Uint8Array) => new TextDecoder('latin1').decode(bytes);
 
 describe('true-size PDF (plan 3.3)', () => {
   const svg = createBasicSvgExport(template);
