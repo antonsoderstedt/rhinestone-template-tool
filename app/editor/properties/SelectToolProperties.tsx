@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { CopyPlus, DiamondMinus, Hand, MoveHorizontal, MoveVertical, ScanSearch } from 'lucide-react';
-import { getRecommendedCenterDistance, getStoneSizeProfile, mirrorSelection, rotateSelection, type SelectionTransformResult } from '@/src/lib/rhinestone-engine/index';
+import { getRecommendedCenterDistance, getStoneSizeProfile, evenOutSelection, mirrorSelection, rotateSelection, type SelectionTransformResult } from '@/src/lib/rhinestone-engine/index';
 import StoneColourPicker from '../controls/StoneColourPicker';
 import { selectedColourOf } from '../stoneColours';
 import StoneProfileControl from '../controls/StoneProfileControl';
@@ -318,6 +318,10 @@ export function SelectToolProperties({ state, dispatch }: ToolPropertiesProps) {
             <button type="button" onClick={() => runTransform((stones, ids) => rotateSelection(stones, ids, -90))} disabled={selectedCount === 0} className="rounded-lg border border-border bg-surface-sunken px-3 py-2 text-xs text-ink transition hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-40">{t('Turn left 90°')}</button>
             <button type="button" onClick={() => runTransform((stones, ids) => rotateSelection(stones, ids, 90))} disabled={selectedCount === 0} className="rounded-lg border border-border bg-surface-sunken px-3 py-2 text-xs text-ink transition hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-40">{t('Turn right 90°')}</button>
           </div>
+          <button type="button" disabled={selectedCount < 2} onClick={() => runTransform((stones, ids) => {
+            const r = evenOutSelection(stones, ids);
+            return { stones: r.stones, changed: r.moved > 0, reason: r.moved > 0 ? null : 'would-collide' };
+          })} className="w-full rounded-lg border border-border bg-surface-sunken px-3 py-2 text-xs text-ink transition hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-40" title={t('Pushes crowded stones in the selection apart. Other stones stay put.')}>{t('Even out the selection')}</button>
           {transformNote && <p role="status" className="text-xs text-ink-muted">{transformNote}</p>}
         </div>
       </div>
