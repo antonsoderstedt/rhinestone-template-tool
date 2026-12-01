@@ -12,7 +12,7 @@ export default function StarterGallery() {
     <section aria-label={t('Start from an example')} className="space-y-3">
       <style dangerouslySetInnerHTML={{ __html: getOutlineFontFaceCss() }} />
       <h2 className="text-sm font-semibold uppercase tracking-[0.16em] text-ink-muted">{t('Or start from an example')}</h2>
-      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         {STARTER_DESIGNS.map((starter) => {
           const font = getOutlineFontDefinition(starter.fontId);
           return (
@@ -30,6 +30,7 @@ export default function StarterGallery() {
                 </span>
                 <span className="text-sm font-semibold text-ink">{t(starter.title)}</span>
                 <span className="text-xs text-ink-secondary">{t(starter.note)}</span>
+                {starter.placement && <span className="w-fit rounded-full border border-border px-2 py-0.5 text-xs text-ink-muted">{t(starter.placement)}</span>}
               </Link>
             </li>
           );
