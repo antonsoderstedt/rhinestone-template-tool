@@ -470,3 +470,7 @@ export type { SheetCuttingFileOptions } from './sheet/sheetCuttingFile';
 // Mirror / rotate a selection of stones
 export { mirrorSelection, rotateSelection } from './editor/selectionTransform';
 export type { TransformableStone, SelectionTransformResult, SelectionTransformOptions, MirrorAxis } from './editor/selectionTransform';
+
+// Even out the spacing of a selection
+export { evenOutSelection } from './editor/evenOutSelection';
+export type { EvenOutStone, EvenOutOptions, EvenOutResult } from './editor/evenOutSelection';
