@@ -71,10 +71,10 @@ Legend: size S (a few hours), M (a day), L (several days). `Dep:` = do that firs
 - **Acceptance:** collision rules per size pair hold (copy `tests/mixedFill.test.ts`), export has both sizes, saved/restored projects keep the setting, Swedish strings.
 
 ### 1.4 Fill quality, round 5 (only with a concrete complaint)  — M
-- [ ] Ask the owner to circle what looks wrong on a screenshot of their own artwork. Likely candidates: ragged inner rows in bands 3–5 stones wide; channels between honeycomb patches; the edge row spacing vs the first inner row. Use the measurement tools in ADR 0073 before changing anything, and record what was tried in the ADR (including what did not help).
+- [ ] WAITING FOR THE OWNER: a screenshot of their own artwork with the bad part circled. Nothing to build until then. Ask the owner to circle what looks wrong on a screenshot of their own artwork. Likely candidates: ragged inner rows in bands 3–5 stones wide; channels between honeycomb patches; the edge row spacing vs the first inner row. Use the measurement tools in ADR 0073 before changing anything, and record what was tried in the ADR (including what did not help).
 
 ### 1.5 Smarter defaults per stone/material  — S
-- [ ] Default density, edge/inner stone pairing and default size follow the calibration/material profile (`profiles/materialProfiles.ts`), so a fresh upload needs no tuning. Acceptance: a test per material profile that the default layout has no collision issues.
+- [x] (2026-12-01) There is only one material profile (`magic-flock-cricut-maker`) and nothing that varies per profile, so the criterion became a sweep: for 3 fixtures × 6 stone sizes × 3 densities the size/stone/setup the tool picks on its own gives no `STONE_OVERLAP`/`STONE_COLLISION`/`STONE_TIGHT_GAP` (tests/defaultsAreCuttable.test.ts, passed without changes to the engine). Revisit when a second material profile is added. Default density, edge/inner stone pairing and default size follow the calibration/material profile (`profiles/materialProfiles.ts`), so a fresh upload needs no tuning. Acceptance: a test per material profile that the default layout has no collision issues.
 
 ---
 
@@ -164,3 +164,5 @@ Add one line per finished item: `YYYY-MM-DD  item  PR #  what was verified (brow
 - 2026-12-01  1.2 look suggestions  PR #74  verified in browser (lips → two sizes, owner's logo → solid at 230 mm), unit tests + e2e
 - 2026-12-01  1.3 two sizes for filled text  PR #75  unit tests with mutation check, e2e, browser (control shows only for filled letters)
 - 2026-12-01  1.1 realistic preview  PR #76  browser (black and red flock), unit tests, e2e (export identical); also fixed shiny stones being blank when the grid was off (gradients were only defined with the grid on)
+- 2026-12-01  1.5 defaults are cuttable  PR #77  sweep test over 54 combinations, all pass; engine unchanged
+- 2026-12-01  Phase 1 status: 1.1, 1.2, 1.3, 1.5 done; 1.4 waits for the owner
