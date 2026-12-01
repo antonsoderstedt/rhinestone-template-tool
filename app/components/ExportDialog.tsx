@@ -4,6 +4,7 @@ import { previewSvgOf } from './exportPreview';
 import { useState, type ReactNode } from 'react';
 import { AlertTriangle, Copy, Download, Printer, X } from 'lucide-react';
 import Modal from '../editor/ui/Modal';
+import { createTrueSizePdf } from '@/src/lib/rhinestone-engine/index';
 import { buildPrintSheetHtml, getMatFit, sanitizeExportFilename } from './exportDialogHelpers';
 
 import { useT } from '../lib/i18n';
@@ -94,6 +95,20 @@ function ExportDialogContent({
     // The page prints itself when it has loaded; the address is released afterwards.
     window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
     if (!opened) setCopied('failed');
+  };
+  // A real PDF at true size (vector circles, 50 mm check square, colour legend); the SVG stays the main export.
+  const downloadPdf = () => {
+    if (!svg) return;
+    const bytes = createTrueSizePdf(svg, { title: defaultFilename || 'design' });
+    if (!bytes) { setCopied('failed'); return; }
+    const url = URL.createObjectURL(new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${sanitizeExportFilename(defaultFilename || 'design')}.pdf`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
   };
   const extra = typeof children === 'function' ? children({ downloadAllowed: gateOpen, uncalibrated: needsCalibration }) : children;
 
@@ -267,6 +282,16 @@ function ExportDialogContent({
           >
             <Printer className="h-4 w-4" />
             {t('Print true size')}
+          </button>
+          <button
+            type="button"
+            disabled={!canDownload}
+            onClick={downloadPdf}
+            title={t('A PDF at true size with a 50 mm check square. The SVG is still the file to cut from.')}
+            className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm font-medium text-zinc-100 hover:bg-zinc-800 focus:outline-none focus:ring-2 focus:ring-purple-400 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <Download className="h-4 w-4" />
+            {t('Download PDF')}
           </button>
           <button
             type="button"
