@@ -64,7 +64,7 @@ export default function VersionHistoryDialog({
                           placeholder={t('Name this version')}
                           aria-label={t('Name this version')}
                           onBlur={(event) => { if (event.target.value.trim() !== (version.label ?? '')) onRename(version, event.target.value); }}
-                          className="w-full rounded border border-transparent bg-transparent px-1 py-0.5 text-sm text-zinc-100 placeholder:text-zinc-500 hover:border-zinc-700 focus:border-purple-400 focus:outline-none"
+                          className="w-full rounded border border-transparent bg-transparent px-1 py-0.5 text-sm text-zinc-100 placeholder:text-zinc-500 hover:border-zinc-700 focus:border-purple-400 focus:outline-none focus:ring-2 focus:ring-purple-400"
                         />
                       ) : version.label ? <span className="text-sm">{version.label}</span> : null}
                       <span className="block px-1 text-xs text-zinc-400">
