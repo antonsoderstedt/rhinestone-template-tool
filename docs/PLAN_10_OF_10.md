@@ -104,7 +104,7 @@ Legend: size S (a few hours), M (a day), L (several days). `Dep:` = do that firs
 ## Phase 3: pleasant to work in
 
 ### 3.1 Better editing tools  — M/L
-- [ ] Mirror/rotate/duplicate selection; snap to even rows; "fill gaps" (add stones in holes of the selection, reuse `fillHoles` logic in `relax.ts`); "even out" for a selection only (reuse `relaxFill` with the unselected stones fixed); group and lock parts (`app/editor/DesignPartsPanel.tsx`, `designParts.ts` already model parts).
+- [~] (2026-12-01) Done: flip left-right/top-bottom and turn ±90° of a selection (`selectionTransform.ts`, refused if it would hit other stones, undo works). Duplicate already existed. NOT yet: snap to even rows, fill gaps, even out selection, group/lock, shortcuts. Original: Mirror/rotate/duplicate selection; snap to even rows; "fill gaps" (add stones in holes of the selection, reuse `fillHoles` logic in `relax.ts`); "even out" for a selection only (reuse `relaxFill` with the unselected stones fixed); group and lock parts (`app/editor/DesignPartsPanel.tsx`, `designParts.ts` already model parts).
 - **Where:** `app/editor/properties/SelectToolProperties.tsx`, `editorState/*`, engine editor functions in `src/lib/rhinestone-engine/editor/`.
 - **Acceptance:** engine functions pure + tested (collision floor never broken), undo/redo works for each, keyboard shortcuts documented in the shortcuts dialog.
 
