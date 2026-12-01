@@ -122,7 +122,7 @@ Legend: size S (a few hours), M (a day), L (several days). `Dep:` = do that firs
 - [ ] Ready layouts: name + number (jersey), team + year, left chest logo, back print. The editor has `starterDesigns.ts` and "Try: A name / Jersey number…" chips: grow into a chooser with garment placement (links to `/garment`).
 
 ### 3.6 History timeline  — S
-- [ ] `VersionHistoryDialog.tsx` works (5 versions, localStorage). Add thumbnails, names ("before spacing change"), and make the project name follow the text until the user renames it.
+- [x] (2026-12-01) Thumbnails (drawn from the saved text, no extra storage), a name per version, and "+/- stones" against the next older version. Project name already followed the text (`projectNameIsAuto`). Was: `VersionHistoryDialog.tsx` works (5 versions, localStorage). Add thumbnails, names ("before spacing change"), and make the project name follow the text until the user renames it.
 
 ### 3.7 Mobile and tablet  — M
 - [ ] Fix the overlap (onboarding card + toast), larger touch targets (min 44 px), bottom sheet for the right panel, status bar without sideways scroll, pinch-zoom on the canvas (`app/lib/touchGestures.ts` exists). Test at 375×812 and 768×1024.

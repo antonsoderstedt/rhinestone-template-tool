@@ -23,7 +23,7 @@ import { calibrationFreshness } from '../lib/calibrationFreshness';
 import { writeStorageItem } from '../lib/storageQuota';
 import { decodeSharePayload, readSharePayload } from '../lib/shareLink';
 import VersionHistoryDialog from './VersionHistoryDialog';
-import { readVersions, recordVersion, removeVersions } from '../lib/versionHistory';
+import { labelVersion, readVersions, recordVersion, removeVersions, writeVersions } from '../lib/versionHistory';
 import EditorTopbar from './EditorTopbar';
 import EditorCanvas from './EditorCanvas';
 import EditorStatusBar from './EditorStatusBar';
@@ -1804,6 +1804,10 @@ export default function EditorShell() {
         designName={activeLibraryEntry?.name ?? 'this design'}
         versions={versionsOpen && activeLibraryTemplateId ? readVersions(window.localStorage, activeLibraryTemplateId) : []}
         now={new Date()}
+        onRename={(version, label) => {
+          if (!activeLibraryTemplateId) return;
+          writeVersions(window.localStorage, activeLibraryTemplateId, labelVersion(readVersions(window.localStorage, activeLibraryTemplateId), version.savedAt, label));
+        }}
         onRestore={(version) => {
           if (!activeLibraryTemplateId) return;
           try {
