@@ -43,6 +43,7 @@ export const DEFAULT_TEXT_FONT_ID = 'archivo-black';
 export const DEFAULT_TEXT_TOOL_STATE: TextToolState = {
   mode: 'outline',
   outlineTextStyle: 'outline',
+  edgeStoneSize: null,
   // The first thing a new user sees has to look good right away: a heavy bundled font, large enough that each
   // letter gets two clean rows of stones (at 25 mm the rows touch and the letters turn to mush), on two lines so
   // it still fits a 12 x 12 in mat (about 207 x 118 mm).

@@ -861,3 +861,8 @@ These must hold across all phases:
 - [x] Wide artwork gets two stone sizes on upload, strokes get an ordinary fill, near-all-thin artwork with no smaller stone gets its outline; the choice is marked Recommended and is one click to change (tests/recommend.test.ts, tests/artworkSetups.test.ts, e2e/rhinestone.spec.ts)
 - [ ] Looked at by the owner on five of their own logos
 
+## Two stone sizes for filled text (plan 1.3)
+
+- [x] Filled letters of a real font can have smaller stones along the edge and in thin strokes; each stone has the hole of its size, none closer than the material allows; saved and restored with the project (tests/textTwoSizes.test.ts, e2e/rhinestone.spec.ts)
+- [ ] Rhinestone-font text, stencils and grid: not applicable (stones come from the font or the grid, not a shape fill)
+

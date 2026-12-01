@@ -43,6 +43,8 @@ export interface OutlineTextProjectState {
   text: string;
   stoneSize: StoneSizeId;
   outlineTextStyle?: 'outline' | 'filled-typography';
+  /** Filled letters with two stone sizes: the smaller stone along the edge (ADR 0076). */
+  edgeStoneSize?: StoneSizeId | null;
   fontId?: string;
   fontSizeMm: number;
   targetWidthMm: number | null;
@@ -433,6 +435,7 @@ function validateOutlineText(s: UnknownRecord): OutlineTextProjectState {
     text: requireString(s, 'text', ctx),
     stoneSize: requireEnum<StoneSizeId>(s, 'stoneSize', ctx, VALID_STONE_SIZES),
     outlineTextStyle,
+    edgeStoneSize: s.edgeStoneSize === undefined ? undefined : s.edgeStoneSize === null ? null : requireEnum<StoneSizeId>(s, 'edgeStoneSize', ctx, VALID_STONE_SIZES),
     fontId: typeof s.fontId === 'string' ? s.fontId : LEGACY_OUTLINE_FONT_ID,
     fontSizeMm: requireFiniteNumber(s, 'fontSizeMm', ctx),
     targetWidthMm: requireNumberOrNull(s, 'targetWidthMm', ctx),

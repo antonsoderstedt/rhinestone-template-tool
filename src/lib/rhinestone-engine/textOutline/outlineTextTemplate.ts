@@ -46,6 +46,8 @@ export interface CreateOutlineTextTemplateOptions {
   /** Text to render. Use '\n' for multiline. */
   text: string;
   stoneSize: StoneSizeId;
+  /** Filled letters with two stone sizes: this smaller stone goes along the edge and in thin strokes, `stoneSize` fills the inside (ADR 0076). Ignored for outline text. */
+  edgeStoneSize?: StoneSizeId;
   /** High-level text intent used when low-level coverage settings are omitted. */
   outlineTextStyle?: OutlineTextStyle;
   /** Defaults to the legacy built-in vector font for backward compatibility. */
@@ -469,6 +471,7 @@ function createOutlineTemplateFromPolylines(
       stoneSize,
       look,
       rowCount: contourSettings?.rowCount,
+      ...(look === 'solid' && options.edgeStoneSize ? { edgeStoneSize: options.edgeStoneSize } : {}),
       overhang: true,
       densityPreset,
       customSpacingMm: customSpacingMm ?? spacingMm,

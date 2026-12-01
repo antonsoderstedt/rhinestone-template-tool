@@ -786,6 +786,7 @@ export default function EditorShell() {
             text: project.generatorState.text,
             stoneSize: project.generatorState.stoneSize,
             outlineTextStyle: project.generatorState.outlineTextStyle ?? ((project.generatorState.coverageMode ?? project.generatorState.fillMode) === 'outline' ? 'outline' : 'filled-typography'),
+            edgeStoneSize: project.generatorState.edgeStoneSize ?? null,
             fontId: project.generatorState.fontId ?? LEGACY_OUTLINE_FONT_ID,
             fontSizeMm: project.generatorState.fontSizeMm,
             targetWidthMm: project.generatorState.targetWidthMm ?? '',

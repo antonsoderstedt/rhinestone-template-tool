@@ -23,6 +23,8 @@ export type OutlineTextStyle = 'outline' | 'filled-typography';
 export interface TextToolState {
   mode: TextMode;
   outlineTextStyle: OutlineTextStyle;
+  /** Filled letters with two sizes: the smaller stone along the edge; null = one size. */
+  edgeStoneSize: StoneSizeId | null;
   text: string;
   stoneSize: StoneSizeId;
   fontId: string;
