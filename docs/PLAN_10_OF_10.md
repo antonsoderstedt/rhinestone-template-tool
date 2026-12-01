@@ -94,10 +94,10 @@ Legend: size S (a few hours), M (a day), L (several days). `Dep:` = do that firs
 - **Acceptance:** pure calculation module with tests; no hard-coded prices (the owner types them, as the stone estimate already does).
 
 ### 2.4 Automatic backup  — S (owner needed)
-- [ ] The Worker already has D1 backup/restore (ADR 0066). Needs the owner's R2 bucket and token for a scheduled run, and a visible "last backed up" marker (`app/lib/backupReminder.ts` exists). Do the code part; list the owner's part.
+- [ ] NOT STARTED, on purpose: it needs the owner's R2 bucket and an API token, and cannot be verified without them. Design notes for whoever continues: a Worker cron trigger cannot call `wrangler d1 export`; it would have to dump every table itself (paged `SELECT *`, the 300,000-character chunks of ADR 0057/0063 make a single `INSERT` too large, see `scripts/d1-restore-sql.mjs`) into an R2 object, in a format `d1-restore-sql.mjs` can restore. Prove it with Miniflare's R2 + D1 (as `tests/workerRealD1.test.ts` does) before asking the owner for the bucket. Until then `npm run backup:d1` by hand and D1 Time Travel (ADR 0066) cover it. The Worker already has D1 backup/restore (ADR 0066). Needs the owner's R2 bucket and token for a scheduled run, and a visible "last backed up" marker (`app/lib/backupReminder.ts` exists). Do the code part; list the owner's part.
 
 ### 2.5 Real sharing behind login  — M/L (needs a decision)
-- [ ] Today a share link carries the whole design in the address (`app/lib/shareLink.ts`). A true view-only link with comments needs either an Access policy that allows the customer, or a signed token route that is excluded from Access. **Ask the owner which** before building (security decision). Then: read-only viewer route, expiring tokens in D1, audit-logged creation (`worker/audit.ts` logs admin changes automatically).
+- [ ] WAITING FOR THE OWNER'S DECISION (security): who may open a share link, a customer without a login (needs a signed-token route excluded from Access, with expiry) or only people the owner adds to the Access policy? Do not build before this is answered. Today a share link carries the whole design in the address (`app/lib/shareLink.ts`). A true view-only link with comments needs either an Access policy that allows the customer, or a signed token route that is excluded from Access. **Ask the owner which** before building (security decision). Then: read-only viewer route, expiring tokens in D1, audit-logged creation (`worker/audit.ts` logs admin changes automatically).
 
 ---
 
@@ -169,3 +169,4 @@ Add one line per finished item: `YYYY-MM-DD  item  PR #  what was verified (brow
 - 2026-12-01  2.2 export-time fixes  PR #78  browser (wordmark at 80 mm: 35 → 233 stones with the fix), unit tests, e2e
 - 2026-12-01  2.1 calibration freshness (partly)  PR #79  browser (7-month-old profile shows the warning; "Blade or material changed" flips it to in-doubt), unit tests
 - 2026-12-01  2.3 job quote  PR #80  browser (5 pieces: flock 18.66, time 825.00, total 1,012.39 with 20 % margin, checked by hand), unit tests, e2e
+- 2026-12-01  Phase 2 status: 2.1 (reminders; picker not built), 2.2, 2.3 done and deployed; 2.4 needs the owner's R2 bucket; 2.5 waits for a decision
