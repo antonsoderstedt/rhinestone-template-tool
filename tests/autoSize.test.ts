@@ -1,7 +1,10 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { buildArtworkLayers, chooseArtworkSize, importSvgArtwork, type StoneSizeId } from '../src/lib/rhinestone-engine/index';
+
+// the artwork tests build layers of several fixtures: about 1 s here, over 5 s on a busy CI machine
+vi.setConfig({ testTimeout: 30_000 });
 
 const layersOf = (name: string) => buildArtworkLayers(importSvgArtwork(readFileSync(path.join(__dirname, 'fixtures/artwork', name), 'utf8')).shapes, { widthMm: 100 }).layers;
 
