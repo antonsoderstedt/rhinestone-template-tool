@@ -134,6 +134,8 @@ export interface CalibrationProfile {
   createdAt: string;
   updatedAt: string;
   approvedAt?: string;
+  /** When the owner said the blade or the material changed: the approval is then in doubt until it is approved again (plan 2.1). */
+  recheckRequestedAt?: string;
   overrides: CalibrationProfileOverride[];
 }
 
@@ -216,6 +218,7 @@ function normalizeVault(raw: Partial<WorkspaceVault> | null | undefined): Worksp
           createdAt: typeof profile.createdAt === 'string' ? profile.createdAt : new Date().toISOString(),
           updatedAt: typeof profile.updatedAt === 'string' ? profile.updatedAt : new Date().toISOString(),
           approvedAt: typeof profile.approvedAt === 'string' ? profile.approvedAt : undefined,
+          recheckRequestedAt: typeof profile.recheckRequestedAt === 'string' ? profile.recheckRequestedAt : undefined,
           overrides: Array.isArray(profile.overrides)
             ? profile.overrides
                 .filter((override): override is CalibrationProfileOverride => !!override && typeof override === 'object')
@@ -353,6 +356,14 @@ export function upsertCalibrationProfile(
   return {
     ...vault,
     calibrationProfiles: nextProfiles,
+  };
+}
+
+/** Marks an approved profile as in doubt (the blade or the material changed); approving it again clears the mark. */
+export function requestCalibrationRecheck(vault: WorkspaceVault, profileId: string, nowIso: string): WorkspaceVault {
+  return {
+    ...vault,
+    calibrationProfiles: vault.calibrationProfiles.map((profile) => (profile.id === profileId ? { ...profile, recheckRequestedAt: nowIso, updatedAt: nowIso } : profile)),
   };
 }
 

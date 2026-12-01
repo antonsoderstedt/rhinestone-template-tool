@@ -2191,5 +2191,8 @@
   "Preview the finished pressing": "Förhandsvisa den färdiga pressningen",
   "Thin parts get few stones or none. Making the artwork wider gives them room. You can undo it.": "Tunna delar får få stenar eller inga. Gör du bilden bredare får de plats. Du kan ångra.",
   "Thin parts get few stones or none, and a wider design would not fit the mat. A smaller stone fits them. You can undo it.": "Tunna delar får få stenar eller inga, och en bredare design ryms inte på mattan. En mindre sten passar dem. Du kan ångra.",
-  "Each size needs its own hole size confirmed on your material. Cut a small test patch of each before the real job (the test patch in the export dialog uses the size with most stones).": "Varje storlek behöver sin egen hålstorlek bekräftad på ditt material. Skär en liten testbit av varje innan det riktiga jobbet (testbiten i exportdialogen använder den storlek som har flest stenar)."
+  "Each size needs its own hole size confirmed on your material. Cut a small test patch of each before the real job (the test patch in the export dialog uses the size with most stones).": "Varje storlek behöver sin egen hålstorlek bekräftad på ditt material. Skär en liten testbit av varje innan det riktiga jobbet (testbiten i exportdialogen använder den storlek som har flest stenar).",
+  "Blade or material changed": "Kniv eller material bytt",
+  "Use this when you have changed the blade or started a new roll of flock": "Använd när du har bytt kniv eller börjat på en ny rulle flock",
+  "You changed the blade or the material since this calibration was approved. Cut a new test and approve again.": "Du har bytt kniv eller material sedan kalibreringen godkändes. Skär ett nytt test och godkänn igen."
 }

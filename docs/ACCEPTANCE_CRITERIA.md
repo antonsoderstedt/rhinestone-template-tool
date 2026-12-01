@@ -881,3 +881,8 @@ These must hold across all phases:
 - [x] Artwork with thin parts gets a fix that makes it wider or turns to a smaller stone; a design with very many stones can use a larger stone; a design with two stone sizes is told to test each (tests/quickFixItems.test.ts, e2e/rhinestone.spec.ts)
 - [ ] Stones very near the edge: not built
 
+## Calibration reminders (plan 2.1, partly)
+
+- [x] An approved calibration older than 4 months is called "aging", older than 6 "stale", and one marked "blade or material changed" is in doubt until approved again; shown on the Setup page, on each profile and in the export dialog, and it never blocks export (tests/calibrationFreshness.test.ts, verified in the browser)
+- [ ] A photo-friendly picker for the hole that seats each stone size: not built
+

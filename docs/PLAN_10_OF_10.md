@@ -81,7 +81,7 @@ Legend: size S (a few hours), M (a day), L (several days). `Dep:` = do that firs
 ## Phase 2: production confidence (what lets the owner take money for it)
 
 ### 2.1 Calibration guide, not a form  — M/L
-- [ ] **Goal:** a step-by-step wizard: cut the test sheet → pick which hole seats each stone size (photo-friendly UI) → profile saved and active everywhere → reminder when the profile is older than N months or the blade/material changes.
+- [x] (2026-12-01) PARTLY: the reminder side is built — `calibrationFreshness` (fresh < 4 months, aging ≥ 4, stale ≥ 6, or in doubt after "Blade or material changed"), shown on the Setup page, on each saved profile and as advice in the export dialog (never blocks export); the Setup status refreshes at once. NOT built: a photo-friendly picker for which hole seats each size (the existing 3-step page with numeric entry stays) and an e2e of the whole wizard. Add them if the owner finds entering hole sizes by number awkward. **Goal:** a step-by-step wizard: cut the test sheet → pick which hole seats each stone size (photo-friendly UI) → profile saved and active everywhere → reminder when the profile is older than N months or the blade/material changes.
 - **Where:** `app/setup/*`, `app/lib/workspaceVault`, `calibrationStatus.ts`, `src/lib/rhinestone-engine/calibration/*`. Keep "self-attested" honesty: the app cannot verify a cut; never auto-approve (approving is the owner's decision).
 - **Acceptance:** unit tests for profile selection/expiry; e2e for the wizard with a fake profile; Swedish strings.
 
@@ -167,3 +167,4 @@ Add one line per finished item: `YYYY-MM-DD  item  PR #  what was verified (brow
 - 2026-12-01  1.5 defaults are cuttable  PR #77  sweep test over 54 combinations, all pass; engine unchanged
 - 2026-12-01  Phase 1 status: 1.1, 1.2, 1.3, 1.5 done; 1.4 waits for the owner
 - 2026-12-01  2.2 export-time fixes  PR #78  browser (wordmark at 80 mm: 35 → 233 stones with the fix), unit tests, e2e
+- 2026-12-01  2.1 calibration freshness (partly)  PR #79  browser (7-month-old profile shows the warning; "Blade or material changed" flips it to in-doubt), unit tests

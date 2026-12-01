@@ -19,6 +19,7 @@ import DesignSpaceGuide from './DesignSpaceGuide';
 import ReportProblemDialog from '../components/ReportProblemDialog';
 import SharePanel from './SharePanel';
 import { calibrationStatusBySize } from '../lib/calibrationStatus';
+import { calibrationFreshness } from '../lib/calibrationFreshness';
 import { writeStorageItem } from '../lib/storageQuota';
 import { decodeSharePayload, readSharePayload } from '../lib/shareLink';
 import VersionHistoryDialog from './VersionHistoryDialog';
@@ -547,6 +548,8 @@ export default function EditorShell() {
     () => calibrationStatusBySize(effectiveTemplate?.stones.map((stone) => stone.stoneSize) ?? [], activeCalibrationProfile),
     [activeCalibrationProfile, effectiveTemplate],
   );
+  // An old approval is advice, not a block: the export dialog says when a new test is due.
+  const calibrationFreshnessNote = useMemo(() => calibrationFreshness(activeCalibrationProfile, new Date()).message, [activeCalibrationProfile]);
   const editorDispatch = useCallback((action: EditorAction) => {
     if (shouldPromptForGeneratorMutation(state, action)) {
       setPendingGeneratorAction(action);
@@ -1652,7 +1655,7 @@ export default function EditorShell() {
           { label: 'Cutter', value: exportReadiness?.summary.cutter ?? '—' },
         ]}
         notes={exportDesignWarningNotes}
-        calibration={{ needsCalibration, onCalibrate: handleOpenSetup, perSize: calibrationBySize }}
+        calibration={{ needsCalibration, onCalibrate: handleOpenSetup, perSize: calibrationBySize, freshnessNote: calibrationFreshnessNote }}
         defaultFilename={getExportFilename(state.projectName, false).replace(/\.svg$/, '')}
         onDownload={handleExportDownload}
         onClose={() => setExportDialogOpen(false)}

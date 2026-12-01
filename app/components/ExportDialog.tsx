@@ -26,7 +26,7 @@ export interface ExportDialogProps {
   /** Design warnings shown under the preview. */
   notes?: ExportDialogNote[];
   /** Set when the material has no approved calibration profile. */
-  calibration?: { needsCalibration: boolean; onCalibrate: () => void; /** One line per stone size in the design. */ perSize?: Array<{ stoneSize: string; state: 'measured' | 'verified-default' | 'unverified'; text: string }> } | null;
+  calibration?: { needsCalibration: boolean; onCalibrate: () => void; /** One line per stone size in the design. */ perSize?: Array<{ stoneSize: string; state: 'measured' | 'verified-default' | 'unverified'; text: string }>; /** Set when the approval is old or in doubt: a new test is due (advice, never a block). */ freshnessNote?: string | null } | null;
   /** File name without extension, used as the starting value of the file name field. */
   defaultFilename: string;
   onDownload: (filename: string, options: { uncalibratedOverride: boolean }) => void;
@@ -209,7 +209,10 @@ function ExportDialogContent({
                   </label>
                 </>
               ) : (
-                <p>{t('Material calibrated (self-attested approval).')}</p>
+                <>
+                  <p>{t('Material calibrated (self-attested approval).')}</p>
+                  {calibration.freshnessNote && <p className="mt-1 font-medium text-amber-200" data-testid="export-calibration-freshness">{calibration.freshnessNote}</p>}
+                </>
               )}
               {calibration.perSize && calibration.perSize.length > 0 && (
                 <ul aria-label={t('Calibration by stone size')} className="mt-2 space-y-1">
