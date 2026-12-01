@@ -17,10 +17,10 @@ export interface TransformableStone {
 
 export interface SelectionTransformResult<T extends TransformableStone> {
   stones: T[];
-  /** False when nothing changed: the selection was empty, or the result would collide. */
+  /** False when nothing changed: the selection was empty, the result would collide or leave the page, or there was nothing to do (see `reason`). */
   changed: boolean;
   /** Why nothing changed, when `changed` is false. */
-  reason: 'empty-selection' | 'would-collide' | 'outside-page' | null;
+  reason: 'empty-selection' | 'would-collide' | 'outside-page' | 'no-change' | null;
 }
 
 export interface SelectionTransformOptions {
@@ -80,8 +80,8 @@ function apply<T extends TransformableStone>(
       const dx = a.center.x - b.center.x;
       const dy = a.center.y - b.center.y;
       if (dx * dx + dy * dy < limit * limit - 1e-9) {
-        // A pair that already overlapped before the move is not this move's fault, but it is not allowed to get worse
-        // either, so keep it simple: refuse.
+        // Any moved stone that overlaps an unselected stone after the move refuses the change, even when that pair
+        // already overlapped before it: the collision floor is never accepted as broken.
         return { stones: [...stones], changed: false, reason: 'would-collide' };
       }
     }

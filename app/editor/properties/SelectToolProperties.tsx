@@ -21,7 +21,12 @@ export function SelectToolProperties({ state, dispatch }: ToolPropertiesProps) {
   const runTransform = (run: (stones: typeof editableTemplate.stones, ids: ReadonlySet<string>) => SelectionTransformResult<(typeof editableTemplate.stones)[number]>) => {
     const result = run(editableTemplate.stones, state.selectedStoneIds);
     if (!result.changed) {
-      setTransformNote(result.reason === 'would-collide' ? t('Not done: the stones would land on other stones.') : t('Select some stones first.'));
+      setTransformNote(
+        result.reason === 'would-collide' ? t('Not done: the stones would land on other stones.')
+          : result.reason === 'outside-page' ? t('Not done: the stones would land outside the page.')
+          : result.reason === 'no-change' ? t('Nothing to even out: the stones already have room.')
+            : t('Select some stones first.'),
+      );
       return;
     }
     setTransformNote(null);
@@ -320,7 +325,7 @@ export function SelectToolProperties({ state, dispatch }: ToolPropertiesProps) {
           </div>
           <button type="button" disabled={selectedCount < 2} onClick={() => runTransform((stones, ids) => {
             const r = evenOutSelection(stones, ids);
-            return { stones: r.stones, changed: r.moved > 0, reason: r.moved > 0 ? null : 'would-collide' };
+            return { stones: r.stones, changed: r.moved > 0, reason: r.moved > 0 ? null : 'no-change' };
           })} className="w-full rounded-lg border border-border bg-surface-sunken px-3 py-2 text-xs text-ink transition hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-40" title={t('Pushes crowded stones in the selection apart. Other stones stay put.')}>{t('Even out the selection')}</button>
           {transformNote && <p role="status" className="text-xs text-ink-muted">{transformNote}</p>}
         </div>
