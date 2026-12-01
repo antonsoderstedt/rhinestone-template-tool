@@ -30,7 +30,7 @@ export default function StarterGallery() {
                 </span>
                 <span className="text-sm font-semibold text-ink">{t(starter.title)}</span>
                 <span className="text-xs text-ink-secondary">{t(starter.note)}</span>
-                {starter.placement && <span className="w-fit rounded-full border border-border px-2 py-0.5 text-[11px] text-ink-muted">{t(starter.placement)}</span>}
+                {starter.placement && <span className="w-fit rounded-full border border-border px-2 py-0.5 text-xs text-ink-muted">{t(starter.placement)}</span>}
               </Link>
             </li>
           );
