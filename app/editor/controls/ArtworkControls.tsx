@@ -4,7 +4,7 @@ import { STONE_COLOUR_PRESETS } from '../stoneColours';
 import { DotsPicture } from './TextStyleGallery';
 import type { TextThumbnail } from '../textStyleThumbnails';
 import { AlertTriangle, Info } from 'lucide-react';
-import { STONE_SIZES_SMALL_TO_LARGE, defaultEdgeStoneSize, type StoneSizeId } from '@/src/lib/rhinestone-engine/index';
+import { defaultEdgeStoneSize, type StoneSizeId } from '@/src/lib/rhinestone-engine/index';
 import { ARTWORK_SETUPS, type ArtworkInfo, type ArtworkSetupId } from '../artworkGeneration';
 import NumericInput from './NumericInput';
 import EdgeStoneSizeControl from './EdgeStoneSizeControl';
