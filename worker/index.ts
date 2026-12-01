@@ -1,11 +1,12 @@
 import { checkAccess } from './access';
 import { auditDetail, handleAudit, isAuditable, recordAudit } from './audit';
+import { handleBackup, runBackup } from './backup';
 import { handleCatalog } from './catalog';
 import { handleLibrary } from './library';
 import { handleSiteMeta } from './siteMeta';
 import { handleSync } from './sync';
 import { handleTrack } from './track';
-import type { SyncEnv } from './types';
+import type { BackupEnv, SyncEnv } from './types';
 
 /** The admin paths that belong to statistics and tracking; the rest of /api/admin/* is the template catalog. */
 const TRACK_ADMIN_PATHS: ReadonlySet<string> = new Set(['/api/admin/tracking', '/api/admin/stats', '/api/admin/events']);
@@ -34,6 +35,7 @@ const worker = {
 
 async function route(request: Request, env: SyncEnv, pathname: string): Promise<Response> {
   if (pathname === '/api/admin/audit') return handleAudit(request, env);
+  if (pathname.startsWith('/api/admin/backups')) return handleBackup(request, env as BackupEnv);
   if (pathname.startsWith('/api/library/') || pathname.startsWith('/api/admin/library/')) return handleLibrary(request, env);
   if (pathname.startsWith('/api/site/') || pathname === '/api/admin/metadata') return handleSiteMeta(request, env);
   if (pathname.startsWith('/api/track/') || TRACK_ADMIN_PATHS.has(pathname)) return handleTrack(request, env);
@@ -41,4 +43,10 @@ async function route(request: Request, env: SyncEnv, pathname: string): Promise<
   return handleSync(request, env);
 }
 
-export default worker;
+export default {
+  ...worker,
+  /** The cron trigger (set in the Wrangler config when a backup bucket is given): a backup of the database into R2 (ADR 0078). */
+  async scheduled(_event: unknown, env: BackupEnv): Promise<void> {
+    await runBackup(env);
+  },
+};

@@ -26,6 +26,7 @@ import {
 import type { CalibrationProfile } from '@/app/lib/workspaceVault';
 import { calibrationFreshness } from '../lib/calibrationFreshness';
 import ExportReadinessPanel from './ExportReadinessPanel';
+import HoleSeriesPicker from './HoleSeriesPicker';
 import SvgExportActions from './SvgExportActions';
 import Badge from '@/app/editor/ui/Badge';
 
@@ -427,6 +428,7 @@ export default function CalibrationWorkflow({ view = 'measure' }: { view?: 'meas
                       : 'border-border-strong focus:ring-accent-400'
                   }`}
                 />
+                <HoleSeriesPicker stoneSize={size} value={val} onPick={(diameter) => handleChange(size, diameter)} />
                 {!invalid && diff !== null && (
                   <span className={`text-xs ${Math.abs(diff) < 0.001 ? 'text-ink-secondary' : diff > 0 ? 'text-warning-600' : 'text-info-600'}`}>
                     {diff > 0 ? '+' : ''}{diff.toFixed(3)} mm vs recommended

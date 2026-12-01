@@ -56,5 +56,14 @@ describe('translating text that is not written through t() (plan A9)', () => {
     expect(translateExact('sv', 'Made the artwork 230 mm wide so its thin parts get stones.')).toContain('230 mm bred');
     expect(translateExact('sv', 'Using SS12 stones: fewer stones to cut, weed and set.')).toContain('SS12-stenar');
   });
+
+  it('translates the cutting checks of the export', () => {
+    expect(translateExact('sv', 'Stones "a-1" and "b-2" are 0.120 mm apart (minimum 0.300 mm).')).toBe('Stenarna "a-1" och "b-2" ligger 0.120 mm ifrån varandra (minst 0.300 mm).');
+    expect(translateExact('sv', 'Stones "a" and "b" are -0.500 mm apart (minimum 0.00 mm). Overlapping holes will tear the material.')).toContain('river sönder');
+    expect(translateExact('sv', 'This design has 4,200 stones (more than 2000). It will take a long time to cut and weed, and a lot of stones to set.')).toContain('4,200 stenar');
+    expect(translateExact('sv', 'The design is 400.0 × 90.0 mm. Fits a 12 × 12 in mat.')).toBe('Designen är 400.0 × 90.0 mm. Ryms på en 12 × 12 tum-matta.');
+    expect(translateExact('sv', 'Separate overlapping stones or increase the spacing between them.')).toContain('Flytta isär');
+    expect(translateExact('sv', 'Template width (500.0 mm) exceeds maximum allowed (292 mm).')).toContain('överstiger');
+  });
 });
 
