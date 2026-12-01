@@ -2278,6 +2278,8 @@
   "Select some stones first.": "Markera några stenar först.",
   "Even out the selection": "Jämna ut markeringen",
   "Pushes crowded stones in the selection apart. Other stones stay put.": "Trycker isär trånga stenar i markeringen. Övriga stenar ligger kvar.",
+  "A PDF at true size with a 50 mm check square. The SVG is still the file to cut from.": "En PDF i verklig storlek med en kontrollruta på 50 mm. SVG är fortfarande filen att skära från.",
+  "Save as PDF": "Spara som PDF",
   "Picture of this version": "Bild av den här versionen",
   "Name this version": "Namnge versionen",
   "Jersey back, two lines": "Tröjrygg, två rader",
@@ -2286,5 +2288,7 @@
   "Back print": "Ryggtryck",
   "Large two-line statement": "Stor text på två rader",
   "Back": "Rygg",
-  "Front": "Fram"
+  "Front": "Fram",
+  "Nothing to even out: the stones already have room.": "Inget att jämna ut: stenarna har redan plats.",
+  "Not done: the stones would land outside the page.": "Inte gjort: stenarna skulle hamna utanför sidan."
 }
