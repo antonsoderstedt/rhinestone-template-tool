@@ -21,6 +21,8 @@ import { CanvasRulers } from './canvas/CanvasRulers';
 import { CanvasStatus } from './canvas/CanvasStatus';
 import { useT } from '../lib/i18n';
 import { FIT_TO_SCREEN_MARGIN, FIT_TO_SCREEN_PADDING_MM, GemGradient, RULER_BAND_PX, RULER_TARGET_LABEL_COUNT, SELECTION_MEASURE_OFFSET_MM, STONE_STROKE_MM, gemId, getStoneCanvasColor, pickNiceRulerStep, polylineToPathData } from './canvas/canvasHelpers';
+import { PreviewFlockPicker } from './canvas/PreviewFlockPicker';
+import { CRYSTAL_HEX, isLightColour, shadowPath, sparkPath } from './canvas/previewLayers';
 
 interface EditorCanvasProps {
   state: EditorState;
@@ -147,9 +149,14 @@ export default function EditorCanvas({
   }, [state.template, state.editableTemplate, state.parts, state.designStoneColour]);
   // Once any stone has a colour the canvas shows the colours, so the design reads like the real thing.
   const showStoneColours = useMemo(() => stones.some((stone) => stoneColourOf(stone) !== null), [stones]);
-  const realistic = state.canvas.realisticStones;
+  // The preview (plan 1.1) shows the finished pressing: shiny stones, no grid, on the colour of the flock.
+  const preview = state.canvas.preview;
+  const realistic = state.canvas.realisticStones || preview;
+  const gridShown = state.canvas.showGrid && !preview;
   // The colours in use, each drawn with its own gradient so a stone looks like a stone that catches the light.
-  const gemColours = useMemo(() => (realistic ? [...new Set(stones.map((stone) => getStoneCanvasColor(stone, showStoneColours).toLowerCase()))] : []), [realistic, stones, showStoneColours]);
+  // In the preview a stone with no colour of its own is a clear crystal, as it will be, not the purple of the working view.
+  const canvasColourOf = (stone: (typeof stones)[number]) => (preview && !showStoneColours ? CRYSTAL_HEX : getStoneCanvasColor(stone, showStoneColours));
+  const gemColours = useMemo(() => (realistic ? [...new Set(stones.map((stone) => (preview && !showStoneColours ? CRYSTAL_HEX : getStoneCanvasColor(stone, showStoneColours)).toLowerCase()))] : []), [realistic, preview, stones, showStoneColours]);
 
   // Cut shapes (e.g. letter-stencil card frames) — not stored on the
   // editable snapshot, so fall back to the pre-edit template when editable.
@@ -1309,7 +1316,10 @@ export default function EditorCanvas({
         onToggleRealisticStones={() => dispatch({ type: 'UPDATE_CANVAS', updates: { realisticStones: !state.canvas.realisticStones } })}
         showGrid={state.canvas.showGrid}
         onToggleGrid={toggleGrid}
+        preview={state.canvas.preview}
+        onTogglePreview={() => dispatch({ type: 'UPDATE_CANVAS', updates: { preview: !state.canvas.preview } })}
       />
+      {state.canvas.preview && <PreviewFlockPicker value={state.canvas.flockColour} onChange={(flockColour) => dispatch({ type: 'UPDATE_CANVAS', updates: { flockColour } })} />}
 
       {/* SVG Canvas */}
       <div className="h-full w-full p-4 lg:p-8">
@@ -1351,10 +1361,11 @@ export default function EditorCanvas({
               onPointerCancel={cancelInteractions}
               onContextMenu={(e) => e.preventDefault()}
             >
+          {/* The gradients the shiny stones are filled with (also when the grid is off) */}
+          {realistic && <defs>{gemColours.map((hex) => <GemGradient key={hex} hex={hex} />)}</defs>}
           {/* Grid */}
-          {state.canvas.showGrid && (
+          {gridShown && (
             <defs>
-              {realistic && gemColours.map((hex) => <GemGradient key={hex} hex={hex} />)}
               <pattern
                 id="grid-minor"
                 width={state.canvas.gridSizeMm}
@@ -1383,11 +1394,18 @@ export default function EditorCanvas({
               </pattern>
             </defs>
           )}
-          {state.canvas.showGrid && (
+          {gridShown && (
             <>
               {/* Covers the whole visible area, wherever the view is, so panning never leaves the grid. */}
               <rect x={viewBox.x} y={viewBox.y} width={viewBox.width} height={viewBox.height} fill="url(#grid-minor)" />
               <rect x={viewBox.x} y={viewBox.y} width={viewBox.width} height={viewBox.height} fill="url(#grid-major)" opacity="0.95" />
+            </>
+          )}
+          {/* The preview: the flock under the stones, and a shadow under each */}
+          {preview && (
+            <>
+              <rect x={viewBox.x} y={viewBox.y} width={viewBox.width} height={viewBox.height} fill={state.canvas.flockColour} pointerEvents="none" data-testid="preview-flock" />
+              <path d={shadowPath(drawnStones)} fill={isLightColour(state.canvas.flockColour) ? 'rgba(40,30,20,0.28)' : 'rgba(0,0,0,0.6)'} pointerEvents="none" data-testid="preview-shadows" />
             </>
           )}
 
@@ -1450,7 +1468,7 @@ export default function EditorCanvas({
             }
             
             const r = stone.holeDiameterMm / 2;
-            const baseColor = getStoneCanvasColor(stone, showStoneColours);
+            const baseColor = canvasColourOf(stone);
             
             const isHovered = hoveredStoneId === stone.id;
             // A stone of a kept part is dragged as a whole (see startPartDrag); it is not edited stone by stone.
@@ -1511,6 +1529,8 @@ export default function EditorCanvas({
               </g>
             );
           })}
+
+          {preview && <path d={sparkPath(drawnStones)} fill="rgba(255,255,255,0.8)" pointerEvents="none" data-testid="preview-sparks" />}
 
           {snapGuides.map((guide) => (
             <line

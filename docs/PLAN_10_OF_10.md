@@ -55,7 +55,7 @@ Legend: size S (a few hours), M (a day), L (several days). `Dep:` = do that firs
 ## Phase 1: the result must look great at first sight
 
 ### 1.1 Realistic preview of the finished pressing  — M/L
-- [ ] **Goal:** show the design as glittering stones on the chosen flock colour (and optionally on a garment mockup), not as purple dots on a grid. This is what sells and what lets the owner judge a design.
+- [x] (2026-12-01) Preview button on the canvas: crystal stones (or the stone colours) with shadow and spark on a flock colour (6 choices), no grid; verified in the browser; export bytes identical (e2e). NOT done: the garment mockup (photo of the garment behind the design): use the photo overlay of `/garment` as a follow-up, and per-stone realistic facets. **Goal:** show the design as glittering stones on the chosen flock colour (and optionally on a garment mockup), not as purple dots on a grid. This is what sells and what lets the owner judge a design.
 - **Approach:** a "Preview" toggle on the canvas (next to the existing shiny-stones toggle): render stones with a radial-gradient facet look per stone colour (`stoneColours.ts` has the palette), flock colour background (new setting, default black), subtle shadow; optional garment mockup reusing `/garment` photo overlay (`app/garment/GarmentPhotoPanel.tsx`, `garmentView.ts`). Pure SVG, no canvas rasterisation for export (preview only).
 - **Acceptance:** toggle works at 5,000 stones without jank (single `<path>` per colour where possible, as `stonesPath` does); design with two stone sizes shows both; export is unchanged (test: exported SVG bytes identical with the preview on/off).
 - **Where:** `app/editor/EditorCanvas.tsx` (stone drawing), `app/editor/canvas/*`, new `app/editor/canvas/PreviewLayer.tsx`.
@@ -163,3 +163,4 @@ Add one line per finished item: `YYYY-MM-DD  item  PR #  what was verified (brow
 - 2026-11-30  (plan created; items above are all open)
 - 2026-12-01  1.2 look suggestions  PR #74  verified in browser (lips → two sizes, owner's logo → solid at 230 mm), unit tests + e2e
 - 2026-12-01  1.3 two sizes for filled text  PR #75  unit tests with mutation check, e2e, browser (control shows only for filled letters)
+- 2026-12-01  1.1 realistic preview  PR #76  browser (black and red flock), unit tests, e2e (export identical); also fixed shiny stones being blank when the grid was off (gradients were only defined with the grid on)

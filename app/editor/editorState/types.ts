@@ -241,6 +241,10 @@ export interface CanvasState {
   showGrid: boolean;
   /** Draw the stones as shiny stones instead of flat holes. A view setting. */
   realisticStones: boolean;
+  /** Show the finished pressing: shiny stones with shadows on the colour of the flock, without grid. A view setting, never exported. */
+  preview: boolean;
+  /** The colour of the flock in the preview (`#rrggbb`). */
+  flockColour: string;
   gridSizeMm: number;         // mm per grid square
   showRulers: boolean;
 }

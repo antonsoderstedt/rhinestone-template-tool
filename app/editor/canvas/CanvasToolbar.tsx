@@ -1,6 +1,6 @@
 'use client';
 
-import { Expand, Gem, Grid2X2, Hand, Minus, Plus, Scan } from 'lucide-react';
+import { Expand, Eye, Gem, Grid2X2, Hand, Minus, Plus, Scan } from 'lucide-react';
 import { useT } from '../../lib/i18n';
 import { IconButton } from '../ui';
 
@@ -15,10 +15,12 @@ interface CanvasToolbarProps {
   onToggleRealisticStones: () => void;
   showGrid: boolean;
   onToggleGrid: () => void;
+  preview: boolean;
+  onTogglePreview: () => void;
 }
 
 /** The zoom, hand, shiny-stones and grid buttons in the corner of the canvas. */
-export function CanvasToolbar({ onZoomIn, onZoomOut, onZoomReset, onFitToScreen, panMode, onTogglePanMode, realisticStones, onToggleRealisticStones, showGrid, onToggleGrid }: CanvasToolbarProps) {
+export function CanvasToolbar({ onZoomIn, onZoomOut, onZoomReset, onFitToScreen, panMode, onTogglePanMode, realisticStones, onToggleRealisticStones, showGrid, onToggleGrid, preview, onTogglePreview }: CanvasToolbarProps) {
   const t = useT();
   return (
     <div className="absolute right-4 top-4 z-10 flex gap-1 rounded-md border border-[var(--studio-border)] bg-[var(--studio-well)]/90 p-1 shadow-md backdrop-blur-sm lg:flex-col lg:p-1.5">
@@ -52,6 +54,15 @@ export function CanvasToolbar({ onZoomIn, onZoomOut, onZoomReset, onFitToScreen,
         aria-pressed={realisticStones}
       >
         <Gem className="h-4 w-4" />
+      </IconButton>
+      <IconButton
+        onClick={onTogglePreview}
+        intent={preview ? 'active' : 'default'}
+        title={preview ? 'Back to the working view' : 'Preview the finished pressing'}
+        aria-label={t('Toggle preview')}
+        aria-pressed={preview}
+      >
+        <Eye className="h-4 w-4" />
       </IconButton>
       <IconButton
         onClick={onToggleGrid}
