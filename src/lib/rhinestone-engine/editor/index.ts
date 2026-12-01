@@ -17,3 +17,5 @@ export {
   applyTemplateEditOperation,
   createStoneAtPoint,
 } from './templateEditor';
+export { mirrorSelection, rotateSelection } from './selectionTransform';
+export type { TransformableStone, SelectionTransformResult, SelectionTransformOptions, MirrorAxis } from './selectionTransform';

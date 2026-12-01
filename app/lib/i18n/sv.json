@@ -2268,5 +2268,12 @@
   "Order list by size and colour": "Inköpslista per storlek och färg",
   "Order list": "Inköpslista",
   "No colour chosen": "Ingen färg vald",
-  "Copy the order list": "Kopiera inköpslistan"
+  "Copy the order list": "Kopiera inköpslistan",
+  "Flip and turn": "Vänd och rotera",
+  "Flip left-right": "Spegla vänster–höger",
+  "Flip top-bottom": "Spegla upp–ner",
+  "Turn left 90°": "Vrid 90° åt vänster",
+  "Turn right 90°": "Vrid 90° åt höger",
+  "Not done: the stones would land on other stones.": "Inte gjort: stenarna skulle hamna på andra stenar.",
+  "Select some stones first.": "Markera några stenar först."
 }

@@ -1,7 +1,8 @@
 'use client';
 
+import { useState } from 'react';
 import { CopyPlus, DiamondMinus, Hand, MoveHorizontal, MoveVertical, ScanSearch } from 'lucide-react';
-import { getRecommendedCenterDistance, getStoneSizeProfile } from '@/src/lib/rhinestone-engine/index';
+import { getRecommendedCenterDistance, getStoneSizeProfile, mirrorSelection, rotateSelection, type SelectionTransformResult } from '@/src/lib/rhinestone-engine/index';
 import StoneColourPicker from '../controls/StoneColourPicker';
 import { selectedColourOf } from '../stoneColours';
 import StoneProfileControl from '../controls/StoneProfileControl';
@@ -16,6 +17,16 @@ export function SelectToolProperties({ state, dispatch }: ToolPropertiesProps) {
   const selectedCount = state.selectedStoneIds.size;
   const { editableTemplate } = state;
   const actionState = getSelectionActionState(selectedCount);
+  const [transformNote, setTransformNote] = useState<string | null>(null);
+  const runTransform = (run: (stones: typeof editableTemplate.stones, ids: ReadonlySet<string>) => SelectionTransformResult<(typeof editableTemplate.stones)[number]>) => {
+    const result = run(editableTemplate.stones, state.selectedStoneIds);
+    if (!result.changed) {
+      setTransformNote(result.reason === 'would-collide' ? t('Not done: the stones would land on other stones.') : t('Select some stones first.'));
+      return;
+    }
+    setTransformNote(null);
+    dispatch({ type: 'REPLACE_STONES', stones: result.stones });
+  };
   const emptyState = getSelectionEmptyState(editableTemplate.isEditable);
   
   // Get selected stone(s) for position editing
@@ -297,6 +308,17 @@ export function SelectToolProperties({ state, dispatch }: ToolPropertiesProps) {
             <button onClick={() => dispatch({ type: 'DISTRIBUTE_STONES', stoneIds: Array.from(state.selectedStoneIds), direction: 'horizontal' })} disabled={!actionState.canDistribute} className="rounded-lg border border-border bg-surface-sunken px-3 py-2 text-xs text-ink transition hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-40" title={actionState.distributeReason ?? 'Distribute selected stones horizontally'}>{t('Horizontal')}</button>
             <button onClick={() => dispatch({ type: 'DISTRIBUTE_STONES', stoneIds: Array.from(state.selectedStoneIds), direction: 'vertical' })} disabled={!actionState.canDistribute} className="rounded-lg border border-border bg-surface-sunken px-3 py-2 text-xs text-ink transition hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-40" title={actionState.distributeReason ?? 'Distribute selected stones vertically'}>{t('Vertical')}</button>
           </div>
+        </div>
+
+        <div className="space-y-2">
+          <label className="block text-xs font-medium text-ink-secondary">{t('Flip and turn')}</label>
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" onClick={() => runTransform((stones, ids) => mirrorSelection(stones, ids, 'horizontal'))} disabled={selectedCount === 0} className="rounded-lg border border-border bg-surface-sunken px-3 py-2 text-xs text-ink transition hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-40">{t('Flip left-right')}</button>
+            <button type="button" onClick={() => runTransform((stones, ids) => mirrorSelection(stones, ids, 'vertical'))} disabled={selectedCount === 0} className="rounded-lg border border-border bg-surface-sunken px-3 py-2 text-xs text-ink transition hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-40">{t('Flip top-bottom')}</button>
+            <button type="button" onClick={() => runTransform((stones, ids) => rotateSelection(stones, ids, -90))} disabled={selectedCount === 0} className="rounded-lg border border-border bg-surface-sunken px-3 py-2 text-xs text-ink transition hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-40">{t('Turn left 90°')}</button>
+            <button type="button" onClick={() => runTransform((stones, ids) => rotateSelection(stones, ids, 90))} disabled={selectedCount === 0} className="rounded-lg border border-border bg-surface-sunken px-3 py-2 text-xs text-ink transition hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-40">{t('Turn right 90°')}</button>
+          </div>
+          {transformNote && <p role="status" className="text-xs text-ink-muted">{transformNote}</p>}
         </div>
       </div>
 
