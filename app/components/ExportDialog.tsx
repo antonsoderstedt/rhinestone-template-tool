@@ -291,7 +291,7 @@ function ExportDialogContent({
             className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm font-medium text-zinc-100 hover:bg-zinc-800 focus:outline-none focus:ring-2 focus:ring-purple-400 disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Download className="h-4 w-4" />
-            {t('Download PDF')}
+            {t('Save as PDF')}
           </button>
           <button
             type="button"
