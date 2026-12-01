@@ -466,3 +466,7 @@ export type { FewestPresses, TurnedSeamCheck, SheetLayout, SheetLayoutOptions, S
 // Cutting file and mirror image of a sheet (ADR 0072, step 4)
 export { createSheetCuttingTemplate, createSheetCuttingSvg, sheetFileName, mirrorSheet, mirrorLayout } from './sheet/sheetCuttingFile';
 export type { SheetCuttingFileOptions } from './sheet/sheetCuttingFile';
+
+// Mirror / rotate a selection of stones
+export { mirrorSelection, rotateSelection } from './editor/selectionTransform';
+export type { TransformableStone, SelectionTransformResult, SelectionTransformOptions, MirrorAxis } from './editor/selectionTransform';
