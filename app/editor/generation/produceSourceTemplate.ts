@@ -86,6 +86,7 @@ export async function produceSourceTemplate(input: ProduceSourceTemplateInput): 
             text: generationTextTool.text,
             stoneSize: generationTextTool.stoneSize,
             outlineTextStyle: generationTextTool.outlineTextStyle,
+            edgeStoneSize: generationTextTool.edgeStoneSize ?? undefined,
             fontId: generationTextTool.fontId,
             fontSizeMm: typeof generationTextTool.fontSizeMm === 'number' ? generationTextTool.fontSizeMm : 25,
             align: generationTextTool.align,

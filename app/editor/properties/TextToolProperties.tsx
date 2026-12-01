@@ -3,6 +3,7 @@
 import { useFontCatalogRevision } from '@/app/lib/useFontCatalog';
 import { getOutlineFontDefinition, getSupportedTextCoverageModes } from '@/src/lib/rhinestone-engine/index';
 import StoneProfileControl from '../controls/StoneProfileControl';
+import EdgeStoneSizeControl from '../controls/EdgeStoneSizeControl';
 import DensityControl from '../controls/DensityControl';
 import PhysicalDimensionsControl from '../controls/PhysicalDimensionsControl';
 import NumericInput from '../controls/NumericInput';
@@ -121,6 +122,11 @@ export function TextToolProperties({ state, dispatch, outlineFontStatus }: ToolP
             </button>
           </div>
         </div>
+      )}
+
+      {/* Filled letters of a real font are laid out like artwork, so they can have two stone sizes. The built-in stroke font draws lines, not shapes. */}
+      {textTool.mode === 'outline' && textTool.outlineTextStyle === 'filled-typography' && !selectedFontDefinition.isLegacy && (
+        <EdgeStoneSizeControl stoneSize={textTool.stoneSize} edgeStoneSize={textTool.edgeStoneSize} onChange={(edgeStoneSize) => dispatch({ type: 'UPDATE_TEXT_TOOL', updates: { edgeStoneSize } })} />
       )}
 
       {textTool.mode === 'outline' && selectedFontDefinition.supportedTextCoverageModes.length === 1 && !selectedFontDefinition.isLegacy && (

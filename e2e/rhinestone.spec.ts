@@ -64,3 +64,22 @@ test('New asks before throwing work away, and does not ask when the design is sa
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('filled letters offer smaller stones along the edge, and outline text does not', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto('/rhinestone/');
+  await page.locator('textarea').first().fill('SMOOCH');
+  await expect.poll(() => page.locator('svg circle').count(), { timeout: 30_000 }).toBeGreaterThan(20);
+  await expect(page.getByTestId('two-sizes')).toHaveCount(0);
+
+  await page.getByRole('button', { name: /^Filled letters/ }).click();
+  await expect(page.getByTestId('two-sizes')).toBeVisible();
+  await page.getByLabel('Smaller stones along the edge').check();
+  await expect(page.getByLabel('Edge stones')).toBeVisible();
+  await page.getByLabel('Smaller stones along the edge').uncheck();
+  await expect(page.getByLabel('Edge stones')).toHaveCount(0);
+
+  await page.getByRole('button', { name: /^Outline text/ }).click();
+  await expect(page.getByTestId('two-sizes')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

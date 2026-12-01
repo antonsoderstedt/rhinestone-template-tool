@@ -66,7 +66,7 @@ Legend: size S (a few hours), M (a day), L (several days). `Dep:` = do that firs
 - **Acceptance:** unit tests with the fixtures in `tests/fixtures/artwork/` (heart → fill; thin-letters → outline or small stones; wordmark → small stones); the owner confirms on 5 of their own logos; deterministic.
 
 ### 1.3 Two stone sizes for text, stencils and grid  — M   Dep: ADR 0076
-- [ ] **Goal:** the setting "Smaller stones along the edge" for filled text (`mode: filled letters`) and rhinestone-font text, not only uploaded artwork.
+- [x] (2026-12-01, text only) filled letters of real fonts have "Smaller stones along the edge" (shared `EdgeStoneSizeControl`, engine option `edgeStoneSize` on `createOutlineTextTemplate`, saved in the project file). Rhinestone-font text, stencils and grid are NOT done: stones there come from font glyphs/grids, not from a shape fill; leave unless the owner asks. **Goal:** the setting "Smaller stones along the edge" for filled text (`mode: filled letters`) and rhinestone-font text, not only uploaded artwork.
 - **Approach:** the text pipeline produces artwork-like layers for filled letters — find where (`textOutline/outlineTextTemplate.ts`) and call `layoutMixedSolid` (`artwork/mixedFill.ts`) per glyph field; persist `edgeStoneSize` in `TextToolState` + `projectFormat.ts` (same pattern as artwork: type, parse with `requireEnum`, persist in `projectPersistence.ts`, restore in `EditorShell.tsx`, pass to generation, add to `useLookThumbnails` key).
 - **Acceptance:** collision rules per size pair hold (copy `tests/mixedFill.test.ts`), export has both sizes, saved/restored projects keep the setting, Swedish strings.
 
@@ -162,3 +162,4 @@ Add one line per finished item: `YYYY-MM-DD  item  PR #  what was verified (brow
 
 - 2026-11-30  (plan created; items above are all open)
 - 2026-12-01  1.2 look suggestions  PR #74  verified in browser (lips → two sizes, owner's logo → solid at 230 mm), unit tests + e2e
+- 2026-12-01  1.3 two sizes for filled text  PR #75  unit tests with mutation check, e2e, browser (control shows only for filled letters)
