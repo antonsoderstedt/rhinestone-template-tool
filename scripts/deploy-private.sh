@@ -12,6 +12,8 @@
 # For sync, create .env.cloudflare (git-ignored) with:
 #   CF_TEAM_DOMAIN=https://<your-team>.cloudflareaccess.com
 #   CF_POLICY_AUD=<the Access application's Audience (AUD) tag>
+# For a nightly backup of the database into R2 (ADR 0078), make a bucket once (npx wrangler r2 bucket create <name>) and add:
+#   CF_BACKUP_BUCKET=<the bucket's name>
 set -euo pipefail
 
 MODE=deploy
@@ -69,6 +71,12 @@ fi
 # Cloudflare refuses a date in the future and counts in UTC, which is behind local time for some hours after midnight: use today in UTC.
 COMPAT_DATE="$(python3 -c "import datetime; print(datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d'))")"
 
+# The nightly backup into R2: only when the owner has named a bucket (ADR 0078). Without it the Worker has no BACKUP binding and does nothing.
+BACKUP_JSON=""
+if [ -n "${CF_BACKUP_BUCKET:-}" ] && [ "$MODE" != "dev" ]; then
+  BACKUP_JSON="\"r2_buckets\": [{ \"binding\": \"BACKUP\", \"bucket_name\": \"$CF_BACKUP_BUCKET\" }], \"triggers\": { \"crons\": [\"17 3 * * *\"] },"
+fi
+
 cat > wrangler.jsonc <<JSON
 {
   "name": "$NAME",
@@ -78,6 +86,7 @@ cat > wrangler.jsonc <<JSON
   "preview_urls": false,
   "assets": { "directory": "./out", "not_found_handling": "404-page", "run_worker_first": ["/api/sync/*", "/api/catalog/*", "/api/track/*", "/api/site/*", "/api/library/*", "/api/admin/*"] },
   "d1_databases": [{ "binding": "DB", "database_name": "$DB_NAME", "database_id": "$DB_ID" }],
+  $BACKUP_JSON
   $VARS
 }
 JSON

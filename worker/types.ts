@@ -21,3 +21,15 @@ export interface SyncEnv {
   /** Local development only: skip the Access check. */
   ALLOW_UNAUTHENTICATED?: string;
 }
+
+/** The few R2 calls the backup uses (the full type package is not a dependency). */
+export interface R2Bucket {
+  put(key: string, value: string): Promise<unknown>;
+  list(options?: { prefix?: string }): Promise<{ objects: Array<{ key: string; size: number; uploaded: Date | string }> }>;
+  delete(keys: string | string[]): Promise<void>;
+}
+
+export interface BackupEnv extends SyncEnv {
+  /** The R2 bucket the database is backed up to. Without it nothing is backed up. */
+  BACKUP?: R2Bucket;
+}

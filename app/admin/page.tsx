@@ -5,13 +5,14 @@ import { useState } from 'react';
 import { WorkspaceHero, WorkspacePage } from '../components/workspace/WorkspaceChrome';
 import { useT } from '../lib/i18n';
 import AuditAdmin from './AuditAdmin';
+import BackupAdmin from './BackupAdmin';
 import CatalogAdmin from './CatalogAdmin';
 import LibraryAdmin from './LibraryAdmin';
 import MetaAdmin from './MetaAdmin';
 import StatsAdmin from './StatsAdmin';
 import TrackingAdmin from './TrackingAdmin';
 
-type Tab = 'templates' | 'statistics' | 'tracking' | 'site' | 'libraries' | 'log';
+type Tab = 'templates' | 'statistics' | 'tracking' | 'site' | 'libraries' | 'log' | 'backup';
 
 export default function AdminPage() {
   const t = useT();
@@ -23,6 +24,7 @@ export default function AdminPage() {
     { id: 'tracking', name: t('Tracking') },
     { id: 'site', name: t('Site text') },
     { id: 'log', name: t('Change log') },
+    { id: 'backup', name: t('Backup') },
   ];
   return (
     <WorkspacePage tone="neutral">
@@ -50,7 +52,7 @@ export default function AdminPage() {
           ))}
         </div>
         <div role="tabpanel" id={`admin-panel-${tab}`} aria-labelledby={`admin-tab-${tab}`}>
-          {tab === 'templates' ? <CatalogAdmin /> : tab === 'libraries' ? <LibraryAdmin /> : tab === 'statistics' ? <StatsAdmin /> : tab === 'tracking' ? <TrackingAdmin /> : tab === 'log' ? <AuditAdmin /> : <MetaAdmin />}
+          {tab === 'templates' ? <CatalogAdmin /> : tab === 'libraries' ? <LibraryAdmin /> : tab === 'statistics' ? <StatsAdmin /> : tab === 'tracking' ? <TrackingAdmin /> : tab === 'log' ? <AuditAdmin /> : tab === 'backup' ? <BackupAdmin /> : <MetaAdmin />}
         </div>
       </div>
     </WorkspacePage>
