@@ -76,12 +76,16 @@ export function fillGapsInSelection<T extends GapStone>(
   const spanY = maxY - minY + 2 * pitch;
   const step = Math.max(pitch / 6, Math.sqrt((spanX * spanY) / 120_000));
   const reach = pitch * 2;
+  // The largest collision floor any pair can have: the given floor, or the biggest hole diameter (the mean of two diameters never exceeds it).
+  // The hash cell is at least that wide, so the 3x3 neighbourhood always holds every stone that could be inside the floor.
+  const largestFloor = options.minCentreDistanceMm ?? Math.max(0, ...stones.map((s) => s.holeDiameterMm));
+  const cellSize = Math.max(reach, largestFloor);
   const all: T[] = [...stones];
   const taken = new Set(stones.map((s) => s.id));
   const added: T[] = [];
 
-  // spatial hash: stones by cell of size `reach`, so a point only looks at its neighbours
-  const cellOf = (v: number) => Math.floor(v / reach);
+  // spatial hash: stones by cell of size `cellSize`, so a point only looks at its neighbours
+  const cellOf = (v: number) => Math.floor(v / cellSize);
   const hash = new Map<string, number[]>();
   const addToHash = (index: number) => {
     const key = `${cellOf(all[index]!.center.x)},${cellOf(all[index]!.center.y)}`;

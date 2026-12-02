@@ -98,6 +98,8 @@ describe('the backup of a real database', () => {
   });
 
   it(`keeps the newest ${KEEP_BACKUPS} and removes the rest`, async () => {
+    // earlier tests made backups at the real time; start from an empty bucket so the fake times below are the only ones
+    for (const object of (await bucket.list({ prefix: 'backups/' })).objects) await bucket.delete(object.key);
     for (let i = 0; i < KEEP_BACKUPS + 3; i++) await runBackup(env, `2026-12-02T10:${String(i).padStart(2, '0')}:00.000Z`);
     const { objects } = await bucket.list({ prefix: 'backups/rhinestone-sync-' });
     expect(objects).toHaveLength(KEEP_BACKUPS);

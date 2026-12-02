@@ -68,3 +68,16 @@ describe('fillGapsInSelection on a big selection', () => {
     expect(Date.now() - started).toBeLessThan(8000);
   }, 20_000);
 });
+
+describe('fillGapsInSelection with a floor wider than two pitches', () => {
+  it('never puts a stone inside the floor of any stone, however wide the floor is', () => {
+    const stones: ReturnType<typeof stone>[] = [];
+    for (let r = 0; r < 12; r++) for (let c = 0; c < 12; c++) if (!(r === 5 && c === 5)) stones.push(stone(`w-${r}-${c}`, c * 4, r * 4));
+    const floor = 9; // more than two pitches (8 mm)
+    const r = fillGapsInSelection(stones, new Set(stones.map((x) => x.id)), { pitchMm: 4, minCentreDistanceMm: floor });
+    for (const a of r.added) for (const b of r.stones) {
+      if (a.id === b.id) continue;
+      expect(Math.hypot(a.center.x - b.center.x, a.center.y - b.center.y)).toBeGreaterThanOrEqual(floor - 1e-9);
+    }
+  });
+});
