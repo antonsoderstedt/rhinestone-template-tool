@@ -2318,5 +2318,7 @@
   "Stripes": "Ränder",
   "Snow stars": "Snöstjärnor",
   "Two rows of stones, then an empty row, over and over.": "Två rader stenar, sedan en tom rad, om och om igen.",
-  "Small stars of seven stones with room between them.": "Små stjärnor av sju stenar med luft emellan."
+  "Small stars of seven stones with room between them.": "Små stjärnor av sju stenar med luft emellan.",
+  "For cutters and programs that do not open SVG. Every hole is a circle, in millimetres. The ZIP holds the SVG, a true-size PDF, the DXF and the EPS.": "För klippare och program som inte öppnar SVG. Varje hål är en cirkel, i millimeter. ZIP-filen innehåller SVG, en PDF i verklig storlek, DXF och EPS.",
+  "Download all as ZIP": "Ladda ner allt som ZIP"
 }
