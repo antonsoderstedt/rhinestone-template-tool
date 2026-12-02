@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createBasicSvgExport, createTrueSizePdf, readSvgCircles, PDF_CHECK_SQUARE_MM, type RhinestoneTemplate } from '../src/lib/rhinestone-engine/index';
+import { createBasicSvgExport, colourLegendOf, createTrueSizePdf, readSvgCircles, PDF_CHECK_SQUARE_MM, type RhinestoneTemplate } from '../src/lib/rhinestone-engine/index';
 
 const template: RhinestoneTemplate = {
   id: 't', name: 'Test (ä)', unit: 'mm',
@@ -43,5 +43,15 @@ describe('true-size PDF (plan 3.3)', () => {
     expect(text(createTrueSizePdf(svg, { title: 'x' })!)).toBe(text(createTrueSizePdf(svg, { title: 'x' })!));
     expect(createTrueSizePdf('<svg viewBox="0 0 10 10"></svg>', { title: 'x' })).toBeNull();
     expect(createTrueSizePdf('not svg', { title: 'x' })).toBeNull();
+  });
+});
+
+describe('colourLegendOf (the legend under the export preview)', () => {
+  it('counts holes per colour, most first, ties by colour, and skips holes with no colour', () => {
+    const svg = createBasicSvgExport(template);
+    const read = readSvgCircles(svg)!;
+    expect(colourLegendOf(read.circles)).toEqual([['#d4af37', 2]]);
+    expect(colourLegendOf([{ x: 0, y: 0, r: 1, colour: '#b' }, { x: 1, y: 0, r: 1, colour: '#a' }, { x: 2, y: 0, r: 1, colour: null }])).toEqual([['#a', 1], ['#b', 1]]);
+    expect(colourLegendOf([])).toEqual([]);
   });
 });
