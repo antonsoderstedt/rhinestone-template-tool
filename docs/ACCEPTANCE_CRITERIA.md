@@ -605,7 +605,7 @@ The boxes that stood here named functions (`generateHexGrid`, `filterCollisions`
 
 ### SVG/logo input
 - [x] An SVG file is uploaded, parsed, nested groups and `transform` attributes are resolved, and the shapes are filled (`tests/svgImport.test.ts` "groups and transforms")
-- [x] What the import leaves out or changes is listed to the user (plan 4, PR "SVG import report")
+- [x] What the import leaves out or changes is listed to the user (`tests/svgImport.test.ts` "what the importer says it left out"; unsafe files are refused with their own reason in `tests/assetUploadValidation.test.ts`)
 - [x] Very small shapes give few stones without an error (`svgImport.test.ts`, `fillTemplate.test.ts`)
 - [ ] Output SVG opens in Cricut Design Space: owner check (the export checklist itself is tested in `tests/exportDialog.test.ts` and the export QA tests)
 
