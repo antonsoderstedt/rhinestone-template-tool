@@ -22,6 +22,8 @@ const INTERIOR_PATTERN_CHOICES: ReadonlyArray<{ id: InteriorPattern; label: stri
   { id: 'hex', label: 'Offset rows', help: 'Every second row shifted by half a stone: the most even cover.' },
   { id: 'diagonal', label: 'Diagonal', help: 'A grid turned 45 degrees inside the edge row.' },
   { id: 'scatter', label: 'Scatter', help: 'Evenly spread, like sparkle dust. The same design always gives the same stones.' },
+  { id: 'stripes', label: 'Stripes', help: 'Two rows of stones, then an empty row, over and over.' },
+  { id: 'stars', label: 'Snow stars', help: 'Small stars of seven stones with room between them.' },
 ];
 
 /** How the stones are laid out: one of the setups, each shown with what it does. The one the tool recommends for this artwork is marked. */
