@@ -1722,7 +1722,7 @@ export default function EditorShell() {
       />
 
       {toast && (
-        <div className="absolute bottom-20 right-4 z-30 max-lg:bottom-32 max-lg:left-4">
+        <div className="absolute bottom-20 right-4 z-30 max-lg:bottom-auto max-lg:left-4 max-lg:top-16">
           <EditorToast
             message={toast.message}
             tone={toast.tone}

@@ -125,7 +125,7 @@ Legend: size S (a few hours), M (a day), L (several days). `Dep:` = do that firs
 - [x] (2026-12-01) Thumbnails (drawn from the saved text, no extra storage), a name per version, and "+/- stones" against the next older version. Project name already followed the text (`projectNameIsAuto`). Was: `VersionHistoryDialog.tsx` works (5 versions, localStorage). Add thumbnails, names ("before spacing change"), and make the project name follow the text until the user renames it.
 
 ### 3.7 Mobile and tablet  — M
-- [ ] Fix the overlap (onboarding card + toast), larger touch targets (min 44 px), bottom sheet for the right panel, status bar without sideways scroll, pinch-zoom on the canvas (`app/lib/touchGestures.ts` exists). Test at 375×812 and 768×1024.
+- [~] (2026-12-02) Done at 375x812: toast moved to the top on mobile so it no longer covers the getting-started card; status bar wraps instead of scrolling sideways (zoom/grid/rulers/autosave/saved-name hidden on mobile). NOT yet: 44 px touch targets (1 small target left), bottom sheet for the right panel, pinch-zoom, 768x1024 check. Was: Fix the overlap (onboarding card + toast), larger touch targets (min 44 px), bottom sheet for the right panel, status bar without sideways scroll, pinch-zoom on the canvas (`app/lib/touchGestures.ts` exists). Test at 375×812 and 768×1024.
 
 ### 3.8 Accessibility and performance gates  — S/M
 - [ ] Lighthouse budget in CI (`.github/workflows/ci.yml`, none today); keyboard-only path through Text → Export; focus order in dialogs; contrast check of the dark theme; `prefers-reduced-motion`.
