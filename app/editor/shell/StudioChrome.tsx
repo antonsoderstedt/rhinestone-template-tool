@@ -148,8 +148,9 @@ export function CanvasActionStrip({
       ? { label: 'Edit stones', onClick: () => dispatch({ type: 'CONVERT_TO_EDITABLE' }) }
       : null;
 
+  // The row keeps the height it has with the button in it (39 px; 57 px where buttons are 44 px tall), so the canvas below does not jump when the button appears.
   return (
-    <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--studio-border)] bg-[var(--studio-well)] px-3 py-1.5">
+    <div className="flex min-h-[39px] shrink-0 items-center justify-between gap-3 border-b border-[var(--studio-border)] bg-[var(--studio-well)] px-3 py-1.5 max-lg:min-h-[57px] [@media(pointer:coarse)]:min-h-[57px]">
       <p className="min-w-0 truncate text-xs text-[var(--studio-ink-muted)]">{hint}</p>
       {primaryAction && (
         <button
