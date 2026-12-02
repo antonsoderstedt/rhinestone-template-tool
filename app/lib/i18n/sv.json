@@ -2289,11 +2289,13 @@
   "Large two-line statement": "Stor text på två rader",
   "Back": "Rygg",
   "Front": "Fram",
-  "Nothing to even out: the stones already have room.": "Inget att jämna ut: stenarna har redan plats.",
   "Not done: the stones would land outside the page.": "Inte gjort: stenarna skulle hamna utanför sidan.",
   "Saved in My Designs": "Sparad i Mina designer",
   "Zoom": "Zoom",
   "Rulers on": "Linjaler på",
   "Fill the gaps in the selection": "Fyll luckorna i markeringen",
-  "Adds a stone in every hole inside the selection. Nothing is added outside it.": "Lägger en sten i varje lucka inuti markeringen. Inget läggs utanför den."
+  "Adds a stone in every hole inside the selection. Nothing is added outside it.": "Lägger en sten i varje lucka inuti markeringen. Inget läggs utanför den.",
+  "Nothing to change: the selection is already even.": "Inget att ändra: markeringen är redan jämn.",
+  "Moves the stones of each row to the same height. Only the height changes.": "Flyttar stenarna i varje rad till samma höjd. Bara höjden ändras.",
+  "Straighten the rows": "Räta ut raderna"
 }

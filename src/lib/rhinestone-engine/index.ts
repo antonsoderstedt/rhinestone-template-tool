@@ -481,3 +481,5 @@ export { createTrueSizePdf, readSvgCircles, PDF_CHECK_SQUARE_MM } from './export
 // Fill the gaps inside a selection
 export { fillGapsInSelection } from './editor/fillGaps';
 export type { GapStone, FillGapsOptions, FillGapsResult } from './editor/fillGaps';
+export { snapSelectionToRows } from './editor/snapToRows';
+export type { SnapRowStone, SnapToRowsOptions, SnapToRowsResult } from './editor/snapToRows';
