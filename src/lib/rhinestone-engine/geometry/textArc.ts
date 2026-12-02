@@ -33,7 +33,7 @@ function cloneStraight(polylines: readonly Polyline[]): Polyline[] {
 }
 
 /**
- * Groups polylines into text lines: polylines whose vertical extents overlap belong to the same line. Returns, for every polyline, the index of
+ * Groups polylines into text lines: polylines whose vertical extents overlap or touch belong to the same line (touching counts, so parts of one glyph that share an edge are never split into two lines). Returns, for every polyline, the index of
  * its line (lines numbered from the top). Pure and deterministic.
  */
 function lineIndexOfEachPolyline(polylines: readonly Polyline[]): number[] {
@@ -98,12 +98,21 @@ export function warpPolylinesOnArc(
   const totalAngleRadians = curveAmount * MAX_BEND_RADIANS;
 
   // For each line: its own horizontal extent and how far below the top line it starts.
-  const lines = Array.from({ length: lineCount }, (_, line) => {
-    const points = polylines.flatMap((polyline, i) => (lineOf[i] === line ? polyline.points : []));
-    const xs = points.map((point) => point.x);
-    const minX = Math.min(...xs);
-    const maxX = Math.max(...xs);
-    const minY = Math.min(...points.map((point) => point.y));
+  // One pass: collect each line's points by line index (instead of rescanning every polyline for every line).
+  const pointsByLine: PolylinePoint[][] = Array.from({ length: lineCount }, () => []);
+  polylines.forEach((polyline, i) => {
+    const bucket = pointsByLine[lineOf[i]!]!;
+    for (const point of polyline.points) bucket.push(point);
+  });
+  const lines = pointsByLine.map((points) => {
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    for (const point of points) {
+      if (point.x < minX) minX = point.x;
+      if (point.x > maxX) maxX = point.x;
+      if (point.y < minY) minY = point.y;
+    }
     return { minX, maxX, widthMm: maxX - minX, centerX: (minX + maxX) / 2, dropMm: minY - globalMinY };
   });
 
