@@ -1,0 +1,61 @@
+name: Lighthouse budget
+
+# Plan 3.8. A workflow of its own, so a slow or noisy Lighthouse run never hides the result of the unit and browser tests in CI.
+# It reports on every pull request; `continue-on-error` keeps it advisory until its numbers have proved stable.
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  lighthouse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    continue-on-error: true
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install the browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Start the studio (the real build on the real Worker)
+        run: |
+          nohup scripts/deploy-private.sh --dev > studio.log 2>&1 &
+          for i in $(seq 1 200); do
+            curl -sf http://localhost:8787/api/site/meta > /dev/null && exit 0
+            sleep 3
+          done
+          cat studio.log
+          exit 1
+
+      - name: Run Lighthouse on the Rhinestone studio
+        run: |
+          CHROME_PATH="$(node -e "console.log(require('playwright').chromium.executablePath())")"
+          export CHROME_PATH
+          npx --yes lighthouse@12 http://localhost:8787/rhinestone/ \
+            --chrome-flags="--headless=new --no-sandbox" \
+            --only-categories=accessibility,best-practices,performance \
+            --output=json --output-path=lighthouse-report.json --quiet
+
+      - name: Check the budget
+        run: node scripts/lighthouse-check.mjs lighthouse-report.json
+
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lighthouse-report
+          path: |
+            lighthouse-report.json
+            studio.log
+          retention-days: 7
