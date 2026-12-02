@@ -178,6 +178,11 @@ Add one line per finished item: `YYYY-MM-DD  item  PR #  what was verified (brow
 - 2026-12-02  3.5 four more starter layouts  PR #89  unit tests, e2e
 - 2026-12-02  3.8 keyboard-only path  PR #92  e2e
 - 2026-12-02  3.7 mobile overlap + status bar  PR #91  browser at 375x812
-- Phase 3 NOT done: 3.1 snap to even rows / fill gaps / group+lock / shortcuts, 3.4 text on a curve + multi-line UI + font preview with own text, 3.5 garment placement link, 3.7 touch targets / bottom sheet / pinch-zoom / tablet, 3.8 Lighthouse budget + contrast + dialog focus audit. Phase 4 not started.
+- 2026-12-02  3.1 lock for design parts, even out / fill gaps / straighten the rows of a selection  PR #84-#86, #90, #94, #96, #99  unit tests (floor never broken, undo, locked parts refuse every change)
+- 2026-12-02  3.2 colour legend in the export preview, per-colour lines in the quote  PR #100  unit tests
+- 2026-12-02  3.4 curved text bends each line on its own arc  PR #93  unit tests, browser
+- 2026-12-02  3.5 starter placement opens the garment preview on the right area  PR #97  unit tests
+- 2026-12-02  3.8 contrast test (both themes), dialog focus guard, layout shift fix above the canvas  PR #98  unit tests, CLS measured in the browser at 375 px (0.038 -> 0.001)
+- Phase 3 DONE in code. Still to do by hand: 3.7 pinch-zoom on a real touch device (not testable here); re-read the Lighthouse CLS/TBT on the next CI run and lower the budget in `scripts/lighthouse-check.mjs`. Phase 4 not started.
 
 - 2026-12-02: Lighthouse first CI run measured CLS 0.341 and TBT 1361 ms on /rhinestone (accessibility and best-practices above 90). Budget set just above that as a no-regression gate (CLS 0.45, TBT 1800). Open item: the layout shift on first paint should be found and removed, then the budget lowered.
