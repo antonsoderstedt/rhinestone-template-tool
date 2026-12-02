@@ -24,7 +24,7 @@ export function SelectToolProperties({ state, dispatch }: ToolPropertiesProps) {
       setTransformNote(
         result.reason === 'would-collide' ? t('Not done: the stones would land on other stones.')
           : result.reason === 'outside-page' ? t('Not done: the stones would land outside the page.')
-          : result.reason === 'no-change' ? t('Nothing to change: the selection is already even.')
+          : result.reason === 'no-change' ? t('Nothing to change: no stones moved or were added.')
             : t('Select some stones first.'),
       );
       return;
