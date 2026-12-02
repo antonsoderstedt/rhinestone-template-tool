@@ -2303,6 +2303,7 @@
   "Locked: it cannot be moved or changed. Click to unlock.": "Låst: den kan inte flyttas eller ändras. Klicka för att låsa upp.",
   "Lock this part so it cannot be moved or changed by mistake.": "Lås delen så att den inte flyttas eller ändras av misstag.",
   "Locked: it cannot be moved or changed. Click the lock to unlock.": "Låst: den kan inte flyttas eller ändras. Klicka på låset för att låsa upp.",
+  "This design has {count} stone sizes ({sizes}): the patch has one block for each, side by side.": "Designen har {count} stenstorlekar ({sizes}): provlappen har ett block för varje, sida vid sida.",
   "Left out or changed in your file": "Utelämnat eller ändrat i din fil",
   "A clipping path was ignored: the shape is used whole, not cut to the clip. Expand or crop it in your drawing program first.": "En beskärningsmask ignorerades: formen används hel, inte klippt. Expandera eller beskär den i ditt ritprogram först.",
   "A mask was ignored: the shape is used whole. Expand the mask in your drawing program first.": "En mask ignorerades: formen används hel. Expandera masken i ditt ritprogram först.",
