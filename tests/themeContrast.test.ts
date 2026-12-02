@@ -6,12 +6,17 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-const css = readFileSync(path.resolve(__dirname, '../app/globals.css'), 'utf8');
+// comments removed, so the text before a rule is only its selector
+const css = readFileSync(path.resolve(__dirname, '../app/globals.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 
+/** The rule whose selector list is exactly `selectors` (spaces and line breaks between them do not matter). */
 function tokens(selector: string): Record<string, string> {
-  const start = css.indexOf(`${selector} {`);
-  if (start < 0) throw new Error(`no ${selector} block`);
-  const block = css.slice(start, css.indexOf('}', start));
+  const wanted = selector.split(',').map((part) => part.trim()).join(',');
+  let block: string | null = null;
+  for (const rule of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (rule[1]!.split(',').map((part) => part.trim()).join(',') === wanted) { block = rule[2]!; break; }
+  }
+  if (block === null) throw new Error(`no ${selector} block`);
   const found: Record<string, string> = {};
   for (const match of block.matchAll(/--([a-z0-9-]+):\s*(#[0-9a-fA-F]{6})\b/g)) found[match[1]!] = match[2]!;
   return found;
