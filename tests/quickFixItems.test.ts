@@ -131,7 +131,7 @@ describe('how far over the mat (plan phase 4: contextual hints)', () => {
     // 295 mm wide: 3 mm over the 292.1 mm mat; 1 % smaller fits
     expect(matOverage(295, 100, '12x12')).toEqual({ overByMm: 2.9, shrinkPercent: 1 });
     expect(matOverage(400, 100, '12x12').overByMm).toBeCloseTo(107.9, 1);
-    expect(matOverage(400, 100, '12x12').shrinkPercent).toBe(28);
+    expect(matOverage(400, 100, '12x12').shrinkPercent).toBe(27); // 292.1 / 400 = 0.73
   });
   it('turns the design when that fits better, and is 0 when it fits', () => {
     // 500 x 200 does not fit 12x12 but 200 x 500 does fit 12x24 either way
