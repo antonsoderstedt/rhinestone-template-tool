@@ -59,6 +59,7 @@ import { calculateCanvasWorkspaceBounds, MAX_CANVAS_ZOOM, MIN_CANVAS_ZOOM, valid
 import { useT } from '../lib/i18n';
 import { CanvasActionStrip, MobilePanel, StudioContextPanel, StudioToolRail } from './shell/StudioChrome';
 import { SKIP_GENERATION, produceSourceTemplate, replaceOutlineFontStatus } from './generation/produceSourceTemplate';
+import { parseGarmentPlacement } from '../lib/starterDesigns';
 
 const ExportDialog = dynamic(() => import('../components/ExportDialog'));
 const SplitExportPanel = dynamic(() => import('./SplitExportPanel'));
@@ -1596,6 +1597,7 @@ export default function EditorShell() {
       <GarmentPreviewPanel
         open={garmentPreviewOpen}
         template={effectiveTemplate}
+        initialPlacement={parseGarmentPlacement(searchParams.get('placement')) ?? undefined}
         onClose={() => { setGarmentPreviewOpen(false); setDesignSurface('canvas'); }}
       />
 
