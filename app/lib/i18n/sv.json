@@ -2295,5 +2295,8 @@
   "Zoom": "Zoom",
   "Rulers on": "Linjaler på",
   "Fill the gaps in the selection": "Fyll luckorna i markeringen",
-  "Adds a stone in every hole inside the selection. Nothing is added outside it.": "Lägger en sten i varje lucka inuti markeringen. Inget läggs utanför den."
+  "Adds a stone in every hole inside the selection. Nothing is added outside it.": "Lägger en sten i varje lucka inuti markeringen. Inget läggs utanför den.",
+  "Locked: it cannot be moved or changed. Click to unlock.": "Låst: den kan inte flyttas eller ändras. Klicka för att låsa upp.",
+  "Lock this part so it cannot be moved or changed by mistake.": "Lås delen så att den inte flyttas eller ändras av misstag.",
+  "Locked: it cannot be moved or changed. Click the lock to unlock.": "Låst: den kan inte flyttas eller ändras. Klicka på låset för att låsa upp."
 }
