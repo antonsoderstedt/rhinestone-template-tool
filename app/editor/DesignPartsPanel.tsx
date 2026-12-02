@@ -186,8 +186,8 @@ export default function DesignPartsPanel({ state, dispatch }: { state: EditorSta
                 </div>
                 {part.locked && <p className="text-xs text-[var(--studio-ink-muted)]">{t('Locked: it cannot be moved or changed. Click the lock to unlock.')}</p>}
                 <div className="grid grid-cols-2 gap-2">
-                  <NumericInput label={t('Move right')} value={part.offsetX} unit="mm" step={0.5} onChange={(value) => typeof value === 'number' && dispatch({ type: 'UPDATE_PART', id: part.id, updates: { offsetX: value } })} />
-                  <NumericInput label={t('Move down')} value={part.offsetY} unit="mm" step={0.5} onChange={(value) => typeof value === 'number' && dispatch({ type: 'UPDATE_PART', id: part.id, updates: { offsetY: value } })} />
+                  <NumericInput disabled={part.locked === true} label={t('Move right')} value={part.offsetX} unit="mm" step={0.5} onChange={(value) => typeof value === 'number' && dispatch({ type: 'UPDATE_PART', id: part.id, updates: { offsetX: value } })} />
+                  <NumericInput disabled={part.locked === true} label={t('Move down')} value={part.offsetY} unit="mm" step={0.5} onChange={(value) => typeof value === 'number' && dispatch({ type: 'UPDATE_PART', id: part.id, updates: { offsetY: value } })} />
                 </div>
                 <PartExtras partId={part.id} partName={part.name} canEdit={working.length === 0 && part.locked !== true} locked={part.locked === true} dispatch={dispatch} />
               </li>
