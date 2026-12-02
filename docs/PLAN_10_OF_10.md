@@ -125,7 +125,7 @@ Legend: size S (a few hours), M (a day), L (several days). `Dep:` = do that firs
 - [x] (2026-12-01) Thumbnails (drawn from the saved text, no extra storage), a name per version, and "+/- stones" against the next older version. Project name already followed the text (`projectNameIsAuto`). Was: `VersionHistoryDialog.tsx` works (5 versions, localStorage). Add thumbnails, names ("before spacing change"), and make the project name follow the text until the user renames it.
 
 ### 3.7 Mobile and tablet  — M
-- [ ] Fix the overlap (onboarding card + toast), larger touch targets (min 44 px), bottom sheet for the right panel, status bar without sideways scroll, pinch-zoom on the canvas (`app/lib/touchGestures.ts` exists). Test at 375×812 and 768×1024.
+- [~] (2026-12-02) Done at 375x812: toast moved to the top on mobile so it no longer covers the getting-started card; status bar wraps instead of scrolling sideways (zoom/grid/rulers/autosave/saved-name hidden on mobile). NOT yet: 44 px touch targets (1 small target left), bottom sheet for the right panel, pinch-zoom, 768x1024 check. Was: Fix the overlap (onboarding card + toast), larger touch targets (min 44 px), bottom sheet for the right panel, status bar without sideways scroll, pinch-zoom on the canvas (`app/lib/touchGestures.ts` exists). Test at 375×812 and 768×1024.
 
 ### 3.8 Accessibility and performance gates  — S/M
 - [~] (2026-12-02) Keyboard-only e2e (text -> Tab to Export -> dialog holds focus -> Escape closes). `prefers-reduced-motion` already handled in `globals.css`. NOT yet: Lighthouse budget in CI, contrast check of the dark theme, focus order audit of every dialog. Was: Lighthouse budget in CI (`.github/workflows/ci.yml`, none today); keyboard-only path through Text → Export; focus order in dialogs; contrast check of the dark theme; `prefers-reduced-motion`.
@@ -170,3 +170,12 @@ Add one line per finished item: `YYYY-MM-DD  item  PR #  what was verified (brow
 - 2026-12-01  2.1 calibration freshness (partly)  PR #79  browser (7-month-old profile shows the warning; "Blade or material changed" flips it to in-doubt), unit tests
 - 2026-12-01  2.3 job quote  PR #80  browser (5 pieces: flock 18.66, time 825.00, total 1,012.39 with 20 % margin, checked by hand), unit tests, e2e
 - 2026-12-01  Phase 2 status: 2.1 (reminders; picker not built), 2.2, 2.3 done and deployed; 2.4 needs the owner's R2 bucket; 2.5 waits for a decision
+- 2026-12-01  2.1 hole picker, 2.2 Swedish checks, 2.4 backup, 2.5 view links  PR #82, #83  Miniflare D1+R2, browser, e2e (2.4 waits for the owner's R2 bucket, 2.5 for the Access bypass rule)
+- 2026-12-02  3.2 order list per size and colour  PR #84  unit tests (sums to the stone count, colour round trip), e2e
+- 2026-12-02  3.1 flip/turn selection, even out selection  PR #85, #86, #90  unit tests (collision floor, max move, undo), review notes fixed
+- 2026-12-02  3.6 version history thumbnails and names  PR #87  unit tests, e2e
+- 2026-12-02  3.3 true-size PDF  PR #88  unit tests (xref offsets, check square, no image), e2e
+- 2026-12-02  3.5 four more starter layouts  PR #89  unit tests, e2e
+- 2026-12-02  3.8 keyboard-only path  PR #92  e2e
+- 2026-12-02  3.7 mobile overlap + status bar  PR #91  browser at 375x812
+- Phase 3 NOT done: 3.1 snap to even rows / fill gaps / group+lock / shortcuts, 3.4 text on a curve + multi-line UI + font preview with own text, 3.5 garment placement link, 3.7 touch targets / bottom sheet / pinch-zoom / tablet, 3.8 Lighthouse budget + contrast + dialog focus audit. Phase 4 not started.

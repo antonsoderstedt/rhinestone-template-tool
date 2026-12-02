@@ -228,13 +228,11 @@ test('the keyboard alone gets from the text to the export dialog and back (plan 
 
   // Tab forward from the text until the Export button has focus (every step must show where the focus is)
   await text.focus();
+  const exportButton = page.getByRole('button', { name: /^Export$/ }).first();
   let reached = false;
   for (let i = 0; i < 120 && !reached; i++) {
     await page.keyboard.press('Tab');
-    reached = await page.evaluate(() => {
-      const el = document.activeElement as HTMLElement | null;
-      return !!el && /^export$/i.test((el.getAttribute('aria-label') ?? el.textContent ?? '').trim());
-    });
+    reached = await exportButton.evaluate((el) => el === document.activeElement);
   }
   expect(reached, 'Export is reachable with Tab').toBe(true);
   await page.keyboard.press('Enter');
