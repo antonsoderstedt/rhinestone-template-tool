@@ -1,4 +1,4 @@
-import { defineConfig } from '@playwright/test';
+import { defineConfig, devices } from '@playwright/test';
 
 /**
  * End-to-end tests (ADR 0068). They run against the real static build served by the real Worker on a local D1
@@ -26,6 +26,13 @@ export default defineConfig({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
+  // Chromium is the browser of every pull request. Firefox and WebKit run on a weekly schedule (.github/workflows/cross-browser.yml, ADR 0082) and on request:
+  // `npx playwright test --project=firefox`.
+  projects: [
+    { name: 'chromium', use: {} },
+    { name: 'firefox', use: { ...devices['Desktop Firefox'], viewport: { width: 1440, height: 900 }, launchOptions: {} } },
+    { name: 'webkit', use: { ...devices['Desktop Safari'], viewport: { width: 1440, height: 900 }, launchOptions: {} } },
+  ],
   webServer: {
     command: 'scripts/deploy-private.sh --dev',
     url: `http://localhost:${PORT}/api/site/meta`,

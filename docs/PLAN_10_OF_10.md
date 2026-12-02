@@ -139,7 +139,7 @@ Legend: size S (a few hours), M (a day), L (several days). `Dep:` = do that firs
 - [ ] **More export formats:** direct Cricut-friendly package (SVG already works), PDF (3.3), keep DXF/EPS.
 - [ ] **Import from Illustrator/Canva** with a clear error report for unsupported SVG features (`svg/svgImport.ts` returns warnings: show them).
 - [ ] **Contextual hints:** "stones very near the edge: use smaller stones?", "design 3 mm too wide for the mat: fit?" (builds on 2.2).
-- [ ] **Browser coverage in CI:** Firefox and WebKit projects in `playwright.config.ts` (CI installs Playwright browsers; watch run time).
+- [~] (2026-12-02) **Browser coverage in CI:** `firefox` and `webkit` projects in `playwright.config.ts`; pull requests still run Chromium only (`npm run test:e2e` = `--project=chromium`); `.github/workflows/cross-browser.yml` runs both weekly and on request, advisory (ADR 0082). NOT verified: it has not run yet; read its first report and fix real browser differences, then drop `continue-on-error`.
 - [ ] **Automated 3D tests** for Papercraft (headless Chromium with swiftshader is already configured for CI).
 - [ ] **Code health:** split `app/editor/EditorCanvas.tsx` (~1,700 lines) and `EditorShell.tsx` (~1,800 lines) further (ADR 0069/0070 started), review the 38 skipped tests (most need the owner's local letter library: `tests/helpers/letterLibrary.ts`), review old phase boxes in `docs/ACCEPTANCE_CRITERIA.md` (~lines 592–674).
 - [ ] **Ops leftovers:** `events` retention is built; Open Graph image is pointless behind Access; sync conflict resolution is last-write-wins with a 5-minute future clamp (0074): consider per-field merge only if the owner reports lost edits.
