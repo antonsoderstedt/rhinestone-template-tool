@@ -40,9 +40,9 @@ jobs:
 
       - name: Run Lighthouse on the Rhinestone studio
         run: |
-          CHROME_PATH="$(node -e "console.log(require('playwright').chromium.executablePath())")"
+          CHROME_PATH="$(node -p "require('playwright').chromium.executablePath()")"
           export CHROME_PATH
-          npx --yes lighthouse@12 http://localhost:8787/rhinestone/ \
+          npx --yes lighthouse@12.8.2 http://localhost:8787/rhinestone/ \
             --chrome-flags="--headless=new --no-sandbox" \
             --only-categories=accessibility,best-practices,performance \
             --output=json --output-path=lighthouse-report.json --quiet
