@@ -924,6 +924,10 @@ row down the middle of parts thinner than a stone (found from a contour 1.5 cell
 ridge); stones may reach a little past the edge. Deterministic, same spacing rule as artwork.
 
 
+## Curved text (`geometry/textArc.ts`, ADR 0080)
+
+`warpPolylinesOnArc` bends laid-out text polylines on a circular arc (`curveAmount` -1..1, 1 = half circle; 0 is an identity clone). Lines (polylines with overlapping vertical extents) are bent **each on its own arc, across its own width**, so a long and a short line both sweep the same angle and none is crushed; the first line is placed as a single line would be, lower lines keep their distance from it at the centre of the text. Pure and deterministic.
+
 ## Stone colours (artwork)
 
 `createArtworkTemplate` option `layerStoneColours` (artwork colour -> `#rrggbb`) sets `metadata.stoneColour` on the stones of

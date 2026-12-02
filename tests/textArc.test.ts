@@ -107,3 +107,40 @@ describe('warpPolylinesOnArc', () => {
     expect(widthOf(strong)).toBeLessThan(widthOf(moderate));
   });
 });
+
+describe('warpPolylinesOnArc with several lines (plan 3.4)', () => {
+  const lineAt = (y: number, x0: number, x1: number) => ({
+    points: [{ x: x0, y }, { x: (x0 + x1) / 2, y }, { x: x1, y }],
+    closed: false,
+  });
+  const width = (p: { points: Array<{ x: number }> }) => Math.max(...p.points.map((q) => q.x)) - Math.min(...p.points.map((q) => q.x));
+
+  it('bends every line on its own arc, so a lower line is not crushed', () => {
+    const lines = [lineAt(0, 0, 200), lineAt(60, 0, 200)];
+    const out = warpPolylinesOnArc(lines, { curveAmount: 0.6 });
+    // both lines keep (about) the same width, the old shared arc gave the lower one less than half
+    expect(width(out[1]!) / width(out[0]!)).toBeGreaterThan(0.95);
+  });
+
+  it('keeps the lines in order top to bottom at the centre and the first line where one line would be', () => {
+    const lines = [lineAt(0, 0, 200), lineAt(60, 0, 200)];
+    const both = warpPolylinesOnArc(lines, { curveAmount: 0.6 });
+    const alone = warpPolylinesOnArc([lines[0]!], { curveAmount: 0.6 });
+    expect(both[0]!.points).toEqual(alone[0]!.points);
+    expect(both[1]!.points[1]!.y - both[0]!.points[1]!.y).toBeCloseTo(60, 6);
+  });
+
+  it('lets lines of different length each sweep their own arc and stay centred', () => {
+    const lines = [lineAt(0, 0, 200), lineAt(60, 50, 150)];
+    const out = warpPolylinesOnArc(lines, { curveAmount: -0.5 });
+    expect(out[1]!.points[1]!.x).toBeCloseTo(100, 6);
+    expect(width(out[1]!)).toBeGreaterThan(0.8 * 100 * Math.sin(0.25 * Math.PI) / (0.25 * Math.PI));
+  });
+
+  it('never produces NaN and is deterministic for many lines', () => {
+    const lines = [0, 40, 80, 120].map((y) => lineAt(y, 0, 120));
+    const a = warpPolylinesOnArc(lines, { curveAmount: 1 });
+    expect(a.flatMap((p) => p.points).every((p) => Number.isFinite(p.x) && Number.isFinite(p.y))).toBe(true);
+    expect(warpPolylinesOnArc(lines, { curveAmount: 1 })).toEqual(a);
+  });
+});
