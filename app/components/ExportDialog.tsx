@@ -1,7 +1,8 @@
 'use client';
 
 import { previewSvgOf } from './exportPreview';
-import { useState, type ReactNode } from 'react';
+import { colourLegendOf, readSvgCircles } from '@/src/lib/rhinestone-engine/index';
+import { useMemo, useState, type ReactNode } from 'react';
 import { AlertTriangle, Copy, Download, Printer, X } from 'lucide-react';
 import Modal from '../editor/ui/Modal';
 import { createTrueSizePdf } from '@/src/lib/rhinestone-engine/index';
@@ -70,6 +71,8 @@ function ExportDialogContent({
 
   const needsCalibration = Boolean(calibration?.needsCalibration);
   const matFit = widthMm !== null && heightMm !== null ? getMatFit(widthMm, heightMm) : null;
+  // how many holes of each stone colour (none listed when the file has no colours)
+  const legend = useMemo(() => (svg ? colourLegendOf(readSvgCircles(svg)?.circles ?? []) : []), [svg]);
   const previewSrc = svg ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(previewSvgOf(svg, widthMm, heightMm))}` : null;
   const sanitizedFilename = sanitizeExportFilename(filename, defaultFilename || 'design');
   const downloadFilename = needsCalibration && !/-uncalibrated\.svg$/i.test(sanitizedFilename)
@@ -146,6 +149,17 @@ function ExportDialogContent({
               <img src={previewSrc} alt={t('Preview of the exported SVG')} className="max-h-full max-w-full object-contain" />
             )}
           </div>
+          {legend.length > 0 && (
+            <ul aria-label={t('Stone colours in this file')} className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-zinc-300" data-testid="export-legend">
+              {legend.map(([colour, count]) => (
+                <li key={colour} className="flex items-center gap-1.5">
+                  <span aria-hidden="true" className="h-3 w-3 rounded-full border border-zinc-600" style={{ backgroundColor: colour }} />
+                  <span className="font-mono">{colour}</span>
+                  <span>× {count}</span>
+                </li>
+              ))}
+            </ul>
+          )}
           <p className="text-xs leading-5 text-zinc-400">
             {t('Preview of the exact file you will download. It is a vector SVG sized in millimetres.')}
           </p>
