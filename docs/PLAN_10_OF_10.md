@@ -138,7 +138,7 @@ Legend: size S (a few hours), M (a day), L (several days). `Dep:` = do that firs
 - [ ] **Per-size test patch:** a patch for each stone size in a mixed design (today `app/editor/testPatch.ts` uses the size with most stones).
 - [ ] **More export formats:** direct Cricut-friendly package (SVG already works), PDF (3.3), keep DXF/EPS.
 - [ ] **Import from Illustrator/Canva** with a clear error report for unsupported SVG features (`svg/svgImport.ts` returns warnings: show them).
-- [ ] **Contextual hints:** "stones very near the edge: use smaller stones?", "design 3 mm too wide for the mat: fit?" (builds on 2.2).
+- [x] (2026-12-02) **Contextual hints:** the mat hints now say how far over the design is and how much smaller fits ("2.9 mm over, and 1 % smaller fits"; `matOverage`, turning the design when that fits better). "Stones very near the edge: smaller stones?" already exists as the thin-detail hint (2.2: share of the artwork thinner than the stone, offers a wider design or a smaller stone), so nothing new was built for it.
 - [ ] **Browser coverage in CI:** Firefox and WebKit projects in `playwright.config.ts` (CI installs Playwright browsers; watch run time).
 - [ ] **Automated 3D tests** for Papercraft (headless Chromium with swiftshader is already configured for CI).
 - [ ] **Code health:** split `app/editor/EditorCanvas.tsx` (~1,700 lines) and `EditorShell.tsx` (~1,800 lines) further (ADR 0069/0070 started), review the 38 skipped tests (most need the owner's local letter library: `tests/helpers/letterLibrary.ts`), review old phase boxes in `docs/ACCEPTANCE_CRITERIA.md` (~lines 592–674).

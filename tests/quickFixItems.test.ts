@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { checkExportReadiness } from '../src/lib/rhinestone-engine/index';
 import type { RhinestoneTemplate, Stone } from '../src/lib/rhinestone-engine/index';
-import { detailSuggestion, generatorStoneSize, getQuickFixes, hasSpacingIssues, nextLargerStone } from '../app/editor/quickFixItems';
+import { detailSuggestion, generatorStoneSize, getQuickFixes, hasSpacingIssues, matOverage, nextLargerStone } from '../app/editor/quickFixItems';
 
 function stone(id: string, x: number, y: number): Stone {
   return { id, center: { x, y }, stoneSize: 'SS10', holeDiameterMm: 3 };
@@ -123,5 +123,24 @@ describe('the fixes added for export time (plan 2.2)', () => {
     expect(generatorStoneSize(base, 'grid')).toEqual({ tool: 'grid', stoneSize: 'SS6' });
     expect(generatorStoneSize(base, 'manual')).toBeNull();
     expect(generatorStoneSize({ ...base, editableTemplate: { isEditable: true } }, 'svg')).toBeNull();
+  });
+});
+
+describe('how far over the mat (plan phase 4: contextual hints)', () => {
+  it('says by how many millimetres, and how much smaller fits', () => {
+    // 295 mm wide: 3 mm over the 292.1 mm mat; 1 % smaller fits
+    expect(matOverage(295, 100, '12x12')).toEqual({ overByMm: 2.9, shrinkPercent: 1 });
+    expect(matOverage(400, 100, '12x12').overByMm).toBeCloseTo(107.9, 1);
+    expect(matOverage(400, 100, '12x12').shrinkPercent).toBe(28);
+  });
+  it('turns the design when that fits better, and is 0 when it fits', () => {
+    // 500 x 200 does not fit 12x12 but 200 x 500 does fit 12x24 either way
+    expect(matOverage(500, 200, '12x24')).toEqual({ overByMm: 0, shrinkPercent: 0 });
+    expect(matOverage(100, 100, '12x12')).toEqual({ overByMm: 0, shrinkPercent: 0 });
+  });
+  it('is in the hint text', () => {
+    const near = checkExportReadiness(template([stone('a', 10, 10), stone('b', 300, 10)]));
+    const fix = getQuickFixes(near).find((item) => item.id === 'mat-needs-large');
+    expect(fix?.detail).toMatch(/mm over, and \d+ % smaller fits/);
   });
 });
