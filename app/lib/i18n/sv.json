@@ -2314,5 +2314,9 @@
   "Rows follow the edge, and the middle is evened out. The default.": "Raderna följer kanten och mitten jämnas ut. Standard.",
   "Straight rows and columns inside the edge row.": "Raka rader och kolumner innanför kantraden.",
   "A grid turned 45 degrees inside the edge row.": "Ett rutnät vridet 45 grader innanför kantraden.",
-  "Evenly spread, like sparkle dust. The same design always gives the same stones.": "Jämnt utspridd, som glitterdamm. Samma design ger alltid samma stenar."
+  "Evenly spread, like sparkle dust. The same design always gives the same stones.": "Jämnt utspridd, som glitterdamm. Samma design ger alltid samma stenar.",
+  "Stripes": "Ränder",
+  "Snow stars": "Snöstjärnor",
+  "Two rows of stones, then an empty row, over and over.": "Två rader stenar, sedan en tom rad, om och om igen.",
+  "Small stars of seven stones with room between them.": "Små stjärnor av sju stenar med luft emellan."
 }

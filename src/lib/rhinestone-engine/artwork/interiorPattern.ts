@@ -10,9 +10,9 @@ import type { RegionField } from './regionField';
 import { sampleField } from './regionField';
 import type { PlacedStone } from './rowsLayout';
 
-export type InteriorPattern = 'rows' | 'square' | 'hex' | 'diagonal' | 'scatter';
+export type InteriorPattern = 'rows' | 'square' | 'hex' | 'diagonal' | 'scatter' | 'stripes' | 'stars';
 /** `rows` is the existing ring-by-ring fill; the others are the patterns made here. */
-export const INTERIOR_PATTERNS: readonly InteriorPattern[] = ['rows', 'square', 'hex', 'diagonal', 'scatter'];
+export const INTERIOR_PATTERNS: readonly InteriorPattern[] = ['rows', 'square', 'hex', 'diagonal', 'scatter', 'stripes', 'stars'];
 
 export interface InteriorPatternOptions {
   pattern: Exclude<InteriorPattern, 'rows'>;
@@ -59,7 +59,7 @@ class Hash {
   }
 }
 
-function latticePoints(field: RegionField, pattern: 'square' | 'hex' | 'diagonal', pitch: number): Array<{ x: number; y: number }> {
+function latticePoints(field: RegionField, pattern: 'square' | 'hex' | 'diagonal' | 'stripes' | 'stars', pitch: number): Array<{ x: number; y: number }> {
   const x0 = field.originX;
   const y0 = field.originY;
   const w = field.cols * field.cell;
@@ -67,6 +67,24 @@ function latticePoints(field: RegionField, pattern: 'square' | 'hex' | 'diagonal
   const out: Array<{ x: number; y: number }> = [];
   if (pattern === 'square') {
     for (let y = y0 + pitch / 2; y < y0 + h; y += pitch) for (let x = x0 + pitch / 2; x < x0 + w; x += pitch) out.push({ x, y });
+  } else if (pattern === 'stripes') {
+    // two rows of stones, then one empty row: stripes
+    let row = 0;
+    for (let y = y0 + pitch / 2; y < y0 + h; y += pitch, row++) {
+      if (row % 3 === 2) continue;
+      for (let x = x0 + pitch / 2; x < x0 + w; x += pitch) out.push({ x, y });
+    }
+  } else if (pattern === 'stars') {
+    // snow stars: a stone with six around it, the stars on an offset grid with room between them
+    const gap = pitch * 3.2;
+    const rowStep = (gap * Math.sqrt(3)) / 2;
+    let row = 0;
+    for (let y = y0 + gap / 2; y < y0 + h + gap; y += rowStep, row++) {
+      for (let x = x0 + gap / 2 + (row % 2 ? gap / 2 : 0); x < x0 + w + gap; x += gap) {
+        out.push({ x, y });
+        for (let k = 0; k < 6; k++) out.push({ x: x + pitch * Math.cos((k * Math.PI) / 3), y: y + pitch * Math.sin((k * Math.PI) / 3) });
+      }
+    }
   } else if (pattern === 'hex') {
     const rowStep = (pitch * Math.sqrt(3)) / 2;
     let row = 0;
