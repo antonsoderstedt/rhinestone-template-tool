@@ -36,3 +36,59 @@ test('the Build view draws the parts in 3D and its canvas is drawn', async ({ pa
 
   expect(errors).toEqual([]);
 });
+
+/** The number of different colours in a canvas, from a screenshot of it (more than a few means something is drawn). */
+async function coloursIn(page: import('@playwright/test').Page, canvas: import('@playwright/test').Locator): Promise<number> {
+  const png = await canvas.screenshot();
+  return page.evaluate(async (b64) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${b64}`;
+    await image.decode();
+    const c = document.createElement('canvas');
+    c.width = 40;
+    c.height = 40;
+    const g = c.getContext('2d')!;
+    g.drawImage(image, 0, 0, 40, 40);
+    const seen = new Set<string>();
+    const data = g.getImageData(0, 0, 40, 40).data;
+    for (let i = 0; i < data.length; i += 4) seen.add(`${data[i]! >> 4},${data[i + 1]! >> 4},${data[i + 2]! >> 4}`);
+    return seen.size;
+  }, png.toString('base64'));
+}
+
+/** How many drawn shapes in svg are large (icons are small), so a real flat-parts or page drawing is told from the buttons' icons. */
+async function bigShapes(page: import('@playwright/test').Page): Promise<number> {
+  return page.evaluate(() => [...document.querySelectorAll('svg path, svg polygon, svg polyline')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 40 && r.height > 40; }).length);
+}
+
+test('the finished model is drawn in 3D, the flat parts and the pages follow, and the PDF is a real PDF', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto('/papercraft/');
+
+  // 3D view of the built-in model: a canvas that holds a picture, not a blank.
+  await page.getByRole('button', { name: '3D model', exact: true }).click();
+  const model = page.locator('canvas').first();
+  await expect(model).toBeVisible();
+  const box = (await model.boundingBox())!;
+  expect(box.width).toBeGreaterThan(200);
+  expect(box.height).toBeGreaterThan(200);
+  expect(await coloursIn(page, model)).toBeGreaterThan(3);
+
+  // The flat parts and the pages are drawn too (vector views: shapes in an svg).
+  await page.getByRole('button', { name: 'Pattern', exact: true }).click();
+  await expect.poll(() => bigShapes(page)).toBeGreaterThan(3);
+  await page.getByRole('button', { name: 'Pages', exact: true }).click();
+  await expect.poll(() => bigShapes(page)).toBeGreaterThan(3);
+
+  // The PDF to print is a PDF.
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'PDF', exact: true }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/\.pdf$/i);
+  const stream = await file.createReadStream();
+  const head: Buffer[] = [];
+  for await (const chunk of stream) { head.push(chunk as Buffer); if (Buffer.concat(head).length > 8) break; }
+  expect(Buffer.concat(head).subarray(0, 5).toString('latin1')).toBe('%PDF-');
+
+  expect(errors).toEqual([]);
+});

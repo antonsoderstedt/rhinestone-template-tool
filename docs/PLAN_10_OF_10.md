@@ -140,7 +140,7 @@ Legend: size S (a few hours), M (a day), L (several days). `Dep:` = do that firs
 - [ ] **Import from Illustrator/Canva** with a clear error report for unsupported SVG features (`svg/svgImport.ts` returns warnings: show them).
 - [ ] **Contextual hints:** "stones very near the edge: use smaller stones?", "design 3 mm too wide for the mat: fit?" (builds on 2.2).
 - [ ] **Browser coverage in CI:** Firefox and WebKit projects in `playwright.config.ts` (CI installs Playwright browsers; watch run time).
-- [ ] **Automated 3D tests** for Papercraft (headless Chromium with swiftshader is already configured for CI).
+- [x] **Automated 3D tests** for Papercraft (headless Chromium with swiftshader is already configured for CI). The Build view's canvas was already tested; `e2e/papercraft.spec.ts` now also checks that the 3D view holds a real picture (more than a few colours), that the flat-parts and page views draw large shapes, and that the PDF download starts with `%PDF-`, with no console errors.
 - [ ] **Code health:** split `app/editor/EditorCanvas.tsx` (~1,700 lines) and `EditorShell.tsx` (~1,800 lines) further (ADR 0069/0070 started), review the 38 skipped tests (most need the owner's local letter library: `tests/helpers/letterLibrary.ts`), review old phase boxes in `docs/ACCEPTANCE_CRITERIA.md` (~lines 592–674).
 - [ ] **Ops leftovers:** `events` retention is built; Open Graph image is pointless behind Access; sync conflict resolution is last-write-wins with a 5-minute future clamp (0074): consider per-field merge only if the owner reports lost edits.
 - [ ] **Papercraft free-form model editor** (Pepakura style): the owner paused it on 2026-11-28; do not start without asking.
