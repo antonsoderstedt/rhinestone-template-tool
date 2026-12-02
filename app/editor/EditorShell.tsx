@@ -23,7 +23,7 @@ import { calibrationFreshness } from '../lib/calibrationFreshness';
 import { writeStorageItem } from '../lib/storageQuota';
 import { decodeSharePayload, readSharePayload } from '../lib/shareLink';
 import VersionHistoryDialog from './VersionHistoryDialog';
-import { labelVersion, readVersions, recordVersion, removeVersions, writeVersions } from '../lib/versionHistory';
+import { labelVersion, readVersions, recordVersion, writeVersions } from '../lib/versionHistory';
 import EditorTopbar from './EditorTopbar';
 import EditorCanvas from './EditorCanvas';
 import EditorStatusBar from './EditorStatusBar';
@@ -34,6 +34,7 @@ import dynamic from 'next/dynamic';
 import PromptDialog from '../components/PromptDialog';
 import { readSvgSizeMm } from '../components/exportDialogHelpers';
 import EditorToast from './EditorToast';
+import { useLibraryActions } from './shell/useLibraryActions';
 import { KeyboardShortcutsHost } from '../components/KeyboardShortcuts';
 import { Download, ScanSearch, SlidersHorizontal, Wrench } from 'lucide-react';
 import MobileStudioBar from '../components/MobileStudioBar';
@@ -1276,78 +1277,15 @@ export default function EditorShell() {
     setPendingDialog(null);
   }, [handleLoadAutosave, pendingDialog, resetToNewProject]);
 
-  const handleFavoriteLibraryEntry = useCallback(async (templateId: string, favorite: boolean) => {
-    if (!templateLibraryRepositoryRef.current) return;
-    await templateLibraryRepositoryRef.current.favorite(templateId, favorite);
-    await refreshTemplateLibrary();
-  }, [refreshTemplateLibrary]);
-
-  const handleDeleteLibraryEntry = useCallback(async (templateId: string) => {
-    const repository = templateLibraryRepositoryRef.current;
-    if (!repository) return;
-    const entry = await repository.get(templateId);
-    await repository.delete(templateId);
-    removeVersions(window.localStorage, templateId);
-    await refreshTemplateLibrary();
-    setToast({
-      message: entry ? `Deleted “${entry.name}”.` : 'Design deleted.',
-      tone: 'info',
-      action: entry
-        ? {
-            label: 'Undo',
-            onClick: () => {
-              void (async () => {
-                await repository.save(entry);
-                await refreshTemplateLibrary();
-                setToast({ message: `Restored “${entry.name}”.`, tone: 'success' });
-              })();
-            },
-          }
-        : undefined,
-    });
-  }, [refreshTemplateLibrary]);
-
-  const handleRenameLibraryEntry = useCallback(async (templateId: string) => {
-    const entry = await templateLibraryRepositoryRef.current?.get(templateId);
-    if (!entry) return;
-    setNamePrompt({ mode: 'rename', templateId, initialValue: entry.name });
-  }, []);
-
-  const handleDuplicateLibraryEntry = useCallback(async (templateId: string) => {
-    const entry = await templateLibraryRepositoryRef.current?.get(templateId);
-    if (!entry) return;
-    setNamePrompt({ mode: 'duplicate', templateId, initialValue: `${entry.name} copy` });
-  }, []);
-
-  const submitNamePrompt = useCallback(async (nextName: string) => {
-    const prompt = namePrompt;
-    const repository = templateLibraryRepositoryRef.current;
-    setNamePrompt(null);
-    if (!prompt || !repository) return;
-
-    if (prompt.mode === 'rename') {
-      await repository.rename(prompt.templateId, nextName);
-      await refreshTemplateLibrary();
-      setToast({ message: 'Design renamed.', tone: 'success' });
-      return;
-    }
-
-    const nextTemplateId = typeof crypto !== 'undefined' && 'randomUUID' in crypto
-      ? `library-${crypto.randomUUID()}`
-      : `library-${Date.now()}`;
-
-    if (activeLibraryTemplateId === prompt.templateId) {
-      const duplicate = buildCurrentLibraryEntry(nextTemplateId, nextName, new Date().toISOString(), false);
-      if (duplicate) {
-        await repository.save(duplicate);
-      }
-    } else {
-      await repository.duplicate(prompt.templateId, nextTemplateId, nextName);
-    }
-
-    await refreshTemplateLibrary();
-    setToast({ message: 'Design duplicated.', tone: 'success' });
-  }, [activeLibraryTemplateId, buildCurrentLibraryEntry, namePrompt, refreshTemplateLibrary]);
+  const { favorite: handleFavoriteLibraryEntry, remove: handleDeleteLibraryEntry, askRename: handleRenameLibraryEntry, askDuplicate: handleDuplicateLibraryEntry, submitNamePrompt } = useLibraryActions({
+    repositoryRef: templateLibraryRepositoryRef,
+    refresh: refreshTemplateLibrary,
+    setToast,
+    namePrompt,
+    setNamePrompt,
+    activeLibraryTemplateId,
+    buildCurrentLibraryEntry,
+  });
 
   const handleFileChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
