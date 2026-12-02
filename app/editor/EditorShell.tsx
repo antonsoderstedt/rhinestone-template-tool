@@ -62,6 +62,7 @@ import { SKIP_GENERATION, produceSourceTemplate, replaceOutlineFontStatus } from
 
 const ExportDialog = dynamic(() => import('../components/ExportDialog'));
 const SplitExportPanel = dynamic(() => import('./SplitExportPanel'));
+import { parseGarmentPlacement } from '../lib/starterDesigns';
 const GarmentPreviewPanel = dynamic(() => import('../components/GarmentPreviewPanel'), { ssr: false });
 
 /** Deleting at least this many stones in one step shows an Undo toast (every delete does). */
@@ -1596,6 +1597,7 @@ export default function EditorShell() {
       <GarmentPreviewPanel
         open={garmentPreviewOpen}
         template={effectiveTemplate}
+        initialPlacement={parseGarmentPlacement(searchParams.get('placement')) ?? undefined}
         onClose={() => { setGarmentPreviewOpen(false); setDesignSurface('canvas'); }}
       />
 

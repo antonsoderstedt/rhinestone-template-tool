@@ -30,6 +30,20 @@ export const STARTER_DESIGNS: readonly StarterDesign[] = [
   { id: 'slim', title: 'Slim name', note: 'Clean and light', fontId: 'bebas-neue', text: 'MIA' },
 ];
 
+/** The garment preview has a full-front area and a left-chest area; a back or front layout uses the large one. */
+export type GarmentPreviewPlacement = 'full-front' | 'left-chest';
+
+export function garmentPlacementOf(starter: StarterDesign): GarmentPreviewPlacement | null {
+  if (!starter.placement) return null;
+  return starter.placement === 'Left chest' ? 'left-chest' : 'full-front';
+}
+
+/** Reads the `placement` of a launch link; anything else is ignored. */
+export function parseGarmentPlacement(value: string | null): GarmentPreviewPlacement | null {
+  return value === 'left-chest' || value === 'full-front' ? value : null;
+}
+
 export function starterLaunchUrl(starter: StarterDesign): string {
-  return buildFontLaunchUrl('rhinestone', starter.fontId, starter.text);
+  const placement = garmentPlacementOf(starter);
+  return buildFontLaunchUrl('rhinestone', starter.fontId, starter.text) + (placement ? `&placement=${placement}` : '');
 }

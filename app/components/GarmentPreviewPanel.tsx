@@ -28,18 +28,20 @@ interface GarmentPreviewPanelProps {
   open: boolean;
   template: RhinestoneTemplate | null;
   onClose: () => void;
+  /** Where the design goes when the panel opens (a starter layout made for the left chest opens there). */
+  initialPlacement?: 'full-front' | 'left-chest';
 }
 
 const DESIGN_FIT_MARGIN = 0.9;
 /** The photos are laid out on a square of this many pixels (see htvMockupRegistry). */
 const MOCKUP_SIZE = 640;
 
-export default function GarmentPreviewPanel({ open, template, onClose }: GarmentPreviewPanelProps) {
+export default function GarmentPreviewPanel({ open, template, onClose, initialPlacement }: GarmentPreviewPanelProps) {
   const t = useT();
   const [garmentId, setGarmentId] = useState<GarmentType>('tshirt');
   const [colorId, setColorId] = useState<string>('black');
   const [size, setSize] = useState<GarmentSize>('M');
-  const [placement, setPlacement] = useState<'full-front' | 'left-chest'>('full-front');
+  const [placement, setPlacement] = useState<'full-front' | 'left-chest'>(initialPlacement ?? 'full-front');
 
   const color = getGarmentColor(colorId);
 
