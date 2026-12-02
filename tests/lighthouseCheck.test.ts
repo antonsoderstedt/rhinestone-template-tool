@@ -4,7 +4,7 @@ import { BUDGET, checkReport } from '../scripts/lighthouse-check.mjs';
 
 const good = {
   categories: { accessibility: { score: 0.95 }, 'best-practices': { score: 0.96 } },
-  audits: { 'cumulative-layout-shift': { numericValue: 0.3 }, 'total-blocking-time': { numericValue: 1200 } },
+  audits: { 'cumulative-layout-shift': { numericValue: 0.2 }, 'total-blocking-time': { numericValue: 1200 } },
 };
 
 describe('lighthouse budget', () => {
