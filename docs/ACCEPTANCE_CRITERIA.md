@@ -586,65 +586,28 @@ ADR 0056 · Tests: `tests/papercraftBuildOrder.test.ts`.
 
 ---
 
-## Phase 1 — Engine Core
+## Phases 1–3 — Engine core, text input, SVG/logo input (rewritten 2026-12-02)
 
-### Geometry
-- [ ] `generateHexGrid(bounds, stoneProfile, materialProfile)` returns a sorted array of `Point` objects
-- [ ] Grid covers the full bounding box
-- [ ] Grid spacing matches the stone size + safety margin formula from `RHINESTONE_ENGINE_SPEC.md`
+The boxes that stood here named functions (`generateHexGrid`, `filterCollisions`, `filterInsidePaths`) that were never built: the engine grew in a different shape. They are replaced by what exists, each with the test that shows it. Nothing here was ticked without a test or a check in the running app.
 
-### Collision Detection
-- [ ] `filterCollisions(candidates, accepted, minDistance)` correctly removes overlapping points
-- [ ] A pair of stones at exactly `minDistance` apart is **accepted**
-- [ ] A pair of stones at `minDistance - 0.001` apart is **rejected**
-- [ ] Performance: 10,000 candidates resolved in < 100 ms
+### Geometry, fill and collision (superseded names)
+- [x] A closed shape is filled with points inside it, on a square or an offset (hex close-pack) grid; smaller spacing gives more points; holes are left empty (`tests/polygonFill.test.ts`, `tests/fillTemplate.test.ts`)
+- [x] Fill output is deterministic: same input, same points (`polygonFill.test.ts` "grid pattern is deterministic", `fillTemplate.test.ts` "fill output is deterministic")
+- [x] Two stones closer than the material's edge-gap rule collide; exactly at the limit does not; mixed sizes use sum of radii plus gap (`tests/collisionDetection.test.ts`)
+- [x] Moving 5,000 stones is checked fast and finds the same pairs as comparing every pair (`tests/collisionPerformance.test.ts`)
+- [x] The collision floor is never skipped by fill, gap fill, relax or snap (`tests/fillGaps.test.ts`, `tests/relaxFill.test.ts`, `tests/mixedFill.test.ts`)
 
-### Path Fill Filter
-- [ ] `filterInsidePaths(candidates, paths)` retains only points inside the path
-- [ ] Points on the path boundary are included
-- [ ] Compound paths (holes) are handled correctly: points inside a hole are excluded
+### Text input
+- [x] Text with a chosen font becomes vector outlines and is filled with stones of the chosen size, in the browser, with no canvas (`tests/outlineTextTemplate.test.ts`; seen in the running app)
+- [x] Letters with holes (O, B, D) keep the hole empty (even-odd fill; `outlineTextTemplate.test.ts`)
+- [ ] Legible at 50 mm height for SS10: judged by eye on a real cut, so it stays with the owner's physical tests
+- [ ] Downloaded SVG opens in Cricut Design Space at the right physical size: owner check
 
-### Determinism
-- [ ] Running the engine twice with identical inputs produces byte-identical `StonePosition[]` arrays
-- [ ] Output is sorted by `(y ASC, x ASC)`
-
----
-
-## Phase 2 — Text Input
-
-### Functional
-- [ ] User can type text and select a font
-- [ ] Text is converted to SVG path (vector outline)
-- [ ] Engine fills the path with stones using the selected size
-- [ ] Preview renders in-browser without canvas
-
-### Output Quality
-- [ ] Stones are distributed evenly inside all characters
-- [ ] No stones overlap
-- [ ] Characters with holes (O, B, D, etc.) correctly exclude the interior hole
-- [ ] Design is legible at 50 mm height for SS10 stones
-
-### Export
-- [ ] Downloaded SVG opens in Cricut Design Space at correct physical size
-- [ ] SVG passes the export checklist in `docs/EXPORT_REQUIREMENTS.md`
-
----
-
-## Phase 3 — SVG/Logo Input
-
-### Functional
-- [ ] User can upload an SVG file
-- [ ] Upload is parsed and normalized to mm-coordinate paths
-- [ ] Engine fills the paths with stones
-- [ ] Preview renders correctly
-
-### Edge Cases
-- [ ] SVG with nested groups is flattened correctly
-- [ ] SVG with `transform` attributes is resolved before path extraction
-- [ ] Very small paths (< 3 stones fit) produce 0–2 stones without error
-
-### Export
-- [ ] Output SVG is Cricut-safe (passes export checklist)
+### SVG/logo input
+- [x] An SVG file is uploaded, parsed, nested groups and `transform` attributes are resolved, and the shapes are filled (`tests/svgImport.test.ts` "groups and transforms")
+- [x] What the import leaves out or changes is listed to the user (plan 4, PR "SVG import report")
+- [x] Very small shapes give few stones without an error (`svgImport.test.ts`, `fillTemplate.test.ts`)
+- [ ] Output SVG opens in Cricut Design Space: owner check (the export checklist itself is tested in `tests/exportDialog.test.ts` and the export QA tests)
 
 ---
 
@@ -661,11 +624,10 @@ ADR 0056 · Tests: `tests/papercraftBuildOrder.test.ts`.
 - [x] Exported SVG contains `<circle>`, `data-stone-size`, `data-hole-diameter-mm`
 - [x] Exported SVG does not contain `<image>`
 
-### UI (Pending)
-- [ ] User can trigger calibration sheet download from the UI
-- [ ] User can enter measured offsets in the UI
-- [ ] Offsets are applied to engine output
-- [ ] Calibrated profile is saved to `/calibration/`
+### UI (on the Setup page, `CalibrationSheetGenerator` and `CalibrationWorkflow`)
+- [x] User can trigger calibration sheet download from the UI (Setup page)
+- [x] User can enter measured results and save a calibration profile (saved in the workspace vault, not a `/calibration/` folder; `tests/calibrationOverrides.test.ts`, `tests/calibrationStatus.test.ts`)
+- [x] Saved offsets are applied to engine output and a stale calibration is flagged (`calibrationOverrides.test.ts`, `calibrationFreshness.test.ts`)
 
 ### Physical Test (Required)
 - [ ] Calibration sheet is cut on Magic Flock with a Cricut Maker

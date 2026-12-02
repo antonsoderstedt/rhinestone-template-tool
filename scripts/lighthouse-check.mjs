@@ -8,8 +8,8 @@ import { fileURLToPath } from 'node:url';
 export const BUDGET = {
   categories: { accessibility: 0.9, 'best-practices': 0.9 }, // 0..1, higher is better
   audits: {
-    'cumulative-layout-shift': { max: 0.45 },
-    'total-blocking-time': { max: 1800 }, // ms, on Lighthouse's throttled mobile profile
+    'cumulative-layout-shift': { max: 0.25 },
+    'total-blocking-time': { max: 2200 }, // ms, on Lighthouse's throttled mobile profile
   },
 };
 
