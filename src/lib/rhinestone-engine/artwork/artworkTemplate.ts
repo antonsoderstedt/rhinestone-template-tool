@@ -19,6 +19,7 @@ import { analyseFeasibility, type FeasibilityReport } from './feasibility';
 import { layoutRows, type PlacedStone, type StoneKind } from './rowsLayout';
 import { relaxFill } from './relax';
 import { layoutMixedSolid } from './mixedFill';
+import { layoutInteriorPattern, type InteriorPattern } from './interiorPattern';
 
 export type ArtworkLook = 'outline' | 'rows' | 'solid';
 
@@ -53,6 +54,13 @@ export interface CreateArtworkTemplateOptions {
    * looks, and when it is not smaller than `stoneSize`.
    */
   edgeStoneSize?: StoneSizeId;
+  /**
+   * Solid look: how the inside is filled after the edge row. `rows` (default) follows the edge ring by ring and evens the middle out; `square`, `hex`
+   * (offset rows), `diagonal` and `scatter` lay a pattern over the inside instead. Ignored for the other looks and for a two-size fill.
+   */
+  interiorPattern?: InteriorPattern;
+  /** Seed for the `scatter` pattern; the same seed gives the same stones. Default 1. */
+  patternSeed?: number;
   grid?: BuildLayersOptions['grid'];
   /** Also work out whether the artwork is fine enough for the stones (costs about 0.1 s). */
   analyse?: boolean;
@@ -163,7 +171,12 @@ export function createArtworkTemplate(options: CreateArtworkTemplateOptions): Ar
           overhang: options.overhang ?? true,
           exactSpacing: options.exactSpacing,
         })
-      : look === 'solid'
+      : look === 'solid' && options.interiorPattern && options.interiorPattern !== 'rows'
+        ? (() => {
+            const edge = layoutRows(field, { holeDiameterMm: hole, pitchMm: pitch, minCentreDistanceMm: minCentre, rows: SOLID_EDGE_ROWS, overhang: options.overhang ?? true, fillRemainder: false });
+            return [...edge, ...layoutInteriorPattern(field, edge, { pattern: options.interiorPattern!, pitchMm: pitch, minCentreDistanceMm: minCentre, insetMm: hole / 2, seed: options.patternSeed })];
+          })()
+        : look === 'solid'
         ? relaxFill(field, layoutRows(field, { holeDiameterMm: hole, pitchMm: pitch, minCentreDistanceMm: minCentre, rows: SOLID_EDGE_ROWS, overhang: options.overhang ?? true, fillRemainder: true, latticeClearance: 0.92 }), { pitchMm: pitch, minCentreDistanceMm: minCentre, insetMm: hole / 2, ...(options.exactSpacing ? { spread: 1 } : {}) })
         : layoutRows(field, { holeDiameterMm: hole, pitchMm: pitch, minCentreDistanceMm: minCentre, rows, overhang: options.overhang ?? false, fillRemainder: false, latticeClearance: 0.92 });
     for (const p of placed) {
@@ -215,6 +228,7 @@ export function createArtworkTemplate(options: CreateArtworkTemplateOptions): Ar
       rows,
       stoneSize,
       ...(edgeSize ? { edgeStoneSize: edgeSize } : {}),
+      ...(look === 'solid' && !edgeSize && options.interiorPattern && options.interiorPattern !== 'rows' ? { interiorPattern: options.interiorPattern } : {}),
       resolvedSpacingMm: pitch,
       materialProfileId: materialProfileId ?? 'magic-flock-cricut-maker',
       layerCount: built.layers.length,

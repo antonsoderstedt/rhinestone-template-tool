@@ -340,6 +340,17 @@ A design that does not fit one cutting mat is cut in parts. Cricut usable areas:
 
 ---
 
+## Artwork Solid Look: Interior Pattern (`artwork/interiorPattern.ts`)
+
+`createArtworkTemplate` with `look: 'solid'` (one stone size) fills each colour layer in one of two ways, chosen by `interiorPattern`:
+
+- `rows` (default): one edge row, then a lattice for the remainder, evened out by `relaxFill`. Unchanged.
+- `square`, `hex`, `diagonal`, `scatter`: one edge row (`layoutRows`, no remainder fill), then `layoutInteriorPattern` lays the pattern over the inside. `relaxFill` is not run, because it would even the pattern out and destroy it.
+
+`layoutInteriorPattern(field, edgeStones, options)` is pure and deterministic. `square` is a grid of pitch `pitchMm`; `hex` is offset rows (row step pitch times sqrt(3)/2, every second row shifted by half a pitch); `diagonal` is a square grid turned 45 degrees (every second cell of a grid with step pitch/sqrt(2)). `scatter` is dart throwing over the cells inside the shape in an order shuffled by a seeded generator (mulberry32, `patternSeed`, default 1): the same seed gives the same stones, and `Math.random()` is never used.
+
+A pattern stone is kept only when its centre is at least half a hole inside the edge and at least `max(minCentreDistanceMm, 0.85 * pitchMm)` from every other stone (the edge row included). So the collision floor is never broken, and a stone that would squeeze against the edge row is dropped instead of placed. The option is ignored for the `outline` and `rows` looks and for the two-size solid fill (`edgeStoneSize`). It is saved in the project file as `interiorPattern` and in the template metadata when it is not `rows`.
+
 ## Fill Mode Module (v1)
 
 ### Overview

@@ -1,4 +1,4 @@
-import type { AllOverPattern } from '@/src/lib/rhinestone-engine/index';
+import type { AllOverPattern, InteriorPattern } from '@/src/lib/rhinestone-engine/index';
 import { RhinestoneTemplate, StoneSizeId, DensityPreset, TemplateFillMode, TemplateCoverageMode, FillPattern, FillPlacementPattern, RadialPlacementSettings, ContourCoverageSettings, TextAlign as OutlineTextAlign, Stone, type GeneratorId } from '@/src/lib/rhinestone-engine/index';
 import type { WorkspaceSettings } from '../../lib/workspaceSettings';
 import { type PartAlign, type DesignPart, type PartTransform } from '../designParts';
@@ -108,6 +108,8 @@ export interface SvgToolState {
   showSourceBehind: boolean;
   /** Solid look: keep to the chosen spacing instead of spreading the stones a little to even out the fill. */
   exactSpacing: boolean;
+  /** Solid look: how the inside is filled after the edge row (plan phase 4). */
+  interiorPattern: InteriorPattern;
   /** Solid look with two sizes: the smaller stone along the edge (the chosen stone size fills the inside). null = one size. */
   edgeStoneSize: StoneSizeId | null;
 }

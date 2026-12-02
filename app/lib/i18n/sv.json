@@ -2309,5 +2309,10 @@
   "A mask was ignored: the shape is used whole. Expand the mask in your drawing program first.": "En mask ignorerades: formen används hel. Expandera masken i ditt ritprogram först.",
   "A filter (blur, shadow or similar) was ignored.": "Ett filter (oskärpa, skugga eller liknande) ignorerades.",
   "Line markers (arrowheads) were ignored.": "Linjemarkörer (pilspetsar) ignorerades.",
-  "A dashed line is treated as a solid line.": "En streckad linje behandlas som en hel linje."
+  "A dashed line is treated as a solid line.": "En streckad linje behandlas som en hel linje.",
+  "Square": "Kvadrat",
+  "Rows follow the edge, and the middle is evened out. The default.": "Raderna följer kanten och mitten jämnas ut. Standard.",
+  "Straight rows and columns inside the edge row.": "Raka rader och kolumner innanför kantraden.",
+  "A grid turned 45 degrees inside the edge row.": "Ett rutnät vridet 45 grader innanför kantraden.",
+  "Evenly spread, like sparkle dust. The same design always gives the same stones.": "Jämnt utspridd, som glitterdamm. Samma design ger alltid samma stenar."
 }

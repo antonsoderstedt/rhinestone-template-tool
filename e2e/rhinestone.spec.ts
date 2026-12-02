@@ -212,7 +212,10 @@ test('a coloured design gets an order list by size and colour that adds up to th
   await expect(list).toBeVisible();
   await expect(list).toContainText('Gold');
   // every stone is in some line of the list
-  const counts = await list.locator('li span.font-mono').allTextContents();
+  // (one element at a time: allTextContents and evaluateAll on a list crash the page in Playwright's Firefox driver, though the page itself is fine)
+  const spans = list.locator('li span.font-mono');
+  const counts: string[] = [];
+  for (let i = 0; i < (await spans.count()); i++) counts.push((await spans.nth(i).textContent()) ?? '');
   const sum = counts.reduce((total, text) => total + Number(text.replace('×', '')), 0);
   const shown = await page.getByText(/\d+ stones/).first().textContent();
   expect(sum).toBe(Number(shown?.match(/(\d[\d,]*) stones/)?.[1]?.replace(/,/g, '')));
@@ -232,6 +235,9 @@ test('the keyboard alone gets from the text to the export dialog and back (plan 
   let reached = false;
   for (let i = 0; i < 120 && !reached; i++) {
     await page.keyboard.press('Tab');
+    // At the end of the page Firefox hands focus to the document and then carries on from a stale starting point instead of the first control (there is no
+    // browser toolbar to Tab through in a test): go back to the first control by hand, as a user's Tab would from the address bar.
+    if (await page.evaluate(() => document.activeElement === document.body)) await page.locator('a[href="#main-content"]').focus();
     reached = await exportButton.evaluate((el) => el === document.activeElement);
   }
   expect(reached, 'Export is reachable with Tab').toBe(true);
@@ -242,5 +248,33 @@ test('the keyboard alone gets from the text to the export dialog and back (plan 
   expect(await page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]'))).toBe(true);
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('a big area can be filled in a pattern, the pattern is kept in the design, and Rings is back to the default', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto('/rhinestone/');
+  await page.getByRole('button', { name: 'Artwork', exact: true }).first().click();
+  await page.locator('#artwork-upload-input').setInputFiles('tests/fixtures/artwork/smooch-lips.svg');
+  await expect.poll(() => page.locator('svg circle').count(), { timeout: 30_000 }).toBeGreaterThan(50);
+  await page.getByRole('button', { name: /^Solid/ }).click();
+  await expect(page.getByRole('button', { name: /^Solid/ })).toHaveAttribute('aria-pressed', 'true');
+
+  const picture = async () => (await page.locator('main svg.touch-none circle').evaluateAll((circles) => circles.map((c) => `${c.getAttribute('cx')},${c.getAttribute('cy')}`))).join(';');
+  // the Solid look is one stone size; wait for it to be drawn before taking the picture to compare with (the lips start in two sizes)
+  await expect.poll(async () => new Set(await page.locator('main svg.touch-none circle').evaluateAll((circles) => circles.map((c) => c.getAttribute('r')))).size, { timeout: 30_000 }).toBe(1);
+  const rings = await picture();
+  const group = page.getByTestId('interior-pattern');
+  await expect(group.getByRole('button', { name: 'Rings' })).toHaveAttribute('aria-pressed', 'true');
+  for (const name of ['Square', 'Offset rows', 'Diagonal', 'Scatter']) {
+    await group.getByRole('button', { name }).click();
+    await expect(group.getByRole('button', { name })).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(picture, { timeout: 30_000 }).not.toBe(rings);
+  }
+  await group.getByRole('button', { name: 'Rings' }).click();
+  await expect.poll(picture, { timeout: 30_000 }).toBe(rings);
+  // two sizes has its own fill: no pattern choice there
+  await page.getByRole('button', { name: /Two sizes/ }).click();
+  await expect(page.getByTestId('interior-pattern')).toHaveCount(0);
   expect(errors).toEqual([]);
 });

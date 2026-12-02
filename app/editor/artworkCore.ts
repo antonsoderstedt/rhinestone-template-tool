@@ -107,6 +107,7 @@ export function generateSvgArtwork(
     look: overrides.look ?? lookFromCoverage(svgTool.coverageMode),
     rowCount: svgTool.contourSettings.rowCount,
     exactSpacing: svgTool.exactSpacing,
+    interiorPattern: svgTool.interiorPattern,
     edgeStoneSize: (overrides.edgeStoneSize !== undefined ? overrides.edgeStoneSize : svgTool.edgeStoneSize) ?? undefined,
     widthMm: typeof svgTool.targetWidthMm === 'number' ? svgTool.targetWidthMm : undefined,
     heightMm: typeof svgTool.targetHeightMm === 'number' ? svgTool.targetHeightMm : undefined,

@@ -884,6 +884,7 @@ export default function EditorShell() {
             imageDetail: project.generatorState.imageDetail ?? 128,
             imageInvert: project.generatorState.imageInvert ?? false,
             exactSpacing: project.generatorState.exactSpacing ?? false,
+            interiorPattern: project.generatorState.interiorPattern ?? 'rows',
             edgeStoneSize: project.generatorState.edgeStoneSize ?? null,
             cleanupEnabled: project.generatorState.cleanupEnabled,
             cleanupSimplify: project.generatorState.cleanupSimplify,

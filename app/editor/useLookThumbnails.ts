@@ -24,6 +24,7 @@ export function useLookThumbnails(svgTool: SvgToolState): Partial<Record<Artwork
     svgTool.layerStoneColours,
     svgTool.contourSettings.rowCount,
     svgTool.exactSpacing,
+    svgTool.interiorPattern,
   ]);
   const latest = useRef(svgTool);
   useEffect(() => {
