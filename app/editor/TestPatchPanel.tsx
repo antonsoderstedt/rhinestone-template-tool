@@ -2,7 +2,7 @@
 
 import { FlaskConical } from 'lucide-react';
 import { createBasicSvgExport, type ExportOptions, type RhinestoneTemplate } from '@/src/lib/rhinestone-engine/index';
-import { TEST_PATCH_COLUMNS, TEST_PATCH_ROWS, buildTestPatch } from './testPatch';
+import { TEST_PATCH_COLUMNS, TEST_PATCH_ROWS, buildTestPatchForEachSize, sizesByCount } from './testPatch';
 
 import { useT } from '../lib/i18n';
 function triggerDownload(blob: Blob, filename: string) {
@@ -32,8 +32,9 @@ export default function TestPatchPanel({
 }) {
   const t = useT();
   if (template.stones.length === 0) return null;
+  const sizes = sizesByCount(template.stones);
   const download = () => {
-    const patch = buildTestPatch(template.stones);
+    const patch = buildTestPatchForEachSize(template.stones);
     if (!patch) return;
     const svg = createBasicSvgExport(patch, { ...svgOptions, includeLabels: false });
     const name = `${filenameBase}-test-patch${uncalibrated ? '-uncalibrated' : ''}.svg`;
@@ -49,6 +50,11 @@ export default function TestPatchPanel({
       <p className="mt-1 leading-5 text-zinc-400">
         {t('{columns} × {rows} stones with the same hole size and spacing as this design. Cut it on a scrap of the material and press in a few stones before you cut the real thing.', { columns: TEST_PATCH_COLUMNS, rows: TEST_PATCH_ROWS })}
       </p>
+      {sizes.length > 1 && (
+        <p className="mt-1 leading-5 text-zinc-400" data-testid="test-patch-sizes">
+          {t('This design has {count} stone sizes ({sizes}): the patch has one block for each, side by side.', { count: sizes.length, sizes: sizes.join(', ') })}
+        </p>
+      )}
       <button
         type="button"
         disabled={!downloadAllowed}

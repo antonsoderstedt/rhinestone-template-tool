@@ -135,7 +135,7 @@ Legend: size S (a few hours), M (a day), L (several days). `Dep:` = do that firs
 ## Phase 4: nice to have
 
 - [ ] **Pattern fills for big areas:** hexagon, square, diagonal, random variation (seeded), star/snow/stripe motifs (`sheet/repeatableSheet.ts` has grid/hex/diagonal/scatter; expose in the artwork tool for large shapes).
-- [ ] **Per-size test patch:** a patch for each stone size in a mixed design (today `app/editor/testPatch.ts` uses the size with most stones).
+- [x] (2026-12-02) **Per-size test patch:** a design with several stone sizes now gets one 5 x 5 block per size, side by side with 12 mm between, each with that size's own hole and tight spacing (`buildTestPatchForEachSize`); a one-size design gives the same patch as before. The panel says which sizes are in it. Unit tests incl. export-readiness (no overlap/collision).
 - [ ] **More export formats:** direct Cricut-friendly package (SVG already works), PDF (3.3), keep DXF/EPS.
 - [ ] **Import from Illustrator/Canva** with a clear error report for unsupported SVG features (`svg/svgImport.ts` returns warnings: show them).
 - [ ] **Contextual hints:** "stones very near the edge: use smaller stones?", "design 3 mm too wide for the mat: fit?" (builds on 2.2).
