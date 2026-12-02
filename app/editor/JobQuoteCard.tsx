@@ -6,9 +6,10 @@ import { readStoneEstimateSettings, DEFAULT_STONE_ESTIMATE_SETTINGS, type StoneE
 import { readJobQuoteSettings, writeJobQuoteSettings } from '../lib/jobQuoteSettings';
 import { editorFieldLabelClassName, editorInputClassName } from './controls/controlStyles';
 import { useT } from '../lib/i18n';
+import { describeStoneColour, inkOn, stoneColourOf } from './stoneColours';
 
 interface JobQuoteCardProps {
-  stones: ReadonlyArray<{ stoneSize: StoneSizeId }>;
+  stones: ReadonlyArray<{ stoneSize: StoneSizeId; metadata?: Record<string, unknown> }>;
   widthMm: number;
   heightMm: number;
 }
@@ -20,6 +21,7 @@ export function quoteSummary(quote: JobQuote, projectName: string): string {
   const lines = [
     `${projectName}`,
     `${quote.copies} × ${quote.stonesPerPiece} stones = ${quote.stonesInJob} stones`,
+    ...quote.colours.map((c) => `${describeStoneColour(c.colour)}: ${c.stonesInJob} stones`),
     ...quote.usage.lines.map((l) => `${l.stoneSize}: ${l.packs} pack${l.packs === 1 ? '' : 's'} (${l.stonesWithSpare} stones with spare)${l.cost === null ? '' : `, ${money(l.cost)}`}`),
     `Flock: ${quote.flockAreaCm2} cm² a piece${quote.flockCost === null ? '' : `, ${money(quote.flockCost)}`}`,
     `Time: ${Math.round(quote.minutesInJob)} min${quote.labourCost === null ? '' : `, ${money(quote.labourCost)}`}`,
@@ -49,7 +51,7 @@ export default function JobQuoteCard({ stones, widthMm, heightMm }: JobQuoteCard
     setCopied(false);
   };
   const quote = useMemo(
-    () => createJobQuote(stones, { widthMm, heightMm }, settings, { wastePercent: estimate.wastePercent, packSizeStones: estimate.packSizeStones, pricePerPackBySize: estimate.pricePerPackBySize }),
+    () => createJobQuote(stones.map((stone) => ({ stoneSize: stone.stoneSize, colour: stoneColourOf(stone) })), { widthMm, heightMm }, settings, { wastePercent: estimate.wastePercent, packSizeStones: estimate.packSizeStones, pricePerPackBySize: estimate.pricePerPackBySize }),
     [stones, widthMm, heightMm, settings, estimate],
   );
 
@@ -91,6 +93,15 @@ export default function JobQuoteCard({ stones, widthMm, heightMm }: JobQuoteCard
 
       <dl className="space-y-1.5 rounded-md border border-[var(--studio-border)] bg-[var(--studio-well)] px-3 py-2 text-sm" aria-label={t('The quote')}>
         <div className="flex justify-between gap-2"><dt className="text-[var(--studio-ink-muted)]">{t('Stones in the job')}</dt><dd>{quote.stonesInJob.toLocaleString('en-US')}</dd></div>
+        {quote.colours.map((c) => (
+          <div key={c.colour} className="flex justify-between gap-2 pl-3 text-xs" data-testid="quote-colour-line">
+            <dt className="flex items-center gap-1.5 text-[var(--studio-ink-muted)]">
+              <span aria-hidden="true" className="h-3 w-3 rounded-full border border-[var(--studio-border-strong)]" style={{ backgroundColor: c.colour, color: inkOn(c.colour) }} />
+              {describeStoneColour(c.colour)}
+            </dt>
+            <dd>{c.stonesInJob.toLocaleString('en-US')}</dd>
+          </div>
+        ))}
         <div className="flex justify-between gap-2"><dt className="text-[var(--studio-ink-muted)]">{t('Packs to buy')}</dt><dd>{quote.usage.totalPacks}{quote.stoneCost === null ? '' : ` · ${money(quote.stoneCost)}`}</dd></div>
         <div className="flex justify-between gap-2"><dt className="text-[var(--studio-ink-muted)]">{t('Flock')}</dt><dd>{quote.flockAreaCm2} cm²{quote.flockCost === null ? '' : ` · ${money(quote.flockCost)}`}</dd></div>
         <div className="flex justify-between gap-2"><dt className="text-[var(--studio-ink-muted)]">{t('Time')}</dt><dd>{Math.round(quote.minutesInJob)} min{quote.labourCost === null ? '' : ` · ${money(quote.labourCost)}`}</dd></div>

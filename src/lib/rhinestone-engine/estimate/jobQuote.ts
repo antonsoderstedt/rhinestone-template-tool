@@ -36,6 +36,11 @@ export const DEFAULT_JOB_QUOTE_SETTINGS: JobQuoteSettings = {
   marginPercent: 0,
 };
 
+/** A stone of the job: its size, and its colour when the design has colours. */
+export interface JobQuoteStone extends StoneUsageInput {
+  colour?: string | null;
+}
+
 export interface JobQuote {
   copies: number;
   /** Stones of one piece, and for the whole job. */
@@ -43,6 +48,8 @@ export interface JobQuote {
   stonesInJob: number;
   /** The stones to buy for the whole job (spare and whole packs). */
   usage: StoneUsageEstimate;
+  /** The stones of the whole job per colour, most first; empty when no stone has a colour. */
+  colours: Array<{ colour: string; stonesInJob: number }>;
   /** Flock for one piece, with the margin (cm²). */
   flockAreaCm2: number;
   /** Minutes for the whole job, and the hours. */
@@ -77,7 +84,7 @@ function sanitized(settings: JobQuoteSettings): JobQuoteSettings {
 }
 
 export function createJobQuote(
-  stones: readonly StoneUsageInput[],
+  stones: readonly JobQuoteStone[],
   designSizeMm: { widthMm: number; heightMm: number },
   rawSettings: JobQuoteSettings,
   usageOptions: StoneUsageOptions = {},
@@ -88,6 +95,12 @@ export function createJobQuote(
   const sizes = new Map<StoneSizeId, number>();
   for (const stone of stones) sizes.set(stone.stoneSize, (sizes.get(stone.stoneSize) ?? 0) + 1);
   const usage = estimateStoneUsageFromCounts(new Map([...sizes].map(([size, count]) => [size, count * copies] as const)), usageOptions);
+
+  const perColour = new Map<string, number>();
+  for (const stone of stones) if (stone.colour) perColour.set(stone.colour.toLowerCase(), (perColour.get(stone.colour.toLowerCase()) ?? 0) + copies);
+  const colours = [...perColour.entries()]
+    .map(([colour, stonesInJob]) => ({ colour, stonesInJob }))
+    .sort((a, b) => b.stonesInJob - a.stonesInJob || a.colour.localeCompare(b.colour));
 
   const widthMm = Number.isFinite(designSizeMm.widthMm) ? Math.max(0, designSizeMm.widthMm) : 0;
   const heightMm = Number.isFinite(designSizeMm.heightMm) ? Math.max(0, designSizeMm.heightMm) : 0;
@@ -108,6 +121,7 @@ export function createJobQuote(
     stonesPerPiece: stones.length,
     stonesInJob: stones.length * copies,
     usage,
+    colours,
     flockAreaCm2,
     minutesInJob,
     stoneCost,

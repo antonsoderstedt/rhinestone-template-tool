@@ -109,7 +109,7 @@ Legend: size S (a few hours), M (a day), L (several days). `Dep:` = do that firs
 - **Acceptance:** engine functions pure + tested (collision floor never broken), undo/redo works for each, keyboard shortcuts documented in the shortcuts dialog.
 
 ### 3.2 Colours as a first-class thing  — M
-- [x] (2026-12-01) Order list per size and colour (`createOrderList`, `orderListText`, "Stones to buy" panel, copy as text); colour round-trips through save/open (tested). NOT built: legend in the export preview, per-colour lines in the quote (2.3). Original goal: several stone colours in one design with a palette panel, and an order list: "SS10 crystal ×420, SS6 jet ×310 …". Layer colours already exist (`layerStoneColours`); per-stone colour exists (`stoneColour` metadata). Needs UI + the order list (feeds 2.3) + legend in the export preview.
+- [x] (2026-12-01) Order list per size and colour (`createOrderList`, `orderListText`, "Stones to buy" panel, copy as text); colour round-trips through save/open (tested). Also: a colour legend under the export preview (swatch, hex, count, `colourLegendOf`) and per-colour lines in the job quote (`JobQuote.colours`, shown in the card and in the copied text). Original goal: several stone colours in one design with a palette panel, and an order list: "SS10 crystal ×420, SS6 jet ×310 …". Layer colours already exist (`layerStoneColours`); per-stone colour exists (`stoneColour` metadata). Needs UI + the order list (feeds 2.3) + legend in the export preview.
 - **Acceptance:** order list sums to the stone count; colour survives save/open/share.
 
 ### 3.3 Print/PDF output  — M
@@ -181,4 +181,8 @@ Add one line per finished item: `YYYY-MM-DD  item  PR #  what was verified (brow
 - Phase 3 NOT done: 3.1 snap to even rows / fill gaps / group+lock / shortcuts, 3.4 text on a curve + multi-line UI + font preview with own text, 3.5 garment placement link, 3.7 touch targets / bottom sheet / pinch-zoom / tablet, 3.8 Lighthouse budget + contrast + dialog focus audit. Phase 4 not started.
 
 - 2026-12-02: Lighthouse first CI run measured CLS 0.341 and TBT 1361 ms on /rhinestone (accessibility and best-practices above 90). Budget set just above that as a no-regression gate (CLS 0.45, TBT 1800). Open item: the layout shift on first paint should be found and removed, then the budget lowered.
+<<<<<<< HEAD
 - 2026-12-02  3.8 contrast test, dialog focus guard, layout shift fix on the canvas action row  (this PR)  unit tests; CLS measured in the browser at 375 px
+=======
+- 2026-12-02  3.2 colour legend in the export preview, per-colour lines in the quote  (this PR)  unit tests
+>>>>>>> origin/main
