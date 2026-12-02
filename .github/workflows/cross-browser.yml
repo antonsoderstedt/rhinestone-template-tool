@@ -1,7 +1,7 @@
 name: Cross-browser e2e
 
 # Plan phase 4 / ADR 0082. Pull requests run Chromium only (ci.yml). Firefox and WebKit run here once a week and on request, so a browser-specific
-# break is found within days without making every pull request slower. Advisory (`continue-on-error`) until the results have proved stable.
+# break is found within days without making every pull request slower. Two green runs in a row on 2026-12-02 made it a real check: a red run now fails the workflow.
 on:
   schedule:
     - cron: '0 5 * * 1'
@@ -11,7 +11,6 @@ jobs:
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
