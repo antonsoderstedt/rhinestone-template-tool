@@ -53,3 +53,39 @@ describe('test patch', () => {
     expect(patch.stones[0]!.holeDiameterMm).toBeCloseTo(design.stones[0]!.holeDiameterMm, 2);
   });
 });
+
+describe('test patch for each stone size (plan phase 4)', () => {
+  const small = (x: number, y: number) => ({ center: { x, y }, holeDiameterMm: 2.54, stoneSize: 'SS6' });
+  const mixed = [...Array.from({ length: 12 }, (_, i) => small(10 + i * 3.5, 10)), ...Array.from({ length: 8 }, (_, i) => stone(10 + i * 5, 40))];
+
+  it('one design with two sizes gives a block for each, with that size\'s own hole and spacing', async () => {
+    const { buildTestPatchForEachSize } = await import('../app/editor/testPatch');
+    const patch = buildTestPatchForEachSize(mixed)!;
+    expect(patch.stones).toHaveLength(2 * TEST_PATCH_COLUMNS * TEST_PATCH_ROWS);
+    const ss6 = patch.stones.filter((s) => s.stoneSize === 'SS6');
+    const ss10 = patch.stones.filter((s) => s.stoneSize === 'SS10');
+    expect(ss6).toHaveLength(25);
+    expect(ss10).toHaveLength(25);
+    expect(ss6[0]!.holeDiameterMm).toBeCloseTo(2.54);
+    expect(ss10[0]!.holeDiameterMm).toBeCloseTo(3.43);
+    // the blocks are side by side and apart
+    const right = (list: typeof ss6) => Math.max(...list.map((s) => s.center.x));
+    const left = (list: typeof ss6) => Math.min(...list.map((s) => s.center.x));
+    expect(left(ss10) - right(ss6)).toBeGreaterThan(10);
+  });
+
+  it('can be cut: no overlap or collision between or inside the blocks', async () => {
+    const { buildTestPatchForEachSize } = await import('../app/editor/testPatch');
+    const patch = buildTestPatchForEachSize(mixed)!;
+    const bad = checkExportReadiness(patch).issues.filter((i) => ['STONE_OVERLAP', 'STONE_COLLISION', 'STONE_TIGHT_GAP'].includes(i.code));
+    expect(bad).toEqual([]);
+  });
+
+  it('a design with one size gives the same patch as before, and is deterministic', async () => {
+    const { buildTestPatchForEachSize } = await import('../app/editor/testPatch');
+    const one = Array.from({ length: 30 }, (_, i) => stone(10 + (i % 6) * 5, 10 + Math.floor(i / 6) * 5));
+    expect(buildTestPatchForEachSize(one)).toEqual(buildTestPatch(one));
+    expect(buildTestPatchForEachSize(mixed)).toEqual(buildTestPatchForEachSize(mixed));
+    expect(buildTestPatchForEachSize([])).toBeNull();
+  });
+});

@@ -2302,5 +2302,6 @@
   "Nothing to change: no stones moved or were added.": "Inget att ändra: inga stenar flyttades eller lades till.",
   "Locked: it cannot be moved or changed. Click to unlock.": "Låst: den kan inte flyttas eller ändras. Klicka för att låsa upp.",
   "Lock this part so it cannot be moved or changed by mistake.": "Lås delen så att den inte flyttas eller ändras av misstag.",
-  "Locked: it cannot be moved or changed. Click the lock to unlock.": "Låst: den kan inte flyttas eller ändras. Klicka på låset för att låsa upp."
+  "Locked: it cannot be moved or changed. Click the lock to unlock.": "Låst: den kan inte flyttas eller ändras. Klicka på låset för att låsa upp.",
+  "This design has {count} stone sizes ({sizes}): the patch has one block for each, side by side.": "Designen har {count} stenstorlekar ({sizes}): provlappen har ett block för varje, sida vid sida."
 }
