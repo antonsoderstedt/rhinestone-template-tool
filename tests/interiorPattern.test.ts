@@ -15,7 +15,7 @@ const centres = (r: ReturnType<typeof make>) => r.template.stones.map((s) => s.c
 
 describe('pattern fills for the inside of a big area', () => {
   for (const pattern of INTERIOR_PATTERNS) {
-    it(`${pattern}: stones are made, none closer than the material allows, and the design is export-ready of overlaps`, () => {
+    it(`${pattern}: stones are made, none closer than the material allows, and the design is export-ready and free of overlaps`, () => {
       const r = make(pattern);
       expect(r.template.stones.length).toBeGreaterThan(50);
       const c = centres(r);
