@@ -59,10 +59,10 @@ import { calculateCanvasWorkspaceBounds, MAX_CANVAS_ZOOM, MIN_CANVAS_ZOOM, valid
 import { useT } from '../lib/i18n';
 import { CanvasActionStrip, MobilePanel, StudioContextPanel, StudioToolRail } from './shell/StudioChrome';
 import { SKIP_GENERATION, produceSourceTemplate, replaceOutlineFontStatus } from './generation/produceSourceTemplate';
+import { parseGarmentPlacement } from '../lib/starterDesigns';
 
 const ExportDialog = dynamic(() => import('../components/ExportDialog'));
 const SplitExportPanel = dynamic(() => import('./SplitExportPanel'));
-import { parseGarmentPlacement } from '../lib/starterDesigns';
 const GarmentPreviewPanel = dynamic(() => import('../components/GarmentPreviewPanel'), { ssr: false });
 
 /** Deleting at least this many stones in one step shows an Undo toast (every delete does). */
