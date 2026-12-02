@@ -10,6 +10,7 @@
  */
 
 import type { StoneSizeId } from '../types/index';
+import { INTERIOR_PATTERNS, type InteriorPattern } from '../artwork/interiorPattern';
 import type { DensityPreset } from '../spacing/density';
 import type { OutlineTextAlign } from '../textOutline/outlineTextTemplate';
 import type { TemplateCoverageMode, TemplateFillMode, ContourCoverageSettings } from '../fill/fillTemplate';
@@ -141,6 +142,8 @@ export interface SvgUploadProjectState {
   imageInvert?: boolean;
   /** Solid look: keep to the chosen spacing (ADR 0073). */
   exactSpacing?: boolean;
+  /** Solid look: how the inside is filled after the edge row: rows (default), square, hex, diagonal or scatter. */
+  interiorPattern?: InteriorPattern;
   /** Solid look with two stone sizes: the smaller stone along the edge; `stoneSize` fills the inside (ADR 0076). */
   edgeStoneSize?: StoneSizeId | null;
   cleanupEnabled: boolean;
@@ -561,6 +564,7 @@ function validateSvgUpload(s: UnknownRecord): SvgUploadProjectState {
     imageDetail: s.imageDetail === undefined ? undefined : requireFiniteNumber(s, 'imageDetail', ctx),
     imageInvert: s.imageInvert === undefined ? undefined : requireBoolean(s, 'imageInvert', ctx),
     exactSpacing: s.exactSpacing === undefined ? undefined : requireBoolean(s, 'exactSpacing', ctx),
+    interiorPattern: s.interiorPattern === undefined ? undefined : requireEnum<InteriorPattern>(s, 'interiorPattern', ctx, new Set<string>(INTERIOR_PATTERNS)),
     edgeStoneSize: s.edgeStoneSize === undefined ? undefined : s.edgeStoneSize === null ? null : requireEnum<StoneSizeId>(s, 'edgeStoneSize', ctx, VALID_STONE_SIZES),
     cleanupEnabled: requireBoolean(s, 'cleanupEnabled', ctx),
     cleanupSimplify: requireBoolean(s, 'cleanupSimplify', ctx),

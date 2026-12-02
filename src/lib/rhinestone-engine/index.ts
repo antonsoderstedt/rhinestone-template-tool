@@ -229,6 +229,8 @@ export type { ImportedShape, SvgImportResult, SvgImportOptions } from './svg/svg
 export { importSvgArtwork, findUnsafeSvgContent } from './svg/svgImport';
 export type { ArtworkLook, CreateArtworkTemplateOptions, ArtworkTemplateResult } from './artwork/artworkTemplate';
 export { createArtworkTemplate } from './artwork/artworkTemplate';
+export type { InteriorPattern } from './artwork/interiorPattern';
+export { INTERIOR_PATTERNS } from './artwork/interiorPattern';
 export type { ArtworkLayer, ArtworkLayers, BuildLayersOptions, PlacedShape } from './artwork/layers';
 export { buildArtworkLayers } from './artwork/layers';
 export type { RasterImage, RasterLayersOptions } from './artwork/rasterLayers';

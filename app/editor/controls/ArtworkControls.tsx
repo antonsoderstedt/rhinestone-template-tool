@@ -4,7 +4,7 @@ import { STONE_COLOUR_PRESETS } from '../stoneColours';
 import { DotsPicture } from './TextStyleGallery';
 import type { TextThumbnail } from '../textStyleThumbnails';
 import { AlertTriangle, Info } from 'lucide-react';
-import { defaultEdgeStoneSize, type StoneSizeId } from '@/src/lib/rhinestone-engine/index';
+import { defaultEdgeStoneSize, type InteriorPattern, type StoneSizeId } from '@/src/lib/rhinestone-engine/index';
 import { ARTWORK_SETUPS, type ArtworkInfo, type ArtworkSetupId } from '../artworkGeneration';
 import NumericInput from './NumericInput';
 import EdgeStoneSizeControl from './EdgeStoneSizeControl';
@@ -16,6 +16,14 @@ import {
 } from './controlStyles';
 
 import { useT } from '../../lib/i18n';
+const INTERIOR_PATTERN_CHOICES: ReadonlyArray<{ id: InteriorPattern; label: string; help: string }> = [
+  { id: 'rows', label: 'Rings', help: 'Rows follow the edge, and the middle is evened out. The default.' },
+  { id: 'square', label: 'Square', help: 'Straight rows and columns inside the edge row.' },
+  { id: 'hex', label: 'Offset rows', help: 'Every second row shifted by half a stone: the most even cover.' },
+  { id: 'diagonal', label: 'Diagonal', help: 'A grid turned 45 degrees inside the edge row.' },
+  { id: 'scatter', label: 'Scatter', help: 'Evenly spread, like sparkle dust. The same design always gives the same stones.' },
+];
+
 /** How the stones are laid out: one of the setups, each shown with what it does. The one the tool recommends for this artwork is marked. */
 export function ArtworkLookControl({
   setup,
@@ -25,6 +33,8 @@ export function ArtworkLookControl({
   onRowCountChange,
   exactSpacing = false,
   onExactSpacingChange,
+  interiorPattern = 'rows',
+  onInteriorPatternChange,
   stoneSize,
   edgeStoneSize = null,
   onEdgeStoneSizeChange,
@@ -41,6 +51,9 @@ export function ArtworkLookControl({
   /** Solid look only: keep to the chosen spacing. */
   exactSpacing?: boolean;
   onExactSpacingChange?: (exact: boolean) => void;
+  /** Solid look, one stone size: how the inside is filled after the edge row. */
+  interiorPattern?: InteriorPattern;
+  onInteriorPatternChange?: (pattern: InteriorPattern) => void;
   /** The chosen stone size: with two sizes it fills the inside. */
   stoneSize?: StoneSizeId;
   /** Solid look with two sizes: the smaller stone along the edge; null = one size. */
@@ -76,6 +89,26 @@ export function ArtworkLookControl({
       </div>
       <p className="text-xs text-ink-muted">{t(current.help)}</p>
       {look === 'solid' && stoneSize && onEdgeStoneSizeChange && <EdgeStoneSizeControl stoneSize={stoneSize} edgeStoneSize={edgeStoneSize} onChange={onEdgeStoneSizeChange} />}
+      {look === 'solid' && setup !== 'two-sizes' && onInteriorPatternChange && (
+        <div className="space-y-1">
+          <div className={editorFieldLabelClassName}>{t('Fill pattern')}</div>
+          <div role="group" aria-label={t('Fill pattern')} data-testid="interior-pattern" className="grid grid-cols-3 gap-1.5">
+            {INTERIOR_PATTERN_CHOICES.map((choice) => (
+              <button
+                key={choice.id}
+                type="button"
+                onClick={() => onInteriorPatternChange(choice.id)}
+                aria-pressed={interiorPattern === choice.id}
+                title={t(choice.help)}
+                className={`${editorSegmentBaseClassName} text-center ${interiorPattern === choice.id ? editorSegmentActiveClassName : editorSegmentIdleClassName}`}
+              >
+                <span className="text-sm font-medium">{t(choice.label)}</span>
+              </button>
+            ))}
+          </div>
+          <p className="text-xs text-ink-muted">{t(INTERIOR_PATTERN_CHOICES.find((choice) => choice.id === interiorPattern)?.help ?? INTERIOR_PATTERN_CHOICES[0]!.help)}</p>
+        </div>
+      )}
       {look === 'solid' && onExactSpacingChange && (
         <label className="flex items-start gap-2 text-sm text-ink-secondary">
           <input type="checkbox" checked={exactSpacing} onChange={(event) => onExactSpacingChange(event.target.checked)} className="mt-0.5 h-3.5 w-3.5 rounded" />

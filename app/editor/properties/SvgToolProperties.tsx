@@ -143,6 +143,8 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
             onEdgeStoneSizeChange={(edgeStoneSize) => dispatch({ type: 'UPDATE_SVG_TOOL', updates: { edgeStoneSize } })}
             exactSpacing={svgTool.exactSpacing}
             onExactSpacingChange={(exactSpacing) => dispatch({ type: 'UPDATE_SVG_TOOL', updates: { exactSpacing } })}
+            interiorPattern={svgTool.interiorPattern}
+            onInteriorPatternChange={(interiorPattern) => dispatch({ type: 'UPDATE_SVG_TOOL', updates: { interiorPattern } })}
             onRowCountChange={(rowCount) => dispatch({ type: 'UPDATE_SVG_TOOL', updates: { contourSettings: { ...svgTool.contourSettings, rowCount } } })}
           />
 

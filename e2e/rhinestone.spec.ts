@@ -244,3 +244,29 @@ test('the keyboard alone gets from the text to the export dialog and back (plan 
   await expect(dialog).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('a big area can be filled in a pattern, the pattern is kept in the design, and Rings is back to the default', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto('/rhinestone/');
+  await page.getByRole('button', { name: 'Artwork', exact: true }).first().click();
+  await page.locator('#artwork-upload-input').setInputFiles('tests/fixtures/artwork/smooch-lips.svg');
+  await expect.poll(() => page.locator('svg circle').count(), { timeout: 30_000 }).toBeGreaterThan(50);
+  await page.getByRole('button', { name: /^Solid/ }).click();
+  await expect(page.getByRole('button', { name: /^Solid/ })).toHaveAttribute('aria-pressed', 'true');
+
+  const picture = async () => (await page.locator('main svg.touch-none circle').evaluateAll((circles) => circles.map((c) => `${c.getAttribute('cx')},${c.getAttribute('cy')}`))).join(';');
+  const rings = await picture();
+  const group = page.getByTestId('interior-pattern');
+  await expect(group.getByRole('button', { name: 'Rings' })).toHaveAttribute('aria-pressed', 'true');
+  for (const name of ['Square', 'Offset rows', 'Diagonal', 'Scatter']) {
+    await group.getByRole('button', { name }).click();
+    await expect(group.getByRole('button', { name })).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(picture, { timeout: 30_000 }).not.toBe(rings);
+  }
+  await group.getByRole('button', { name: 'Rings' }).click();
+  await expect.poll(picture, { timeout: 30_000 }).toBe(rings);
+  // two sizes has its own fill: no pattern choice there
+  await page.getByRole('button', { name: /Two sizes/ }).click();
+  await expect(page.getByTestId('interior-pattern')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

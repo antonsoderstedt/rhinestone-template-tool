@@ -125,6 +125,7 @@ export const DEFAULT_SVG_TOOL_STATE: SvgToolState = {
   layerStoneColours: {},
   showSourceBehind: false,
   exactSpacing: false,
+  interiorPattern: 'rows',
   edgeStoneSize: null,
 };
 

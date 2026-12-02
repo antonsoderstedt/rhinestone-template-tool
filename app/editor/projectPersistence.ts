@@ -205,6 +205,7 @@ export function buildGeneratorStateFromEditorState(state: EditorState): Generato
         imageDetail: state.svgTool.imageDetail,
         imageInvert: state.svgTool.imageInvert,
         exactSpacing: state.svgTool.exactSpacing,
+        interiorPattern: state.svgTool.interiorPattern,
         edgeStoneSize: state.svgTool.edgeStoneSize,
         cleanupEnabled: state.svgTool.cleanupEnabled,
         cleanupSimplify: state.svgTool.cleanupSimplify,

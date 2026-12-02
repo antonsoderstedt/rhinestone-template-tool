@@ -315,5 +315,9 @@ describe('Project format — serializeRhinestoneProject', () => {
     expect((parseRhinestoneProject(state({})).generatorState as { edgeStoneSize?: unknown }).edgeStoneSize).toBeUndefined();
     expect(() => parseRhinestoneProject(state({ edgeStoneSize: 'SS99' }))).toThrow(/edgeStoneSize/);
     expect(() => parseRhinestoneProject(state({ exactSpacing: 'yes' }))).toThrow(/exactSpacing/);
+    // the fill pattern of the inside: a known pattern is kept, an older file has none, an unknown one is refused
+    expect(parseRhinestoneProject(state({ interiorPattern: 'hex' })).generatorState).toMatchObject({ interiorPattern: 'hex' });
+    expect((parseRhinestoneProject(state({})).generatorState as { interiorPattern?: unknown }).interiorPattern).toBeUndefined();
+    expect(() => parseRhinestoneProject(state({ interiorPattern: 'zigzag' }))).toThrow(/interiorPattern/);
   });
 });
