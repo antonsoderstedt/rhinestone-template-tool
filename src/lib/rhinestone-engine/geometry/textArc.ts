@@ -33,15 +33,43 @@ function cloneStraight(polylines: readonly Polyline[]): Polyline[] {
 }
 
 /**
+ * Groups polylines into text lines: polylines whose vertical extents overlap belong to the same line. Returns, for every polyline, the index of
+ * its line (lines numbered from the top). Pure and deterministic.
+ */
+function lineIndexOfEachPolyline(polylines: readonly Polyline[]): number[] {
+  const extents = polylines.map((polyline, index) => {
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const point of polyline.points) {
+      minY = Math.min(minY, point.y);
+      maxY = Math.max(maxY, point.y);
+    }
+    return { index, minY, maxY };
+  });
+  const order = [...extents].sort((a, b) => a.minY - b.minY || a.index - b.index);
+  const lineOf = new Array<number>(polylines.length).fill(0);
+  let line = -1;
+  let lineMaxY = -Infinity;
+  for (const extent of order) {
+    if (line < 0 || extent.minY > lineMaxY) {
+      line += 1;
+      lineMaxY = extent.maxY;
+    } else {
+      lineMaxY = Math.max(lineMaxY, extent.maxY);
+    }
+    lineOf[extent.index] = line;
+  }
+  return lineOf;
+}
+
+/**
  * Bends text polylines along a circular arc.
  *
- * The horizontal extent (bounding box x-range) of all input polylines
- * combined is treated as the baseline the arc is measured across; each
- * point's own y-offset from that baseline is preserved as a radial offset,
- * so stroke thickness survives the warp instead of collapsing onto a single
- * curve. For multi-line text the same treatment is applied per point using
- * one shared arc, which produces concentric stacked arcs across lines —
- * intentional, not a bug.
+ * Every line of text is bent on its own arc, measured across that line's own width: a long line and a short line both sweep the same angle,
+ * so each keeps its length and none is crushed. (One arc shared by all lines made the lower lines of multi-line text collapse into a blob,
+ * because they sat closer to the centre of the circle.) Each point's own y-offset from the line's top is kept as a radial offset, so stroke
+ * thickness survives the warp. Lines stay at their own height: the first line is placed exactly as a single line would be, and lines below it
+ * keep their distance from it at the centre of the text.
  *
  * @throws if curveAmount is not a finite number.
  */
@@ -64,33 +92,39 @@ export function warpPolylinesOnArc(
     return cloneStraight(polylines);
   }
 
-  const minX = Math.min(...allPoints.map((point) => point.x));
-  const maxX = Math.max(...allPoints.map((point) => point.x));
-  const widthMm = maxX - minX;
-
-  if (widthMm <= 0) {
-    return cloneStraight(polylines);
-  }
-
-  const centerX = (minX + maxX) / 2;
+  const lineOf = lineIndexOfEachPolyline(polylines);
+  const lineCount = Math.max(...lineOf) + 1;
+  const globalMinY = Math.min(...allPoints.map((point) => point.y));
   const totalAngleRadians = curveAmount * MAX_BEND_RADIANS;
-  // Signed radius: positive for a dome (curveAmount > 0), negative for a
-  // valley (curveAmount < 0). Carrying the sign through keeps the point
-  // formula below identical for both directions instead of branching.
-  const signedRadiusMm = widthMm / totalAngleRadians;
 
-  const warpPoint = (point: PolylinePoint): PolylinePoint => {
-    const t = (point.x - centerX) / widthMm; // -0.5..0.5 across the text
+  // For each line: its own horizontal extent and how far below the top line it starts.
+  const lines = Array.from({ length: lineCount }, (_, line) => {
+    const points = polylines.flatMap((polyline, i) => (lineOf[i] === line ? polyline.points : []));
+    const xs = points.map((point) => point.x);
+    const minX = Math.min(...xs);
+    const maxX = Math.max(...xs);
+    const minY = Math.min(...points.map((point) => point.y));
+    return { minX, maxX, widthMm: maxX - minX, centerX: (minX + maxX) / 2, dropMm: minY - globalMinY };
+  });
+
+  const warpPoint = (point: PolylinePoint, line: number): PolylinePoint => {
+    const l = lines[line]!;
+    if (l.widthMm <= 0) return { x: point.x, y: point.y };
+    // Signed radius: positive for a dome (curveAmount > 0), negative for a valley (curveAmount < 0). Carrying the sign through keeps the
+    // point formula below identical for both directions instead of branching.
+    const signedRadiusMm = l.widthMm / totalAngleRadians;
+    const t = (point.x - l.centerX) / l.widthMm; // -0.5..0.5 across this line
     const theta = t * totalAngleRadians;
-    const effectiveRadius = signedRadiusMm - point.y;
+    const localY = point.y - l.dropMm;
+    const effectiveRadius = signedRadiusMm - localY;
     return {
-      x: centerX + effectiveRadius * Math.sin(theta),
-      y: signedRadiusMm - effectiveRadius * Math.cos(theta),
+      x: l.centerX + effectiveRadius * Math.sin(theta),
+      y: signedRadiusMm - effectiveRadius * Math.cos(theta) + l.dropMm,
     };
   };
 
-  return polylines.map((polyline) => ({
-    points: polyline.points.map(warpPoint),
+  return polylines.map((polyline, i) => ({
+    points: polyline.points.map((point) => warpPoint(point, lineOf[i]!)),
     closed: polyline.closed,
   }));
 }

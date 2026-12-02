@@ -116,7 +116,7 @@ Legend: size S (a few hours), M (a day), L (several days). `Dep:` = do that firs
 - [x] (2026-12-01) "Download PDF" in the export dialog: `createTrueSizePdf` writes a one-page vector PDF by hand (circles in stone colour, 50 mm check square, title, colour legend), read from the exported SVG. NOT built: per-mat pages. Was: True-size PDF (the export dialog has "Print true size" via an HTML page; make a real PDF with a 50 mm scale square, per-mat pages, colour legend). Keep SVG the primary export.
 
 ### 3.4 Text improvements  — M
-- [ ] Text on a curve (arc/circle) with live preview; multi-line with line spacing UI; font preview grid that shows the user's own text (`TextStyleGallery.tsx` already shows thumbnails of "YOUR": use the real text).
+- [x] (2026-12-02) Checked in the running app: Curve (-1..1), Line spacing and the style gallery with the user's own words already existed. Found and fixed a real bug: with several lines the lower lines collapsed into a blob; each line now bends on its own arc (ADR 0080). Was: Text on a curve (arc/circle) with live preview; multi-line with line spacing UI; font preview grid that shows the user's own text (`TextStyleGallery.tsx` already shows thumbnails of "YOUR": use the real text).
 
 ### 3.5 Starter layouts  — S/M
 - [~] (2026-12-01) Four more starters on the home page (name + number, team + year, left chest, back print) with a placement tag. NOT built: placing them on a garment from the chooser (links to `/garment`). Was: Ready layouts: name + number (jersey), team + year, left chest logo, back print. The editor has `starterDesigns.ts` and "Try: A name / Jersey number…" chips: grow into a chooser with garment placement (links to `/garment`).
