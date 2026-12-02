@@ -476,7 +476,7 @@ export { evenOutSelection } from './editor/evenOutSelection';
 export type { EvenOutStone, EvenOutOptions, EvenOutResult } from './editor/evenOutSelection';
 
 // True-size PDF
-export { createTrueSizePdf, readSvgCircles, PDF_CHECK_SQUARE_MM } from './export/pdfExport';
+export { createTrueSizePdf, readSvgCircles, colourLegendOf, PDF_CHECK_SQUARE_MM } from './export/pdfExport';
 
 // Fill the gaps inside a selection
 export { fillGapsInSelection } from './editor/fillGaps';
