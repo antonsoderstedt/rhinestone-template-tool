@@ -2295,5 +2295,6 @@
   "Zoom": "Zoom",
   "Rulers on": "Linjaler på",
   "Fill the gaps in the selection": "Fyll luckorna i markeringen",
-  "Adds a stone in every hole inside the selection. Nothing is added outside it.": "Lägger en sten i varje lucka inuti markeringen. Inget läggs utanför den."
+  "Adds a stone in every hole inside the selection. Nothing is added outside it.": "Lägger en sten i varje lucka inuti markeringen. Inget läggs utanför den.",
+  "Stone colours in this file": "Stenfärger i filen"
 }

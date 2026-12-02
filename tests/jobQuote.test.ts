@@ -73,3 +73,19 @@ describe('what a job costs and takes (plan 2.3)', () => {
     expect(a).toEqual(b);
   });
 });
+
+describe('stones per colour in the quote', () => {
+  const stones = [
+    { stoneSize: 'SS10' as const, colour: '#ffffff' },
+    { stoneSize: 'SS10' as const, colour: '#FFFFFF' },
+    { stoneSize: 'SS10' as const, colour: '#111111' },
+    { stoneSize: 'SS10' as const },
+  ];
+  it('counts the stones of the whole job per colour, most first, colours case-insensitive', () => {
+    const quote = createJobQuote(stones, { widthMm: 50, heightMm: 20 }, { ...DEFAULT_JOB_QUOTE_SETTINGS, copies: 5 });
+    expect(quote.colours).toEqual([{ colour: '#ffffff', stonesInJob: 10 }, { colour: '#111111', stonesInJob: 5 }]);
+  });
+  it('has no colour lines when no stone has a colour', () => {
+    expect(createJobQuote([{ stoneSize: 'SS10' as const }], { widthMm: 10, heightMm: 10 }, DEFAULT_JOB_QUOTE_SETTINGS).colours).toEqual([]);
+  });
+});
