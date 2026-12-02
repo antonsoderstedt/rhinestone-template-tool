@@ -948,3 +948,7 @@ the file into colour layers and the template is cut as one.
 `createDxfExport` and `createEpsExport` (`export/vectorExport.ts`) write the template's stones as circles: DXF `CIRCLE` entities
 (units mm, layer `STONES`) and PostScript arcs. y is flipped, stones are ordered by y, x, id, and the origin is the bottom-left
 of the (optionally padded) design. See ADR 0025.
+
+### Straighten the rows (`snapSelectionToRows`)
+
+The selected stones are grouped into rows by height (a stone joins the row above when it is within `rowToleranceMm`, default 35% of the median nearest-neighbour distance, of that row's last stone). Every stone of a row moves to the row's average height; only y changes. Unselected stones never move. A stone whose move would bring it closer to another stone than the floor (or than the pair was) stays put. Pure and deterministic.
