@@ -76,6 +76,8 @@ function getUploadRejectionMessage(code: ReturnType<typeof validateAssetUpload>[
       return 'no supported shapes';
     case 'file_too_large':
       return 'file too large';
+    case 'unsafe_content':
+      return 'unsafe content (an embedded picture, script or outside link)';
     default:
       return 'upload failed';
   }

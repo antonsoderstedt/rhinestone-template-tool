@@ -288,6 +288,19 @@ function declaredProperties(node: SvgNode, rules: readonly StyleRule[]): Record<
   return out;
 }
 
+/** Things a file can ask for that the importer does not draw. Each one is said once, in plain words, so a file from Illustrator or Canva does not silently change. */
+function noteIgnoredFeatures(node: SvgNode, declared: Record<string, string>, warnings: Set<string>): void {
+  const has = (name: string) => {
+    const value = declared[name] ?? node.attrs[name];
+    return value !== undefined && value.trim() !== '' && value.trim() !== 'none';
+  };
+  if (has('clip-path')) warnings.add('A clipping path was ignored: the shape is used whole, not cut to the clip. Expand or crop it in your drawing program first.');
+  if (has('mask')) warnings.add('A mask was ignored: the shape is used whole. Expand the mask in your drawing program first.');
+  if (has('filter')) warnings.add('A filter (blur, shadow or similar) was ignored.');
+  if (has('marker') || has('marker-start') || has('marker-mid') || has('marker-end')) warnings.add('Line markers (arrowheads) were ignored.');
+  if (has('stroke-dasharray')) warnings.add('A dashed line is treated as a solid line.');
+}
+
 function computeStyle(parent: Style, declared: Record<string, string>, warnings: Set<string>): { style: Style; display: boolean } {
   const style: Style = { ...parent };
   if (declared.fill !== undefined) {
@@ -763,6 +776,7 @@ export function importSvgArtwork(svgText: string, options: SvgImportOptions = {}
 
     const own = parseTransform(node.attrs.transform, warnings);
     const declared = declaredProperties(node, rules);
+    noteIgnoredFeatures(node, declared, warnings);
     const { style, display } = computeStyle(parentStyle, declared, warnings);
     if (!display) return;
     const m = isRoot ? matrix : multiply(matrix, own);

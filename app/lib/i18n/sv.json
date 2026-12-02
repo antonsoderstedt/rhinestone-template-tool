@@ -2302,5 +2302,11 @@
   "Nothing to change: no stones moved or were added.": "Inget att ändra: inga stenar flyttades eller lades till.",
   "Locked: it cannot be moved or changed. Click to unlock.": "Låst: den kan inte flyttas eller ändras. Klicka för att låsa upp.",
   "Lock this part so it cannot be moved or changed by mistake.": "Lås delen så att den inte flyttas eller ändras av misstag.",
-  "Locked: it cannot be moved or changed. Click the lock to unlock.": "Låst: den kan inte flyttas eller ändras. Klicka på låset för att låsa upp."
+  "Locked: it cannot be moved or changed. Click the lock to unlock.": "Låst: den kan inte flyttas eller ändras. Klicka på låset för att låsa upp.",
+  "Left out or changed in your file": "Utelämnat eller ändrat i din fil",
+  "A clipping path was ignored: the shape is used whole, not cut to the clip. Expand or crop it in your drawing program first.": "En beskärningsmask ignorerades: formen används hel, inte klippt. Expandera eller beskär den i ditt ritprogram först.",
+  "A mask was ignored: the shape is used whole. Expand the mask in your drawing program first.": "En mask ignorerades: formen används hel. Expandera masken i ditt ritprogram först.",
+  "A filter (blur, shadow or similar) was ignored.": "Ett filter (oskärpa, skugga eller liknande) ignorerades.",
+  "Line markers (arrowheads) were ignored.": "Linjemarkörer (pilspetsar) ignorerades.",
+  "A dashed line is treated as a solid line.": "En streckad linje behandlas som en hel linje."
 }

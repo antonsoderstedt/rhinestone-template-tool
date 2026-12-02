@@ -213,11 +213,14 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
           )}
 
           {artworkInfo && artworkInfo.warnings.length > 0 && (
-            <ul className="space-y-1 text-xs text-ink-muted" aria-label={t('Notes about this file')}>
-              {artworkInfo.warnings.slice(0, 4).map((warning) => (
-                <li key={warning}>{warning}</li>
-              ))}
-            </ul>
+            <details open={artworkInfo.warnings.length <= 3} className="text-xs text-ink-muted" data-testid="import-report">
+              <summary className="cursor-pointer font-medium text-ink-secondary">{t('Left out or changed in your file')} ({artworkInfo.warnings.length})</summary>
+              <ul className="mt-1 space-y-1" aria-label={t('Notes about this file')}>
+                {artworkInfo.warnings.map((warning) => (
+                  <li key={warning}>{warning}</li>
+                ))}
+              </ul>
+            </details>
           )}
 
           {/* Density */}

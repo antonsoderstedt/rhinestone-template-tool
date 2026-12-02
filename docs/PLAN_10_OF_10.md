@@ -137,7 +137,7 @@ Legend: size S (a few hours), M (a day), L (several days). `Dep:` = do that firs
 - [ ] **Pattern fills for big areas:** hexagon, square, diagonal, random variation (seeded), star/snow/stripe motifs (`sheet/repeatableSheet.ts` has grid/hex/diagonal/scatter; expose in the artwork tool for large shapes).
 - [ ] **Per-size test patch:** a patch for each stone size in a mixed design (today `app/editor/testPatch.ts` uses the size with most stones).
 - [ ] **More export formats:** direct Cricut-friendly package (SVG already works), PDF (3.3), keep DXF/EPS.
-- [ ] **Import from Illustrator/Canva** with a clear error report for unsupported SVG features (`svg/svgImport.ts` returns warnings: show them).
+- [x] (2026-12-02) **Import from Illustrator/Canva** with a clear error report: the SVG tool lists every note (was: the first four) under "Left out or changed in your file"; the importer now also says when a clip, mask, filter, marker or dash is not drawn; a refused file names why ("an embedded picture", "a script") and what to do; text not converted to outlines keeps its reason. Checked in the browser with a Canva-style file (refused, with the way out) and an Illustrator-style one (report of 2).
 - [ ] **Contextual hints:** "stones very near the edge: use smaller stones?", "design 3 mm too wide for the mat: fit?" (builds on 2.2).
 - [ ] **Browser coverage in CI:** Firefox and WebKit projects in `playwright.config.ts` (CI installs Playwright browsers; watch run time).
 - [ ] **Automated 3D tests** for Papercraft (headless Chromium with swiftshader is already configured for CI).
