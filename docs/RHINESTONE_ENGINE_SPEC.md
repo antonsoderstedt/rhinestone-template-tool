@@ -924,6 +924,10 @@ row down the middle of parts thinner than a stone (found from a contour 1.5 cell
 ridge); stones may reach a little past the edge. Deterministic, same spacing rule as artwork.
 
 
+## Selection tools (`editor/`)
+
+Pure, deterministic, millimetres. `mirrorSelection` / `rotateSelection` move the selection rigidly around its own bounding-box middle and refuse (stones unchanged, with a reason) if a moved stone would overlap an unselected stone or leave a given page. `evenOutSelection` pushes selected stones that are closer than the pitch apart (unselected stones stay put, at most 40% of the pitch of movement, the collision floor never broken). `fillGapsInSelection` adds a stone where the nearest stone is at least 85% of a pitch away and stones are found in at least five of six directions within two pitches (an enclosed hole, not open space); deepest first, copying the nearest selected stone's size, never closer than the floor, at most 500 per run.
+
 ## Stone colours (artwork)
 
 `createArtworkTemplate` option `layerStoneColours` (artwork colour -> `#rrggbb`) sets `metadata.stoneColour` on the stones of
