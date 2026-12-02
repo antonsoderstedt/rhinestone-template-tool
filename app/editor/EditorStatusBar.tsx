@@ -111,7 +111,7 @@ export default function EditorStatusBar({
           <span>{autosaveLabel}</span>
         </span>
         {activeLibraryName && (
-          <span className="max-lg:hidden">Saved in My Designs: <span className="font-medium text-[var(--studio-ink-secondary)]">{activeLibraryName}</span></span>
+          <span className="max-lg:hidden">{t('Saved in My Designs')}: <span className="font-medium text-[var(--studio-ink-secondary)]">{activeLibraryName}</span></span>
         )}
         {onShowVersions && (
           <button type="button" onClick={onShowVersions} className="underline-offset-2 hover:text-[var(--studio-ink)] hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400">
@@ -125,12 +125,12 @@ export default function EditorStatusBar({
             {t('Report a problem')}
           </button>
         )}
-        <span className="max-lg:hidden">Zoom: <span className="font-mono text-[var(--studio-ink-secondary)]">{Math.round(canvas.zoom * 100)}%</span></span>
+        <span className="max-lg:hidden">{t('Zoom')}: <span className="font-mono text-[var(--studio-ink-secondary)]">{Math.round(canvas.zoom * 100)}%</span></span>
         {canvas.showGrid && (
           <span className="text-[var(--studio-ink-muted)] max-lg:hidden">{t('Grid')}: {formatLength(canvas.gridSizeMm, unit)}</span>
         )}
         {canvas.showRulers && (
-          <span className="text-[var(--studio-ink-muted)] max-lg:hidden">Rulers on</span>
+          <span className="text-[var(--studio-ink-muted)] max-lg:hidden">{t('Rulers on')}</span>
         )}
       </div>
     </footer>
