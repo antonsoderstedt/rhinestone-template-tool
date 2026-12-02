@@ -1693,6 +1693,7 @@ export default function EditorShell() {
               <MoreFormatsPanel
                 template={effectiveTemplate}
                 paddingMm={state.paddingMm}
+                svgOptions={svgOptions}
                 filenameBase={filenameBase}
                 downloadAllowed={gate.downloadAllowed}
                 uncalibrated={gate.uncalibrated}

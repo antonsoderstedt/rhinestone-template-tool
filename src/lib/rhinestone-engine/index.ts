@@ -56,6 +56,8 @@ export { roundMm } from './geometry/rounding';
 // SVG export
 export { createBasicSvgExport } from './export/svgExport';
 export { createDxfExport, createEpsExport } from './export/vectorExport';
+export { createZip, crc32 } from './export/zipStore';
+export type { ZipEntry } from './export/zipStore';
 export type { VectorExportOptions } from './export/vectorExport';
 
 // Raster artwork / SVG alphabet generation
