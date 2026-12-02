@@ -195,3 +195,19 @@ describe('the owner’s real logos', () => {
     expect(r.shapes[0]!.fill).toBe('#000000');
   });
 });
+
+describe('what the importer says it left out (plan phase 4: import report)', () => {
+  const body = (inner: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100mm" height="100mm">${inner}</svg>`;
+  it('says so when a clip, a mask, a filter, markers or dashes are not drawn', () => {
+    const r = importSvgArtwork(body(`<defs><clipPath id="c"><rect width="50" height="50"/></clipPath><mask id="m"><rect width="9" height="9"/></mask><filter id="f"><feGaussianBlur stdDeviation="2"/></filter></defs>
+      <rect width="80" height="80" clip-path="url(#c)"/><circle cx="50" cy="50" r="20" mask="url(#m)" style="filter:url(#f)"/><path d="M0 0 L50 50" stroke="black" stroke-dasharray="4 2" marker-end="url(#c)"/>`));
+    expect(r.shapes.length).toBe(3);
+    const text = r.warnings.join(' | ');
+    for (const word of ['clipping path', 'mask', 'filter', 'markers', 'dashed']) expect(text, word).toContain(word);
+  });
+  it('says nothing for a plain file, and each note once', () => {
+    expect(importSvgArtwork(body('<rect width="10" height="10"/>')).warnings).toEqual([]);
+    const many = importSvgArtwork(body(`<defs><clipPath id="c"><rect width="5" height="5"/></clipPath></defs>${'<rect width="10" height="10" clip-path="url(#c)"/>'.repeat(5)}`));
+    expect(many.warnings.filter((w) => w.includes('clipping path'))).toHaveLength(1);
+  });
+});
