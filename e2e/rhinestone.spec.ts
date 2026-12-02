@@ -218,3 +218,31 @@ test('a coloured design gets an order list by size and colour that adds up to th
   expect(sum).toBe(Number(shown?.match(/(\d[\d,]*) stones/)?.[1]?.replace(/,/g, '')));
   expect(errors).toEqual([]);
 });
+
+test('the keyboard alone gets from the text to the export dialog and back (plan 3.8)', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto('/rhinestone/');
+  const text = page.locator('textarea').first();
+  await text.fill('KEYS');
+  await expect.poll(() => page.locator('svg circle').count(), { timeout: 30_000 }).toBeGreaterThan(20);
+
+  // Tab forward from the text until the Export button has focus (every step must show where the focus is)
+  await text.focus();
+  let reached = false;
+  for (let i = 0; i < 120 && !reached; i++) {
+    await page.keyboard.press('Tab');
+    reached = await page.evaluate(() => {
+      const el = document.activeElement as HTMLElement | null;
+      return !!el && /^export$/i.test((el.getAttribute('aria-label') ?? el.textContent ?? '').trim());
+    });
+  }
+  expect(reached, 'Export is reachable with Tab').toBe(true);
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  // focus is inside the dialog, and Escape closes it
+  expect(await page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]'))).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
