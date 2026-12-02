@@ -75,10 +75,10 @@ test('the finished model is drawn in 3D, the flat parts and the pages follow, an
   await page.getByRole('button', { name: '3D model', exact: true }).click();
   const model = page.locator('canvas').first();
   await expect(model).toBeVisible();
-  const box = (await model.boundingBox())!;
-  expect(box.width).toBeGreaterThan(200);
-  expect(box.height).toBeGreaterThan(200);
-  expect(await coloursIn(page, model)).toBeGreaterThan(3);
+  // the canvas gets its size a moment after it appears: wait for it instead of measuring at once
+  await expect.poll(async () => (await model.boundingBox())?.width ?? 0).toBeGreaterThan(200);
+  await expect.poll(async () => (await model.boundingBox())?.height ?? 0).toBeGreaterThan(200);
+  await expect.poll(() => coloursIn(page, model)).toBeGreaterThan(3);
 
   // The flat parts and the pages are drawn too (vector views: shapes in an svg).
   await page.getByRole('button', { name: 'Pattern', exact: true }).click();
