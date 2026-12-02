@@ -477,3 +477,7 @@ export type { EvenOutStone, EvenOutOptions, EvenOutResult } from './editor/evenO
 
 // True-size PDF
 export { createTrueSizePdf, readSvgCircles, PDF_CHECK_SQUARE_MM } from './export/pdfExport';
+
+// Fill the gaps inside a selection
+export { fillGapsInSelection } from './editor/fillGaps';
+export type { GapStone, FillGapsOptions, FillGapsResult } from './editor/fillGaps';

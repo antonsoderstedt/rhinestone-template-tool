@@ -2293,5 +2293,7 @@
   "Not done: the stones would land outside the page.": "Inte gjort: stenarna skulle hamna utanför sidan.",
   "Saved in My Designs": "Sparad i Mina designer",
   "Zoom": "Zoom",
-  "Rulers on": "Linjaler på"
+  "Rulers on": "Linjaler på",
+  "Fill the gaps in the selection": "Fyll luckorna i markeringen",
+  "Adds a stone in every hole inside the selection. Nothing is added outside it.": "Lägger en sten i varje lucka inuti markeringen. Inget läggs utanför den."
 }
