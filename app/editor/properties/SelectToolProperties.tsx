@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { CopyPlus, DiamondMinus, Hand, MoveHorizontal, MoveVertical, ScanSearch } from 'lucide-react';
-import { getRecommendedCenterDistance, getStoneSizeProfile, evenOutSelection, fillGapsInSelection, mirrorSelection, rotateSelection, type SelectionTransformResult } from '@/src/lib/rhinestone-engine/index';
+import { getRecommendedCenterDistance, getStoneSizeProfile, evenOutSelection, fillGapsInSelection, snapSelectionToRows, mirrorSelection, rotateSelection, type SelectionTransformResult } from '@/src/lib/rhinestone-engine/index';
 import StoneColourPicker from '../controls/StoneColourPicker';
 import { selectedColourOf } from '../stoneColours';
 import StoneProfileControl from '../controls/StoneProfileControl';
@@ -24,7 +24,7 @@ export function SelectToolProperties({ state, dispatch }: ToolPropertiesProps) {
       setTransformNote(
         result.reason === 'would-collide' ? t('Not done: the stones would land on other stones.')
           : result.reason === 'outside-page' ? t('Not done: the stones would land outside the page.')
-          : result.reason === 'no-change' ? t('Nothing to even out: the stones already have room.')
+          : result.reason === 'no-change' ? t('Nothing to change: no stones moved or were added.')
             : t('Select some stones first.'),
       );
       return;
@@ -327,6 +327,10 @@ export function SelectToolProperties({ state, dispatch }: ToolPropertiesProps) {
             const r = evenOutSelection(stones, ids);
             return { stones: r.stones, changed: r.moved > 0, reason: r.moved > 0 ? null : 'no-change' };
           })} className="w-full rounded-lg border border-border bg-surface-sunken px-3 py-2 text-xs text-ink transition hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-40" title={t('Pushes crowded stones in the selection apart. Other stones stay put.')}>{t('Even out the selection')}</button>
+          <button type="button" disabled={selectedCount < 2} onClick={() => runTransform((stones, ids) => {
+            const r = snapSelectionToRows(stones, ids);
+            return { stones: r.stones, changed: r.moved > 0, reason: r.moved > 0 ? null : 'no-change' };
+          })} className="w-full rounded-lg border border-border bg-surface-sunken px-3 py-2 text-xs text-ink transition hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-40" title={t('Moves the stones of each row to the same height. Only the height changes.')}>{t('Straighten the rows')}</button>
           <button type="button" disabled={selectedCount < 3} onClick={() => runTransform((stones, ids) => {
             const r = fillGapsInSelection(stones, ids);
             return { stones: r.stones, changed: r.added.length > 0, reason: r.added.length > 0 ? null : 'no-change' };
