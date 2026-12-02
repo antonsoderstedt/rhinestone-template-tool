@@ -1,6 +1,12 @@
 import { expect, test } from './fixtures';
 import { watchErrors } from './helpers';
 
+// The 3D views need WebGL. Chromium gets it from the swiftshader flag in the config; headless Firefox on the CI machine has none, so these tests are Chromium and
+// WebKit only (the cross-browser run found it: the canvas is never created there).
+test.beforeEach(({ browserName }) => {
+  test.skip(browserName === 'firefox', 'headless Firefox in CI has no WebGL');
+});
+
 test('the Build view draws the parts in 3D and its canvas is drawn', async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto('/papercraft/');
