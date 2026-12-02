@@ -1,6 +1,5 @@
 /** The Lighthouse budget check (plan 3.8): a report inside the budget passes, a worse one is named, a missing number fails. */
 import { describe, expect, it } from 'vitest';
-// @ts-expect-error plain .mjs script without types
 import { BUDGET, checkReport } from '../scripts/lighthouse-check.mjs';
 
 const good = {
