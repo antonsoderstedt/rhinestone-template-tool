@@ -2299,5 +2299,8 @@
   "Stone colours in this file": "Stenfärger i filen",
   "Moves the stones of each row to the same height. Only the height changes.": "Flyttar stenarna i varje rad till samma höjd. Bara höjden ändras.",
   "Straighten the rows": "Räta ut raderna",
-  "Nothing to change: no stones moved or were added.": "Inget att ändra: inga stenar flyttades eller lades till."
+  "Nothing to change: no stones moved or were added.": "Inget att ändra: inga stenar flyttades eller lades till.",
+  "Locked: it cannot be moved or changed. Click to unlock.": "Låst: den kan inte flyttas eller ändras. Klicka för att låsa upp.",
+  "Lock this part so it cannot be moved or changed by mistake.": "Lås delen så att den inte flyttas eller ändras av misstag.",
+  "Locked: it cannot be moved or changed. Click the lock to unlock.": "Låst: den kan inte flyttas eller ändras. Klicka på låset för att låsa upp."
 }

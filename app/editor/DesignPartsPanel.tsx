@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { AlignHorizontalJustifyCenter, AlignHorizontalJustifyEnd, AlignHorizontalJustifyStart, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, Copy, FlipHorizontal2, FlipVertical2, Plus, Redo2, RotateCw, Trash2, Undo2 } from 'lucide-react';
+import { AlignHorizontalJustifyCenter, AlignHorizontalJustifyEnd, AlignHorizontalJustifyStart, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, Copy, Lock, LockOpen, FlipHorizontal2, FlipVertical2, Plus, Redo2, RotateCw, Trash2, Undo2 } from 'lucide-react';
 import type { Stone } from '@/src/lib/rhinestone-engine/index';
 import type { EditorAction, EditorState } from './EditorState';
 import { boundsOfStones, nextPartId, offsetBelow, partsStones, translateStones } from './designParts';
@@ -9,12 +9,12 @@ import NumericInput from './controls/NumericInput';
 
 import { useT } from '../lib/i18n';
 /** Turn by any angle, spread out, and take back to edit: the less common things to do with a part. */
-function PartExtras({ partId, partName, canEdit, dispatch }: { partId: string; partName: string; canEdit: boolean; dispatch: React.Dispatch<EditorAction> }) {
+function PartExtras({ partId, partName, canEdit, locked, dispatch }: { partId: string; partName: string; canEdit: boolean; locked: boolean; dispatch: React.Dispatch<EditorAction> }) {
   const t = useT();
   const [degrees, setDegrees] = useState<number | ''>(15);
   const [percent, setPercent] = useState<number | ''>(120);
-  const turn = typeof degrees === 'number' && Number.isFinite(degrees) && degrees % 360 !== 0;
-  const spread = typeof percent === 'number' && percent > 100;
+  const turn = !locked && typeof degrees === 'number' && Number.isFinite(degrees) && degrees % 360 !== 0;
+  const spread = !locked && typeof percent === 'number' && percent > 100;
   return (
     <div className="space-y-2 rounded-md border border-dashed border-[var(--studio-border)] p-2">
       <div className="flex items-end gap-2">
@@ -133,51 +133,63 @@ export default function DesignPartsPanel({ state, dispatch }: { state: EditorSta
                   />
                   <button
                     type="button"
+                    onClick={() => dispatch({ type: 'UPDATE_PART', id: part.id, updates: { locked: !part.locked } })}
+                    aria-label={part.locked ? `Unlock ${part.name}` : `Lock ${part.name}`}
+                    aria-pressed={part.locked === true}
+                    title={part.locked ? t('Locked: it cannot be moved or changed. Click to unlock.') : t('Lock this part so it cannot be moved or changed by mistake.')}
+                    className="rounded-md p-1.5 text-[var(--studio-ink-muted)] hover:bg-[var(--studio-hover-overlay)] hover:text-[var(--studio-ink)] focus:outline-none focus:ring-2 focus:ring-violet-400"
+                  >
+                    {part.locked ? <Lock className="h-4 w-4" aria-hidden="true" /> : <LockOpen className="h-4 w-4" aria-hidden="true" />}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={part.locked === true}
                     onClick={() => dispatch({ type: 'REMOVE_PART', id: part.id })}
                     aria-label={`Remove ${part.name}`}
-                    className="rounded-md p-1.5 text-[var(--studio-ink-muted)] hover:bg-[var(--studio-hover-overlay)] hover:text-[var(--studio-ink)] focus:outline-none focus:ring-2 focus:ring-violet-400"
+                    className="rounded-md p-1.5 text-[var(--studio-ink-muted)] hover:bg-[var(--studio-hover-overlay)] hover:text-[var(--studio-ink)] focus:outline-none focus:ring-2 focus:ring-violet-400 disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <Trash2 className="h-4 w-4" aria-hidden="true" />
                   </button>
                 </div>
                 <div className="flex items-center gap-1">
                   <p className="mr-auto text-xs text-[var(--studio-ink-muted)]">{part.stones.length} stones</p>
-                  <IconButton label={`Align ${part.name} to the left edge`} onClick={() => dispatch({ type: 'ALIGN_PART', id: part.id, align: 'left' })}>
+                  <IconButton disabled={part.locked === true} label={`Align ${part.name} to the left edge`} onClick={() => dispatch({ type: 'ALIGN_PART', id: part.id, align: 'left' })}>
                     <AlignHorizontalJustifyStart className="h-4 w-4" aria-hidden="true" />
                   </IconButton>
-                  <IconButton label={`Centre ${part.name}`} onClick={() => dispatch({ type: 'ALIGN_PART', id: part.id, align: 'center' })}>
+                  <IconButton disabled={part.locked === true} label={`Centre ${part.name}`} onClick={() => dispatch({ type: 'ALIGN_PART', id: part.id, align: 'center' })}>
                     <AlignHorizontalJustifyCenter className="h-4 w-4" aria-hidden="true" />
                   </IconButton>
-                  <IconButton label={`Align ${part.name} to the right edge`} onClick={() => dispatch({ type: 'ALIGN_PART', id: part.id, align: 'right' })}>
+                  <IconButton disabled={part.locked === true} label={`Align ${part.name} to the right edge`} onClick={() => dispatch({ type: 'ALIGN_PART', id: part.id, align: 'right' })}>
                     <AlignHorizontalJustifyEnd className="h-4 w-4" aria-hidden="true" />
                   </IconButton>
-                  <IconButton label={`Align ${part.name} to the top edge`} onClick={() => dispatch({ type: 'ALIGN_PART', id: part.id, align: 'top' })}>
+                  <IconButton disabled={part.locked === true} label={`Align ${part.name} to the top edge`} onClick={() => dispatch({ type: 'ALIGN_PART', id: part.id, align: 'top' })}>
                     <AlignVerticalJustifyStart className="h-4 w-4" aria-hidden="true" />
                   </IconButton>
-                  <IconButton label={`Centre ${part.name} vertically`} onClick={() => dispatch({ type: 'ALIGN_PART', id: part.id, align: 'middle' })}>
+                  <IconButton disabled={part.locked === true} label={`Centre ${part.name} vertically`} onClick={() => dispatch({ type: 'ALIGN_PART', id: part.id, align: 'middle' })}>
                     <AlignVerticalJustifyCenter className="h-4 w-4" aria-hidden="true" />
                   </IconButton>
-                  <IconButton label={`Align ${part.name} to the bottom edge`} onClick={() => dispatch({ type: 'ALIGN_PART', id: part.id, align: 'bottom' })}>
+                  <IconButton disabled={part.locked === true} label={`Align ${part.name} to the bottom edge`} onClick={() => dispatch({ type: 'ALIGN_PART', id: part.id, align: 'bottom' })}>
                     <AlignVerticalJustifyEnd className="h-4 w-4" aria-hidden="true" />
                   </IconButton>
-                  <IconButton label={`Rotate ${part.name} a quarter turn`} onClick={() => dispatch({ type: 'TRANSFORM_PART', id: part.id, op: 'rotate-cw' })}>
+                  <IconButton disabled={part.locked === true} label={`Rotate ${part.name} a quarter turn`} onClick={() => dispatch({ type: 'TRANSFORM_PART', id: part.id, op: 'rotate-cw' })}>
                     <RotateCw className="h-4 w-4" aria-hidden="true" />
                   </IconButton>
-                  <IconButton label={`Flip ${part.name} left to right`} onClick={() => dispatch({ type: 'TRANSFORM_PART', id: part.id, op: 'flip-horizontal' })}>
+                  <IconButton disabled={part.locked === true} label={`Flip ${part.name} left to right`} onClick={() => dispatch({ type: 'TRANSFORM_PART', id: part.id, op: 'flip-horizontal' })}>
                     <FlipHorizontal2 className="h-4 w-4" aria-hidden="true" />
                   </IconButton>
-                  <IconButton label={`Flip ${part.name} top to bottom`} onClick={() => dispatch({ type: 'TRANSFORM_PART', id: part.id, op: 'flip-vertical' })}>
+                  <IconButton disabled={part.locked === true} label={`Flip ${part.name} top to bottom`} onClick={() => dispatch({ type: 'TRANSFORM_PART', id: part.id, op: 'flip-vertical' })}>
                     <FlipVertical2 className="h-4 w-4" aria-hidden="true" />
                   </IconButton>
                   <IconButton label={`Duplicate ${part.name}`} onClick={() => dispatch({ type: 'DUPLICATE_PART', id: part.id })}>
                     <Copy className="h-4 w-4" aria-hidden="true" />
                   </IconButton>
                 </div>
+                {part.locked && <p className="text-xs text-[var(--studio-ink-muted)]">{t('Locked: it cannot be moved or changed. Click the lock to unlock.')}</p>}
                 <div className="grid grid-cols-2 gap-2">
-                  <NumericInput label={t('Move right')} value={part.offsetX} unit="mm" step={0.5} onChange={(value) => typeof value === 'number' && dispatch({ type: 'UPDATE_PART', id: part.id, updates: { offsetX: value } })} />
-                  <NumericInput label={t('Move down')} value={part.offsetY} unit="mm" step={0.5} onChange={(value) => typeof value === 'number' && dispatch({ type: 'UPDATE_PART', id: part.id, updates: { offsetY: value } })} />
+                  <NumericInput disabled={part.locked === true} label={t('Move right')} value={part.offsetX} unit="mm" step={0.5} onChange={(value) => typeof value === 'number' && dispatch({ type: 'UPDATE_PART', id: part.id, updates: { offsetX: value } })} />
+                  <NumericInput disabled={part.locked === true} label={t('Move down')} value={part.offsetY} unit="mm" step={0.5} onChange={(value) => typeof value === 'number' && dispatch({ type: 'UPDATE_PART', id: part.id, updates: { offsetY: value } })} />
                 </div>
-                <PartExtras partId={part.id} partName={part.name} canEdit={working.length === 0} dispatch={dispatch} />
+                <PartExtras partId={part.id} partName={part.name} canEdit={working.length === 0 && part.locked !== true} locked={part.locked === true} dispatch={dispatch} />
               </li>
             ))}
           </ul>

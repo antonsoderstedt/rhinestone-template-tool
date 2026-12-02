@@ -314,7 +314,7 @@ export type EditorAction =
   | { type: 'SET_TEMPLATE'; template: RhinestoneTemplate | null }
   | { type: 'ADD_PART'; part: DesignPart }
   | { type: 'REMOVE_PART'; id: string }
-  | { type: 'UPDATE_PART'; id: string; updates: Partial<Pick<DesignPart, 'name' | 'offsetX' | 'offsetY'>> }
+  | { type: 'UPDATE_PART'; id: string; updates: Partial<Pick<DesignPart, 'name' | 'offsetX' | 'offsetY' | 'locked'>> }
   | { type: 'SET_WORKING_OFFSET'; x: number; y: number }
   | { type: 'SET_PARTS'; parts: DesignPart[]; workingOffset: { x: number; y: number } }
   | { type: 'TRANSFORM_PART'; id: string; op: PartTransform }

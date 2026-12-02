@@ -16,6 +16,8 @@ export interface DesignPart {
   /** Where the part is: the stones' own coordinates plus this offset. */
   offsetX: number;
   offsetY: number;
+  /** A locked part cannot be moved, turned, flipped, aligned, spread, taken back to edit or removed until it is unlocked. */
+  locked?: boolean;
   /** The part's stones as they were when it was added (before the offset). */
   stones: Stone[];
 }

@@ -12,6 +12,9 @@ export * from './editorState/normalize';
 const PARTS_HISTORY_LIMIT = 50;
 
 /** New parts with the old ones kept for undo. The same `key` twice in a row (typing a position) is one step. */
+/** A locked part is left exactly as it is by every action that would change its stones or place. */
+const isLockedPart = (state: EditorState, id: string) => state.parts.some((part) => part.id === id && part.locked === true);
+
 function withPartsHistory(state: EditorState, parts: DesignPart[], key: string | null): EditorState {
   const { past, lastKey } = state.partsHistory;
   const merge = key !== null && key === lastKey;
@@ -110,10 +113,16 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       return withPartsHistory(state, [...state.parts, action.part], null);
 
     case 'REMOVE_PART':
+      if (isLockedPart(state, action.id)) return state;
       return withPartsHistory(state, state.parts.filter((part) => part.id !== action.id), null);
 
     case 'UPDATE_PART': {
       const moving = action.updates.offsetX !== undefined || action.updates.offsetY !== undefined;
+      if (moving && isLockedPart(state, action.id)) return state;
+      // Locking and unlocking is one undo step of its own.
+      if (action.updates.locked !== undefined) {
+        return withPartsHistory(state, state.parts.map((part) => (part.id === action.id ? { ...part, ...action.updates } : part)), null);
+      }
       const parts = state.parts.map((part) => (part.id === action.id ? { ...part, ...action.updates } : part));
       // Renaming is not worth an undo step; typing a position is one step, not one per key.
       if (!moving) return { ...state, parts };
@@ -121,6 +130,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     }
 
     case 'TRANSFORM_PART':
+      if (isLockedPart(state, action.id)) return state;
       return withPartsHistory(
         state,
         state.parts.map((part) => (part.id === action.id ? { ...part, stones: transformStones(part.stones, action.op) } : part)),
@@ -137,6 +147,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         ...source,
         id: nextPartId(state.parts),
         name: `${source.name} copy`,
+        locked: false,
         offsetX: below.x,
         offsetY: below.y,
         stones: source.stones.map((stone) => ({ ...stone, center: { ...stone.center } })),
@@ -150,7 +161,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
 
     case 'ALIGN_PART': {
       const target = state.parts.find((part) => part.id === action.id);
-      if (!target) return state;
+      if (!target || target.locked) return state;
       const workingStones = state.editableTemplate.isEditable ? state.editableTemplate.stones : state.template?.stones ?? [];
       const others = boundsOfStones([...workingStones, ...partsStones(state.parts.filter((part) => part.id !== action.id))]);
       const own = boundsOfStones(partsStones([target]));
@@ -175,6 +186,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     }
 
     case 'TURN_PART_BY':
+      if (isLockedPart(state, action.id)) return state;
       if (!Number.isFinite(action.degrees) || action.degrees % 360 === 0) return state;
       return withPartsHistory(
         state,
@@ -183,6 +195,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       );
 
     case 'SPREAD_PART':
+      if (isLockedPart(state, action.id)) return state;
       if (!Number.isFinite(action.factor) || action.factor <= 1) return state;
       return withPartsHistory(
         state,
@@ -192,7 +205,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
 
     case 'EDIT_PART': {
       const part = state.parts.find((candidate) => candidate.id === action.id);
-      if (!part) return state;
+      if (!part || part.locked) return state;
       const working = state.editableTemplate.isEditable ? state.editableTemplate.stones : state.template?.stones ?? [];
       if (working.length > 0) return state; // there is a piece in progress: it has to be added to the design first
       const stones = part.stones.map((stone) => ({
