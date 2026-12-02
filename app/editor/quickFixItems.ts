@@ -3,7 +3,7 @@
  * Pure: it only reads the result; the editor performs the fix.
  */
 
-import { HIGH_STONE_COUNT_THRESHOLD, STONE_SIZES_SMALL_TO_LARGE, getMatFit, MAT_LABELS, type ExportReadinessResult, type FeasibilityReport, type StoneSizeId } from '@/src/lib/rhinestone-engine/index';
+import { HIGH_STONE_COUNT_THRESHOLD, STONE_SIZES_SMALL_TO_LARGE, getMatFit, MAT_AREAS, MAT_LABELS, type ExportReadinessResult, type FeasibilityReport, type StoneSizeId } from '@/src/lib/rhinestone-engine/index';
 
 export type QuickFixAction = 'auto-fix-spacing' | 'enlarge-cuttable' | 'fit-12x12' | 'fit-12x24' | 'split-parts' | 'artwork-fit-detail' | 'larger-stones';
 
@@ -16,6 +16,19 @@ export interface QuickFixItem {
   actionLabel: string | null;
   /** A second way out that does not change the design: cut it in parts (opens the export dialog's split section). */
   secondary?: { action: 'split-parts'; label: string };
+}
+
+/**
+ * How far a design is over a mat, turning it 90 degrees when that helps: the millimetres by which its worse side is over, and the whole percent it would
+ * have to shrink to fit. Both are 0 when it fits.
+ */
+export function matOverage(widthMm: number, heightMm: number, mat: '12x12' | '12x24'): { overByMm: number; shrinkPercent: number } {
+  const { shortSide, longSide } = MAT_AREAS[mat];
+  const over = (w: number, h: number) => Math.max(0, w - shortSide, h - longSide);
+  const scale = (w: number, h: number) => Math.min(1, shortSide / w, longSide / h);
+  const overByMm = Math.min(over(widthMm, heightMm), over(heightMm, widthMm));
+  const best = Math.max(scale(widthMm, heightMm), scale(heightMm, widthMm));
+  return { overByMm: Math.round(overByMm * 10) / 10, shrinkPercent: Math.ceil((1 - best) * 100) };
 }
 
 const SPACING_CODES = new Set(['STONE_OVERLAP', 'STONE_COLLISION', 'STONE_TIGHT_GAP']);
@@ -89,12 +102,14 @@ export function getQuickFixes(result: ExportReadinessResult | null, options: Qui
 
   const { widthMm, heightMm } = result.summary;
   const matFit = getMatFit(widthMm, heightMm);
+  const over12 = matOverage(widthMm, heightMm, '12x12');
+  const over24 = matOverage(widthMm, heightMm, '12x24');
   if (matFit.status === 'too-large') {
     items.push({
       id: 'mat-too-large',
       tone: 'warning',
       title: `Too big for a ${MAT_LABELS['12x24']} mat`,
-      detail: `The design is ${widthMm.toFixed(0)} × ${heightMm.toFixed(0)} mm. The biggest Cricut mat cuts about 292 × 597 mm.`,
+      detail: `The design is ${widthMm.toFixed(0)} × ${heightMm.toFixed(0)} mm. The biggest Cricut mat cuts about 292 × 597 mm: it is ${over24.overByMm} mm over, and ${over24.shrinkPercent} % smaller fits.`,
       action: 'fit-12x24',
       actionLabel: `Fit to ${MAT_LABELS['12x24']} mat`,
       secondary: { action: 'split-parts', label: 'Or cut it in parts' },
@@ -104,7 +119,7 @@ export function getQuickFixes(result: ExportReadinessResult | null, options: Qui
       id: 'mat-needs-large',
       tone: 'info',
       title: `Needs a ${MAT_LABELS['12x24']} mat`,
-      detail: `The design is ${widthMm.toFixed(0)} × ${heightMm.toFixed(0)} mm, which does not fit the standard ${MAT_LABELS['12x12']} mat.`,
+      detail: `The design is ${widthMm.toFixed(0)} × ${heightMm.toFixed(0)} mm, which does not fit the standard ${MAT_LABELS['12x12']} mat: it is ${over12.overByMm} mm over, and ${over12.shrinkPercent} % smaller fits.`,
       action: 'fit-12x12',
       actionLabel: `Shrink to fit a ${MAT_LABELS['12x12']} mat`,
       secondary: { action: 'split-parts', label: 'Or cut it in two parts' },

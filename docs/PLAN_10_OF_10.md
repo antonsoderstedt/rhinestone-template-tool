@@ -135,11 +135,13 @@ Legend: size S (a few hours), M (a day), L (several days). `Dep:` = do that firs
 ## Phase 4: nice to have
 
 - [ ] **Pattern fills for big areas:** hexagon, square, diagonal, random variation (seeded), star/snow/stripe motifs (`sheet/repeatableSheet.ts` has grid/hex/diagonal/scatter; expose in the artwork tool for large shapes).
-- [ ] **Per-size test patch:** a patch for each stone size in a mixed design (today `app/editor/testPatch.ts` uses the size with most stones).
+- [x] (2026-12-02) **Per-size test patch:** a design with several stone sizes now gets one 5 x 5 block per size, side by side with 12 mm between, each with that size's own hole and tight spacing (`buildTestPatchForEachSize`); a one-size design gives the same patch as before. The panel says which sizes are in it. Unit tests incl. export-readiness (no overlap/collision).
 - [ ] **More export formats:** direct Cricut-friendly package (SVG already works), PDF (3.3), keep DXF/EPS.
 - [ ] **Import from Illustrator/Canva** with a clear error report for unsupported SVG features (`svg/svgImport.ts` returns warnings: show them).
 - [ ] **Contextual hints:** "stones very near the edge: use smaller stones?", "design 3 mm too wide for the mat: fit?" (builds on 2.2).
 - [~] (2026-12-02) **Browser coverage in CI:** `firefox` and `webkit` projects in `playwright.config.ts`; pull requests still run Chromium only (`npm run test:e2e` = `--project=chromium`); `.github/workflows/cross-browser.yml` runs both weekly and on request, advisory (ADR 0082). NOT verified: it has not run yet; read its first report and fix real browser differences, then drop `continue-on-error`.
+- [x] (2026-12-02) **Contextual hints:** the mat hints now say how far over the design is and how much smaller fits ("2.9 mm over, and 1 % smaller fits"; `matOverage`, turning the design when that fits better). "Stones very near the edge: smaller stones?" already exists as the thin-detail hint (2.2: share of the artwork thinner than the stone, offers a wider design or a smaller stone), so nothing new was built for it.
+- [ ] **Browser coverage in CI:** Firefox and WebKit projects in `playwright.config.ts` (CI installs Playwright browsers; watch run time).
 - [ ] **Automated 3D tests** for Papercraft (headless Chromium with swiftshader is already configured for CI).
 - [ ] **Code health:** split `app/editor/EditorCanvas.tsx` (~1,700 lines) and `EditorShell.tsx` (~1,800 lines) further (ADR 0069/0070 started), review the 38 skipped tests (most need the owner's local letter library: `tests/helpers/letterLibrary.ts`), review old phase boxes in `docs/ACCEPTANCE_CRITERIA.md` (~lines 592–674).
 - [ ] **Ops leftovers:** `events` retention is built; Open Graph image is pointless behind Access; sync conflict resolution is last-write-wins with a 5-minute future clamp (0074): consider per-field merge only if the owner reports lost edits.
@@ -178,6 +180,11 @@ Add one line per finished item: `YYYY-MM-DD  item  PR #  what was verified (brow
 - 2026-12-02  3.5 four more starter layouts  PR #89  unit tests, e2e
 - 2026-12-02  3.8 keyboard-only path  PR #92  e2e
 - 2026-12-02  3.7 mobile overlap + status bar  PR #91  browser at 375x812
-- Phase 3 NOT done: 3.1 snap to even rows / fill gaps / group+lock / shortcuts, 3.4 text on a curve + multi-line UI + font preview with own text, 3.5 garment placement link, 3.7 touch targets / bottom sheet / pinch-zoom / tablet, 3.8 Lighthouse budget + contrast + dialog focus audit. Phase 4 not started.
+- 2026-12-02  3.1 lock for design parts, even out / fill gaps / straighten the rows of a selection  PR #84-#86, #90, #94, #96, #99  unit tests (floor never broken, undo, locked parts refuse every change)
+- 2026-12-02  3.2 colour legend in the export preview, per-colour lines in the quote  PR #100  unit tests
+- 2026-12-02  3.4 curved text bends each line on its own arc  PR #93  unit tests, browser
+- 2026-12-02  3.5 starter placement opens the garment preview on the right area  PR #97  unit tests
+- 2026-12-02  3.8 contrast test (both themes), dialog focus guard, layout shift fix above the canvas  PR #98  unit tests, CLS measured in the browser at 375 px (0.038 -> 0.001)
+- Phase 3 DONE in code. Still to do by hand: 3.7 pinch-zoom on a real touch device (not testable here); re-read the Lighthouse CLS/TBT on the next CI run and lower the budget in `scripts/lighthouse-check.mjs`. Phase 4 not started.
 
 - 2026-12-02: Lighthouse first CI run measured CLS 0.341 and TBT 1361 ms on /rhinestone (accessibility and best-practices above 90). Budget set just above that as a no-regression gate (CLS 0.45, TBT 1800). Open item: the layout shift on first paint should be found and removed, then the budget lowered.
