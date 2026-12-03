@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { centreOfVertices, meshOfSolid, moveVerticesSymmetric, nearestEdge, screenPointsInRect, type Solid, type Vec3 } from '@/src/lib/papercraft-engine';
 import { isWebglAvailable } from '../htv/webglSupport';
 import { useT } from '../lib/i18n';
-import { axisParameter, modelToScene, type V3 } from './partsDrag';
+import { axisParameter, modelToScene, planeMove, rayPlaneHit, viewPlane, type V3 } from './partsDrag';
 
 /** A corner is moved in whole steps of this many millimetres when a handle is dragged (the number fields in the toolbar are finer). */
 export const EDIT_GRID_MM = 1;
@@ -122,6 +122,47 @@ function Scene({ solid, selected, face, symmetry, onSelect, onMove, onDragEnd, b
     window.addEventListener('pointercancel', up);
   };
 
+  // Dragging the white square at the middle of the selection moves it in any direction the picture shows (the plane facing the camera), in whole millimetres.
+  const beginPlane = (event: ThreeEvent<PointerEvent>) => {
+    event.stopPropagation();
+    if (selected.length === 0) return;
+    const middle = centreOfVertices(base, selected);
+    const direction = new THREE.Vector3();
+    camera.getWorldDirection(direction);
+    const plane = viewPlane(modelToScene([middle[0] - initial.centre[0], middle[1] - initial.centre[1], middle[2] - initial.centre[2]]), [direction.x, direction.y, direction.z]);
+    if (!plane) return;
+    const o = event.ray.origin;
+    const d = event.ray.direction;
+    const start = rayPlaneHit([o.x, o.y, o.z], [d.x, d.y, d.z], plane);
+    if (!start) return;
+    orbit(false);
+
+    const raycaster = new THREE.Raycaster();
+    const move = (e: PointerEvent) => {
+      const rect = gl.domElement.getBoundingClientRect();
+      raycaster.setFromCamera(new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1), camera);
+      const r = raycaster.ray;
+      const now = rayPlaneHit([r.origin.x, r.origin.y, r.origin.z], [r.direction.x, r.direction.y, r.direction.z], plane);
+      if (!now) return;
+      const amount = planeMove(start, now, EDIT_GRID_MM);
+      setPreview(amount[0] === 0 && amount[1] === 0 && amount[2] === 0 ? null : amount);
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      setPreview((p) => {
+        if (p) onMove(p);
+        return null;
+      });
+      onDragEnd();
+      orbit(true);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  };
+
   // Box select: while it is on the view does not turn; a drag draws a rectangle and the corners inside it (as they appear on the screen) become the selection.
   useEffect(() => {
     if (!boxMode) return;
@@ -225,6 +266,12 @@ function Scene({ solid, selected, face, symmetry, onSelect, onMove, onDragEnd, b
               </mesh>
             );
           })}
+          {selected.length > 0 && (
+            <mesh position={[centre[0], centre[1], centre[2]]} onPointerDown={beginPlane} onClick={(e) => e.stopPropagation()}>
+              <boxGeometry args={[dot * 2.6, dot * 2.6, dot * 2.6]} />
+              <meshBasicMaterial color="#ffffff" depthTest={false} />
+            </mesh>
+          )}
           {selected.length > 0 && (['x', 'y', 'z'] as const).map((axis) => {
             const v = AXES[axis];
             const end: [number, number, number] = [centre[0] + v[0] * arm, centre[1] + v[1] * arm, centre[2] + v[2] * arm];
@@ -266,13 +313,13 @@ export default function EditView3D(props: Props) {
     return <div className="flex h-full items-center justify-center p-6 text-center text-sm text-[var(--studio-ink-secondary)]">{t('This browser cannot show 3D here. The pattern and the pages work as usual.')}</div>;
   }
   return (
-    <div className="relative h-full w-full" aria-label={t('The model to edit, in 3D. Click a corner or a face to select it, drag a coloured arrow to move the selection, drag the background to turn the view.')} role="img">
+    <div className="relative h-full w-full" aria-label={t('The model to edit, in 3D. Click a corner or a face to select it, drag a coloured arrow to move the selection along one axis or the white square to move it any way, drag the background to turn the view.')} role="img">
       <Canvas frameloop="demand" onPointerMissed={() => { if (Date.now() - dragEnded.current > 300) props.onSelect([], null); }} dpr={[1, 2]}>
         <Scene {...props} onDragEnd={markDragEnd} onBoxRect={setBoxRect} />
       </Canvas>
       {boxRect && <div className="pointer-events-none absolute border border-violet-400 bg-violet-400/15" style={{ left: Math.min(boxRect.x0, boxRect.x1), top: Math.min(boxRect.y0, boxRect.y1), width: Math.abs(boxRect.x1 - boxRect.x0), height: Math.abs(boxRect.y1 - boxRect.y0) }} />}
       <p className="pointer-events-none absolute left-2 top-2 max-w-[24rem] rounded-md bg-[var(--studio-surface)]/90 px-2 py-1 text-xs text-[var(--studio-ink-secondary)]">
-        {t('Click a corner or a face to select it. Hold Shift to select more corners. Drag a coloured arrow to move the selection. Drag the background to turn the view.')}
+        {t('Click a corner or a face to select it. Hold Shift to select more corners. Drag a coloured arrow to move the selection along one axis, or the white square to move it in any direction. Drag the background to turn the view.')}
       </p>
     </div>
   );

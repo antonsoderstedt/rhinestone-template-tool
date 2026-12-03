@@ -254,3 +254,20 @@ describe('turning a part with a ring', () => {
     }
   });
 });
+
+import { planeMove, viewPlane } from '../app/papercraft/partsDrag';
+
+describe('dragging on the plane that faces the camera', () => {
+  it('makes a plane facing the camera, and none without a direction', () => {
+    const plane = viewPlane([1, 2, 3], [0, 0, -4]);
+    expect(plane).toEqual({ point: [1, 2, 3], normal: [0, 0, -1] });
+    expect(viewPlane([0, 0, 0], [0, 0, 0])).toBeNull();
+  });
+  it('moves the selection in whole millimetres in the model, in every direction the picture shows', () => {
+    // scene (x, y, z) is model (x, -z, y): a hit 3.4 right, 5.6 up and 2.2 towards the viewer in the scene
+    const move = planeMove([0, 0, 0], [3.4, 5.6, 2.2], 1);
+    expect(move).toEqual([3, -2, 6]);
+    expect(planeMove([0, 0, 0], [0.2, 0.3, -0.4], 1)).toEqual([0, 0, 0]);
+    expect(planeMove([0, 0, 0], [0.26, 0, 0], 0.5)[0]).toBe(0.5);
+  });
+});

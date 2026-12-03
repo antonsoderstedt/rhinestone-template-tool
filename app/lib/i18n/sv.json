@@ -2341,8 +2341,6 @@
   "Size of the top compared with the face, in percent": "Toppens storlek jämfört med ytan, i procent",
   "Select a face, then pull it out from the model (a negative number pushes it in). The top can be smaller or bigger than the face.": "Välj en yta och dra ut den från modellen (ett negativt tal trycker in den). Toppen kan vara mindre eller större än ytan.",
   "Pull out face": "Dra ut yta",
-  "The model to edit, in 3D. Click a corner or a face to select it, drag a coloured arrow to move the selection, drag the background to turn the view.": "Modellen att redigera, i 3D. Klicka på ett hörn eller en yta för att välja det, dra en färgad pil för att flytta markeringen, dra i bakgrunden för att vrida vyn.",
-  "Click a corner or a face to select it. Hold Shift to select more corners. Drag a coloured arrow to move the selection. Drag the background to turn the view.": "Klicka på ett hörn eller en yta för att välja det. Håll Skift för att välja fler hörn. Dra en färgad pil för att flytta markeringen. Dra i bakgrunden för att vrida vyn.",
   "This model has {n} corners, too many to edit by hand (the limit is {max}). Make it simpler first: lower the detail, or use Simplify in the Model panel.": "Modellen har {n} hörn, för många för att redigera för hand (gränsen är {max}). Förenkla den först: sänk detaljnivån eller använd Förenkla i modellpanelen.",
   "Change the shape by hand: select corners or faces and move them, split edges, join corners and pull faces out.": "Ändra formen för hand: välj hörn eller ytor och flytta dem, dela kanter, slå ihop hörn och dra ut ytor.",
   "1 corner selected.": "1 hörn valt.",
@@ -2358,5 +2356,7 @@
   "Delete corners": "Ta bort hörn",
   "Delete the selected corners and every face that uses them: the model gets an opening there.": "Ta bort de markerade hörnen och varje yta som använder dem: modellen får en öppning där.",
   "Box select": "Rutmarkering",
-  "Drag a rectangle on the picture to select every corner inside it, also those at the back (hold Shift to add). The view does not turn while this is on.": "Dra en rektangel på bilden för att markera alla hörn innanför den, även de på baksidan (håll Shift för att lägga till). Vyn vrids inte medan detta är på."
+  "Drag a rectangle on the picture to select every corner inside it, also those at the back (hold Shift to add). The view does not turn while this is on.": "Dra en rektangel på bilden för att markera alla hörn innanför den, även de på baksidan (håll Shift för att lägga till). Vyn vrids inte medan detta är på.",
+  "Click a corner or a face to select it. Hold Shift to select more corners. Drag a coloured arrow to move the selection along one axis, or the white square to move it in any direction. Drag the background to turn the view.": "Klicka på ett hörn eller en yta för att markera. Håll Shift för att markera fler hörn. Dra en färgad pil för att flytta markeringen längs en axel, eller den vita rutan för att flytta den åt vilket håll som helst. Dra i bakgrunden för att vrida vyn.",
+  "The model to edit, in 3D. Click a corner or a face to select it, drag a coloured arrow to move the selection along one axis or the white square to move it any way, drag the background to turn the view.": "Modellen som ska redigeras, i 3D. Klicka på ett hörn eller en yta för att markera, dra en färgad pil för att flytta markeringen längs en axel eller den vita rutan för att flytta den åt vilket håll som helst, dra i bakgrunden för att vrida vyn."
 }
