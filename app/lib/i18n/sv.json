@@ -2360,5 +2360,7 @@
   "Click a corner or a face to select it. Hold Shift to select more corners. Drag a coloured arrow to move the selection along one axis, or the white square to move it in any direction. Drag the background to turn the view.": "Klicka på ett hörn eller en yta för att markera. Håll Shift för att markera fler hörn. Dra en färgad pil för att flytta markeringen längs en axel, eller den vita rutan för att flytta den åt vilket håll som helst. Dra i bakgrunden för att vrida vyn.",
   "The model to edit, in 3D. Click a corner or a face to select it, drag a coloured arrow to move the selection along one axis or the white square to move it any way, drag the background to turn the view.": "Modellen som ska redigeras, i 3D. Klicka på ett hörn eller en yta för att markera, dra en färgad pil för att flytta markeringen längs en axel eller den vita rutan för att flytta den åt vilket håll som helst, dra i bakgrunden för att vrida vyn.",
   "Add face": "Lägg till yta",
-  "Select three or more corners, then make a face between them, for example to close an opening.": "Markera tre eller fler hörn och gör en yta mellan dem, till exempel för att stänga en öppning."
+  "Select three or more corners, then make a face between them, for example to close an opening.": "Markera tre eller fler hörn och gör en yta mellan dem, till exempel för att stänga en öppning.",
+  "Raise a peak": "Gör en topp",
+  "Select a face, then split it into triangles around a new corner in the middle, pulled out by the Pull out number (negative pushes it in). The new corner is selected, ready to be moved.": "Markera en yta och dela den i trianglar runt ett nytt hörn i mitten, utdraget med talet i Dra ut (negativt trycker in det). Det nya hörnet markeras och kan flyttas direkt."
 }

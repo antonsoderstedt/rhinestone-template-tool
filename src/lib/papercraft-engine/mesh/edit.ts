@@ -435,3 +435,22 @@ export function addFace(mesh: RawMesh, ids: Iterable<number>): RawMesh {
   const face = same > opposite ? ordered.slice().reverse() : ordered;
   return { positions: clonePositions(mesh), faces: [...mesh.faces.map((f) => f.slice()), face] };
 }
+
+/**
+ * Splits a face into triangles around a new corner in its middle and moves that corner `height` millimetres along the face's normal (negative: into the model), so the
+ * face becomes a peak or a dent. The new corner is the last one. The height must not be 0: the studio merges flat faces, so a split that stays flat would be undone.
+ * Throws a RangeError for a face that does not exist or a height that is 0 or not a number.
+ */
+export function peakFace(mesh: RawMesh, face: number, height: number): RawMesh {
+  if (!Number.isInteger(face) || face < 0 || face >= mesh.faces.length) throw new RangeError(`Face ${face} does not exist.`);
+  if (!Number.isFinite(height) || !(Math.abs(height) > 1e-9)) throw new RangeError('The height must be a number other than 0.');
+  const corners = mesh.faces[face]!;
+  const middle = centreOfVertices(mesh, corners);
+  const n = faceNormalOf(mesh, face);
+  const positions = clonePositions(mesh);
+  const top = positions.length;
+  positions.push([middle[0] + n[0] * height, middle[1] + n[1] * height, middle[2] + n[2] * height]);
+  const faces = mesh.faces.filter((_, i) => i !== face).map((f) => f.slice());
+  corners.forEach((v, k) => faces.push([v, corners[(k + 1) % corners.length]!, top]));
+  return { positions, faces };
+}
