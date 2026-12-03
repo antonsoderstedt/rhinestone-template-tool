@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useThree, type ThreeEvent } from '@react-three/fiber';
 import { OrbitControls, PerspectiveCamera } from '@react-three/drei';
 import * as THREE from 'three';
-import { centreOfVertices, meshOfSolid, moveVerticesSymmetric, type Solid, type Vec3 } from '@/src/lib/papercraft-engine';
+import { centreOfVertices, meshOfSolid, moveVerticesSymmetric, nearestEdge, type Solid, type Vec3 } from '@/src/lib/papercraft-engine';
 import { isWebglAvailable } from '../htv/webglSupport';
 import { useT } from '../lib/i18n';
 import { axisParameter, modelToScene, type V3 } from './partsDrag';
@@ -140,7 +140,12 @@ function Scene({ solid, selected, face, symmetry, onSelect, onMove, onDragEnd }:
                 geometry={g}
                 onClick={(e) => {
                   e.stopPropagation();
-                  onSelect(solid.faces[i]!.vertices.slice(), i);
+                  const face = solid.faces[i]!.vertices;
+                  // A click at the edge of a face picks that edge (its two corners); a click further in picks the face.
+                  const local = e.object.worldToLocal(e.point.clone());
+                  const edge = nearestEdge(solid.vertices, face, [local.x, local.y, local.z], dot * 1.2);
+                  if (edge) onSelect([edge[0], edge[1]], null);
+                  else onSelect(face.slice(), i);
                 }}
               >
                 <meshStandardMaterial color={picked ? '#f2e2a0' : '#d9d3c4'} emissive={picked ? '#553300' : '#000000'} side={THREE.DoubleSide} flatShading polygonOffset polygonOffsetFactor={1} polygonOffsetUnits={1} />

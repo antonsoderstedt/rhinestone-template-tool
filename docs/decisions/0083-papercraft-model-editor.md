@@ -25,7 +25,7 @@ Papercraft gets an **Edit** view next to 3D model, Pattern, Pages and Build. It 
 - **An edit turns the model into a plain mesh.** A built-in model or a recipe (parts, shapes, a template) cannot describe an edit any more, so the recipe is dropped; the model is saved, shared and synced as a mesh like an imported one. Undo brings the recipe back.
 - **The selection is kept as places, not numbers.** The studio builds the solid again after every edit, and that merges flat faces and drops corners that no face uses, so corner numbers change. The selection holds the places of the corners (and of the middle of the face) and finds them again after each rebuild (`verticesNear`, `faceNear`). A corner that is gone is dropped from the selection.
 - **At most 1,500 corners** are shown for editing (every corner is a clickable dot); a heavier model asks to be simplified first.
-- Edges are not clickable themselves; an edge is chosen by its two corners.
+- Edges are not drawn as things to click. A click on a face asks which edge of that face the click was at (`nearestEdge`, within a little more than a corner dot's size): at an edge it selects the edge's two corners, further in it selects the face. An edge can still be chosen by its two corners.
 
 ## Not built (the next steps)
 
