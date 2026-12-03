@@ -1,6 +1,6 @@
 'use client';
 
-import { Box, FileText, Layers, Move3d, Save, Scissors, Shapes } from 'lucide-react';
+import { Box, FileText, Layers, Move3d, PenTool, Save, Scissors, Shapes } from 'lucide-react';
 import type { StudioTheme } from '../lib/studioTheme';
 import StudioThemeToggle from '../components/StudioThemeToggle';
 import { useT } from '../lib/i18n';
@@ -30,6 +30,7 @@ export default function PapercraftTopbar({ projectName, view, canBuild, canExpor
     { id: 'model', label: t('3D model'), tip: t('See the finished model in 3D and fold it up.'), icon: Box },
     { id: 'pattern', label: t('Pattern'), tip: t('See the flat parts. Click an edge to change a fold into a cut, or the other way round.'), icon: Shapes },
     { id: 'pages', label: t('Pages'), tip: t('See how the parts are placed on the pages that are printed or cut.'), icon: Layers },
+    { id: 'edit' as const, label: t('Edit'), tip: t('Change the shape by hand: select corners or faces and move them, split edges, join corners and pull faces out.'), icon: PenTool },
     ...(canBuild ? [{ id: 'build' as const, label: t('Build'), tip: t('Move the parts of your model with the mouse: drag a part, hold Shift to lift it.'), icon: Move3d }] : []),
   ];
   return (

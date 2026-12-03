@@ -1,0 +1,168 @@
+import { describe, expect, it } from 'vitest';
+import {
+  buildSolid,
+  collapseEdge,
+  createPapercraft,
+  extrudeFace,
+  faceCentre,
+  faceNear,
+  verticesNear,
+  meshOfSolid,
+  mirrorPartners,
+  moveVertices,
+  moveVerticesSymmetric,
+  shapes,
+  sharesEdge,
+  splitEdge,
+} from '../src/lib/papercraft-engine';
+import type { RawMesh } from '../src/lib/papercraft-engine';
+import { BUILT_IN_MODELS } from '../app/papercraft/papercraftModels';
+
+const cube = () => meshOfSolid(buildSolid(shapes.cube(40)));
+const volumeOf = (mesh: RawMesh) => {
+  const s = buildSolid(mesh);
+  let v = 0;
+  for (const f of s.faces) {
+    const p = f.vertices.map((i) => s.vertices[i]!);
+    for (let k = 1; k + 1 < p.length; k++) {
+      const [a, b, c] = [p[0]!, p[k]!, p[k + 1]!];
+      v += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6;
+    }
+  }
+  return v;
+};
+
+describe('editing a model by hand', () => {
+  it('moves corners and leaves the input alone', () => {
+    const mesh = cube();
+    const before = JSON.stringify(mesh);
+    const moved = moveVertices(mesh, [0, 1], [0, 0, 10]);
+    expect(JSON.stringify(mesh)).toBe(before);
+    expect(moved.positions[0]![2]).toBeCloseTo(mesh.positions[0]![2] + 10, 9);
+    expect(moved.positions[2]).toEqual(mesh.positions[2]);
+    expect(moveVertices(mesh, [999], [1, 1, 1]).positions).toEqual(mesh.positions);
+  });
+
+  it('a model with a corner pulled out is still a closed solid that unfolds', () => {
+    const top = cube().positions.findIndex((p) => p[2] === Math.max(...cube().positions.map((q) => q[2])));
+    const moved = moveVertices(cube(), [top], [10, 5, 30]);
+    const solid = buildSolid(moved);
+    expect(solid.closed).toBe(true);
+    const run = createPapercraft({ mesh: moved, scale: { by: 'largest', mm: 80 }, page: { pageWidthMm: 210, pageHeightMm: 297, marginMm: 10, gapMm: 3 } });
+    expect(run.pattern.parts.length).toBeGreaterThan(0);
+  });
+
+  it('the corners keep their numbers when the studio builds the solid again, so a selection survives an edit', () => {
+    const ids = ['test-cube', 'dog', 'penguin', 'frog'];
+    expect(ids.filter((id) => BUILT_IN_MODELS.some((m) => m.id === id))).toHaveLength(ids.length);
+    for (const id of ids) {
+      const model = BUILT_IN_MODELS.find((m) => m.id === id)!;
+      const solid = buildSolid(model.mesh());
+      const again = buildSolid(meshOfSolid(solid));
+      expect(again.vertices).toEqual(solid.vertices);
+      expect(again.faces.map((f) => f.vertices)).toEqual(solid.faces.map((f) => f.vertices));
+    }
+  });
+
+  it('splits an edge: a corner more, still closed, and two faces got the corner', () => {
+    const mesh = cube();
+    const edge = (() => {
+      for (const f of mesh.faces) return [f[0]!, f[1]!] as const;
+      throw new Error('no face');
+    })();
+    const { mesh: split, vertex } = splitEdge(mesh, edge[0], edge[1]);
+    expect(split.positions).toHaveLength(mesh.positions.length + 1);
+    expect(split.faces.filter((f) => f.includes(vertex))).toHaveLength(2);
+    expect(buildSolid(split).closed).toBe(true);
+    // the new corner is in the middle of the edge
+    const a = mesh.positions[edge[0]]!;
+    const b = mesh.positions[edge[1]]!;
+    expect(split.positions[vertex]!.map((v, i) => v - (a[i]! + b[i]!) / 2).every((d) => Math.abs(d) < 1e-9)).toBe(true);
+    expect(() => splitEdge(mesh, 0, 0)).toThrow();
+  });
+
+  it('a split edge pulled out makes a ridge that keeps the model closed', () => {
+    const mesh = cube();
+    const { mesh: split, vertex } = splitEdge(mesh, mesh.faces[0]![0]!, mesh.faces[0]![1]!);
+    const bent = moveVertices(split, [vertex], [0, 0, 0].map((_, i) => (i === 2 ? 8 : 0)) as unknown as [number, number, number]);
+    expect(buildSolid(bent).closed).toBe(true);
+  });
+
+  it('joins two corners into one, in the middle, and the model stays closed', () => {
+    const prism = meshOfSolid(buildSolid(shapes.prism(8, 30, 40)));
+    const f = prism.faces.find((face) => face.length === 4)!;
+    const joined = collapseEdge(prism, f[0]!, f[1]!);
+    expect(joined.positions.length).toBeLessThan(prism.positions.length);
+    expect(buildSolid(joined).closed).toBe(true);
+    expect(() => collapseEdge(prism, 0, 0)).toThrow();
+  });
+
+  it('pulls a face out: more faces, closed, bigger volume; pushed in, smaller', () => {
+    const mesh = cube();
+    const top = mesh.faces.findIndex((f) => f.every((v) => mesh.positions[v]![2] === Math.max(...mesh.positions.map((q) => q[2]))));
+    const base = volumeOf(mesh);
+    const out = extrudeFace(mesh, top, 20);
+    expect(buildSolid(out).closed).toBe(true);
+    expect(volumeOf(out)).toBeCloseTo(base + 20 * 40 * 40, 3);
+    const inward = extrudeFace(mesh, top, -10, 0.5);
+    expect(buildSolid(inward).closed).toBe(true);
+    expect(volumeOf(inward)).toBeLessThan(base);
+    expect(() => extrudeFace(mesh, top, 0)).toThrow();
+    expect(() => extrudeFace(mesh, 99, 5)).toThrow();
+  });
+
+  it('works symmetrically: the mirror corner follows the opposite way, a corner on the plane only slides along it', () => {
+    const mesh = cube();
+    const xs = mesh.positions.map((p) => p[0]);
+    const mid = (Math.min(...xs) + Math.max(...xs)) / 2;
+    const left = mesh.positions.findIndex((p) => p[0] < mid && p[2] > 0);
+    const partners = mirrorPartners(mesh, [left], 'x', mid, 0.01);
+    const right = partners.get(left)!;
+    expect(mesh.positions[right]![0]).toBeCloseTo(2 * mid - mesh.positions[left]![0], 9);
+    const moved = moveVerticesSymmetric(mesh, [left], [-5, 3, 7], { axis: 'x', at: mid, tolerance: 0.01 });
+    expect(moved.positions[left]![0]).toBeCloseTo(mesh.positions[left]![0] - 5, 9);
+    expect(moved.positions[right]![0]).toBeCloseTo(mesh.positions[right]![0] + 5, 9);
+    expect(moved.positions[right]![1]).toBeCloseTo(mesh.positions[right]![1] + 3, 9);
+    expect(moved.positions[right]![2]).toBeCloseTo(mesh.positions[right]![2] + 7, 9);
+    // both selected: each moves once
+    const both = moveVerticesSymmetric(mesh, [left, right], [-5, 0, 0], { axis: 'x', at: mid, tolerance: 0.01 });
+    expect(both.positions[right]![0]).toBeCloseTo(mesh.positions[right]![0] - 5, 9);
+    // without symmetry only the selection moves
+    const plain = moveVerticesSymmetric(mesh, [left], [-5, 0, 0], null);
+    expect(plain.positions[right]).toEqual(mesh.positions[right]);
+  });
+
+  it('knows which corners are joined by an edge', () => {
+    const mesh = cube();
+    expect(sharesEdge(mesh, mesh.faces[0]![0]!, mesh.faces[0]![1]!)).toBe(true);
+    expect(sharesEdge(mesh, 0, 0)).toBe(false);
+  });
+
+  it('finds a selection again by its places after the solid is built again, even when the corners are numbered differently', () => {
+    const solid = buildSolid(shapes.cube(40));
+    const mesh = meshOfSolid(solid);
+    const top = mesh.faces.findIndex((f) => f.every((v) => mesh.positions[v]![2] === Math.max(...mesh.positions.map((q) => q[2]))));
+    const out = extrudeFace(mesh, top, 10);
+    const ring = out.positions.slice(-4);
+    const rebuilt = buildSolid(out);
+    const ids = verticesNear(rebuilt.vertices, ring, 1e-3);
+    expect(ids).toHaveLength(4);
+    ids.forEach((id, k) => expect(rebuilt.vertices[id]).toEqual(ring[k]));
+    expect(verticesNear(rebuilt.vertices, [[1e6, 0, 0]], 1e-3)).toEqual([]);
+    // a face is found by its middle
+    const face = rebuilt.faces[2]!;
+    expect(faceNear(rebuilt.vertices, rebuilt.faces, faceCentre(rebuilt.vertices, face.vertices), 1e-3)).toBe(2);
+    expect(faceNear(rebuilt.vertices, rebuilt.faces, [1e6, 0, 0], 1e-3)).toBeNull();
+  });
+
+  it('a model with a split edge still makes a pattern', () => {
+    const mesh = cube();
+    const { mesh: split, vertex } = splitEdge(mesh, mesh.faces[0]![0]!, mesh.faces[0]![1]!);
+    const bent = moveVertices(split, [vertex], [0, 0, 6]);
+    for (const m of [split, bent]) {
+      const run = createPapercraft({ mesh: m, scale: { by: 'largest', mm: 80 }, page: { pageWidthMm: 210, pageHeightMm: 297, marginMm: 10, gapMm: 3 } });
+      expect(run.pattern.parts.length).toBeGreaterThan(0);
+      expect(run.solid.closed).toBe(true);
+    }
+  });
+});

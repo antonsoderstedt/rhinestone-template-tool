@@ -9,6 +9,8 @@ import { useStudioTheme } from '../lib/studioTheme';
 import MobileStudioBar from '../components/MobileStudioBar';
 import { useT } from '../lib/i18n';
 import ModelPanel from './ModelPanel';
+import EditBar from './EditBar';
+import { MAX_EDIT_VERTICES, useModelEdit } from './useModelEdit';
 import PagesView from './PagesView';
 import PapercraftTopbar from './PapercraftTopbar';
 import PatternView from './PatternView';
@@ -27,6 +29,7 @@ import { readPapercraftVersions, recordPapercraftVersion, type PapercraftVersion
 // three.js is loaded when the 3D view is first opened.
 const Model3D = dynamic(() => import('./Model3D'), { ssr: false });
 const PartsView3D = dynamic(() => import('./PartsView3D'), { ssr: false });
+const EditView3D = dynamic(() => import('./EditView3D'), { ssr: false });
 
 export default function PapercraftShell() {
   const t = useT();
@@ -72,6 +75,7 @@ export default function PapercraftShell() {
   const result = useMemo(() => computePapercraft(deferred), [deferred]);
   const run = result.ok ? result.run : null;
   const report = useMemo(() => (run ? reportSolid(run.solid) : null), [run]);
+  const edit = useModelEdit({ state, dispatch, solid: run?.solid ?? null, busy: working, active: view === 'edit', notify: setToast });
 
   // The cover page's words, in the language in use (also shown first in the Pages view).
   const cover = useMemo(
@@ -360,6 +364,20 @@ export default function PapercraftShell() {
           <h1 className="sr-only">{t('Papercraft Studio')}</h1>
           {run && view === 'pattern' && <PatternView run={run} selectedPartId={state.selectedPartId} onSelectPart={selectPart} onToggleEdge={toggleEdge} colourParts={state.colourParts} />}
           {run && view === 'pages' && <PagesView run={run} cover={cover} layout={state.layout} dispatch={dispatch} selectedPartId={state.selectedPartId} onSelectPart={selectPart} />}
+          {run && view === 'edit' && (
+            <div className="flex h-full flex-col">
+              <div className="min-h-0 flex-1">
+                {run.solid.vertices.length > MAX_EDIT_VERTICES ? (
+                  <div role="alert" className="flex h-full items-center justify-center p-6 text-center text-sm text-[var(--studio-ink-secondary)]">
+                    {t('This model has {n} corners, too many to edit by hand (the limit is {max}). Make it simpler first: lower the detail, or use Simplify in the Model panel.', { n: run.solid.vertices.length, max: MAX_EDIT_VERTICES })}
+                  </div>
+                ) : (
+                  <EditView3D solid={run.solid} selected={edit.selection.vertices} face={edit.selection.face} symmetry={edit.symmetry} onSelect={edit.select} onMove={edit.move} />
+                )}
+              </div>
+              <EditBar edit={edit} busy={working} />
+            </div>
+          )}
           {buildParts && view === 'build' && (
             <div className="flex h-full flex-col">
               <div className="min-h-0 flex-1">

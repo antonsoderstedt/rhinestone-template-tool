@@ -1,0 +1,239 @@
+import type { RawMesh, Solid, Vec3 } from '../types';
+import { newell } from './build';
+import { extrudeFaces } from './limbs';
+
+/**
+ * Editing a model by hand (the Pepakura-style editor): move corners, split and join edges, pull a face out, work symmetrically. Every function takes a mesh and
+ * returns a new one (the input is never changed), is pure and deterministic, and keeps the mesh a valid input for the pattern engine: the studio builds the
+ * solid again from the result.
+ */
+
+export type Axis = 'x' | 'y' | 'z';
+const AXIS_INDEX: Record<Axis, 0 | 1 | 2> = { x: 0, y: 1, z: 2 };
+
+/** The solid's corners and faces as a mesh again (ids of corners and faces are the same), so an edit can start from what the studio shows. */
+export function meshOfSolid(solid: Pick<Solid, 'vertices' | 'faces'>): RawMesh {
+  return { positions: solid.vertices.map((v) => [v[0], v[1], v[2]] as Vec3), faces: solid.faces.map((f) => f.vertices.slice()) };
+}
+
+const clonePositions = (mesh: RawMesh): Vec3[] => mesh.positions.map((p) => [p[0], p[1], p[2]] as Vec3);
+
+/** The unit normal of a face of the mesh (outward when the face runs counter-clockwise seen from outside, as the solid's faces do). */
+export function faceNormalOf(mesh: RawMesh, face: number): Vec3 {
+  const n = newell(mesh.positions, mesh.faces[face]!);
+  const l = Math.hypot(n[0], n[1], n[2]);
+  return l > 0 ? [n[0] / l, n[1] / l, n[2] / l] : [0, 0, 1];
+}
+
+/** The middle of some corners. */
+export function centreOfVertices(mesh: RawMesh, ids: readonly number[]): Vec3 {
+  if (ids.length === 0) return [0, 0, 0];
+  let x = 0;
+  let y = 0;
+  let z = 0;
+  for (const id of ids) {
+    x += mesh.positions[id]![0];
+    y += mesh.positions[id]![1];
+    z += mesh.positions[id]![2];
+  }
+  return [x / ids.length, y / ids.length, z / ids.length];
+}
+
+/** The corners moved by `delta`. Ids that do not exist are ignored. */
+export function moveVertices(mesh: RawMesh, ids: Iterable<number>, delta: Vec3): RawMesh {
+  const positions = clonePositions(mesh);
+  for (const id of new Set(ids)) {
+    const p = positions[id];
+    if (p) positions[id] = [p[0] + delta[0], p[1] + delta[1], p[2] + delta[2]];
+  }
+  return { positions, faces: mesh.faces.map((f) => f.slice()) };
+}
+
+/**
+ * The corner that mirrors each given corner across the plane `axis = at`: the corner at the mirrored place (within `tolerance`), or the corner itself when it lies on
+ * the plane. A corner with no partner is left out of the map.
+ */
+export function mirrorPartners(mesh: RawMesh, ids: Iterable<number>, axis: Axis, at: number, tolerance: number): Map<number, number> {
+  const k = AXIS_INDEX[axis];
+  const partners = new Map<number, number>();
+  for (const id of new Set(ids)) {
+    const p = mesh.positions[id];
+    if (!p) continue;
+    if (Math.abs(p[k] - at) <= tolerance) {
+      partners.set(id, id);
+      continue;
+    }
+    const target = [p[0], p[1], p[2]];
+    target[k] = 2 * at - p[k];
+    let best = -1;
+    let bestDistance = tolerance;
+    mesh.positions.forEach((q, j) => {
+      const d = Math.hypot(q[0] - target[0]!, q[1] - target[1]!, q[2] - target[2]!);
+      if (d <= bestDistance) {
+        bestDistance = d;
+        best = j;
+      }
+    });
+    if (best >= 0) partners.set(id, best);
+  }
+  return partners;
+}
+
+/**
+ * Moves corners and, in symmetric mode, their mirror partners the opposite way: what is done on one side is done on the other. A corner on the plane only slides
+ * along it (it cannot leave the plane, so the model stays symmetric).
+ */
+export function moveVerticesSymmetric(mesh: RawMesh, ids: Iterable<number>, delta: Vec3, symmetry: { axis: Axis; at: number; tolerance: number } | null): RawMesh {
+  if (!symmetry) return moveVertices(mesh, ids, delta);
+  const k = AXIS_INDEX[symmetry.axis];
+  const selected = new Set(ids);
+  const partners = mirrorPartners(mesh, selected, symmetry.axis, symmetry.at, symmetry.tolerance);
+  const positions = clonePositions(mesh);
+  const apply = (id: number, d: Vec3) => {
+    const p = positions[id];
+    if (p) positions[id] = [p[0] + d[0], p[1] + d[1], p[2] + d[2]];
+  };
+  const mirroredParts = [delta[0], delta[1], delta[2]];
+  mirroredParts[k] = -delta[k];
+  const mirrored = mirroredParts as unknown as Vec3;
+  const flatParts = [delta[0], delta[1], delta[2]];
+  flatParts[k] = 0;
+  const flat = flatParts as unknown as Vec3;
+  const moved = new Set<number>();
+  for (const id of selected) {
+    const partner = partners.get(id);
+    if (partner === id) {
+      apply(id, flat);
+      moved.add(id);
+      continue;
+    }
+    apply(id, delta);
+    moved.add(id);
+    if (partner !== undefined && !selected.has(partner) && !moved.has(partner)) {
+      apply(partner, mirrored);
+      moved.add(partner);
+    }
+  }
+  return { positions, faces: mesh.faces.map((f) => f.slice()) };
+}
+
+/** Whether two corners are the ends of an edge of some face. */
+export function sharesEdge(mesh: RawMesh, a: number, b: number): boolean {
+  return mesh.faces.some((f) => f.some((v, k) => (v === a && f[(k + 1) % f.length] === b) || (v === b && f[(k + 1) % f.length] === a)));
+}
+
+/**
+ * A new corner on the edge between `a` and `b` (at `t` of the way from a to b, half by default). Every face along the edge gets the corner in its outline, so the
+ * model stays closed: a cube's edge becomes two edges and the two squares next to it get five corners. Move the new corner to make a bend.
+ */
+export function splitEdge(mesh: RawMesh, a: number, b: number, t = 0.5): { mesh: RawMesh; vertex: number } {
+  if (!sharesEdge(mesh, a, b)) throw new RangeError(`Corners ${a} and ${b} are not joined by an edge.`);
+  const pa = mesh.positions[a]!;
+  const pb = mesh.positions[b]!;
+  const at = Math.min(0.95, Math.max(0.05, t));
+  const vertex = mesh.positions.length;
+  const positions = clonePositions(mesh);
+  positions.push([pa[0] + (pb[0] - pa[0]) * at, pa[1] + (pb[1] - pa[1]) * at, pa[2] + (pb[2] - pa[2]) * at]);
+  const faces = mesh.faces.map((f) => {
+    const out: number[] = [];
+    f.forEach((v, k) => {
+      out.push(v);
+      const w = f[(k + 1) % f.length]!;
+      if (v === a && w === b) out.push(vertex);
+      else if (v === b && w === a) out.push(vertex);
+    });
+    return out;
+  });
+  return { mesh: { positions, faces }, vertex };
+}
+
+/**
+ * Joins two corners that share an edge into one, in the middle between them. The faces that had both corners lose one (a triangle on the edge disappears), the
+ * rest follow the new corner. This is how detail is taken away by hand.
+ */
+export function collapseEdge(mesh: RawMesh, a: number, b: number): RawMesh {
+  if (a === b || !sharesEdge(mesh, a, b)) throw new RangeError(`Corners ${a} and ${b} are not joined by an edge.`);
+  const pa = mesh.positions[a]!;
+  const pb = mesh.positions[b]!;
+  const positions = clonePositions(mesh);
+  positions[a] = [(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2, (pa[2] + pb[2]) / 2];
+  const faces: number[][] = [];
+  for (const f of mesh.faces) {
+    const mapped: number[] = [];
+    for (const v of f) {
+      const m = v === b ? a : v;
+      if (mapped.length === 0 || mapped[mapped.length - 1] !== m) mapped.push(m);
+    }
+    while (mapped.length > 1 && mapped[0] === mapped[mapped.length - 1]) mapped.pop();
+    if (new Set(mapped).size >= 3) faces.push(mapped);
+  }
+  return dropUnusedVertices({ positions, faces });
+}
+
+/** The same mesh without the corners no face uses (the other corners are numbered again, in the same order). */
+export function dropUnusedVertices(mesh: RawMesh): RawMesh {
+  const used = new Set<number>();
+  for (const f of mesh.faces) for (const v of f) used.add(v);
+  const map = new Map<number, number>();
+  const positions: Vec3[] = [];
+  mesh.positions.forEach((p, i) => {
+    if (used.has(i)) {
+      map.set(i, positions.length);
+      positions.push([p[0], p[1], p[2]]);
+    }
+  });
+  return { positions, faces: mesh.faces.map((f) => f.map((v) => map.get(v)!)) };
+}
+
+/**
+ * Pulls a face out along its normal by `distance` millimetres (a negative distance pushes it in, like a dent). The face is replaced by a ring of walls and a
+ * new face on top, which can be smaller or bigger: `scale` is the size of the top compared with the face.
+ */
+export function extrudeFace(mesh: RawMesh, face: number, distance: number, scale = 1): RawMesh {
+  if (!Number.isInteger(face) || face < 0 || face >= mesh.faces.length) throw new RangeError(`Face ${face} does not exist.`);
+  if (!(Math.abs(distance) > 1e-9)) throw new RangeError('The distance must not be 0.');
+  const n = faceNormalOf(mesh, face);
+  return extrudeFaces(mesh, [{ face, steps: [{ by: [n[0] * distance, n[1] * distance, n[2] * distance], scale }] }]);
+}
+
+/**
+ * The corners at the given places. The studio builds the solid again after every edit, and that can number the corners differently (it merges flat faces and
+ * drops corners that no face uses), so a selection is kept as places, not numbers, and found again here: for each place the nearest corner within `tolerance`.
+ * A place with no corner near it is left out, and a corner is only named once.
+ */
+export function verticesNear(vertices: readonly Vec3[], places: readonly Vec3[], tolerance: number): number[] {
+  const found: number[] = [];
+  for (const place of places) {
+    let best = -1;
+    let bestDistance = tolerance;
+    vertices.forEach((v, i) => {
+      const d = Math.hypot(v[0] - place[0], v[1] - place[1], v[2] - place[2]);
+      if (d <= bestDistance) {
+        bestDistance = d;
+        best = i;
+      }
+    });
+    if (best >= 0 && !found.includes(best)) found.push(best);
+  }
+  return found;
+}
+
+/** The middle of the corners of a face. */
+export function faceCentre(vertices: readonly Vec3[], face: readonly number[]): Vec3 {
+  return centreOfVertices({ positions: vertices as Vec3[], faces: [] }, face);
+}
+
+/** The face whose middle is at `place` (within `tolerance`), or null. */
+export function faceNear(vertices: readonly Vec3[], faces: readonly { vertices: readonly number[] }[], place: Vec3, tolerance: number): number | null {
+  let best: number | null = null;
+  let bestDistance = tolerance;
+  faces.forEach((f, i) => {
+    const c = faceCentre(vertices, f.vertices);
+    const d = Math.hypot(c[0] - place[0], c[1] - place[1], c[2] - place[2]);
+    if (d <= bestDistance) {
+      bestDistance = d;
+      best = i;
+    }
+  });
+  return best;
+}
