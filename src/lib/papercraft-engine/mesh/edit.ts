@@ -328,3 +328,16 @@ export function mirrorHalf(mesh: RawMesh, axis: Axis, at: number, tolerance: num
   for (const f of mesh.faces) faces.push(f.map((v) => mirrorOf.get(v)!).reverse());
   return { positions, faces };
 }
+
+/**
+ * The mesh without some corners and without every face that uses one of them (the model gets an opening there). Corners no face uses any more are dropped. Ids that do
+ * not exist are ignored as long as at least one given id does exist. Throws a RangeError when none of the given ids exists, or when nothing would be left of the
+ * model.
+ */
+export function deleteVertices(mesh: RawMesh, ids: Iterable<number>): RawMesh {
+  const gone = new Set([...ids].filter((id) => Number.isInteger(id) && id >= 0 && id < mesh.positions.length));
+  if (gone.size === 0) throw new RangeError('No such corner to delete.');
+  const faces = mesh.faces.filter((f) => !f.some((v) => gone.has(v))).map((f) => f.slice());
+  if (faces.length === 0) throw new RangeError('That would delete the whole model.');
+  return dropUnusedVertices({ positions: mesh.positions, faces });
+}

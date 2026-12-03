@@ -29,7 +29,7 @@ Papercraft gets an **Edit** view next to 3D model, Pattern, Pages and Build. It 
 
 ## Not built (the next steps)
 
-Dragging a corner freely in a plane (today only along an axis or by numbers), turning a selection (turning is built too: `rotateVertices`, degrees about an axis through the selection's middle, not in symmetric mode; scaling is built: `scaleVertices`, a percent about the selection's middle, two or more corners, symmetric mode keeps the plane), deleting a corner (deleting a face is built: `deleteFace`, the model gets an opening), adding a face, picking an edge with the mouse, box select, subdividing a face, and (mirroring a half model into a whole one is built: `mirrorHalf`, across the flat side with the most corners on one plane, corners on the plane shared).
+Dragging a corner freely in a plane (today only along an axis or by numbers), turning a selection (turning is built too: `rotateVertices`, degrees about an axis through the selection's middle, not in symmetric mode; scaling is built: `scaleVertices`, a percent about the selection's middle, two or more corners, symmetric mode keeps the plane), deleting a corner is built too (`deleteVertices`: the corners and every face using them go, so the model gets an opening); deleting a face is built ( `deleteFace`, the model gets an opening), adding a face, picking an edge with the mouse, box select, subdividing a face, and (mirroring a half model into a whole one is built: `mirrorHalf`, across the flat side with the most corners on one plane, corners on the plane shared).
 
 ## Not verified
 

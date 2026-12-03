@@ -2354,5 +2354,7 @@
   "Delete face": "Ta bort yta",
   "Select a face, then delete it: the model gets an opening where the face was.": "Markera en yta och ta bort den: modellen får en öppning där ytan satt.",
   "Mirror half into whole": "Spegla halva till hel",
-  "For a half model: adds a mirrored copy across its flat side (left to right), so the model becomes whole.": "För en halv modell: lägger till en spegelkopia över dess släta sida (vänster–höger), så att modellen blir hel."
+  "For a half model: adds a mirrored copy across its flat side (left to right), so the model becomes whole.": "För en halv modell: lägger till en spegelkopia över dess släta sida (vänster–höger), så att modellen blir hel.",
+  "Delete corners": "Ta bort hörn",
+  "Delete the selected corners and every face that uses them: the model gets an opening there.": "Ta bort de markerade hörnen och varje yta som använder dem: modellen får en öppning där."
 }
