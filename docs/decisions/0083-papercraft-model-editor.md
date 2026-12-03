@@ -36,11 +36,12 @@ Papercraft gets an **Edit** view next to 3D model, Pattern, Pages and Build. It 
 - Mirror a half model into a whole one (`mirrorHalf`): across the flat side with the most corners on one plane; corners on the plane are shared and set exactly on it.
 - Pick an edge with a click (`nearestEdge`): a click at the edge of a face selects its two corners, further in it selects the face.
 - Box select (`screenPointsInRect`): a switch in the toolbar; a drag draws a rectangle and selects every corner whose place on the screen is inside it, also those at the back; Shift adds; the view does not turn while it is on.
+- Raise a peak on a face (`peakFace`): the face is split into triangles around a new corner in its middle, pulled out along the normal by the Pull out number (negative: a dent). This is how a face is subdivided without the studio merging it flat again: the new corner must leave the plane. The new corner is selected and can be moved at once.
 - Free drag in a plane (`viewPlane`, `planeMove` in `partsDrag.ts`): a white square at the middle of the selection moves it on the plane that faces the camera, in whole millimetres.
 
-## Not built (the next step)
+## Not built
 
-Subdividing a face. The studio merges flat faces again, so a subdivided face disappears until a corner is moved out of its plane; it needs its own solution (for example subdividing together with a move).
+Subdividing a face into smaller faces that stay flat (the studio merges flat faces again, so only a split that moves a corner out of the plane lasts; `peakFace` is that case). A plain grid subdivision of a flat face is not built.
 
 ## Not verified
 

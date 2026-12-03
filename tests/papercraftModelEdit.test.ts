@@ -15,6 +15,7 @@ import {
   deleteFace,
   deleteVertices,
   addFace,
+  peakFace,
   mirrorHalf,
   nearestEdge,
   screenPointsInRect,
@@ -317,5 +318,40 @@ describe('addFace', () => {
     expect(() => addFace(line, [0, 1, 2])).toThrow(RangeError);
     expect(() => addFace(open, [4, 5, 6, 99])).toThrow(RangeError);
     expect(() => addFace(open, [0, 1, 2, 3])).toThrow(RangeError);
+  });
+});
+
+describe('peakFace', () => {
+  const cube = () => meshOfSolid(buildSolid(BUILT_IN_MODELS[0]!.mesh()));
+  it('splits a face into triangles around a new corner that is pulled out, and the model stays closed', () => {
+    const mesh = cube();
+    const face = 0;
+    const corners = mesh.faces[face]!.length;
+    const before = volumeOf(mesh);
+    const out = peakFace(mesh, face, 10);
+    expect(out.positions.length).toBe(mesh.positions.length + 1);
+    expect(out.faces.length).toBe(mesh.faces.length - 1 + corners);
+    const solid = buildSolid(out);
+    expect(solid.closed).toBe(true);
+    expect(volumeOf(out)).toBeGreaterThan(before);
+    expect(mesh.faces.length).toBe(buildSolid(mesh).faces.length);
+  });
+  it('a negative height makes a dent (less volume) and the new corner is the last one', () => {
+    const mesh = cube();
+    const out = peakFace(mesh, 0, -3);
+    expect(volumeOf(out)).toBeLessThan(volumeOf(mesh));
+    expect(out.positions.length).toBe(mesh.positions.length + 1);
+  });
+  it('refuses a face that is not convex (the triangles would cross each other)', () => {
+    const ell: RawMesh = { positions: [[0, 0, 0], [4, 0, 0], [4, 1, 0], [1, 1, 0], [1, 4, 0], [0, 4, 0]], faces: [[0, 1, 2, 3, 4, 5]] };
+    expect(() => peakFace(ell, 0, 2)).toThrow(RangeError);
+    const convexFace: RawMesh = { positions: [[0, 0, 0], [4, 0, 0], [4, 4, 0], [0, 4, 0]], faces: [[0, 1, 2, 3]] };
+    expect(peakFace(convexFace, 0, 2).faces.length).toBe(4);
+  });
+  it('refuses a height of 0 or not a number, and a face that is not there', () => {
+    const mesh = cube();
+    expect(() => peakFace(mesh, 0, 0)).toThrow(RangeError);
+    expect(() => peakFace(mesh, 0, Number.NaN)).toThrow(RangeError);
+    expect(() => peakFace(mesh, 99, 5)).toThrow(RangeError);
   });
 });

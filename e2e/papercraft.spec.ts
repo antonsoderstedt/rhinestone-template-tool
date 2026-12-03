@@ -161,6 +161,14 @@ test('the Edit view: select a face, pull it out, move the new top with a button,
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(size).toHaveText(pulled!);
 
+  // Raise a peak on a face: the face is split around a new corner that stays selected (1 corner), the model grows, and one undo takes it back.
+  await expect(page.getByRole('button', { name: 'Raise a peak', exact: true })).toBeDisabled();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2 + 20);
+  await page.getByRole('button', { name: 'Raise a peak', exact: true }).click();
+  await expect(status).toHaveText('1 corner selected.');
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(size).toHaveText(pulled!);
+
   // Add face: off with nothing selected, on with a face's four corners selected; a face that is already there is refused with a message and nothing changes.
   await expect(page.getByRole('button', { name: 'Add face', exact: true })).toBeDisabled();
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2 + 20);

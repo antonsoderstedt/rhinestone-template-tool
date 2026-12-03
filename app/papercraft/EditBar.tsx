@@ -98,6 +98,7 @@ export default function EditBar({ edit, busy }: { edit: Edit; busy: boolean }) {
           %
         </label>
         <button type="button" disabled={!edit.canPullOut || busy || pull === 0} onClick={() => edit.pullOut(pull, scalePct / 100)} className={button} title={t('Select a face, then pull it out from the model (a negative number pushes it in). The top can be smaller or bigger than the face.')}>{t('Pull out face')}</button>
+        <button type="button" disabled={!edit.canPeak || busy || pull === 0} onClick={() => edit.peak(pull)} className={button} title={t('Select a face, then split it into triangles around a new corner in the middle, pulled out by the Pull out number (negative pushes it in). The new corner is selected, ready to be moved.')}>{t('Raise a peak')}</button>
       </span>
     </div>
   );

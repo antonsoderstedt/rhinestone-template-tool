@@ -435,3 +435,36 @@ export function addFace(mesh: RawMesh, ids: Iterable<number>): RawMesh {
   const face = same > opposite ? ordered.slice().reverse() : ordered;
   return { positions: clonePositions(mesh), faces: [...mesh.faces.map((f) => f.slice()), face] };
 }
+
+/**
+ * Splits a face into triangles around a new corner in its middle and moves that corner `height` millimetres along the face's normal (negative: into the model), so the
+ * face becomes a peak or a dent. The new corner is the last one. The height must not be 0: the studio merges flat faces, so a split that stays flat would be undone.
+ * Throws a RangeError for a face that does not exist, a height that is 0 or not a number, and a face that is not convex (a fan from the middle would then overlap
+ * itself).
+ */
+export function peakFace(mesh: RawMesh, face: number, height: number): RawMesh {
+  if (!Number.isInteger(face) || face < 0 || face >= mesh.faces.length) throw new RangeError(`Face ${face} does not exist.`);
+  if (!Number.isFinite(height) || !(Math.abs(height) > 1e-9)) throw new RangeError('The height must be a number other than 0.');
+  const corners = mesh.faces[face]!;
+  const middle = centreOfVertices(mesh, corners);
+  const n = faceNormalOf(mesh, face);
+  // Convex: every turn along the outline goes the same way as the face's normal (a corner that turns the other way makes a dent the fan would cross).
+  const convex = corners.every((v, k) => {
+    const a = mesh.positions[corners[(k + corners.length - 1) % corners.length]!]!;
+    const b = mesh.positions[v]!;
+    const c = mesh.positions[corners[(k + 1) % corners.length]!]!;
+    const ab: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    const bc: Vec3 = [c[0] - b[0], c[1] - b[1], c[2] - b[2]];
+    const turn = ab[1] * bc[2] - ab[2] * bc[1];
+    const turnY = ab[2] * bc[0] - ab[0] * bc[2];
+    const turnZ = ab[0] * bc[1] - ab[1] * bc[0];
+    return turn * n[0] + turnY * n[1] + turnZ * n[2] >= -1e-9;
+  });
+  if (!convex) throw new RangeError('This face is not convex, so it cannot be raised to a peak. Split it into convex faces first.');
+  const positions = clonePositions(mesh);
+  const top = positions.length;
+  positions.push([middle[0] + n[0] * height, middle[1] + n[1] * height, middle[2] + n[2] * height]);
+  const faces = mesh.faces.filter((_, i) => i !== face).map((f) => f.slice());
+  corners.forEach((v, k) => faces.push([v, corners[(k + 1) % corners.length]!, top]));
+  return { positions, faces };
+}

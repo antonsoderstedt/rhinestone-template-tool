@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState, type Dispatch } from 'react';
-import { addFace, collapseEdge, deleteFace, deleteVertices, mirrorHalf, extrudeFace, faceCentre, faceNear, longestSide, meshOfSolid, moveVerticesSymmetric, rotateVertices, scaleVertices, sharesEdge, splitEdge, verticesNear, type RawMesh, type Solid, type Vec3 } from '@/src/lib/papercraft-engine';
+import { addFace, peakFace, collapseEdge, deleteFace, deleteVertices, mirrorHalf, extrudeFace, faceCentre, faceNear, longestSide, meshOfSolid, moveVerticesSymmetric, rotateVertices, scaleVertices, sharesEdge, splitEdge, verticesNear, type RawMesh, type Solid, type Vec3 } from '@/src/lib/papercraft-engine';
 import type { ModelSource, PapercraftAction, PapercraftState } from './papercraftState';
 import type { EditSymmetry } from './EditView3D';
 
@@ -200,6 +200,20 @@ export function useModelEdit({
     }
   }, [busy, commit, mesh, notify, selection.face]);
 
+  /** The selected face split into triangles around a new corner, pulled out by `heightMm` (negative: pushed in). The new corner is selected, ready to be moved. */
+  const peak = useCallback(
+    (heightMm: number) => {
+      if (!mesh || busy || selection.face === null) return;
+      try {
+        const next = peakFace(mesh, selection.face, heightMm);
+        commit(next, { places: [next.positions[next.positions.length - 1]!], facePlace: null });
+      } catch (error) {
+        notify(error instanceof Error ? error.message : String(error));
+      }
+    },
+    [busy, commit, mesh, notify, selection.face],
+  );
+
   const makeFace = useCallback(() => {
     if (!mesh || busy || selection.vertices.length < 3) return;
     try {
@@ -287,6 +301,7 @@ export function useModelEdit({
     canScale: selection.vertices.length >= 2,
     canRotate: selection.vertices.length >= 2 && !symmetric,
     canPullOut: selection.face !== null,
+    canPeak: selection.face !== null,
     canMakeFace: selection.vertices.length >= 3,
     canRemoveCorners: selection.vertices.length > 0,
     canRemoveFace: selection.face !== null && (mesh?.faces.length ?? 0) >= 2,
@@ -302,6 +317,7 @@ export function useModelEdit({
     removeFace,
     removeCorners,
     makeFace,
+    peak,
     mirrorToWhole,
     undo,
     redo,
