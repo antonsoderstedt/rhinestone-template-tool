@@ -2348,5 +2348,7 @@
   "1 corner selected.": "1 hörn valt.",
   "Scale selection": "Skala markeringen",
   "Size of the selected corners compared with now, in percent": "Storlek på de markerade hörnen jämfört med nu, i procent",
-  "Select two or more corners, then make them bigger or smaller around their middle (100 % changes nothing).": "Markera två eller fler hörn och gör dem större eller mindre runt sin mittpunkt (100 % ändrar ingenting)."
+  "Select two or more corners, then make them bigger or smaller around their middle (100 % changes nothing).": "Markera två eller fler hörn och gör dem större eller mindre runt sin mittpunkt (100 % ändrar ingenting).",
+  "Degrees to turn by": "Grader att vrida med",
+  "Select two or more corners, then turn them around their middle. Not available in symmetric mode.": "Markera två eller fler hörn och vrid dem runt sin mittpunkt. Inte tillgängligt i symmetriskt läge."
 }

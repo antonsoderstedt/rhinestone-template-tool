@@ -11,6 +11,7 @@ import {
   mirrorPartners,
   moveVertices,
   scaleVertices,
+  rotateVertices,
   moveVerticesSymmetric,
   shapes,
   sharesEdge,
@@ -184,5 +185,22 @@ describe('scaleVertices', () => {
     expect(out.positions[0]![0]).toBeCloseTo(-3);
     expect(out.positions[1]![0]).toBeCloseTo(3);
     expect(() => scaleVertices(half, [0], Number.NaN)).toThrow(RangeError);
+  });
+});
+
+describe('rotateVertices', () => {
+  const bar: RawMesh = { positions: [[-1, 0, 0], [1, 0, 0], [9, 9, 9]], faces: [[0, 1, 2]] };
+  it('turns the chosen corners about their middle and keeps the rest', () => {
+    const out = rotateVertices(bar, [0, 1], 'z', 90);
+    expect(out.positions[0]![0]).toBeCloseTo(0);
+    expect(out.positions[0]![1]).toBeCloseTo(-1);
+    expect(out.positions[1]![1]).toBeCloseTo(1);
+    expect(out.positions[2]).toEqual([9, 9, 9]);
+    expect(bar.positions[0]).toEqual([-1, 0, 0]);
+  });
+  it('keeps distances, a full turn is the start, and a non-number throws', () => {
+    const full = rotateVertices(bar, [0, 1], 'x', 360);
+    expect(full.positions[1]![0]).toBeCloseTo(1);
+    expect(() => rotateVertices(bar, [0, 1], 'y', Number.NaN)).toThrow(RangeError);
   });
 });

@@ -98,6 +98,33 @@ export function scaleVertices(mesh: RawMesh, ids: Iterable<number>, factor: numb
 }
 
 /**
+ * The corners turned `degrees` about the axis through their own middle (counter-clockwise seen from the positive end of the axis). Ids that do not exist are
+ * ignored. A non-number angle throws a RangeError.
+ */
+export function rotateVertices(mesh: RawMesh, ids: Iterable<number>, axis: Axis, degrees: number): RawMesh {
+  if (!Number.isFinite(degrees)) throw new RangeError('The angle must be a finite number.');
+  const set = [...new Set(ids)].filter((id) => mesh.positions[id] !== undefined);
+  const middle = centreOfVertices(mesh, set);
+  const a = (degrees * Math.PI) / 180;
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  const k = AXIS_INDEX[axis];
+  const i = ((k + 1) % 3) as 0 | 1 | 2;
+  const j = ((k + 2) % 3) as 0 | 1 | 2;
+  const positions = clonePositions(mesh);
+  for (const id of set) {
+    const p = positions[id]!;
+    const u = p[i] - middle[i];
+    const v = p[j] - middle[j];
+    const q: [number, number, number] = [p[0], p[1], p[2]];
+    q[i] = middle[i] + u * c - v * s;
+    q[j] = middle[j] + u * s + v * c;
+    positions[id] = q;
+  }
+  return { positions, faces: mesh.faces.map((face) => face.slice()) };
+}
+
+/**
  * Moves corners and, in symmetric mode, their mirror partners the opposite way: what is done on one side is done on the other. A corner on the plane only slides
  * along it (it cannot leave the plane, so the model stays symmetric).
  */
