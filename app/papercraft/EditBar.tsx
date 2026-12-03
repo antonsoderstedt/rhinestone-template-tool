@@ -76,6 +76,7 @@ export default function EditBar({ edit, busy }: { edit: Edit; busy: boolean }) {
       <button type="button" disabled={!edit.canSplit || busy} onClick={edit.split} className={button} title={t('Select the two corners of an edge, then split it: a new corner appears in the middle, ready to be moved.')}>{t('Split edge')}</button>
       <button type="button" disabled={!edit.canJoin || busy} onClick={edit.join} className={button} title={t('Select the two corners of an edge, then join them into one corner. This takes detail away.')}>{t('Join corners')}</button>
 
+      <button type="button" disabled={busy} onClick={edit.mirrorToWhole} className={button} title={t('For a half model: adds a mirrored copy across its flat side (left to right), so the model becomes whole.')}>{t('Mirror half into whole')}</button>
       <button type="button" disabled={!edit.canRemoveFace || busy} onClick={edit.removeFace} className={button} title={t('Select a face, then delete it: the model gets an opening where the face was.')}>{t('Delete face')}</button>
 
       <span className="inline-flex items-center gap-1.5">

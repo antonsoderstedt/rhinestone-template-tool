@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState, type Dispatch } from 'react';
-import { collapseEdge, deleteFace, extrudeFace, faceCentre, faceNear, longestSide, meshOfSolid, moveVerticesSymmetric, rotateVertices, scaleVertices, sharesEdge, splitEdge, verticesNear, type RawMesh, type Solid, type Vec3 } from '@/src/lib/papercraft-engine';
+import { collapseEdge, deleteFace, mirrorHalf, extrudeFace, faceCentre, faceNear, longestSide, meshOfSolid, moveVerticesSymmetric, rotateVertices, scaleVertices, sharesEdge, splitEdge, verticesNear, type RawMesh, type Solid, type Vec3 } from '@/src/lib/papercraft-engine';
 import type { ModelSource, PapercraftAction, PapercraftState } from './papercraftState';
 import type { EditSymmetry } from './EditView3D';
 
@@ -199,6 +199,25 @@ export function useModelEdit({
     }
   }, [busy, commit, mesh, notify, selection.face]);
 
+  /** Makes a whole model of a half one: mirrored across the side of the model (left or right) that has the most corners on one plane. */
+  const mirrorToWhole = useCallback(() => {
+    if (!mesh || busy || mesh.positions.length === 0) return;
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (const p of mesh.positions) {
+      lo = Math.min(lo, p[0]);
+      hi = Math.max(hi, p[0]);
+    }
+    const tolerance = Math.max(0.01, (hi - lo) * 1e-3);
+    const onLo = mesh.positions.filter((p) => Math.abs(p[0] - lo) <= tolerance).length;
+    const onHi = mesh.positions.filter((p) => Math.abs(p[0] - hi) <= tolerance).length;
+    try {
+      commit(mirrorHalf(mesh, 'x', onLo > onHi ? lo : hi, tolerance), NOTHING);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : String(error));
+    }
+  }, [busy, commit, mesh, notify]);
+
   const undo = useCallback(() => {
     const last = history.past[history.past.length - 1];
     if (busy || !last) return;
@@ -257,6 +276,7 @@ export function useModelEdit({
     join,
     pullOut,
     removeFace,
+    mirrorToWhole,
     undo,
     redo,
   };

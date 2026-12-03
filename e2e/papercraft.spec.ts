@@ -161,6 +161,12 @@ test('the Edit view: select a face, pull it out, move the new top with a button,
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(size).toHaveText(pulled!);
 
+  // Mirror the model across its side: a copy is added (the size changes), and one undo takes it back.
+  await page.getByRole('button', { name: 'Mirror half into whole', exact: true }).click();
+  await expect(size).not.toHaveText(pulled!);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(size).toHaveText(pulled!);
+
   // The edited model still makes a pattern and a PDF.
   await page.getByRole('button', { name: 'Pattern', exact: true }).click();
   await expect.poll(() => bigShapes(page)).toBeGreaterThan(3);

@@ -13,6 +13,7 @@ import {
   scaleVertices,
   rotateVertices,
   deleteFace,
+  mirrorHalf,
   moveVerticesSymmetric,
   shapes,
   sharesEdge,
@@ -222,5 +223,28 @@ describe('deleteFace', () => {
     const one: RawMesh = { positions: [[0, 0, 0], [1, 0, 0], [0, 1, 0]], faces: [[0, 1, 2]] };
     expect(() => deleteFace(one, 0)).toThrow(RangeError);
     expect(() => deleteFace(one, 5)).toThrow(RangeError);
+  });
+});
+
+describe('mirrorHalf', () => {
+  // half a box: x from 0 to 2, open on the plane x = 0
+  const half: RawMesh = {
+    positions: [[0, 0, 0], [2, 0, 0], [2, 2, 0], [0, 2, 0], [0, 0, 2], [2, 0, 2], [2, 2, 2], [0, 2, 2]],
+    faces: [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [3, 7, 6, 2], [1, 2, 6, 5]],
+  };
+  it('makes a closed whole of a half: corners on the plane are shared, the copy is mirrored', () => {
+    expect(buildSolid(half).closed).toBe(false);
+    const whole = mirrorHalf(half, 'x', 0, 1e-6);
+    expect(whole.positions.length).toBe(12);
+    expect(whole.faces.length).toBe(10);
+    expect(whole.positions.some((p) => p[0] === -2)).toBe(true);
+    const solid = buildSolid(whole);
+    expect(solid.closed).toBe(true);
+    expect(volumeOf(whole)).toBeCloseTo(4 * 2 * 2, 5);
+    expect(half.positions.length).toBe(8);
+  });
+  it('refuses a plane with no corner on it and a non-number', () => {
+    expect(() => mirrorHalf(half, 'x', 1, 1e-6)).toThrow(RangeError);
+    expect(() => mirrorHalf(half, 'x', Number.NaN, 1e-6)).toThrow(RangeError);
   });
 });
