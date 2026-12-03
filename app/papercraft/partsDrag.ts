@@ -79,3 +79,18 @@ export function angleAround(point: V3, centre: V3, axis: V3): number {
 export function angleDifference(to: number, from: number): number {
   return ((((to - from + 180) % 360) + 360) % 360) - 180;
 }
+
+/** The plane facing the camera through a point of the scene: a drag on it moves a selection in any direction the picture shows. Null when the camera direction has no length. */
+export function viewPlane(point: V3, cameraDirection: V3): DragPlane | null {
+  const l = Math.hypot(cameraDirection[0], cameraDirection[1], cameraDirection[2]);
+  if (!(l > 1e-9)) return null;
+  return { point, normal: [cameraDirection[0] / l, cameraDirection[1] / l, cameraDirection[2] / l] };
+}
+
+/** How far a drag on the view plane has moved in the model, between two hits in the scene, in whole steps of `grid` millimetres in each direction (0 for no step). */
+export function planeMove(startHit: V3, hit: V3, grid: number): V3 {
+  const a = sceneToModel(startHit);
+  const b = sceneToModel(hit);
+  const step = (d: number) => (grid > 0 ? Math.round(d / grid) * grid : d) + 0;
+  return [step(b[0] - a[0]), step(b[1] - a[1]), step(b[2] - a[2])];
+}
