@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState, type Dispatch } from 'react';
-import { collapseEdge, deleteFace, deleteVertices, mirrorHalf, extrudeFace, faceCentre, faceNear, longestSide, meshOfSolid, moveVerticesSymmetric, rotateVertices, scaleVertices, sharesEdge, splitEdge, verticesNear, type RawMesh, type Solid, type Vec3 } from '@/src/lib/papercraft-engine';
+import { addFace, collapseEdge, deleteFace, deleteVertices, mirrorHalf, extrudeFace, faceCentre, faceNear, longestSide, meshOfSolid, moveVerticesSymmetric, rotateVertices, scaleVertices, sharesEdge, splitEdge, verticesNear, type RawMesh, type Solid, type Vec3 } from '@/src/lib/papercraft-engine';
 import type { ModelSource, PapercraftAction, PapercraftState } from './papercraftState';
 import type { EditSymmetry } from './EditView3D';
 
@@ -200,6 +200,16 @@ export function useModelEdit({
     }
   }, [busy, commit, mesh, notify, selection.face]);
 
+  const makeFace = useCallback(() => {
+    if (!mesh || busy || selection.vertices.length < 3) return;
+    try {
+      const next = addFace(mesh, selection.vertices);
+      commit(next, { places: selection.vertices.map((i) => next.positions[i]!), facePlace: null });
+    } catch (error) {
+      notify(error instanceof Error ? error.message : String(error));
+    }
+  }, [busy, commit, mesh, notify, selection.vertices]);
+
   const removeCorners = useCallback(() => {
     if (!mesh || busy || selection.vertices.length === 0) return;
     try {
@@ -277,6 +287,7 @@ export function useModelEdit({
     canScale: selection.vertices.length >= 2,
     canRotate: selection.vertices.length >= 2 && !symmetric,
     canPullOut: selection.face !== null,
+    canMakeFace: selection.vertices.length >= 3,
     canRemoveCorners: selection.vertices.length > 0,
     canRemoveFace: selection.face !== null && (mesh?.faces.length ?? 0) >= 2,
     canUndo: history.past.length > 0,
@@ -290,6 +301,7 @@ export function useModelEdit({
     pullOut,
     removeFace,
     removeCorners,
+    makeFace,
     mirrorToWhole,
     undo,
     redo,

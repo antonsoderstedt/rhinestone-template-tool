@@ -378,3 +378,60 @@ export function screenPointsInRect(points: readonly (readonly [number, number])[
   });
   return found;
 }
+
+/**
+ * A new face between three or more corners (for example to close an opening made by deleting a face). The corners are put in order around their middle, and the face
+ * is turned the way that fits the faces it meets: an edge that already belongs to a face is walked the other way, as the studio expects of two faces sharing an edge.
+ * With no such edge the face is counter-clockwise seen along the normal found from the corners. Throws a RangeError for fewer than three different existing corners,
+ * for corners on a line, and for a face that already exists.
+ */
+export function addFace(mesh: RawMesh, ids: Iterable<number>): RawMesh {
+  const unique = [...new Set(ids)];
+  if (unique.some((id) => !Number.isInteger(id) || id < 0 || id >= mesh.positions.length)) throw new RangeError('One of the corners does not exist.');
+  if (unique.length < 3) throw new RangeError('A face needs at least three different corners.');
+  const P = unique.map((id) => mesh.positions[id]!);
+  const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const len = (a: Vec3) => Math.hypot(a[0], a[1], a[2]);
+  // The plane: from the first corner, the corner farthest from it, and then the corner farthest from the line between them.
+  const a = P[0]!;
+  let bi = 1;
+  for (let i = 1; i < P.length; i += 1) if (len(sub(P[i]!, a)) > len(sub(P[bi]!, a))) bi = i;
+  const ab = sub(P[bi]!, a);
+  let normal: Vec3 = [0, 0, 0];
+  for (const q of P) {
+    const n = cross(ab, sub(q, a));
+    if (len(n) > len(normal)) normal = n;
+  }
+  const nl = len(normal);
+  if (!(nl > 1e-9 * Math.max(1, len(ab) * len(ab)))) throw new RangeError('The corners lie on a line, so they cannot make a face.');
+  const n: Vec3 = [normal[0] / nl, normal[1] / nl, normal[2] / nl];
+  const u = ((): Vec3 => {
+    const l = len(ab);
+    return [ab[0] / l, ab[1] / l, ab[2] / l];
+  })();
+  const w = cross(n, u);
+  const middle = centreOfVertices(mesh, unique);
+  const ordered = unique
+    .map((id, i) => {
+      const d = sub(P[i]!, middle);
+      return { id, angle: Math.atan2(d[0] * w[0] + d[1] * w[1] + d[2] * w[2], d[0] * u[0] + d[1] * u[1] + d[2] * u[2]) };
+    })
+    .sort((x, y) => x.angle - y.angle || x.id - y.id)
+    .map((o) => o.id);
+  const key = (f: readonly number[]) => [...f].sort((x, y) => x - y).join(',');
+  const wanted = key(ordered);
+  if (mesh.faces.some((f) => key(f) === wanted)) throw new RangeError('A face already exists between these corners.');
+  // Edges the faces already have, as "from,to"; ours must use the opposite direction.
+  const directed = new Set<string>();
+  for (const f of mesh.faces) f.forEach((v, k) => directed.add(`${v},${f[(k + 1) % f.length]!}`));
+  let same = 0;
+  let opposite = 0;
+  ordered.forEach((v, k) => {
+    const next = ordered[(k + 1) % ordered.length]!;
+    if (directed.has(`${v},${next}`)) same += 1;
+    if (directed.has(`${next},${v}`)) opposite += 1;
+  });
+  const face = same > opposite ? ordered.slice().reverse() : ordered;
+  return { positions: clonePositions(mesh), faces: [...mesh.faces.map((f) => f.slice()), face] };
+}

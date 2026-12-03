@@ -14,6 +14,7 @@ import {
   rotateVertices,
   deleteFace,
   deleteVertices,
+  addFace,
   mirrorHalf,
   nearestEdge,
   screenPointsInRect,
@@ -291,5 +292,30 @@ describe('screenPointsInRect', () => {
   it('counts the edges as inside and never finds a point that is not a number', () => {
     expect(screenPointsInRect(points, [1, 1], [5, 5])).toEqual([0, 1]);
     expect(screenPointsInRect(points, [-100, -100], [100, 100])).toEqual([0, 1, 2, 3]);
+  });
+});
+
+describe('addFace', () => {
+  // a box with its top face missing: the four top corners are 4 to 7
+  const open: RawMesh = {
+    positions: [[0, 0, 0], [2, 0, 0], [2, 2, 0], [0, 2, 0], [0, 0, 2], [2, 0, 2], [2, 2, 2], [0, 2, 2]],
+    faces: [[0, 3, 2, 1], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]],
+  };
+  it('closes an opening whatever order the corners are given in, turned the way the neighbours need', () => {
+    expect(buildSolid(open).closed).toBe(false);
+    for (const order of [[4, 5, 6, 7], [7, 5, 4, 6], [6, 4, 7, 5]]) {
+      const closed = addFace(open, order);
+      expect(closed.faces.length).toBe(6);
+      expect(buildSolid(closed).closed).toBe(true);
+      expect(volumeOf(closed)).toBeCloseTo(8, 5);
+    }
+    expect(open.faces.length).toBe(5);
+  });
+  it('refuses too few corners, corners on a line, missing corners and a face that is already there', () => {
+    expect(() => addFace(open, [4, 5])).toThrow(RangeError);
+    const line: RawMesh = { positions: [[0, 0, 0], [1, 0, 0], [2, 0, 0]], faces: [] };
+    expect(() => addFace(line, [0, 1, 2])).toThrow(RangeError);
+    expect(() => addFace(open, [4, 5, 6, 99])).toThrow(RangeError);
+    expect(() => addFace(open, [0, 1, 2, 3])).toThrow(RangeError);
   });
 });
