@@ -12,6 +12,7 @@ import {
   moveVertices,
   scaleVertices,
   rotateVertices,
+  deleteFace,
   moveVerticesSymmetric,
   shapes,
   sharesEdge,
@@ -202,5 +203,24 @@ describe('rotateVertices', () => {
     const full = rotateVertices(bar, [0, 1], 'x', 360);
     expect(full.positions[1]![0]).toBeCloseTo(1);
     expect(() => rotateVertices(bar, [0, 1], 'y', Number.NaN)).toThrow(RangeError);
+  });
+});
+
+describe('deleteFace', () => {
+  const cube = BUILT_IN_MODELS[0]!;
+  it('leaves an opening: one face less, the model open, the rest of the pattern still builds', () => {
+    const solid = buildSolid(cube.mesh());
+    const mesh = meshOfSolid(solid);
+    const out = deleteFace(mesh, 0);
+    expect(out.faces.length).toBe(mesh.faces.length - 1);
+    expect(mesh.faces.length).toBe(solid.faces.length);
+    const again = buildSolid(out);
+    expect(again.closed).toBe(false);
+    expect(again.faces.length).toBe(out.faces.length);
+  });
+  it('refuses a face that is not there and the last face', () => {
+    const one: RawMesh = { positions: [[0, 0, 0], [1, 0, 0], [0, 1, 0]], faces: [[0, 1, 2]] };
+    expect(() => deleteFace(one, 0)).toThrow(RangeError);
+    expect(() => deleteFace(one, 5)).toThrow(RangeError);
   });
 });

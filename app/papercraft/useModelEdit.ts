@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState, type Dispatch } from 'react';
-import { collapseEdge, extrudeFace, faceCentre, faceNear, longestSide, meshOfSolid, moveVerticesSymmetric, rotateVertices, scaleVertices, sharesEdge, splitEdge, verticesNear, type RawMesh, type Solid, type Vec3 } from '@/src/lib/papercraft-engine';
+import { collapseEdge, deleteFace, extrudeFace, faceCentre, faceNear, longestSide, meshOfSolid, moveVerticesSymmetric, rotateVertices, scaleVertices, sharesEdge, splitEdge, verticesNear, type RawMesh, type Solid, type Vec3 } from '@/src/lib/papercraft-engine';
 import type { ModelSource, PapercraftAction, PapercraftState } from './papercraftState';
 import type { EditSymmetry } from './EditView3D';
 
@@ -190,6 +190,15 @@ export function useModelEdit({
     [busy, commit, mesh, notify, selection.face, solid],
   );
 
+  const removeFace = useCallback(() => {
+    if (!mesh || busy || selection.face === null) return;
+    try {
+      commit(deleteFace(mesh, selection.face), NOTHING);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : String(error));
+    }
+  }, [busy, commit, mesh, notify, selection.face]);
+
   const undo = useCallback(() => {
     const last = history.past[history.past.length - 1];
     if (busy || !last) return;
@@ -237,6 +246,7 @@ export function useModelEdit({
     canScale: selection.vertices.length >= 2,
     canRotate: selection.vertices.length >= 2 && !symmetric,
     canPullOut: selection.face !== null,
+    canRemoveFace: selection.face !== null,
     canUndo: history.past.length > 0,
     canRedo: history.future.length > 0,
     move,
@@ -246,6 +256,7 @@ export function useModelEdit({
     split,
     join,
     pullOut,
+    removeFace,
     undo,
     redo,
   };
