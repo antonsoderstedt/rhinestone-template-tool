@@ -29,7 +29,7 @@ Papercraft gets an **Edit** view next to 3D model, Pattern, Pages and Build. It 
 
 ## Not built (the next steps)
 
-Dragging a corner freely in a plane (today only along an axis or by numbers), turning or scaling a selection, deleting a face or a corner, adding a face, picking an edge with the mouse, box select, subdividing a face, and mirroring a half model into a whole one.
+Dragging a corner freely in a plane (today only along an axis or by numbers), turning a selection (scaling is built: `scaleVertices`, a percent about the selection's middle, two or more corners, symmetric mode keeps the plane), deleting a face or a corner, adding a face, picking an edge with the mouse, box select, subdividing a face, and mirroring a half model into a whole one.
 
 ## Not verified
 

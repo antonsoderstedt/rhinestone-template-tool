@@ -80,6 +80,24 @@ export function mirrorPartners(mesh: RawMesh, ids: Iterable<number>, axis: Axis,
 }
 
 /**
+ * The corners scaled by `factor` (0.05 to 20) about their own middle: the selection gets bigger or smaller where it is. In symmetric mode the mirror partners are
+ * scaled too and the middle is taken over all of them, so it stays on the plane and the model stays symmetric. A non-number factor throws a RangeError.
+ */
+export function scaleVertices(mesh: RawMesh, ids: Iterable<number>, factor: number, symmetry: { axis: Axis; at: number; tolerance: number } | null = null): RawMesh {
+  if (!Number.isFinite(factor)) throw new RangeError('The scale factor must be a finite number.');
+  const f = Math.min(20, Math.max(0.05, factor));
+  const set = new Set([...ids].filter((id) => mesh.positions[id] !== undefined));
+  if (symmetry) for (const partner of mirrorPartners(mesh, set, symmetry.axis, symmetry.at, symmetry.tolerance).values()) set.add(partner);
+  const middle = centreOfVertices(mesh, [...set]);
+  const positions = clonePositions(mesh);
+  for (const id of set) {
+    const p = positions[id]!;
+    positions[id] = [middle[0] + (p[0] - middle[0]) * f, middle[1] + (p[1] - middle[1]) * f, middle[2] + (p[2] - middle[2]) * f];
+  }
+  return { positions, faces: mesh.faces.map((face) => face.slice()) };
+}
+
+/**
  * Moves corners and, in symmetric mode, their mirror partners the opposite way: what is done on one side is done on the other. A corner on the plane only slides
  * along it (it cannot leave the plane, so the model stays symmetric).
  */

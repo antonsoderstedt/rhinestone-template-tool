@@ -10,6 +10,7 @@ import {
   meshOfSolid,
   mirrorPartners,
   moveVertices,
+  scaleVertices,
   moveVerticesSymmetric,
   shapes,
   sharesEdge,
@@ -165,5 +166,23 @@ describe('editing a model by hand', () => {
       expect(run.pattern.parts.length).toBeGreaterThan(0);
       expect(run.solid.closed).toBe(true);
     }
+  });
+});
+
+describe('scaleVertices', () => {
+  const square: RawMesh = { positions: [[0, 0, 0], [2, 0, 0], [2, 2, 0], [0, 2, 0], [5, 5, 5]], faces: [[0, 1, 2, 3]] };
+  it('scales the chosen corners about their own middle and leaves the rest', () => {
+    const out = scaleVertices(square, [0, 1, 2, 3], 2);
+    expect(out.positions[0]).toEqual([-1, -1, 0]);
+    expect(out.positions[2]).toEqual([3, 3, 0]);
+    expect(out.positions[4]).toEqual([5, 5, 5]);
+    expect(square.positions[0]).toEqual([0, 0, 0]);
+  });
+  it('keeps the mirror plane in symmetric mode and refuses a non-number', () => {
+    const half: RawMesh = { positions: [[-1, 0, 0], [1, 0, 0], [-1, 1, 0], [1, 1, 0]], faces: [[0, 1, 3, 2]] };
+    const out = scaleVertices(half, [0], 3, { axis: 'x', at: 0, tolerance: 1e-3 });
+    expect(out.positions[0]![0]).toBeCloseTo(-3);
+    expect(out.positions[1]![0]).toBeCloseTo(3);
+    expect(() => scaleVertices(half, [0], Number.NaN)).toThrow(RangeError);
   });
 });
