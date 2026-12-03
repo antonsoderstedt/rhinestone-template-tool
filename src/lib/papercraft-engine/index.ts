@@ -11,7 +11,7 @@ export {
   type BuildPart, type PartFace, type PartKind, type PartOpen, type ParametricTemplate, type TemplateParam, type ModelRecipe,
 } from './mesh/builder';
 export { simplifyMesh, type SimplifyOptions, type SimplifyResult } from './mesh/simplify';
-export { meshOfSolid, moveVertices, moveVerticesSymmetric, scaleVertices, rotateVertices, mirrorPartners, splitEdge, collapseEdge, extrudeFace, faceNormalOf, centreOfVertices, sharesEdge, dropUnusedVertices, verticesNear, faceCentre, faceNear, type Axis as EditAxis } from './mesh/edit';
+export { meshOfSolid, moveVertices, moveVerticesSymmetric, scaleVertices, rotateVertices, deleteFace, mirrorPartners, splitEdge, collapseEdge, extrudeFace, faceNormalOf, centreOfVertices, sharesEdge, dropUnusedVertices, verticesNear, faceCentre, faceNear, type Axis as EditAxis } from './mesh/edit';
 export { fillHoles, flipFaces, boundaryLoops, type FillHolesResult } from './mesh/repair';
 export { reportSolid, scaleMesh, findTinyEdges, type SolidReport, type ScaleTarget } from './mesh/inspect';
 export { unfold, type UnfoldOptions, type UnfoldResult } from './unfold/unfold';

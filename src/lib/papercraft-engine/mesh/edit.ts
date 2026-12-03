@@ -283,3 +283,13 @@ export function faceNear(vertices: readonly Vec3[], faces: readonly { vertices: 
   });
   return best;
 }
+
+/**
+ * The mesh without one face: the model gets an opening where the face was (the pattern then shows an open model). Corners no face uses any more are dropped. The
+ * last face of a model cannot be removed. A face that does not exist throws a RangeError.
+ */
+export function deleteFace(mesh: RawMesh, face: number): RawMesh {
+  if (!Number.isInteger(face) || face < 0 || face >= mesh.faces.length) throw new RangeError(`Face ${face} does not exist.`);
+  if (mesh.faces.length < 2) throw new RangeError('The last face of a model cannot be deleted.');
+  return dropUnusedVertices({ positions: mesh.positions, faces: mesh.faces.filter((_, i) => i !== face).map((f) => f.slice()) });
+}

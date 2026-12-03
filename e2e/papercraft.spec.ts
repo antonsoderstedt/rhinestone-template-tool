@@ -153,6 +153,14 @@ test('the Edit view: select a face, pull it out, move the new top with a button,
   await page.getByRole('button', { name: 'Redo' }).click();
   await expect(size).toHaveText(pulled!);
 
+  // Delete a face: it needs a face selected, and the model gets an opening (one undo restores it).
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2 + 20);
+  await expect(page.getByRole('button', { name: 'Delete face', exact: true })).toBeEnabled();
+  await page.getByRole('button', { name: 'Delete face', exact: true }).click();
+  await expect(status).toHaveText('Click a corner or a face to select it.');
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(size).toHaveText(pulled!);
+
   // The edited model still makes a pattern and a PDF.
   await page.getByRole('button', { name: 'Pattern', exact: true }).click();
   await expect.poll(() => bigShapes(page)).toBeGreaterThan(3);
