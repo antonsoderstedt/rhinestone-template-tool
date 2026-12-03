@@ -457,6 +457,8 @@ export type { CornerBounds } from './garment/polygon';
 export { GARMENTS, GARMENT_SIZES, getGarment, getZoneShape, mirrorShape, shapeWithOwnMeasures } from './garment/garments';
 export type { AvoidArea, GarmentDefinition, GarmentId, GarmentSize, GarmentZone, ZoneShape } from './garment/garments';
 export { fillZone } from './garment/fillZone';
+export { AREA_SHAPES, AREA_SHAPE_IDS, areaZoneShape } from './garment/areaShapes';
+export type { AreaShape } from './garment/areaShapes';
 export type { FadeFrom, FillZoneOptions, ZoneFill } from './garment/fillZone';
 
 // Repeatable sheets (ADR 0072)

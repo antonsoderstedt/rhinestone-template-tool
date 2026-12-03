@@ -1,4 +1,4 @@
-import type { AllOverPattern, InteriorPattern } from '@/src/lib/rhinestone-engine/index';
+import type { AllOverPattern, AreaShape, InteriorPattern } from '@/src/lib/rhinestone-engine/index';
 import { RhinestoneTemplate, StoneSizeId, DensityPreset, TemplateFillMode, TemplateCoverageMode, FillPattern, FillPlacementPattern, RadialPlacementSettings, ContourCoverageSettings, TextAlign as OutlineTextAlign, Stone, type GeneratorId } from '@/src/lib/rhinestone-engine/index';
 import type { WorkspaceSettings } from '../../lib/workspaceSettings';
 import { type PartAlign, type DesignPart, type PartTransform } from '../designParts';
@@ -129,6 +129,8 @@ export interface GridToolState {
   areaWidthMm: number | '';
   areaHeightMm: number | '';
   areaPattern: AllOverPattern;
+  /** The outline of the area: a rectangle or a garment shape (pocket, tapered leg). */
+  areaShape: AreaShape;
   /** Which "random" the scatter pattern uses. */
   areaSeed: number;
 }

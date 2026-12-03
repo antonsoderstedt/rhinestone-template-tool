@@ -10,10 +10,22 @@
 
 import { layoutRows, type PlacedStone } from './rowsLayout';
 import { relaxFill } from './relax';
-import { buildRegionField, type RegionField } from './regionField';
+import { buildRegionField, sampleField, type RegionField } from './regionField';
 
 /** A large stone needs this many other large stones close by, or it is left out: a lone stone or a thin row looks worse than small stones. */
 const MIN_LARGE_NEIGHBOURS = 3;
+
+/** A group of large stones with fewer stones than this is left to the small ones. */
+const MIN_LARGE_CLUSTER = 10;
+
+/** A group of large stones must reach this many pitches deep into the room they have (one row hugging a curve does not count). */
+const MIN_CORE_DEPTH_PITCHES = 1.2;
+
+/** Rows of small stones along the outline before the large stones start (ADR 0076): one row looked thin, and the leftover band between it and the large stones came out ragged. */
+const DEFAULT_EDGE_ROWS = 2;
+
+/** With more than one row of small stones, at least this share of the large stones that one row would allow must be left, or one row is used. */
+const MIN_SHARE_WITH_MORE_ROWS = 0.75;
 
 export interface SizeSpec {
   holeDiameterMm: number;
@@ -33,6 +45,8 @@ export interface MixedFillOptions {
   /** Give parts thinner than a small stone one row down the middle. Default true. */
   overhang?: boolean;
   exactSpacing?: boolean;
+  /** How many clean rows of small stones follow the outline before the large stones start. Default 2: a band of small stones round a honeycomb of large ones. */
+  edgeRows?: number;
 }
 
 export interface SizedStone extends PlacedStone {
@@ -63,6 +77,39 @@ function dropStrays(stones: PlacedStone[], pitchMm: number, minNeighbours: numbe
   return kept;
 }
 
+/**
+ * Leaves out every group of large stones (stones within 1.3 pitches of each other, in a chain) that has fewer than `minSize` stones, or that never gets
+ * `minCoreDepthMm` into the room the large stones have: a few large stones, or a single curved row of them, among small ones look like a mistake.
+ */
+function dropSmallClusters(stones: PlacedStone[], pitchMm: number, minSize: number, field: RegionField, minCoreDepthMm: number): PlacedStone[] {
+  const reach = pitchMm * 1.3;
+  const group = new Array<number>(stones.length).fill(-1);
+  const sizes: number[] = [];
+  const core: number[] = [];
+  for (let start = 0; start < stones.length; start++) {
+    if (group[start] !== -1) continue;
+    const id = sizes.length;
+    let size = 0;
+    let deepest = 0;
+    const stack = [start];
+    group[start] = id;
+    while (stack.length > 0) {
+      const i = stack.pop()!;
+      size++;
+      deepest = Math.max(deepest, sampleField(field, stones[i]!.x, stones[i]!.y));
+      for (let j = 0; j < stones.length; j++) {
+        if (group[j] === -1 && Math.hypot(stones[i]!.x - stones[j]!.x, stones[i]!.y - stones[j]!.y) < reach) {
+          group[j] = id;
+          stack.push(j);
+        }
+      }
+    }
+    sizes.push(size);
+    core.push(deepest);
+  }
+  return stones.filter((_, i) => sizes[group[i]!]! >= minSize && core[group[i]!]! >= minCoreDepthMm);
+}
+
 /** The shape with a disk cut out round every large stone: where the small stones go. */
 function roomForSmallStones(field: RegionField, large: readonly PlacedStone[], diskRadiusMm: number): RegionField {
   const mask = new Uint8Array(field.mask);
@@ -87,26 +134,38 @@ function roomForSmallStones(field: RegionField, large: readonly PlacedStone[], d
 export function layoutMixedSolid(field: RegionField, options: MixedFillOptions): SizedStone[] {
   const { edge, inner, minCentreDistanceBetweenMm } = options;
 
-  // 1. Large stones where there is room for a cluster of them: the first row is one minimum distance inside the edge, as if the small stones lay along it.
-  const firstInnerDepth = edge.holeDiameterMm / 2 + minCentreDistanceBetweenMm;
+  // 1. Large stones where there is room for a cluster of them: the first row is one minimum distance inside the small rows along the edge, as if the small stones lay along it.
   const insetInner = inner.holeDiameterMm / 2;
-  const innerField = shrinkField(field, firstInnerDepth - insetInner);
-  const laid = layoutRows(innerField, {
-    holeDiameterMm: inner.holeDiameterMm,
-    pitchMm: inner.pitchMm,
-    minCentreDistanceMm: inner.minCentreDistanceMm,
-    rows: 1,
-    overhang: false,
-    fillRemainder: true,
-    latticeClearance: 0.92,
-  });
-  const relaxed = relaxFill(innerField, laid, {
-    pitchMm: inner.pitchMm,
-    minCentreDistanceMm: inner.minCentreDistanceMm,
-    insetMm: insetInner,
-    ...(options.exactSpacing ? { spread: 1 } : {}),
-  });
-  const large = dropStrays(relaxed, inner.pitchMm, MIN_LARGE_NEIGHBOURS);
+  const largeFor = (rowCount: number): PlacedStone[] => {
+    const firstInnerDepth = edge.holeDiameterMm / 2 + (rowCount - 1) * edge.pitchMm + minCentreDistanceBetweenMm;
+    const innerField = shrinkField(field, firstInnerDepth - insetInner);
+    const laid = layoutRows(innerField, {
+      holeDiameterMm: inner.holeDiameterMm,
+      pitchMm: inner.pitchMm,
+      minCentreDistanceMm: inner.minCentreDistanceMm,
+      rows: 1,
+      overhang: false,
+      fillRemainder: true,
+      latticeClearance: 0.92,
+    });
+    const relaxed = relaxFill(innerField, laid, {
+      pitchMm: inner.pitchMm,
+      minCentreDistanceMm: inner.minCentreDistanceMm,
+      insetMm: insetInner,
+      ...(options.exactSpacing ? { spread: 1 } : {}),
+    });
+    return dropSmallClusters(dropStrays(relaxed, inner.pitchMm, MIN_LARGE_NEIGHBOURS), inner.pitchMm, MIN_LARGE_CLUSTER, innerField, inner.pitchMm * MIN_CORE_DEPTH_PITCHES);
+  };
+  // Two rows of small stones look best, but on a narrow shape they would leave hardly any room for large ones: then one row.
+  let edgeRows = Math.max(1, Math.floor(options.edgeRows ?? DEFAULT_EDGE_ROWS));
+  let large = largeFor(edgeRows);
+  if (edgeRows > 1) {
+    const withOneRow = largeFor(1);
+    if (large.length < withOneRow.length * MIN_SHARE_WITH_MORE_ROWS) {
+      edgeRows = 1;
+      large = withOneRow;
+    }
+  }
 
   // 2. Small stones: a clean row along the edge, then a fill of everything else, which is the shape with a disk cut out round each large stone. A small stone is at
   // least half a hole inside that cut-out edge, so it is a whole minimum distance from every large stone; the edge row is kept as it is, so that it is as clean as without large stones.
@@ -114,7 +173,7 @@ export function layoutMixedSolid(field: RegionField, options: MixedFillOptions):
     holeDiameterMm: edge.holeDiameterMm,
     pitchMm: edge.pitchMm,
     minCentreDistanceMm: edge.minCentreDistanceMm,
-    rows: 1,
+    rows: edgeRows,
     overhang: options.overhang ?? true,
     fillRemainder: false,
   });

@@ -4,18 +4,18 @@ import StoneProfileControl from '../controls/StoneProfileControl';
 import DensityControl from '../controls/DensityControl';
 import NumericInput from '../controls/NumericInput';
 import { editorFieldLabelClassName, editorSegmentActiveClassName, editorSegmentBaseClassName, editorSegmentIdleClassName, editorSelectClassName } from '../controls/controlStyles';
-import { ALL_OVER_PATTERNS, type AllOverPattern } from '@/src/lib/rhinestone-engine/index';
+import { ALL_OVER_PATTERNS, AREA_SHAPES, type AllOverPattern, type AreaShape } from '@/src/lib/rhinestone-engine/index';
 import { useT } from '../../lib/i18n';
 import { ToolPropertiesProps } from './shared';
 
 /** Sizes people cover with stones all over. Millimetres; the user can type any size. */
-export const ALL_OVER_PRESETS: ReadonlyArray<{ label: string; widthMm: number; heightMm: number }> = [
-  { label: 'Back pocket', widthMm: 130, heightMm: 140 },
-  { label: 'Front pocket', widthMm: 110, heightMm: 130 },
-  { label: 'Jeans leg', widthMm: 250, heightMm: 1000 },
-  { label: 'Sleeve', widthMm: 100, heightMm: 450 },
-  { label: 'Tote bag', widthMm: 300, heightMm: 350 },
-  { label: 'A4 sheet', widthMm: 210, heightMm: 297 },
+export const ALL_OVER_PRESETS: ReadonlyArray<{ label: string; widthMm: number; heightMm: number; shape: AreaShape }> = [
+  { label: 'Back pocket', widthMm: 130, heightMm: 140, shape: 'back-pocket' },
+  { label: 'Front pocket', widthMm: 110, heightMm: 130, shape: 'front-pocket' },
+  { label: 'Jeans leg', widthMm: 250, heightMm: 1000, shape: 'tapered' },
+  { label: 'Sleeve', widthMm: 100, heightMm: 450, shape: 'tapered' },
+  { label: 'Tote bag', widthMm: 300, heightMm: 350, shape: 'rectangle' },
+  { label: 'A4 sheet', widthMm: 210, heightMm: 297, shape: 'rectangle' },
 ];
 
 export function GridToolProperties({ state, dispatch }: ToolPropertiesProps) {
@@ -73,11 +73,27 @@ export function GridToolProperties({ state, dispatch }: ToolPropertiesProps) {
                 <button
                   key={preset.label}
                   type="button"
-                  onClick={() => dispatch({ type: 'UPDATE_GRID_TOOL', updates: { areaWidthMm: preset.widthMm, areaHeightMm: preset.heightMm } })}
-                  aria-pressed={gridTool.areaWidthMm === preset.widthMm && gridTool.areaHeightMm === preset.heightMm}
+                  onClick={() => dispatch({ type: 'UPDATE_GRID_TOOL', updates: { areaWidthMm: preset.widthMm, areaHeightMm: preset.heightMm, areaShape: preset.shape } })}
+                  aria-pressed={gridTool.areaWidthMm === preset.widthMm && gridTool.areaHeightMm === preset.heightMm && gridTool.areaShape === preset.shape}
                   className="rounded-full border border-[var(--studio-border)] px-2.5 py-1 text-xs text-[var(--studio-ink-secondary)] transition hover:border-violet-400/50 hover:text-[var(--studio-ink)] aria-pressed:border-violet-500 aria-pressed:text-[var(--studio-ink)]"
                 >
                   {t(preset.label)} · {preset.widthMm} × {preset.heightMm}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="space-y-1.5" role="group" aria-label={t('Shape')}>
+            <span className={editorFieldLabelClassName}>{t('Shape')}</span>
+            <div className="flex flex-wrap gap-1.5">
+              {AREA_SHAPES.map((shape) => (
+                <button
+                  key={shape.id}
+                  type="button"
+                  onClick={() => dispatch({ type: 'UPDATE_GRID_TOOL', updates: { areaShape: shape.id } })}
+                  aria-pressed={gridTool.areaShape === shape.id}
+                  className="rounded-full border border-[var(--studio-border)] px-2.5 py-1 text-xs text-[var(--studio-ink-secondary)] transition hover:border-violet-400/50 hover:text-[var(--studio-ink)] aria-pressed:border-violet-500 aria-pressed:text-[var(--studio-ink)]"
+                >
+                  {t(shape.label)}
                 </button>
               ))}
             </div>

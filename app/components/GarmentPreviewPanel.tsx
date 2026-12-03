@@ -48,7 +48,7 @@ export default function GarmentPreviewPanel({ open, template, onClose, initialPl
   // The photo, and where the design goes on it: the placement's rectangle in the photo's own pixels.
   const mockup = getHtvMockupView(garmentId, 'front');
   const placementRect = mockup.placements[placement] ?? mockup.placements['full-front']!;
-  const zoneMm = getPlacementZoneSizeMm(garmentId, placement);
+  const zoneMm = getPlacementZoneSizeMm(garmentId, placement, size);
   const pxPerMm = Math.min(placementRect.width / zoneMm.widthMm, placementRect.height / zoneMm.heightMm);
 
   const overlay = useMemo(() => {

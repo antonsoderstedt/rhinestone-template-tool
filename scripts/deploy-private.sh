@@ -52,6 +52,11 @@ if [ "$WITH_LIBS" = "1" ] || [ "$MODE" = "dev" ]; then
   done
 fi
 
+# The rhinestone fonts live on this machine (not in the repository): copy the ones found, so the Stencils and Text tools can load them.
+if [ "$WITH_LIBS" = "1" ] || [ "$MODE" = "dev" ]; then
+  npx --no-install tsx scripts/build-rhinestone-font-assets.ts out/font-library/rhinestone
+fi
+
 if [ "$MODE" = "dev" ]; then
   DB_ID="00000000-0000-0000-0000-000000000000"
   VARS='"vars": { "ALLOW_UNAUTHENTICATED": "true" }'

@@ -139,6 +139,7 @@ export const DEFAULT_GRID_TOOL_STATE: GridToolState = {
   areaWidthMm: 130,
   areaHeightMm: 140,
   areaPattern: 'hex',
+  areaShape: 'rectangle',
   areaSeed: 1,
 };
 
