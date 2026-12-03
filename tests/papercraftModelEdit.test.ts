@@ -342,6 +342,12 @@ describe('peakFace', () => {
     expect(volumeOf(out)).toBeLessThan(volumeOf(mesh));
     expect(out.positions.length).toBe(mesh.positions.length + 1);
   });
+  it('refuses a face that is not convex (the triangles would cross each other)', () => {
+    const ell: RawMesh = { positions: [[0, 0, 0], [4, 0, 0], [4, 1, 0], [1, 1, 0], [1, 4, 0], [0, 4, 0]], faces: [[0, 1, 2, 3, 4, 5]] };
+    expect(() => peakFace(ell, 0, 2)).toThrow(RangeError);
+    const convexFace: RawMesh = { positions: [[0, 0, 0], [4, 0, 0], [4, 4, 0], [0, 4, 0]], faces: [[0, 1, 2, 3]] };
+    expect(peakFace(convexFace, 0, 2).faces.length).toBe(4);
+  });
   it('refuses a height of 0 or not a number, and a face that is not there', () => {
     const mesh = cube();
     expect(() => peakFace(mesh, 0, 0)).toThrow(RangeError);
