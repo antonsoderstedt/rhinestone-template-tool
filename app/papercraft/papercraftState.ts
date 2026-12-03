@@ -4,7 +4,7 @@ import { findBuiltInModel } from './papercraftModels';
 export type PaperPreset = 'a3' | 'a4' | 'a5' | 'letter' | 'tabloid' | 'cricut12x12' | 'cricut12x24' | 'custom';
 export type SizeBy = 'height' | 'width' | 'depth' | 'largest';
 /** `build` shows the parts of a model made from parts, to move with the mouse; it is only there for such a model. */
-export type PapercraftView = 'model' | 'pattern' | 'pages' | 'build';
+export type PapercraftView = 'model' | 'pattern' | 'pages' | 'build' | 'edit';
 
 export type ModelSource =
   | { kind: 'builtin'; id: string }
@@ -86,6 +86,13 @@ export type PapercraftAction =
   | { type: 'RESTORE_ORIGINAL' }
   /** A repaired version of the imported mesh (holes closed, turned inside out). Ignored for a built-in model. */
   | { type: 'REPAIR_MESH'; mesh: RawMesh }
+  /**
+   * The model was changed by hand in the Edit view: the new mesh (in millimetres, so the size follows it) replaces whatever the model was made from. A built-in
+   * model or one made from a recipe becomes a plain mesh from here on, since the edit cannot be described by the recipe any more.
+   */
+  | { type: 'EDIT_MESH'; mesh: RawMesh; sizeMm: number }
+  /** Back to what the model was before an edit (undo and redo in the Edit view): the source and the size as they were. */
+  | { type: 'RESTORE_SOURCE'; source: ModelSource; size: PapercraftState['size'] }
   | { type: 'SET_SIZE'; size: Partial<PapercraftState['size']> }
   | { type: 'SET_PAPER'; paper: Partial<PapercraftState['paper']> }
   | { type: 'SET_DETAIL'; pct: number }
@@ -168,6 +175,21 @@ export function papercraftReducer(state: PapercraftState, action: PapercraftActi
         selectedPartId: null,
       };
     }
+    case 'EDIT_MESH': {
+      const fileName = state.source.kind === 'file' ? state.source.fileName : state.projectName;
+      return {
+        ...state,
+        source: { kind: 'file', fileName, mesh: action.mesh },
+        // Not rounded: the mesh is already in millimetres, so the scale stays 1 and an edit never shrinks or grows the model a little each time.
+        size: { by: 'largest', mm: Number.isFinite(action.sizeMm) && action.sizeMm > 0 ? Math.min(3000, Math.max(5, action.sizeMm)) : 100 },
+        detailPct: 100,
+        layout: { ...state.layout, pins: {} },
+        edits: { forceCut: [], forceJoin: [] },
+        selectedPartId: null,
+      };
+    }
+    case 'RESTORE_SOURCE':
+      return { ...state, source: action.source, size: action.size, layout: { ...state.layout, pins: {} }, edits: { forceCut: [], forceJoin: [] }, selectedPartId: null };
     case 'REPAIR_MESH':
       if (state.source.kind !== 'file') return state;
       return { ...state, source: { ...state.source, mesh: action.mesh }, layout: { ...state.layout, pins: {} }, edits: { forceCut: [], forceJoin: [] }, selectedPartId: null };

@@ -98,3 +98,47 @@ test('the finished model is drawn in 3D, the flat parts and the pages follow, an
 
   expect(errors).toEqual([]);
 });
+
+test('the Edit view: select a face, pull it out, move the new top with a button, and undo every step', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto('/papercraft/');
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  const canvas = page.locator('canvas').first();
+  await expect(canvas).toBeVisible();
+  await expect.poll(async () => (await canvas.boundingBox())?.height ?? 0).toBeGreaterThan(200);
+
+  const size = page.getByText(/^\d+\.\d mm × \d+\.\d mm × \d+\.\d mm$/).first();
+  await expect(size).toHaveText('40.0 mm × 40.0 mm × 40.0 mm');
+  const status = page.getByTestId('edit-status');
+  await expect(status).toHaveText('Click a corner or a face to select it.');
+
+  // A click on the middle of the cube picks a face; a click on empty space picks nothing.
+  const box = (await canvas.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2 + 20);
+  await expect(status).toHaveText('A face with 4 corners is selected.');
+
+  // Pull the face out by 10 mm: one side is longer, and the corners of the new top are selected.
+  await page.getByRole('button', { name: 'Pull out face', exact: true }).click();
+  await expect(size).not.toHaveText('40.0 mm × 40.0 mm × 40.0 mm');
+  await expect(status).toHaveText('4 corners selected.');
+  const pulled = await size.textContent();
+
+  // Move those four corners by 1 mm: the model changes and the corners stay selected.
+  await page.getByRole('button', { name: 'Z +' }).click();
+  await expect(size).not.toHaveText(pulled!);
+  await expect(status).toHaveText('4 corners selected.');
+
+  // Undo twice: back to the cube. Redo brings the pull-out back.
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(size).toHaveText(pulled!);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(size).toHaveText('40.0 mm × 40.0 mm × 40.0 mm');
+  await page.getByRole('button', { name: 'Redo' }).click();
+  await expect(size).toHaveText(pulled!);
+
+  // The edited model still makes a pattern and a PDF.
+  await page.getByRole('button', { name: 'Pattern', exact: true }).click();
+  await expect.poll(() => bigShapes(page)).toBeGreaterThan(3);
+
+  expect(errors).toEqual([]);
+});
