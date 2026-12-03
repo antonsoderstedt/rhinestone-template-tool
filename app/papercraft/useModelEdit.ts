@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState, type Dispatch } from 'react';
-import { collapseEdge, extrudeFace, faceCentre, faceNear, longestSide, meshOfSolid, moveVerticesSymmetric, scaleVertices, sharesEdge, splitEdge, verticesNear, type RawMesh, type Solid, type Vec3 } from '@/src/lib/papercraft-engine';
+import { collapseEdge, extrudeFace, faceCentre, faceNear, longestSide, meshOfSolid, moveVerticesSymmetric, rotateVertices, scaleVertices, sharesEdge, splitEdge, verticesNear, type RawMesh, type Solid, type Vec3 } from '@/src/lib/papercraft-engine';
 import type { ModelSource, PapercraftAction, PapercraftState } from './papercraftState';
 import type { EditSymmetry } from './EditView3D';
 
@@ -135,6 +135,19 @@ export function useModelEdit({
     [busy, commit, mesh, selection, solid, symmetry],
   );
 
+  /** The selected corners turned about an axis through their middle. Not in symmetric mode (a turn would break the symmetry). */
+  const rotate = useCallback(
+    (axis: 'x' | 'y' | 'z', degrees: number) => {
+      if (!mesh || busy || symmetric || selection.vertices.length < 2 || !Number.isFinite(degrees) || degrees === 0) return;
+      const next = rotateVertices(mesh, selection.vertices, axis, degrees);
+      commit(next, {
+        places: selection.vertices.map((i) => next.positions[i]!),
+        facePlace: selection.face !== null && solid ? faceCentre(next.positions, solid.faces[selection.face]!.vertices) : null,
+      });
+    },
+    [busy, commit, mesh, selection, solid, symmetric],
+  );
+
   /** The two selected corners when they are the ends of an edge. */
   const edge = useMemo<[number, number] | null>(() => {
     if (!mesh || selection.vertices.length !== 2) return null;
@@ -222,12 +235,14 @@ export function useModelEdit({
     canSplit: edge !== null,
     canJoin: edge !== null,
     canScale: selection.vertices.length >= 2,
+    canRotate: selection.vertices.length >= 2 && !symmetric,
     canPullOut: selection.face !== null,
     canUndo: history.past.length > 0,
     canRedo: history.future.length > 0,
     move,
     nudge,
     scale,
+    rotate,
     split,
     join,
     pullOut,

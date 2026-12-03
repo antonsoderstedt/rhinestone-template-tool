@@ -124,7 +124,7 @@ test('the Edit view: select a face, pull it out, move the new top with a button,
   const pulled = await size.textContent();
 
   // Move those four corners by 1 mm: the model changes and the corners stay selected.
-  await page.getByRole('button', { name: 'Z +' }).click();
+  await page.getByRole('button', { name: 'Z +', exact: true }).click();
   await expect(size).not.toHaveText(pulled!);
   await expect(status).toHaveText('4 corners selected.');
 
@@ -134,6 +134,14 @@ test('the Edit view: select a face, pull it out, move the new top with a button,
   await page.getByRole('button', { name: 'Scale', exact: true }).click();
   await expect(size).not.toHaveText(moved!);
   await expect(status).toHaveText('4 corners selected.');
+
+  // Turn them 45 degrees about Z: the size changes again.
+  const scaled = await size.textContent();
+  await page.getByLabel('Degrees to turn by').fill('45');
+  await page.getByRole('button', { name: 'Turn Z +' }).click();
+  await expect(size).not.toHaveText(scaled!);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(size).toHaveText(scaled!);
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(size).toHaveText(moved!);
 

@@ -17,6 +17,7 @@ export default function EditBar({ edit, busy }: { edit: Edit; busy: boolean }) {
   const [pull, setPull] = useState(10);
   const [scalePct, setScalePct] = useState(100);
   const [resizePct, setResizePct] = useState(110);
+  const [turn, setTurn] = useState(15);
   const corners = edit.selection.vertices.length;
   const nothing = corners === 0 || busy;
   const status = edit.selection.face !== null ? t('A face with {n} corners is selected.', { n: corners }) : corners === 0 ? t('Click a corner or a face to select it.') : corners === 1 ? t('1 corner selected.') : t('{n} corners selected.', { n: corners });
@@ -56,6 +57,20 @@ export default function EditBar({ edit, busy }: { edit: Edit; busy: boolean }) {
           %
         </label>
         <button type="button" disabled={!edit.canScale || busy || resizePct === 100} onClick={() => edit.scale(resizePct / 100)} className={button} title={t('Select two or more corners, then make them bigger or smaller around their middle (100 % changes nothing).')}>{t('Scale')}</button>
+      </span>
+
+      <span className="inline-flex items-center gap-1">
+        <label className="inline-flex items-center gap-1.5" title={t('Select two or more corners, then turn them around their middle. Not available in symmetric mode.')}>
+          {t('Turn by')}
+          <input type="number" min={1} max={180} step={5} value={turn} onChange={(event) => setTurn(Math.min(180, Math.max(1, number(event.target.value, 15))))} className={field} aria-label={t('Degrees to turn by')} />
+          °
+        </label>
+        {(['x', 'y', 'z'] as const).map((axis) => (
+          <span key={axis} className="inline-flex">
+            <button type="button" disabled={!edit.canRotate || busy} onClick={() => edit.rotate(axis, -turn)} className={`${button} rounded-r-none`} aria-label={`${t('Turn')} ${axis.toUpperCase()} −`}>↻{axis.toUpperCase()}−</button>
+            <button type="button" disabled={!edit.canRotate || busy} onClick={() => edit.rotate(axis, turn)} className={`${button} -ml-px rounded-l-none`} aria-label={`${t('Turn')} ${axis.toUpperCase()} +`}>↻{axis.toUpperCase()}+</button>
+          </span>
+        ))}
       </span>
 
       <button type="button" disabled={!edit.canSplit || busy} onClick={edit.split} className={button} title={t('Select the two corners of an edge, then split it: a new corner appears in the middle, ready to be moved.')}>{t('Split edge')}</button>
