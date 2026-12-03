@@ -246,7 +246,7 @@ export function useModelEdit({
     canScale: selection.vertices.length >= 2,
     canRotate: selection.vertices.length >= 2 && !symmetric,
     canPullOut: selection.face !== null,
-    canRemoveFace: selection.face !== null,
+    canRemoveFace: selection.face !== null && (mesh?.faces.length ?? 0) >= 2,
     canUndo: history.past.length > 0,
     canRedo: history.future.length > 0,
     move,
