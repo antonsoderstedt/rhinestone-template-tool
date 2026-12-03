@@ -79,6 +79,7 @@ describe('editing a model by hand', () => {
     const b = mesh.positions[edge[1]]!;
     expect(split.positions[vertex]!.map((v, i) => v - (a[i]! + b[i]!) / 2).every((d) => Math.abs(d) < 1e-9)).toBe(true);
     expect(() => splitEdge(mesh, 0, 0)).toThrow();
+    for (const bad of [Number.NaN, Infinity, -Infinity]) expect(() => splitEdge(mesh, edge[0], edge[1], bad)).toThrow(RangeError);
   });
 
   it('a split edge pulled out makes a ridge that keeps the model closed', () => {

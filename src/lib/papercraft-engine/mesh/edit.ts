@@ -128,6 +128,7 @@ export function sharesEdge(mesh: RawMesh, a: number, b: number): boolean {
  */
 export function splitEdge(mesh: RawMesh, a: number, b: number, t = 0.5): { mesh: RawMesh; vertex: number } {
   if (!sharesEdge(mesh, a, b)) throw new RangeError(`Corners ${a} and ${b} are not joined by an edge.`);
+  if (!Number.isFinite(t)) throw new RangeError('The place on the edge must be a number.');
   const pa = mesh.positions[a]!;
   const pb = mesh.positions[b]!;
   const at = Math.min(0.95, Math.max(0.05, t));
