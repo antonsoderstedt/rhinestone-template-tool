@@ -293,3 +293,38 @@ export function deleteFace(mesh: RawMesh, face: number): RawMesh {
   if (mesh.faces.length < 2) throw new RangeError('The last face of a model cannot be deleted.');
   return dropUnusedVertices({ positions: mesh.positions, faces: mesh.faces.filter((_, i) => i !== face).map((f) => f.slice()) });
 }
+
+/**
+ * Turns a half model into a whole one: a mirrored copy of every face is added across the plane `axis = at`, with the corners on the plane (within `tolerance`) shared
+ * between the two halves and set exactly on the plane. The copy's faces run the other way round, so the outside stays outside. Throws a RangeError when no corner
+ * lies on the plane (there would be nothing to join the halves with) or when a non-number is given.
+ */
+export function mirrorHalf(mesh: RawMesh, axis: Axis, at: number, tolerance: number): RawMesh {
+  if (!Number.isFinite(at) || !Number.isFinite(tolerance)) throw new RangeError('The mirror plane must be given as numbers.');
+  const k = AXIS_INDEX[axis];
+  const positions = clonePositions(mesh);
+  const mirrorOf = new Map<number, number>();
+  let onPlane = 0;
+  positions.forEach((p, i) => {
+    if (Math.abs(p[k] - at) <= tolerance) {
+      const flat: [number, number, number] = [p[0], p[1], p[2]];
+      flat[k] = at;
+      positions[i] = flat;
+      mirrorOf.set(i, i);
+      onPlane += 1;
+    }
+  });
+  if (onPlane === 0) throw new RangeError('No corner lies on the mirror plane, so the two halves would not be joined.');
+  const count = positions.length;
+  for (let i = 0; i < count; i += 1) {
+    if (mirrorOf.has(i)) continue;
+    const p = positions[i]!;
+    const q: [number, number, number] = [p[0], p[1], p[2]];
+    q[k] = 2 * at - p[k];
+    mirrorOf.set(i, positions.length);
+    positions.push(q);
+  }
+  const faces = mesh.faces.map((f) => f.slice());
+  for (const f of mesh.faces) faces.push(f.map((v) => mirrorOf.get(v)!).reverse());
+  return { positions, faces };
+}

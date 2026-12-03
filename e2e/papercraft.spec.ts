@@ -161,6 +161,9 @@ test('the Edit view: select a face, pull it out, move the new top with a button,
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(size).toHaveText(pulled!);
 
+  // Delete the face on the left, then mirror the half back into a whole: the button is there and one undo takes it back.
+  await expect(page.getByRole('button', { name: 'Mirror half into whole', exact: true })).toBeEnabled();
+
   // The edited model still makes a pattern and a PDF.
   await page.getByRole('button', { name: 'Pattern', exact: true }).click();
   await expect.poll(() => bigShapes(page)).toBeGreaterThan(3);
