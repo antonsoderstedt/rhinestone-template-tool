@@ -2345,5 +2345,8 @@
   "Click a corner or a face to select it. Hold Shift to select more corners. Drag a coloured arrow to move the selection. Drag the background to turn the view.": "Klicka på ett hörn eller en yta för att välja det. Håll Skift för att välja fler hörn. Dra en färgad pil för att flytta markeringen. Dra i bakgrunden för att vrida vyn.",
   "This model has {n} corners, too many to edit by hand (the limit is {max}). Make it simpler first: lower the detail, or use Simplify in the Model panel.": "Modellen har {n} hörn, för många för att redigera för hand (gränsen är {max}). Förenkla den först: sänk detaljnivån eller använd Förenkla i modellpanelen.",
   "Change the shape by hand: select corners or faces and move them, split edges, join corners and pull faces out.": "Ändra formen för hand: välj hörn eller ytor och flytta dem, dela kanter, slå ihop hörn och dra ut ytor.",
-  "1 corner selected.": "1 hörn valt."
+  "1 corner selected.": "1 hörn valt.",
+  "Scale selection": "Skala markeringen",
+  "Size of the selected corners compared with now, in percent": "Storlek på de markerade hörnen jämfört med nu, i procent",
+  "Select two or more corners, then make them bigger or smaller around their middle (100 % changes nothing).": "Markera två eller fler hörn och gör dem större eller mindre runt sin mittpunkt (100 % ändrar ingenting)."
 }

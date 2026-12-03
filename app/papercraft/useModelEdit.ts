@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState, type Dispatch } from 'react';
-import { collapseEdge, extrudeFace, faceCentre, faceNear, longestSide, meshOfSolid, moveVerticesSymmetric, sharesEdge, splitEdge, verticesNear, type RawMesh, type Solid, type Vec3 } from '@/src/lib/papercraft-engine';
+import { collapseEdge, extrudeFace, faceCentre, faceNear, longestSide, meshOfSolid, moveVerticesSymmetric, scaleVertices, sharesEdge, splitEdge, verticesNear, type RawMesh, type Solid, type Vec3 } from '@/src/lib/papercraft-engine';
 import type { ModelSource, PapercraftAction, PapercraftState } from './papercraftState';
 import type { EditSymmetry } from './EditView3D';
 
@@ -122,6 +122,19 @@ export function useModelEdit({
     [move],
   );
 
+  /** The selected corners made bigger or smaller (factor 1 = as is) about their own middle. */
+  const scale = useCallback(
+    (factor: number) => {
+      if (!mesh || busy || selection.vertices.length < 2 || !(factor > 0) || factor === 1) return;
+      const next = scaleVertices(mesh, selection.vertices, factor, symmetry);
+      commit(next, {
+        places: selection.vertices.map((i) => next.positions[i]!),
+        facePlace: selection.face !== null && solid ? faceCentre(next.positions, solid.faces[selection.face]!.vertices) : null,
+      });
+    },
+    [busy, commit, mesh, selection, solid, symmetry],
+  );
+
   /** The two selected corners when they are the ends of an edge. */
   const edge = useMemo<[number, number] | null>(() => {
     if (!mesh || selection.vertices.length !== 2) return null;
@@ -208,11 +221,13 @@ export function useModelEdit({
     symmetry,
     canSplit: edge !== null,
     canJoin: edge !== null,
+    canScale: selection.vertices.length >= 2,
     canPullOut: selection.face !== null,
     canUndo: history.past.length > 0,
     canRedo: history.future.length > 0,
     move,
     nudge,
+    scale,
     split,
     join,
     pullOut,

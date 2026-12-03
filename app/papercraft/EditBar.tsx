@@ -16,6 +16,7 @@ export default function EditBar({ edit, busy }: { edit: Edit; busy: boolean }) {
   const [step, setStep] = useState(1);
   const [pull, setPull] = useState(10);
   const [scalePct, setScalePct] = useState(100);
+  const [resizePct, setResizePct] = useState(110);
   const corners = edit.selection.vertices.length;
   const nothing = corners === 0 || busy;
   const status = edit.selection.face !== null ? t('A face with {n} corners is selected.', { n: corners }) : corners === 0 ? t('Click a corner or a face to select it.') : corners === 1 ? t('1 corner selected.') : t('{n} corners selected.', { n: corners });
@@ -46,6 +47,15 @@ export default function EditBar({ edit, busy }: { edit: Edit; busy: boolean }) {
             <button type="button" disabled={nothing} onClick={() => edit.nudge(axis, step)} className={`${button} -ml-px rounded-l-none`} aria-label={`${axis.toUpperCase()} +`}>{axis.toUpperCase()}+</button>
           </span>
         ))}
+      </span>
+
+      <span className="inline-flex items-center gap-1.5">
+        <label className="inline-flex items-center gap-1.5">
+          {t('Scale selection')}
+          <input type="number" min={5} max={2000} step={5} value={resizePct} onChange={(event) => setResizePct(Math.min(2000, Math.max(5, number(event.target.value, 100))))} className={field} aria-label={t('Size of the selected corners compared with now, in percent')} />
+          %
+        </label>
+        <button type="button" disabled={!edit.canScale || busy || resizePct === 100} onClick={() => edit.scale(resizePct / 100)} className={button} title={t('Select two or more corners, then make them bigger or smaller around their middle (100 % changes nothing).')}>{t('Scale')}</button>
       </span>
 
       <button type="button" disabled={!edit.canSplit || busy} onClick={edit.split} className={button} title={t('Select the two corners of an edge, then split it: a new corner appears in the middle, ready to be moved.')}>{t('Split edge')}</button>

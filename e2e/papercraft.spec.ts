@@ -128,6 +128,15 @@ test('the Edit view: select a face, pull it out, move the new top with a button,
   await expect(size).not.toHaveText(pulled!);
   await expect(status).toHaveText('4 corners selected.');
 
+  // Scale those four corners to 150 %: the top gets wider and the corners stay selected.
+  const moved = await size.textContent();
+  await page.getByLabel('Size of the selected corners compared with now, in percent').fill('150');
+  await page.getByRole('button', { name: 'Scale', exact: true }).click();
+  await expect(size).not.toHaveText(moved!);
+  await expect(status).toHaveText('4 corners selected.');
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(size).toHaveText(moved!);
+
   // Undo twice: back to the cube. Redo brings the pull-out back.
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(size).toHaveText(pulled!);
