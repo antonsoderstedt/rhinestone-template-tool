@@ -372,7 +372,7 @@ export default function PapercraftShell() {
                     {t('This model has {n} corners, too many to edit by hand (the limit is {max}). Make it simpler first: lower the detail, or use Simplify in the Model panel.', { n: run.solid.vertices.length, max: MAX_EDIT_VERTICES })}
                   </div>
                 ) : (
-                  <EditView3D solid={run.solid} selected={edit.selection.vertices} face={edit.selection.face} symmetry={edit.symmetry} onSelect={edit.select} onMove={edit.move} />
+                  <EditView3D solid={run.solid} selected={edit.selection.vertices} face={edit.selection.face} symmetry={edit.symmetry} onSelect={edit.select} onMove={edit.move} boxMode={edit.boxMode} />
                 )}
               </div>
               <EditBar edit={edit} busy={working} />

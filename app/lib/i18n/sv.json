@@ -2356,5 +2356,7 @@
   "Mirror half into whole": "Spegla halva till hel",
   "For a half model: adds a mirrored copy across its flat side (left to right), so the model becomes whole.": "För en halv modell: lägger till en spegelkopia över dess släta sida (vänster–höger), så att modellen blir hel.",
   "Delete corners": "Ta bort hörn",
-  "Delete the selected corners and every face that uses them: the model gets an opening there.": "Ta bort de markerade hörnen och varje yta som använder dem: modellen får en öppning där."
+  "Delete the selected corners and every face that uses them: the model gets an opening there.": "Ta bort de markerade hörnen och varje yta som använder dem: modellen får en öppning där.",
+  "Box select": "Rutmarkering",
+  "Drag a rectangle on the picture to select every corner inside it, also those at the back (hold Shift to add). The view does not turn while this is on.": "Dra en rektangel på bilden för att markera alla hörn innanför den, även de på baksidan (håll Shift för att lägga till). Vyn vrids inte medan detta är på."
 }

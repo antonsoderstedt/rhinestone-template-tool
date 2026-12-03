@@ -31,6 +31,11 @@ export default function EditBar({ edit, busy }: { edit: Edit; busy: boolean }) {
         <button type="button" onClick={edit.redo} disabled={!edit.canRedo || busy} className={button} aria-label={t('Redo')} title={t('Do the undone change again (Ctrl+Shift+Z).')}><Redo2 className="h-4 w-4" aria-hidden="true" /></button>
       </span>
 
+      <label className="inline-flex items-center gap-1.5" title={t('Drag a rectangle on the picture to select every corner inside it, also those at the back (hold Shift to add). The view does not turn while this is on.')}>
+        <input type="checkbox" checked={edit.boxMode} onChange={(event) => edit.setBoxMode(event.target.checked)} />
+        {t('Box select')}
+      </label>
+
       <label className="inline-flex items-center gap-1.5" title={t('Moves, splits and pull-outs are mirrored left to right across the middle of the model.')}>
         <input type="checkbox" checked={edit.symmetric} onChange={(event) => edit.setSymmetric(event.target.checked)} />
         {t('Symmetric')}

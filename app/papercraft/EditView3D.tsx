@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useThree, type ThreeEvent } from '@react-three/fiber';
 import { OrbitControls, PerspectiveCamera } from '@react-three/drei';
 import * as THREE from 'three';
-import { centreOfVertices, meshOfSolid, moveVerticesSymmetric, nearestEdge, type Solid, type Vec3 } from '@/src/lib/papercraft-engine';
+import { centreOfVertices, meshOfSolid, moveVerticesSymmetric, nearestEdge, screenPointsInRect, type Solid, type Vec3 } from '@/src/lib/papercraft-engine';
 import { isWebglAvailable } from '../htv/webglSupport';
 import { useT } from '../lib/i18n';
 import { axisParameter, modelToScene, type V3 } from './partsDrag';
@@ -30,6 +30,8 @@ interface Props {
   onSelect: (vertices: number[], face: number | null) => void;
   /** A handle was dragged: the selection moves by this much (millimetres, in the model). */
   onMove: (delta: Vec3) => void;
+  /** Box select is on: dragging on the picture draws a rectangle and selects the corners inside it (Shift adds to the selection) instead of turning the view. */
+  boxMode?: boolean;
 }
 
 function boundsOf(solid: Solid): { centre: V3; radius: number } {
@@ -43,7 +45,7 @@ function boundsOf(solid: Solid): { centre: V3; radius: number } {
   return { centre: [(lo[0]! + hi[0]!) / 2, (lo[1]! + hi[1]!) / 2, (lo[2]! + hi[2]!) / 2], radius: Math.max(10, Math.hypot(hi[0]! - lo[0]!, hi[1]! - lo[1]!, hi[2]! - lo[2]!) / 2) };
 }
 
-function Scene({ solid, selected, face, symmetry, onSelect, onMove, onDragEnd }: Props & { onDragEnd: () => void }) {
+function Scene({ solid, selected, face, symmetry, onSelect, onMove, onDragEnd, boxMode = false, onBoxRect }: Props & { onDragEnd: () => void; onBoxRect: (rect: { x0: number; y0: number; x1: number; y1: number } | null) => void }) {
   const invalidate = useThree((s) => s.invalidate);
   const camera = useThree((s) => s.camera);
   const gl = useThree((s) => s.gl);
@@ -119,6 +121,51 @@ function Scene({ solid, selected, face, symmetry, onSelect, onMove, onDragEnd }:
     window.addEventListener('pointerup', up);
     window.addEventListener('pointercancel', up);
   };
+
+  // Box select: while it is on the view does not turn; a drag draws a rectangle and the corners inside it (as they appear on the screen) become the selection.
+  useEffect(() => {
+    if (!boxMode) return;
+    orbit(false);
+    const el = gl.domElement;
+    const down = (e: PointerEvent) => {
+      if (e.button !== 0) return;
+      const box = el.getBoundingClientRect();
+      const x0 = e.clientX - box.left;
+      const y0 = e.clientY - box.top;
+      const add = e.shiftKey;
+      const move = (m: PointerEvent) => onBoxRect({ x0, y0, x1: m.clientX - box.left, y1: m.clientY - box.top });
+      const stop = () => {
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', up);
+        window.removeEventListener('pointercancel', stop);
+        onBoxRect(null);
+      };
+      const up = (m: PointerEvent) => {
+        stop();
+        const x1 = m.clientX - box.left;
+        const y1 = m.clientY - box.top;
+        if (Math.hypot(x1 - x0, y1 - y0) < 4) return; // a click: the ordinary picking handles it
+        camera.updateMatrixWorld();
+        const c = initial.centre;
+        const points = solid.vertices.map((v) => {
+          const [sx, sy, sz] = modelToScene([v[0] - c[0], v[1] - c[1], v[2] - c[2]]);
+          const p = new THREE.Vector3(sx, sy, sz).project(camera);
+          return [((p.x + 1) / 2) * box.width, ((1 - p.y) / 2) * box.height] as const;
+        });
+        const inside = screenPointsInRect(points, [x0, y0], [x1, y1]);
+        onSelect(add ? [...new Set([...selected, ...inside])] : inside, null);
+        onDragEnd();
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up);
+      window.addEventListener('pointercancel', stop);
+    };
+    el.addEventListener('pointerdown', down);
+    return () => {
+      el.removeEventListener('pointerdown', down);
+      orbit(true);
+    };
+  }, [boxMode, camera, gl, initial.centre, onBoxRect, onDragEnd, onSelect, orbit, selected, solid.vertices]);
 
   const distance = initial.radius * 4.2;
   const dot = Math.max(0.6, initial.radius * 0.022);
@@ -206,6 +253,8 @@ export default function EditView3D(props: Props) {
   const t = useT();
   // When a handle drag ended: a click that follows it on the background must not clear the selection.
   const dragEnded = useRef(0);
+  const [boxRect, setBoxRect] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+  const markDragEnd = useCallback(() => { dragEnded.current = Date.now(); }, []);
   const webgl = useMemo(() => (typeof document === 'undefined' ? true : isWebglAvailable()), []);
   if (!webgl) {
     return <div className="flex h-full items-center justify-center p-6 text-center text-sm text-[var(--studio-ink-secondary)]">{t('This browser cannot show 3D here. The pattern and the pages work as usual.')}</div>;
@@ -213,8 +262,9 @@ export default function EditView3D(props: Props) {
   return (
     <div className="relative h-full w-full" aria-label={t('The model to edit, in 3D. Click a corner or a face to select it, drag a coloured arrow to move the selection, drag the background to turn the view.')} role="img">
       <Canvas frameloop="demand" onPointerMissed={() => { if (Date.now() - dragEnded.current > 300) props.onSelect([], null); }} dpr={[1, 2]}>
-        <Scene {...props} onDragEnd={() => { dragEnded.current = Date.now(); }} />
+        <Scene {...props} onDragEnd={markDragEnd} onBoxRect={setBoxRect} />
       </Canvas>
+      {boxRect && <div className="pointer-events-none absolute border border-violet-400 bg-violet-400/15" style={{ left: Math.min(boxRect.x0, boxRect.x1), top: Math.min(boxRect.y0, boxRect.y1), width: Math.abs(boxRect.x1 - boxRect.x0), height: Math.abs(boxRect.y1 - boxRect.y0) }} />}
       <p className="pointer-events-none absolute left-2 top-2 max-w-[24rem] rounded-md bg-[var(--studio-surface)]/90 px-2 py-1 text-xs text-[var(--studio-ink-secondary)]">
         {t('Click a corner or a face to select it. Hold Shift to select more corners. Drag a coloured arrow to move the selection. Drag the background to turn the view.')}
       </p>

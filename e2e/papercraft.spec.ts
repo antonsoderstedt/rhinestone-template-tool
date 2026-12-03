@@ -176,6 +176,15 @@ test('the Edit view: select a face, pull it out, move the new top with a button,
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(size).toHaveText(pulled!);
 
+  // Box select: with it on, a drag across the whole picture selects every corner; Shift keeps the view from turning.
+  await page.getByLabel('Box select').check();
+  await page.mouse.move(box.x + 6, box.y + 6);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 6, box.y + box.height - 40, { steps: 6 });
+  await page.mouse.up();
+  await expect(status).toHaveText(/^\d+ corners selected\.$/);
+  await page.getByLabel('Box select').uncheck();
+
   // The edited model still makes a pattern and a PDF.
   await page.getByRole('button', { name: 'Pattern', exact: true }).click();
   await expect.poll(() => bigShapes(page)).toBeGreaterThan(3);

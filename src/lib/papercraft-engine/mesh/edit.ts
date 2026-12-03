@@ -365,3 +365,16 @@ export function nearestEdge(vertices: readonly Vec3[], face: readonly number[], 
   });
   return best;
 }
+
+/** The numbers of the points that lie inside the rectangle between two corners (given in any order), edges included. Used for box select on the screen's points. */
+export function screenPointsInRect(points: readonly (readonly [number, number])[], a: readonly [number, number], b: readonly [number, number]): number[] {
+  const x0 = Math.min(a[0], b[0]);
+  const x1 = Math.max(a[0], b[0]);
+  const y0 = Math.min(a[1], b[1]);
+  const y1 = Math.max(a[1], b[1]);
+  const found: number[] = [];
+  points.forEach((p, i) => {
+    if (Number.isFinite(p[0]) && Number.isFinite(p[1]) && p[0] >= x0 && p[0] <= x1 && p[1] >= y0 && p[1] <= y1) found.push(i);
+  });
+  return found;
+}
