@@ -56,6 +56,7 @@ export function useModelEdit({
 }) {
   const [chosen, setChosen] = useState<Chosen>(NOTHING);
   const [symmetric, setSymmetric] = useState(false);
+  const [boxMode, setBoxMode] = useState(false);
   const [history, setHistory] = useState<{ past: Snapshot[]; future: Snapshot[] }>({ past: [], future: [] });
 
   const mesh = useMemo(() => (solid ? meshOfSolid(solid) : null), [solid]);
@@ -268,6 +269,8 @@ export function useModelEdit({
     select,
     symmetric,
     setSymmetric,
+    boxMode,
+    setBoxMode,
     symmetry,
     canSplit: edge !== null,
     canJoin: edge !== null,

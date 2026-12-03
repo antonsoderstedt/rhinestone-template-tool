@@ -16,6 +16,7 @@ import {
   deleteVertices,
   mirrorHalf,
   nearestEdge,
+  screenPointsInRect,
   moveVerticesSymmetric,
   shapes,
   sharesEdge,
@@ -278,5 +279,17 @@ describe('nearestEdge', () => {
   it('picks the closer edge near a corner and handles the closing edge', () => {
     expect(nearestEdge(square, [0, 1, 2, 3], [0.2, 6, 0], 1)).toEqual([3, 0]);
     expect(nearestEdge(square, [0, 1, 2, 3], [4, 0.1, 0], 1)).toEqual([0, 1]);
+  });
+});
+
+describe('screenPointsInRect', () => {
+  const points: [number, number][] = [[1, 1], [5, 5], [9, 2], [5, 12], [Number.NaN, 3]];
+  it('finds the points inside, whichever corners the rectangle is given by', () => {
+    expect(screenPointsInRect(points, [0, 0], [6, 6])).toEqual([0, 1]);
+    expect(screenPointsInRect(points, [10, 3], [4, 0])).toEqual([2]);
+  });
+  it('counts the edges as inside and never finds a point that is not a number', () => {
+    expect(screenPointsInRect(points, [1, 1], [5, 5])).toEqual([0, 1]);
+    expect(screenPointsInRect(points, [-100, -100], [100, 100])).toEqual([0, 1, 2, 3]);
   });
 });
