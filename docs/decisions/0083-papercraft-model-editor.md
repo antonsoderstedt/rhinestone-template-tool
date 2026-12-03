@@ -27,9 +27,20 @@ Papercraft gets an **Edit** view next to 3D model, Pattern, Pages and Build. It 
 - **At most 1,500 corners** are shown for editing (every corner is a clickable dot); a heavier model asks to be simplified first.
 - Edges are not drawn as things to click. A click on a face asks which edge of that face the click was at (`nearestEdge`, within a little more than a corner dot's size): at an edge it selects the edge's two corners, further in it selects the face. An edge can still be chosen by its two corners.
 
-## Not built (the next steps)
+## Added after the first version (all 2026-12-03)
 
-Dragging a corner freely in a plane is built (a white square at the middle of the selection moves it on the plane that faces the camera, in whole millimetres, `viewPlane` and `planeMove` in `partsDrag.ts`); turning a selection (turning is built too: `rotateVertices`, degrees about an axis through the selection's middle, not in symmetric mode; scaling is built: `scaleVertices`, a percent about the selection's middle, two or more corners, symmetric mode keeps the plane), deleting a corner is built too (`deleteVertices`: the corners and every face using them go, so the model gets an opening); deleting a face is built ( `deleteFace`, the model gets an opening), adding a face, picking an edge with the mouse, box select is built (a switch in the toolbar: a drag draws a rectangle and selects every corner whose place on the screen is inside it, also those at the back; Shift adds; the view does not turn while it is on), subdividing a face, and (mirroring a half model into a whole one is built: `mirrorHalf`, across the flat side with the most corners on one plane, corners on the plane shared).
+- Scale a selection (`scaleVertices`): a percent about the selection's middle, two or more corners; in symmetric mode the mirror partners are scaled too and the plane is kept.
+- Turn a selection (`rotateVertices`): degrees about X, Y or Z through the selection's middle; not in symmetric mode (a turn would break the symmetry).
+- Delete a face (`deleteFace`) or the selected corners (`deleteVertices`, with every face that uses them): the model gets an opening. The last face cannot be deleted.
+- Add a face (`addFace`): three or more selected corners, put in order around their middle and turned the opposite way to the edges the neighbouring faces already have, so an opening can be closed. A face that already exists, corners on a line and fewer than three corners are refused.
+- Mirror a half model into a whole one (`mirrorHalf`): across the flat side with the most corners on one plane; corners on the plane are shared and set exactly on it.
+- Pick an edge with a click (`nearestEdge`): a click at the edge of a face selects its two corners, further in it selects the face.
+- Box select (`screenPointsInRect`): a switch in the toolbar; a drag draws a rectangle and selects every corner whose place on the screen is inside it, also those at the back; Shift adds; the view does not turn while it is on.
+- Free drag in a plane (`viewPlane`, `planeMove` in `partsDrag.ts`): a white square at the middle of the selection moves it on the plane that faces the camera, in whole millimetres.
+
+## Not built (the next step)
+
+Subdividing a face. The studio merges flat faces again, so a subdivided face disappears until a corner is moved out of its plane; it needs its own solution (for example subdividing together with a move).
 
 ## Not verified
 

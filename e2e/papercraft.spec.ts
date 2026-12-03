@@ -161,6 +161,13 @@ test('the Edit view: select a face, pull it out, move the new top with a button,
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(size).toHaveText(pulled!);
 
+  // Add face: off with nothing selected, on with a face's four corners selected; a face that is already there is refused with a message and nothing changes.
+  await expect(page.getByRole('button', { name: 'Add face', exact: true })).toBeDisabled();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2 + 20);
+  await expect(page.getByRole('button', { name: 'Add face', exact: true })).toBeEnabled();
+  await page.getByRole('button', { name: 'Add face', exact: true }).click();
+  await expect(size).toHaveText(pulled!);
+
   // Delete the corners of a selected face: they and every face using them go, nothing stays selected, and one undo restores the model.
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2 + 20);
   await expect(page.getByRole('button', { name: 'Delete corners', exact: true })).toBeEnabled();
