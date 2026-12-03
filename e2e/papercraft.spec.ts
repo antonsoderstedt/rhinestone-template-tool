@@ -176,7 +176,7 @@ test('the Edit view: select a face, pull it out, move the new top with a button,
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(size).toHaveText(pulled!);
 
-  // Box select: with it on, a drag across the whole picture selects every corner; Shift keeps the view from turning.
+  // Box select: with it on, a drag across the whole picture selects every corner (and the view does not turn).
   await page.getByLabel('Box select').check();
   await page.mouse.move(box.x + 6, box.y + 6);
   await page.mouse.down();

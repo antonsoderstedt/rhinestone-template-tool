@@ -127,8 +127,11 @@ function Scene({ solid, selected, face, symmetry, onSelect, onMove, onDragEnd, b
     if (!boxMode) return;
     orbit(false);
     const el = gl.domElement;
+    // The listeners of a drag that is going on, so they are removed too if the mode is switched off or the view goes away in the middle of it.
+    let endDrag: (() => void) | null = null;
     const down = (e: PointerEvent) => {
       if (e.button !== 0) return;
+      endDrag?.();
       const box = el.getBoundingClientRect();
       const x0 = e.clientX - box.left;
       const y0 = e.clientY - box.top;
@@ -138,8 +141,10 @@ function Scene({ solid, selected, face, symmetry, onSelect, onMove, onDragEnd, b
         window.removeEventListener('pointermove', move);
         window.removeEventListener('pointerup', up);
         window.removeEventListener('pointercancel', stop);
+        endDrag = null;
         onBoxRect(null);
       };
+      endDrag = stop;
       const up = (m: PointerEvent) => {
         stop();
         const x1 = m.clientX - box.left;
@@ -163,6 +168,7 @@ function Scene({ solid, selected, face, symmetry, onSelect, onMove, onDragEnd, b
     el.addEventListener('pointerdown', down);
     return () => {
       el.removeEventListener('pointerdown', down);
+      endDrag?.();
       orbit(true);
     };
   }, [boxMode, camera, gl, initial.centre, onBoxRect, onDragEnd, onSelect, orbit, selected, solid.vertices]);
