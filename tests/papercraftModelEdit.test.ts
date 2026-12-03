@@ -15,12 +15,13 @@ import {
   deleteFace,
   deleteVertices,
   mirrorHalf,
+  nearestEdge,
   moveVerticesSymmetric,
   shapes,
   sharesEdge,
   splitEdge,
 } from '../src/lib/papercraft-engine';
-import type { RawMesh } from '../src/lib/papercraft-engine';
+import type { RawMesh, Vec3 } from '../src/lib/papercraft-engine';
 import { BUILT_IN_MODELS } from '../app/papercraft/papercraftModels';
 
 const cube = () => meshOfSolid(buildSolid(shapes.cube(40)));
@@ -264,5 +265,18 @@ describe('deleteVertices', () => {
     const mesh: RawMesh = { positions: [[0, 0, 0], [1, 0, 0], [0, 1, 0]], faces: [[0, 1, 2]] };
     expect(() => deleteVertices(mesh, [0])).toThrow(RangeError);
     expect(() => deleteVertices(mesh, [7])).toThrow(RangeError);
+  });
+});
+
+describe('nearestEdge', () => {
+  const square: Vec3[] = [[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]];
+  it('picks the edge a point is at, and nothing for a point further in', () => {
+    expect(nearestEdge(square, [0, 1, 2, 3], [5, 0.3, 0], 1)).toEqual([0, 1]);
+    expect(nearestEdge(square, [0, 1, 2, 3], [9.8, 6, 0], 1)).toEqual([1, 2]);
+    expect(nearestEdge(square, [0, 1, 2, 3], [5, 5, 0], 1)).toBeNull();
+  });
+  it('picks the closer edge near a corner and handles the closing edge', () => {
+    expect(nearestEdge(square, [0, 1, 2, 3], [0.2, 6, 0], 1)).toEqual([3, 0]);
+    expect(nearestEdge(square, [0, 1, 2, 3], [4, 0.1, 0], 1)).toEqual([0, 1]);
   });
 });

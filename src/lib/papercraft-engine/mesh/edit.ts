@@ -341,3 +341,27 @@ export function deleteVertices(mesh: RawMesh, ids: Iterable<number>): RawMesh {
   if (faces.length === 0) throw new RangeError('That would delete the whole model.');
   return dropUnusedVertices({ positions: mesh.positions, faces });
 }
+
+/**
+ * The edge of a face that a point on the face is nearest to, as its two corners, when the point is within `tolerance` of the edge; otherwise null. This is how a click
+ * on the edge of a face picks that edge: the studio never draws edges as things to click, it asks which edge of the clicked face the click was at.
+ */
+export function nearestEdge(vertices: readonly Vec3[], face: readonly number[], point: Vec3, tolerance: number): [number, number] | null {
+  let best: [number, number] | null = null;
+  let bestDistance = tolerance;
+  face.forEach((a, k) => {
+    const b = face[(k + 1) % face.length]!;
+    const p = vertices[a];
+    const q = vertices[b];
+    if (!p || !q) return;
+    const d: Vec3 = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
+    const len2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+    const t = len2 > 0 ? Math.min(1, Math.max(0, ((point[0] - p[0]) * d[0] + (point[1] - p[1]) * d[1] + (point[2] - p[2]) * d[2]) / len2)) : 0;
+    const distance = Math.hypot(p[0] + d[0] * t - point[0], p[1] + d[1] * t - point[1], p[2] + d[2] * t - point[2]);
+    if (distance <= bestDistance) {
+      bestDistance = distance;
+      best = [a, b];
+    }
+  });
+  return best;
+}
