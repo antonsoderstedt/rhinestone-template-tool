@@ -13,6 +13,7 @@ import {
   scaleVertices,
   rotateVertices,
   deleteFace,
+  deleteVertices,
   mirrorHalf,
   moveVerticesSymmetric,
   shapes,
@@ -246,5 +247,22 @@ describe('mirrorHalf', () => {
   it('refuses a plane with no corner on it and a non-number', () => {
     expect(() => mirrorHalf(half, 'x', 1, 1e-6)).toThrow(RangeError);
     expect(() => mirrorHalf(half, 'x', Number.NaN, 1e-6)).toThrow(RangeError);
+  });
+});
+
+describe('deleteVertices', () => {
+  it('removes the corner and every face that uses it, and drops corners nothing uses', () => {
+    const mesh = meshOfSolid(buildSolid(BUILT_IN_MODELS[0]!.mesh()));
+    const using = mesh.faces.filter((f) => f.includes(0)).length;
+    const out = deleteVertices(mesh, [0]);
+    expect(out.faces.length).toBe(mesh.faces.length - using);
+    expect(out.positions.length).toBeLessThan(mesh.positions.length);
+    expect(mesh.faces.length).toBeGreaterThan(out.faces.length);
+    expect(buildSolid(out).closed).toBe(false);
+  });
+  it('refuses to delete everything or a corner that is not there', () => {
+    const mesh: RawMesh = { positions: [[0, 0, 0], [1, 0, 0], [0, 1, 0]], faces: [[0, 1, 2]] };
+    expect(() => deleteVertices(mesh, [0])).toThrow(RangeError);
+    expect(() => deleteVertices(mesh, [7])).toThrow(RangeError);
   });
 });

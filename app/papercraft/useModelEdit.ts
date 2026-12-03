@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState, type Dispatch } from 'react';
-import { collapseEdge, deleteFace, mirrorHalf, extrudeFace, faceCentre, faceNear, longestSide, meshOfSolid, moveVerticesSymmetric, rotateVertices, scaleVertices, sharesEdge, splitEdge, verticesNear, type RawMesh, type Solid, type Vec3 } from '@/src/lib/papercraft-engine';
+import { collapseEdge, deleteFace, deleteVertices, mirrorHalf, extrudeFace, faceCentre, faceNear, longestSide, meshOfSolid, moveVerticesSymmetric, rotateVertices, scaleVertices, sharesEdge, splitEdge, verticesNear, type RawMesh, type Solid, type Vec3 } from '@/src/lib/papercraft-engine';
 import type { ModelSource, PapercraftAction, PapercraftState } from './papercraftState';
 import type { EditSymmetry } from './EditView3D';
 
@@ -199,6 +199,15 @@ export function useModelEdit({
     }
   }, [busy, commit, mesh, notify, selection.face]);
 
+  const removeCorners = useCallback(() => {
+    if (!mesh || busy || selection.vertices.length === 0) return;
+    try {
+      commit(deleteVertices(mesh, selection.vertices), NOTHING);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : String(error));
+    }
+  }, [busy, commit, mesh, notify, selection.vertices]);
+
   /** Makes a whole model of a half one: mirrored across the side of the model (left or right) that has the most corners on one plane. */
   const mirrorToWhole = useCallback(() => {
     if (!mesh || busy || mesh.positions.length === 0) return;
@@ -265,6 +274,7 @@ export function useModelEdit({
     canScale: selection.vertices.length >= 2,
     canRotate: selection.vertices.length >= 2 && !symmetric,
     canPullOut: selection.face !== null,
+    canRemoveCorners: selection.vertices.length > 0,
     canRemoveFace: selection.face !== null && (mesh?.faces.length ?? 0) >= 2,
     canUndo: history.past.length > 0,
     canRedo: history.future.length > 0,
@@ -276,6 +286,7 @@ export function useModelEdit({
     join,
     pullOut,
     removeFace,
+    removeCorners,
     mirrorToWhole,
     undo,
     redo,
