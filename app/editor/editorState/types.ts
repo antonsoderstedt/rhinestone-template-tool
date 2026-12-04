@@ -243,6 +243,8 @@ export interface CanvasState {
   panX: number;               // px offset
   panY: number;               // px offset
   showGrid: boolean;
+  /** Draw a square round every stone as wide as the spacing, and snap the Pen to the free places next to stones. A view aid, never exported. */
+  showStoneCells: boolean;
   /** Draw the stones as shiny stones instead of flat holes. A view setting. */
   realisticStones: boolean;
   /** Show the finished pressing: shiny stones with shadows on the colour of the flock, without grid. A view setting, never exported. */

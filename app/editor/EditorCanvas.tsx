@@ -15,6 +15,7 @@ import { isIgnoredKeyboardTarget } from './editorDomGuards';
 import { isActivatableControl } from '../lib/studioShortcuts';
 import { useTouchViewGestures } from '../lib/touchGestures';
 import { findSnapCandidates, type SnapGuideLine } from './alignmentGuides';
+import { MAX_CELL_STONES, freeSlotsNear, snapToFreeSlot, typicalPitch } from './stoneCells';
 import { applyBoxSelection, BOX_SELECTION_DRAG_THRESHOLD_PX, createSelectionBoxMm, hasExceededBoxSelectionThreshold, shouldStartBoxSelection } from './selectionBox';
 import { CanvasToolbar } from './canvas/CanvasToolbar';
 import { CanvasRulers } from './canvas/CanvasRulers';
@@ -281,11 +282,20 @@ export default function EditorCanvas({
   // and reports the dashed guide line(s) to draw. Only meaningful in
   // freehand mode — grid mode already snaps to a fixed lattice, and row
   // mode already locks to a straight line, so neither needs this.
+  const stoneCellPitch = useMemo(
+    () => (state.canvas.showStoneCells && stones.length >= 2 ? typicalPitch(stones.map((stone) => stone.center)) : null),
+    [state.canvas.showStoneCells, stones],
+  );
   const getPenAlignmentSnap = (x: number, y: number) => {
     const workspaceCenter = {
       x: workspaceBounds.x + workspaceBounds.width / 2,
       y: workspaceBounds.y + workspaceBounds.height / 2,
     };
+    // With the stone squares on, the pen first snaps to a free place next to a stone (one spacing away, along the lattice of its neighbours).
+    if (state.canvas.showStoneCells && stoneCellPitch) {
+      const slot = snapToFreeSlot(stones.map((stone) => stone.center), { x, y }, stoneCellPitch);
+      if (slot) return { x: slot.x, y: slot.y, guides: [] as SnapGuideLine[] };
+    }
     return findSnapCandidates(x, y, stones.map((stone) => stone.center), workspaceCenter);
   };
 
@@ -1316,6 +1326,8 @@ export default function EditorCanvas({
         onToggleRealisticStones={() => dispatch({ type: 'UPDATE_CANVAS', updates: { realisticStones: !state.canvas.realisticStones } })}
         showGrid={state.canvas.showGrid}
         onToggleGrid={toggleGrid}
+        showStoneCells={state.canvas.showStoneCells}
+        onToggleStoneCells={() => dispatch({ type: 'UPDATE_CANVAS', updates: { showStoneCells: !state.canvas.showStoneCells } })}
         preview={state.canvas.preview}
         onTogglePreview={() => dispatch({ type: 'UPDATE_CANVAS', updates: { preview: !state.canvas.preview } })}
       />
@@ -1531,6 +1543,22 @@ export default function EditorCanvas({
           })}
 
           {preview && <path d={sparkPath(drawnStones)} fill="rgba(255,255,255,0.8)" pointerEvents="none" data-testid="preview-sparks" />}
+
+          {state.canvas.showStoneCells && stoneCellPitch && !preview && stones.length <= MAX_CELL_STONES && (
+            <g pointerEvents="none" data-testid="stone-cells" fill="none" stroke="#7c4dff" strokeWidth="0.12" opacity="0.55">
+              {stones.map((stone) => (
+                <rect key={`cell-${stone.id}`} x={stone.center.x - stoneCellPitch / 2} y={stone.center.y - stoneCellPitch / 2} width={stoneCellPitch} height={stoneCellPitch} />
+              ))}
+            </g>
+          )}
+
+          {state.canvas.showStoneCells && stoneCellPitch && !preview && hoverPosition && state.activeTool === 'manual' && state.manualTool.interactionMode === 'place' && (
+            <g pointerEvents="none" data-testid="free-slots" fill="none" stroke="#22a06b" strokeWidth="0.2" strokeDasharray="0.8 0.8">
+              {freeSlotsNear(stones.map((stone) => stone.center), hoverPosition, stoneCellPitch).map((slot) => (
+                <circle key={`slot-${slot.x}-${slot.y}`} cx={slot.x} cy={slot.y} r={stoneCellPitch * 0.32} />
+              ))}
+            </g>
+          )}
 
           {snapGuides.map((guide) => (
             <line

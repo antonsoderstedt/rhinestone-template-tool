@@ -223,6 +223,7 @@ export const DEFAULT_CANVAS_STATE: CanvasState = {
   panX: 0,
   panY: 0,
   showGrid: true,
+  showStoneCells: false,
   realisticStones: false,
   preview: false,
   flockColour: '#141414',
