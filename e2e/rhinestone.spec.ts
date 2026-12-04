@@ -13,11 +13,11 @@ test('an uploaded artwork gets the setup that suits it, and the other setups are
   const errors = watchErrors(page);
   await page.goto('/rhinestone/');
   await page.getByRole('button', { name: 'Artwork', exact: true }).first().click();
-  await page.locator('#artwork-upload-input').setInputFiles('tests/fixtures/artwork/smooch-lips.svg');
+  await page.locator('#artwork-upload-input').setInputFiles('tests/fixtures/artwork/synthetic/heart.svg');
   await expect.poll(() => page.locator('svg circle').count(), { timeout: 30_000 }).toBeGreaterThan(50);
 
   const radii = async () => new Set(await page.locator('main svg.touch-none circle').evaluateAll((circles) => circles.map((c) => c.getAttribute('r'))));
-  // wide lips: the tool picks two sizes itself and says so
+  // a wide shape: the tool picks two sizes itself and says so
   await expect.poll(async () => (await radii()).size, { timeout: 30_000 }).toBe(2);
   await expect(page.getByTestId('recommended-setup')).toBeVisible();
   await expect(page.getByRole('button', { name: /Two sizes/ })).toHaveAttribute('aria-pressed', 'true');
@@ -255,13 +255,13 @@ test('a big area can be filled in a pattern, the pattern is kept in the design, 
   const errors = watchErrors(page);
   await page.goto('/rhinestone/');
   await page.getByRole('button', { name: 'Artwork', exact: true }).first().click();
-  await page.locator('#artwork-upload-input').setInputFiles('tests/fixtures/artwork/smooch-lips.svg');
+  await page.locator('#artwork-upload-input').setInputFiles('tests/fixtures/artwork/synthetic/heart.svg');
   await expect.poll(() => page.locator('svg circle').count(), { timeout: 30_000 }).toBeGreaterThan(50);
   await page.getByRole('button', { name: /^Solid/ }).click();
   await expect(page.getByRole('button', { name: /^Solid/ })).toHaveAttribute('aria-pressed', 'true');
 
   const picture = async () => (await page.locator('main svg.touch-none circle').evaluateAll((circles) => circles.map((c) => `${c.getAttribute('cx')},${c.getAttribute('cy')}`))).join(';');
-  // the Solid look is one stone size; wait for it to be drawn before taking the picture to compare with (the lips start in two sizes)
+  // the Solid look is one stone size; wait for it to be drawn before taking the picture to compare with (the artwork starts in two sizes)
   await expect.poll(async () => new Set(await page.locator('main svg.touch-none circle').evaluateAll((circles) => circles.map((c) => c.getAttribute('r')))).size, { timeout: 30_000 }).toBe(1);
   const rings = await picture();
   const group = page.getByTestId('interior-pattern');
