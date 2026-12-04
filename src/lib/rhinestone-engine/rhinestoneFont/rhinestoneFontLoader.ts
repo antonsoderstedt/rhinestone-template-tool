@@ -15,6 +15,8 @@ import {
   type RhinestoneFontId,
 } from './rhinestoneFontRegistry';
 import type { StoneSizeId } from '../types/index';
+import { withBasePath } from '../deploy/basePath';
+import { staticRhinestoneFontFileName } from './staticFontName';
 
 export interface LoadedRhinestoneFont {
   definition: RhinestoneFontDefinition;
@@ -61,10 +63,13 @@ async function readFontArrayBuffer(definition: RhinestoneFontDefinition, targetS
 
   const sizeId = targetStoneSizeId ?? getPreferredRhinestoneFontStoneSize(definition.fontId);
   const response = await fetch(`${definition.assetUrl}?size=${encodeURIComponent(sizeId)}`);
-  if (!response.ok) {
-    throw new Error(`Failed to load rhinestone font asset for ${definition.displayName}: ${response.status}`);
+  if (response.ok) return await response.arrayBuffer();
+  // A static deployment has no font route: the deploy script puts the files under /font-library/rhinestone/ (one per stone size, or "any").
+  for (const name of [staticRhinestoneFontFileName(definition.fontId, sizeId), staticRhinestoneFontFileName(definition.fontId)]) {
+    const fallback = await fetch(withBasePath(`/font-library/rhinestone/${name}`));
+    if (fallback.ok) return await fallback.arrayBuffer();
   }
-  return await response.arrayBuffer();
+  throw new Error(`Failed to load rhinestone font asset for ${definition.displayName}: ${response.status}`);
 }
 
 export async function loadRhinestoneFont(fontId: string | undefined | null, targetStoneSizeId?: StoneSizeId): Promise<LoadedRhinestoneFont> {

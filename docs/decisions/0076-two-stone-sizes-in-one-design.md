@@ -22,6 +22,10 @@ Thin script gets small stones only (the owner's wordmark with SS10 and SS6: 306 
 Elsewhere: the artwork layer's stones carry their own size (`Occupancy` checks each pair with its own minimum), the export file and the canvas draw each stone with its own hole, the stone estimate already counts per size, and the test patch takes the size with most stones.
 The setting (and "keep the exact spacing", which was missing) is saved in the project file.
 
+## Changed 2026-12-04: two rows of small stones
+
+The owner found the two-size result messy: one small row, then a ragged band of loose small stones between it and the large ones. Now two clean rows of small stones follow the outline (`edgeRows`, default 2) and the large stones start one minimum distance inside the second row, so the band between them is closed. On a narrow shape that would leave less than 75 % of the large stones that one row allows, one row is used, as before. A group of fewer than 10 large stones, or one that never reaches 1.2 pitches into the room the large stones have, is left to the small stones. Checked by drawing heart, star, cloud, drop, paw, butterfly and ring in all four looks. Not solved: on a narrow ring-shaped band the large stones still come in patches among small ones (the honeycomb does not follow the curve); a try with concentric rows of large stones changed nothing.
+
 ## Not done
 
 The auto size on upload (ADR 0075) still works out the size for one stone, and the advice box analyses the stone size chosen; with two sizes the detail only has to be wider than the small stone, so the advice is on the safe side. A mix with a third size, a choice of the size per layer, and the other generators (text, grid) are not built.

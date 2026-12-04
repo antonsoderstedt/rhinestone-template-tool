@@ -34,13 +34,16 @@ export function TemplateImportToolProperties({ state, dispatch }: ToolProperties
       dispatch({
         type: 'UPDATE_TEMPLATE_IMPORT_TOOL',
         updates: {
-          pendingSvgText: svgText,
-          pendingFileName: fileName,
+          // A file with stones goes straight onto the canvas: a second click on a button far down the panel was easy to miss.
+          uploadedSvgText: svgText,
+          svgFileName: fileName,
+          pendingSvgText: null,
+          pendingFileName: null,
           detectedDiameters: result.detectedDiameters,
           detectedColors: result.detectedColors,
           ignoredElements: result.ignoredElements,
           warnings: result.warnings,
-          importSummary: `${result.template.stones.length} stones ready to import`,
+          importSummary: `${result.template.stones.length} stones imported`,
           importError: null,
         },
       });
@@ -98,6 +101,14 @@ export function TemplateImportToolProperties({ state, dispatch }: ToolProperties
         />
       </label>
 
+      {templateImportTool.uploadedSvgText && !templateImportTool.pendingSvgText && (
+        <div role="status" className="space-y-1 rounded-xl border border-success-500/30 bg-success-50 px-3 py-3 text-xs text-success-600">
+          <p className="font-medium">{templateImportTool.importSummary ?? t('Imported')}: {templateImportTool.svgFileName ?? 'template.svg'}</p>
+          {templateImportTool.detectedDiameters.length > 0 && <p>{t('Diameters')}: {templateImportTool.detectedDiameters.join(', ')} mm</p>}
+          {templateImportTool.warnings.map((warning) => <p key={warning} className="text-warning-600">{warning}</p>)}
+        </div>
+      )}
+
       <DesignCollectionPicker onPick={(svgText, fileName) => loadSvgText(svgText, fileName)} />
 
       <StoneProfileControl
@@ -134,11 +145,6 @@ export function TemplateImportToolProperties({ state, dispatch }: ToolProperties
         </div>
       )}
 
-      {templateImportTool.uploadedSvgText && (
-        <p className="text-xs text-success-600">
-          Imported: {templateImportTool.svgFileName ?? 'template.svg'}
-        </p>
-      )}
     </div>
   );
 }

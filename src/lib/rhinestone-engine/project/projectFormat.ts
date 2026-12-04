@@ -12,6 +12,7 @@
 import type { StoneSizeId } from '../types/index';
 import { INTERIOR_PATTERNS, type InteriorPattern } from '../artwork/interiorPattern';
 import type { DensityPreset } from '../spacing/density';
+import { AREA_SHAPE_IDS } from '../garment/areaShapes';
 import type { OutlineTextAlign } from '../textOutline/outlineTextTemplate';
 import type { TemplateCoverageMode, TemplateFillMode, ContourCoverageSettings } from '../fill/fillTemplate';
 import type { FillPattern } from '../fill/polygonFill';
@@ -95,7 +96,7 @@ export interface ManualGridProjectState {
   densityPreset: DensityPreset;
   customSpacingMm: number;
   /** Present when the grid tool was covering an area ("all over") instead of making rows and columns. */
-  area?: { widthMm: number; heightMm: number; pattern: 'grid' | 'hex' | 'diagonal' | 'scatter' | 'fade'; seed: number };
+  area?: { widthMm: number; heightMm: number; pattern: 'grid' | 'hex' | 'diagonal' | 'scatter' | 'fade'; seed: number; shape?: 'rectangle' | 'back-pocket' | 'front-pocket' | 'tapered' };
 }
 
 export interface PolylineLogoProjectState {
@@ -490,7 +491,7 @@ function validateArea(value: unknown): NonNullable<ManualGridProjectState['area'
   if (widthMm <= 0 || heightMm <= 0 || widthMm > 5000 || heightMm > 5000) throw new Error('[Project] generatorState.area must be between 0 and 5000 mm');
   const pattern = area.pattern;
   if (typeof pattern !== 'string' || !VALID_AREA_PATTERNS.has(pattern)) throw new Error('[Project] generatorState.area.pattern is not a known pattern');
-  return { widthMm, heightMm, pattern: pattern as 'grid' | 'hex' | 'diagonal' | 'scatter' | 'fade', seed: requireFiniteNumber(area, 'seed', 'generatorState.area') };
+  return { widthMm, heightMm, pattern: pattern as 'grid' | 'hex' | 'diagonal' | 'scatter' | 'fade', seed: requireFiniteNumber(area, 'seed', 'generatorState.area'), ...(typeof area.shape === 'string' && AREA_SHAPE_IDS.has(area.shape) ? { shape: area.shape as 'rectangle' | 'back-pocket' | 'front-pocket' | 'tapered' } : {}) };
 }
 
 function validateManualGrid(s: UnknownRecord): ManualGridProjectState {

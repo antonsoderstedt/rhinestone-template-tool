@@ -2362,5 +2362,10 @@
   "Add face": "Lägg till yta",
   "Select three or more corners, then make a face between them, for example to close an opening.": "Markera tre eller fler hörn och gör en yta mellan dem, till exempel för att stänga en öppning.",
   "Raise a peak": "Gör en topp",
-  "Select a face, then split it into triangles around a new corner in the middle, pulled out by the Pull out number (negative pushes it in). The new corner is selected, ready to be moved.": "Markera en yta och dela den i trianglar runt ett nytt hörn i mitten, utdraget med talet i Dra ut (negativt trycker in det). Det nya hörnet markeras och kan flyttas direkt."
+  "Select a face, then split it into triangles around a new corner in the middle, pulled out by the Pull out number (negative pushes it in). The new corner is selected, ready to be moved.": "Markera en yta och dela den i trianglar runt ett nytt hörn i mitten, utdraget med talet i Dra ut (negativt trycker in det). Det nya hörnet markeras och kan flyttas direkt.",
+  "Imported": "Importerad",
+  "Diameters": "Diametrar",
+  "Back pocket shape": "Bakficka (form)",
+  "Front pocket shape": "Framficka (form)",
+  "Tapered strip": "Avsmalnande remsa"
 }

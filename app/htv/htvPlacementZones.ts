@@ -2,7 +2,7 @@
  * HTV placement zones across the garment mockup views.
  */
 
-import { normalizeGarmentType, type GarmentType, type SelectableGarmentType } from '../components/garmentPreview/garmentCatalog';
+import { GARMENTS as GARMENT_CATALOG, normalizeGarmentType, type GarmentSize, type GarmentType, type SelectableGarmentType } from '../components/garmentPreview/garmentCatalog';
 
 export type HtvPlacementZone = 'full-front' | 'left-chest' | 'right-chest' | 'full-back' | 'left-sleeve' | 'right-sleeve';
 export type HtvPlacementView = 'front' | 'back' | 'left' | 'right';
@@ -75,9 +75,19 @@ function describeZoneSize(view: HtvPlacementView, size: PlacementZoneSizeMm): st
 }
 
 /** Print size of a placement in mm; falls back to the tee size when a garment has no entry for the zone. */
-export function getPlacementZoneSizeMm(garmentId: GarmentType, zone: HtvPlacementZone): PlacementZoneSizeMm {
+export function getPlacementZoneSizeMm(garmentId: GarmentType, zone: HtvPlacementZone, size?: GarmentSize): PlacementZoneSizeMm {
   const normalizedGarmentId = normalizeGarmentType(garmentId);
-  return PROFILE_PLACEMENT_SIZES_MM[normalizedGarmentId][zone] ?? PROFILE_PLACEMENT_SIZES_MM.tee[zone]!;
+  const base = PROFILE_PLACEMENT_SIZES_MM[normalizedGarmentId][zone] ?? PROFILE_PLACEMENT_SIZES_MM.tee[zone]!;
+  if (!size) return base;
+  // The table above is for size M. A larger garment has a larger print area: the zone grows by the same share as the garment's print area does.
+  const areas = GARMENT_CATALOG.find((g) => g.id === normalizedGarmentId)?.printAreaMmBySize;
+  const medium = areas?.M;
+  const chosen = areas?.[size];
+  if (!medium || !chosen) return base;
+  return {
+    widthMm: Math.round((base.widthMm * chosen.widthMm) / medium.widthMm),
+    heightMm: Math.round((base.heightMm * chosen.heightMm) / medium.heightMm),
+  };
 }
 
 interface ZoneBox {

@@ -1,6 +1,6 @@
 import { type EditorAction } from '../EditorState';
 import type { EditorState } from '../EditorState';
-import { createStoneGridTemplate, createAllOverTemplate, createOutlineTextTemplateAsync, createDotMatrixTextTemplate, LEGACY_OUTLINE_FONT_ID, createRhinestoneFontTemplate, createSvgAlphabetTemplate, createLetterStencilTemplate, defaultSvgAlphabetGlyphLoader, createImportedTemplate, TRW_STONE_SIZE_CALIBRATION } from '@/src/lib/rhinestone-engine/index';
+import { createStoneGridTemplate, createAllOverTemplate, areaZoneShape, fillZone, createOutlineTextTemplateAsync, createDotMatrixTextTemplate, LEGACY_OUTLINE_FONT_ID, createRhinestoneFontTemplate, createSvgAlphabetTemplate, createLetterStencilTemplate, defaultSvgAlphabetGlyphLoader, createImportedTemplate, TRW_STONE_SIZE_CALIBRATION } from '@/src/lib/rhinestone-engine/index';
 import type { RhinestoneTemplate } from '@/src/lib/rhinestone-engine/index';
 import { generateRasterArtwork, type ArtworkInfo } from '../artworkGeneration';
 import { generateSvgArtworkAsync } from '../artworkWorkerClient';
@@ -48,7 +48,16 @@ export async function produceSourceTemplate(input: ProduceSourceTemplateInput): 
   switch (sourceTool) {
     case 'grid':
       template = generationGridTool.mode === 'area' && typeof generationGridTool.areaWidthMm === 'number' && typeof generationGridTool.areaHeightMm === 'number'
-        ? createAllOverTemplate({
+        ? (() => {
+          const zone = areaZoneShape(generationGridTool.areaShape ?? 'rectangle', generationGridTool.areaWidthMm as number, generationGridTool.areaHeightMm as number);
+          // A garment shape (pocket, tapered leg) is filled inside its outline; a rectangle by the plain generator.
+          return zone ? fillZone(zone, {
+            stoneSize: generationGridTool.stoneSize,
+            pattern: generationGridTool.areaPattern,
+            densityPreset: generationGridTool.densityPreset,
+            customSpacingMm: typeof generationGridTool.customSpacingMm === 'number' ? generationGridTool.customSpacingMm : undefined,
+            seed: generationGridTool.areaSeed,
+          }).template : createAllOverTemplate({
             id: 'grid-preview',
             name: 'All over',
             widthMm: generationGridTool.areaWidthMm,
@@ -58,7 +67,8 @@ export async function produceSourceTemplate(input: ProduceSourceTemplateInput): 
             densityPreset: generationGridTool.densityPreset,
             customSpacingMm: typeof generationGridTool.customSpacingMm === 'number' ? generationGridTool.customSpacingMm : undefined,
             seed: generationGridTool.areaSeed,
-          })
+          });
+        })()
         : createStoneGridTemplate({
         id: 'grid-preview',
         name: 'Grid Preview',
