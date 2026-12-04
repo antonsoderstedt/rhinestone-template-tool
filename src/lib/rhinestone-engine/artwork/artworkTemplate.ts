@@ -18,7 +18,7 @@ import { buildRegionField, emptyMask, type RegionField } from './regionField';
 import { analyseFeasibility, type FeasibilityReport } from './feasibility';
 import { layoutRows, type PlacedStone, type StoneKind } from './rowsLayout';
 import { relaxFill } from './relax';
-import { layoutMixedSolid } from './mixedFill';
+import { layoutMixedSolidDetailed } from './mixedFill';
 import { layoutInteriorPattern, type InteriorPattern } from './interiorPattern';
 
 export type ArtworkLook = 'outline' | 'rows' | 'solid';
@@ -164,13 +164,17 @@ export function createArtworkTemplate(options: CreateArtworkTemplateOptions): Ar
     const stoneColour = options.layerStoneColours?.[layer.colour] ?? (stoneLayerCount > 1 ? layer.colour : undefined);
     const field = buildRegionField(layer.mask);
     const placed: Array<PlacedStone & { size?: 'edge' | 'inner' }> = edgeSize
-      ? layoutMixedSolid(field, {
+      ? (() => {
+        const mixed = layoutMixedSolidDetailed(field, {
           edge: { holeDiameterMm: edgeHole, pitchMm: edgePitch, minCentreDistanceMm: edgeMinCentre },
           inner: { holeDiameterMm: hole, pitchMm: pitch, minCentreDistanceMm: minCentre },
           minCentreDistanceBetweenMm: getMinimumCenterDistance(edgeHole / 2, hole / 2, materialProfileId),
           overhang: options.overhang ?? true,
           exactSpacing: options.exactSpacing,
-        })
+        });
+        if (mixed.fellBackToSmall) warnings.push('Two sizes would look uneven on this shape (the large stones only fit in patches), so only the small stones are used. Choose Solid with one size if you prefer.');
+        return mixed.stones;
+      })()
       : look === 'solid' && options.interiorPattern && options.interiorPattern !== 'rows'
         ? (() => {
             const edge = layoutRows(field, { holeDiameterMm: hole, pitchMm: pitch, minCentreDistanceMm: minCentre, rows: SOLID_EDGE_ROWS, overhang: options.overhang ?? true, fillRemainder: false });

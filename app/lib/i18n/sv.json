@@ -2370,5 +2370,6 @@
   "Tapered strip": "Avsmalnande remsa",
   "Toggle stone squares": "Visa eller dölj rutor runt stenarna",
   "Hide the squares round the stones": "Dölj rutorna runt stenarna",
-  "Show a square round each stone and snap the Pen to the free places": "Visa en ruta runt varje sten och låt pennan snäppa till lediga platser"
+  "Show a square round each stone and snap the Pen to the free places": "Visa en ruta runt varje sten och låt pennan snäppa till lediga platser",
+  "Two sizes would look uneven on this shape (the large stones only fit in patches), so only the small stones are used. Choose Solid with one size if you prefer.": "Two sizes skulle se ojämnt ut på den här formen (de stora stenarna får bara plats i fläckar), så bara de små stenarna används. Välj Solid med en storlek om du föredrar det."
 }

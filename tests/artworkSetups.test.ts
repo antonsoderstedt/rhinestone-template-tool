@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { GALLERY_SHAPES } from '../app/lib/shapeGallery';
 import { DEFAULT_EDITOR_STATE } from '../app/editor/EditorState';
 import { ARTWORK_SETUPS, generateLookThumbnails, setupFromState, setupUpdates } from '../app/editor/artworkGeneration';
 
@@ -26,7 +27,8 @@ describe('the setups the Look control offers (ADR 0077)', () => {
   });
 
   it('shows a picture of each setup, two sizes with both sizes of stone, and none for two sizes where there is no smaller stone', () => {
-    const svg = readFileSync(path.join(__dirname, 'fixtures/artwork/smooch-lips.svg'), 'utf8');
+    // a compact shape: on a narrow or ring-like one two sizes falls back to small stones only (ADR 0076)
+    const svg = GALLERY_SHAPES.find((s) => s.id === 'heart')!.svg;
     const tool = { ...DEFAULT_EDITOR_STATE.svgTool, uploadedSvgText: svg, targetWidthMm: 60 as number | '', targetHeightMm: '' as number | '', stoneSize: 'SS10' as const };
     const pictures = generateLookThumbnails(tool);
     expect(Object.keys(pictures).sort()).toEqual(['outline', 'rows', 'solid', 'two-sizes']);
