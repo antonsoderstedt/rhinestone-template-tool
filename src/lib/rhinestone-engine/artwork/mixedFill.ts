@@ -131,7 +131,24 @@ function roomForSmallStones(field: RegionField, large: readonly PlacedStone[], d
   return buildRegionField({ originX: field.originX, originY: field.originY, cell: field.cell, cols: field.cols, rows: field.rows, data: mask });
 }
 
+/**
+ * When loose small stones in the fill (not in the rows along the edge) are more than this share of the large stones, the large stones only come in
+ * patches among small ones, which looks uneven (a narrow ring, a thin curved band, a note). The shapes measured: the even ones are at 0.51 or less (heavy words
+ * 0.59 to 0.70), the uneven ones at 0.76 or more (ring, crescent, note, the lips icon), so everything is small stones instead.
+ */
+export const MAX_LOOSE_SMALL_PER_LARGE = 0.73;
+
+export interface MixedSolidResult {
+  stones: SizedStone[];
+  /** True when the two sizes would look uneven on this shape and only small stones were used. */
+  fellBackToSmall: boolean;
+}
+
 export function layoutMixedSolid(field: RegionField, options: MixedFillOptions): SizedStone[] {
+  return layoutMixedSolidDetailed(field, options).stones;
+}
+
+export function layoutMixedSolidDetailed(field: RegionField, options: MixedFillOptions): MixedSolidResult {
   const { edge, inner, minCentreDistanceBetweenMm } = options;
 
   // 1. Large stones where there is room for a cluster of them: the first row is one minimum distance inside the small rows along the edge, as if the small stones lay along it.
@@ -199,8 +216,31 @@ export function layoutMixedSolid(field: RegionField, options: MixedFillOptions):
     .filter((p) => !large.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < minCentreDistanceBetweenMm - 1e-6));
   const small = [...edgeRow, ...fill].filter((p) => !large.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < minCentreDistanceBetweenMm - 1e-6));
 
-  return [
-    ...small.map((p): SizedStone => ({ ...p, size: 'edge' })),
-    ...large.map((p): SizedStone => ({ ...p, size: 'inner' })),
-  ];
+  if (large.length > 0 && fill.length > large.length * MAX_LOOSE_SMALL_PER_LARGE) {
+    // Uneven: an ordinary solid fill with the small stone instead.
+    const rows = layoutRows(field, {
+      holeDiameterMm: edge.holeDiameterMm,
+      pitchMm: edge.pitchMm,
+      minCentreDistanceMm: edge.minCentreDistanceMm,
+      rows: 1,
+      overhang: options.overhang ?? true,
+      fillRemainder: true,
+      latticeClearance: 0.92,
+    });
+    const evened = relaxFill(field, rows, {
+      pitchMm: edge.pitchMm,
+      minCentreDistanceMm: edge.minCentreDistanceMm,
+      insetMm: edge.holeDiameterMm / 2,
+      ...(options.exactSpacing ? { spread: 1 } : {}),
+    });
+    return { stones: evened.map((p): SizedStone => ({ ...p, size: 'edge' })), fellBackToSmall: true };
+  }
+
+  return {
+    stones: [
+      ...small.map((p): SizedStone => ({ ...p, size: 'edge' })),
+      ...large.map((p): SizedStone => ({ ...p, size: 'inner' })),
+    ],
+    fellBackToSmall: false,
+  };
 }
