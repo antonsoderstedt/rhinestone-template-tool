@@ -387,8 +387,8 @@ export default function HtvShell() {
   const weedMarginMm = workspaceVault.settings.htvWeedMarginMm;
   const measuredTextSizes = useMeasuredTextSizes(state.layers);
   const sizeSummary = useMemo(
-    () => summarizeHtvSize(state.layers, state.garment.placementZone, state.garment.type, weedMarginMm, measuredTextSizes),
-    [state.layers, state.garment.placementZone, state.garment.type, weedMarginMm, measuredTextSizes],
+    () => summarizeHtvSize(state.layers, state.garment.placementZone, state.garment.type, weedMarginMm, measuredTextSizes, state.garment.size),
+    [state.layers, state.garment.placementZone, state.garment.type, state.garment.size, weedMarginMm, measuredTextSizes],
   );
 
   // The one-click fix for a design that is bigger than its placement area or than a mat.
@@ -453,13 +453,13 @@ export default function HtvShell() {
     if (!htvExportFresh || htvExportFresh.designWidthMm === null || htvExportFresh.designHeightMm === null) return [];
     return findHtvSizeIssues({
       designSizeMm: { widthMm: htvExportFresh.designWidthMm, heightMm: htvExportFresh.designHeightMm },
-      zoneSizeMm: getPlacementZoneSizeMm(state.garment.type, state.garment.placementZone),
+      zoneSizeMm: getPlacementZoneSizeMm(state.garment.type, state.garment.placementZone, state.garment.size),
       zoneName: sizeSummary.zoneName,
       weedMarginMm,
     })
       .filter((issue) => issue.id === 'exceeds-placement')
       .map((issue) => ({ tone: 'warning' as const, text: issue.message }));
-  }, [htvExportFresh, sizeSummary.zoneName, state.garment.placementZone, state.garment.type, weedMarginMm]);
+  }, [htvExportFresh, sizeSummary.zoneName, state.garment.placementZone, state.garment.type, state.garment.size, weedMarginMm]);
 
   const handleExport = useCallback(() => {
     if (exportLayers.length === 0) {

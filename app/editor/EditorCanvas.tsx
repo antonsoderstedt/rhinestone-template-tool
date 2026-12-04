@@ -735,7 +735,13 @@ export default function EditorCanvas({
             x: workspaceBounds.x + workspaceBounds.width / 2,
             y: workspaceBounds.y + workspaceBounds.height / 2,
           };
-          const snapped = findSnapCandidates(original.x + dx, original.y + dy, otherStones, workspaceCenter);
+          // With the stone squares on, a dragged stone first snaps to a free place next to another stone.
+          const slot = state.canvas.showStoneCells && stoneCellPitch
+            ? snapToFreeSlot(otherStones, { x: original.x + dx, y: original.y + dy }, stoneCellPitch)
+            : null;
+          const snapped = slot
+            ? { x: slot.x, y: slot.y, guides: [] as SnapGuideLine[] }
+            : findSnapCandidates(original.x + dx, original.y + dy, otherStones, workspaceCenter);
           dx = snapped.x - original.x;
           dy = snapped.y - original.y;
           guides = snapped.guides;

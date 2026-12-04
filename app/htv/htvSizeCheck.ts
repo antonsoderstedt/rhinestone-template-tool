@@ -9,6 +9,7 @@ import { getMatFit } from '../components/exportDialogHelpers';
 import { DEFAULT_HTV_EXPORT_MARGIN_MM } from './htvExport';
 import { computeDesignBounds } from './htvGeometry';
 import { getPlacementZoneSizeMm, HTV_PLACEMENT_ZONES, type HtvPlacementZone } from './htvPlacementZones';
+import type { GarmentSize } from '../components/garmentPreview/garmentCatalog';
 import type { HtvLayer } from './HtvState';
 
 export const MM_PER_INCH = 25.4;
@@ -145,8 +146,9 @@ export function summarizeHtvSize(
   garmentType: GarmentType,
   weedMarginMm: number = DEFAULT_HTV_EXPORT_MARGIN_MM,
   measuredTextSizes: ReadonlyMap<string, { width: number; height: number }> = new Map(),
+  garmentSize?: GarmentSize,
 ): HtvSizeSummary {
-  const zoneSizeMm = getPlacementZoneSizeMm(garmentType, placementZone);
+  const zoneSizeMm = getPlacementZoneSizeMm(garmentType, placementZone, garmentSize);
   const name = zoneName(placementZone);
   const placementLayers = layers.filter((layer) => layer.placementId === placementZone);
   const stillMeasuring = placementLayers.some(
