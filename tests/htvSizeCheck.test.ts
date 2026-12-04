@@ -137,3 +137,13 @@ describe('summarizeHtvSize + status', () => {
     expect(summarizeHtvSize(layers, 'left-chest', 'tee')).toEqual(summarizeHtvSize(layers, 'left-chest', 'tee'));
   });
 });
+
+describe('garment size', () => {
+  it('the placement area follows the garment size in the size summary', () => {
+    const layers = [rectLayer(100, 100, 'full-front')];
+    const small = summarizeHtvSize(layers, 'full-front', 'tee', undefined, new Map(), 'S');
+    const large = summarizeHtvSize(layers, 'full-front', 'tee', undefined, new Map(), 'XXL');
+    expect(large.zoneSizeMm.widthMm).toBeGreaterThan(small.zoneSizeMm.widthMm);
+    expect(summarizeHtvSize(layers, 'full-front', 'tee').zoneSizeMm).toEqual(summarizeHtvSize(layers, 'full-front', 'tee', undefined, new Map(), 'M').zoneSizeMm);
+  });
+});
