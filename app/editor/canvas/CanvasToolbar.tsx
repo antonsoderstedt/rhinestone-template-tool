@@ -1,6 +1,6 @@
 'use client';
 
-import { Expand, Eye, Gem, Grid2X2, Hand, Minus, Plus, Scan } from 'lucide-react';
+import { Expand, Eye, Gem, Grid2X2, Grid3x3, Hand, Minus, Plus, Scan } from 'lucide-react';
 import { useT } from '../../lib/i18n';
 import { IconButton } from '../ui';
 
@@ -15,12 +15,14 @@ interface CanvasToolbarProps {
   onToggleRealisticStones: () => void;
   showGrid: boolean;
   onToggleGrid: () => void;
+  showStoneCells: boolean;
+  onToggleStoneCells: () => void;
   preview: boolean;
   onTogglePreview: () => void;
 }
 
 /** The zoom, hand, shiny-stones and grid buttons in the corner of the canvas. */
-export function CanvasToolbar({ onZoomIn, onZoomOut, onZoomReset, onFitToScreen, panMode, onTogglePanMode, realisticStones, onToggleRealisticStones, showGrid, onToggleGrid, preview, onTogglePreview }: CanvasToolbarProps) {
+export function CanvasToolbar({ onZoomIn, onZoomOut, onZoomReset, onFitToScreen, panMode, onTogglePanMode, realisticStones, onToggleRealisticStones, showGrid, onToggleGrid, showStoneCells, onToggleStoneCells, preview, onTogglePreview }: CanvasToolbarProps) {
   const t = useT();
   return (
     <div className="absolute right-4 top-4 z-10 flex gap-1 rounded-md border border-[var(--studio-border)] bg-[var(--studio-well)]/90 p-1 shadow-md backdrop-blur-sm lg:flex-col lg:p-1.5">
@@ -71,6 +73,15 @@ export function CanvasToolbar({ onZoomIn, onZoomOut, onZoomReset, onFitToScreen,
         aria-label={t('Toggle grid')}
       >
         <Grid2X2 className="h-4 w-4" />
+      </IconButton>
+      <IconButton
+        onClick={onToggleStoneCells}
+        intent={showStoneCells ? 'active' : 'default'}
+        title={showStoneCells ? 'Hide the squares round the stones' : 'Show a square round each stone and snap the Pen to the free places'}
+        aria-label={t('Toggle stone squares')}
+        aria-pressed={showStoneCells}
+      >
+        <Grid3x3 className="h-4 w-4" />
       </IconButton>
     </div>
   );
