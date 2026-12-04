@@ -54,7 +54,8 @@ fi
 
 # The rhinestone fonts live on this machine (not in the repository): copy the ones found, so the Stencils and Text tools can load them.
 if [ "$WITH_LIBS" = "1" ] || [ "$MODE" = "dev" ]; then
-  npx --no-install tsx scripts/build-rhinestone-font-assets.ts out/font-library/rhinestone
+  # Run from the real folder: some font files (public/fonts) are left out of the temporary copy.
+  (cd "$ROOT" && npx --no-install tsx scripts/build-rhinestone-font-assets.ts "$WORK/out/font-library/rhinestone")
 fi
 
 if [ "$MODE" = "dev" ]; then
