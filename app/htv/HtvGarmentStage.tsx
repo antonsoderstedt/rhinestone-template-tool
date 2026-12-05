@@ -295,9 +295,11 @@ export default function HtvGarmentStage({ state, dispatch, showAllPlacementOverl
     });
   };
 
-  const zoomIn = () => dispatch({ type: 'UPDATE_CANVAS', updates: { zoom: Math.min(state.canvas.zoom * 1.2, 5) } });
-  const zoomOut = () => dispatch({ type: 'UPDATE_CANVAS', updates: { zoom: Math.max(state.canvas.zoom / 1.2, 0.2) } });
-  const resetView = () => dispatch({ type: 'UPDATE_CANVAS', updates: { zoom: 1, panX: 0, panY: 0 } });
+  // The garment view has its own zoom: the canvas view's zoom (a small design is fitted to 500 %) would zoom into the fabric here.
+  const [zoom, setZoom] = useState(1);
+  const zoomIn = () => setZoom((value) => Math.min(value * 1.2, 5));
+  const zoomOut = () => setZoom((value) => Math.max(value / 1.2, 0.2));
+  const resetView = () => setZoom(1);
 
   const singleSelectedLayer =
     state.selectedLayerIds.size === 1
@@ -323,7 +325,7 @@ export default function HtvGarmentStage({ state, dispatch, showAllPlacementOverl
           <span>{garmentDefinition.displayName} · {garment.size} · {color.name} · {view}</span>
         </div>
         <div className="relative aspect-[1/1] w-full overflow-hidden rounded-md border border-[var(--studio-border)]" style={{ backgroundImage: sceneBackground }}>
-          <div className="absolute inset-0 transition-transform duration-150" style={{ transform: `scale(${state.canvas.zoom})`, transformOrigin: 'center center' }}>
+          <div className="absolute inset-0 transition-transform duration-150" style={{ transform: `scale(${zoom})`, transformOrigin: 'center center' }}>
             <HtvMockupImage imageSrc={mockupView.imageSrc} alt={`${garment.type} ${view} mockup`} color={color} />
 
             <svg
@@ -360,7 +362,7 @@ export default function HtvGarmentStage({ state, dispatch, showAllPlacementOverl
                         style={{ cursor: layer.locked ? 'not-allowed' : 'move', opacity: placement.zone === garment.placementZone ? 1 : 0.35 }}
                       >
                         <HtvLayerShape layer={layer} />
-                        {selected ? <SelectionOutline layer={layer} workspaceScale={placement.workspaceScale} zoom={state.canvas.zoom} /> : null}
+                        {selected ? <SelectionOutline layer={layer} workspaceScale={placement.workspaceScale} zoom={zoom} /> : null}
                       </g>
                     );
                   })}
@@ -371,7 +373,7 @@ export default function HtvGarmentStage({ state, dispatch, showAllPlacementOverl
                 <TransformHandles
                   layer={singleSelectedLayer}
                   placement={activePlacement}
-                  zoom={state.canvas.zoom}
+                  zoom={zoom}
                   onScaleHandlePointerDown={handleScaleHandlePointerDown}
                   onRotateHandlePointerDown={handleRotateHandlePointerDown}
                 />
@@ -385,7 +387,7 @@ export default function HtvGarmentStage({ state, dispatch, showAllPlacementOverl
                   height={Math.abs(interaction.curMmY - interaction.startMmY) * activePlacement.workspaceScale}
                   fill="rgba(139,92,246,0.16)"
                   stroke="#8b5cf6"
-                  strokeWidth={1 / state.canvas.zoom}
+                  strokeWidth={1 / zoom}
                   pointerEvents="none"
                 />
               ) : null}
@@ -413,7 +415,7 @@ export default function HtvGarmentStage({ state, dispatch, showAllPlacementOverl
         </button>
       </div>
       <div className="absolute bottom-3 left-3 rounded-md border border-[var(--studio-border)] bg-[var(--studio-well)]/90 px-2 py-1 text-xs text-[var(--studio-ink-muted)] shadow-sm backdrop-blur-sm lg:bottom-4 lg:left-4">
-        {Math.round(state.canvas.zoom * 100)}%
+        {Math.round(zoom * 100)}%
       </div>
     </div>
   );

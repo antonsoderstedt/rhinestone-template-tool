@@ -75,7 +75,9 @@ else
 fi
 
 # Cloudflare refuses a date in the future and counts in UTC, which is behind local time for some hours after midnight: use today in UTC.
-COMPAT_DATE="$(python3 -c "import datetime; print(datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d'))")"
+# The local runtime (dev mode, the e2e tests) trails Cloudflare by some days and refuses a date newer than it knows, so dev uses a week ago.
+BACK_DAYS=0; [ "$MODE" = "dev" ] && BACK_DAYS=7
+COMPAT_DATE="$(python3 -c "import datetime; print((datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=$BACK_DAYS)).strftime('%Y-%m-%d'))")"
 
 # The nightly backup into R2: only when the owner has named a bucket (ADR 0078). Without it the Worker has no BACKUP binding and does nothing.
 BACKUP_JSON=""
