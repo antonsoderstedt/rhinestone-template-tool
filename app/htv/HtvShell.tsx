@@ -33,6 +33,7 @@ import type { SaveCatalogResult } from '../editor/SaveCatalogTemplate';
 // Loaded when first needed: three.js alone is ~300 KiB and most visits never open the 3D tab or the export dialog.
 const HtvGarment3D = dynamic(() => import('./HtvGarment3D'), { ssr: false });
 const ExportDialog = dynamic(() => import('../components/ExportDialog'));
+import { describeExportFilename } from '../components/summarizeExportStatus';
 import { sanitizeExportFilename } from '../components/exportDialogHelpers';
 import { centerPolylines } from './htvGeometry';
 import { createShapePolylines, getShapeDisplayName, type HtvShapeId } from './htvShapeLibrary';
@@ -741,7 +742,7 @@ export default function HtvShell() {
               ? [{ tone: 'info' as const, text: `${state.layers.length - exportLayers.length} layer(s) on other placements are not included.` }]
               : []),
           ]}
-          defaultFilename={sanitizeExportFilename(state.projectName || 'htv-design', 'htv-design').replace(/\.svg$/, '')}
+          defaultFilename={describeExportFilename(state.projectName, { widthMm: htvExportFresh?.widthMm, heightMm: htvExportFresh?.heightMm }, 'htv-design')}
           onDownload={handleExportDownload}
           onClose={() => setExportDialogOpen(false)}
         >

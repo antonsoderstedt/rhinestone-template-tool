@@ -43,7 +43,7 @@ import { RHINESTONE_NUDGE_SHIFT_STEP_MM, RHINESTONE_NUDGE_STEP_MM, isKeyHandling
 import TemplateLibraryPanel from './TemplateLibraryPanel';
 import { useStableValue } from './useStableValue';
 import { type ArtworkInfo } from './artworkGeneration';
-import { getExportFilename, getExportGate, summarizeExportStatus } from '../components/summarizeExportStatus';
+import { describeExportFilename, getExportGate, summarizeExportStatus } from '../components/summarizeExportStatus';
 import { resolveGeneratorMutationDecision, shouldPromptForGeneratorMutation } from './generatorChangePolicy';
 import { EDITOR_TOOLS, getSourcePanelTool, railToolFor } from './editorUi';
 import { buildEffectiveTemplate, buildProjectFileFromEditorState, readRhinestoneAutosave, savedStoneToEditableStone } from './projectPersistence';
@@ -1597,7 +1597,7 @@ export default function EditorShell() {
         ]}
         notes={exportDesignWarningNotes}
         calibration={{ needsCalibration, onCalibrate: handleOpenSetup, perSize: calibrationBySize, freshnessNote: calibrationFreshnessNote }}
-        defaultFilename={getExportFilename(state.projectName, false).replace(/\.svg$/, '')}
+        defaultFilename={describeExportFilename(state.projectName, { stoneSizes: (effectiveTemplate?.stones ?? []).map((stone) => stone.stoneSize), widthMm: exportPreview?.widthMm, heightMm: exportPreview?.heightMm })}
         onDownload={handleExportDownload}
         onClose={() => setExportDialogOpen(false)}
       >
@@ -1610,7 +1610,7 @@ export default function EditorShell() {
             decimalPlaces: 3,
             uncalibratedOverride: needsCalibration,
           };
-          const filenameBase = getExportFilename(state.projectName, false).replace(/\.svg$/, '');
+          const filenameBase = describeExportFilename(state.projectName, { stoneSizes: effectiveTemplate.stones.map((stone) => stone.stoneSize), widthMm: exportPreview?.widthMm, heightMm: exportPreview?.heightMm });
           const doesNotFit = exportPreview?.widthMm != null && exportPreview.heightMm != null
             && getMatFit(exportPreview.widthMm, exportPreview.heightMm).status !== 'fits-12x12';
           return (
