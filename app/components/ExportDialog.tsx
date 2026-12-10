@@ -225,17 +225,6 @@ function ExportDialogContent({
                   >
                     {t('Calibrate material')}
                   </button>
-                  <label className="mt-3 flex items-start gap-2 text-amber-100">
-                    <input
-                      type="checkbox"
-                      checked={acknowledged}
-                      onChange={(event) => setAcknowledged(event.target.checked)}
-                      className="mt-0.5"
-                    />
-                    <span>
-                      {t('I understand this file uses unverified default hole sizes. It will be marked “uncalibrated” and saved as')} <code>-uncalibrated.svg</code>.
-                    </span>
-                  </label>
                 </>
               ) : (
                 <>
@@ -256,6 +245,19 @@ function ExportDialogContent({
       </div>
 
       <div className="flex flex-col gap-3 border-t border-zinc-800 px-5 py-4">
+        {calibration && needsCalibration && (
+          <label className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-100" data-testid="export-acknowledge">
+            <input
+              type="checkbox"
+              checked={acknowledged}
+              onChange={(event) => setAcknowledged(event.target.checked)}
+              className="mt-0.5"
+            />
+            <span>
+              {t('I understand this file uses unverified default hole sizes. It will be marked “uncalibrated” and saved as')} <code>-uncalibrated.svg</code>.
+            </span>
+          </label>
+        )}
         <label className="flex min-w-0 flex-col gap-1 text-xs font-medium uppercase tracking-wide text-zinc-400">
           {t('File name')}
           <input
