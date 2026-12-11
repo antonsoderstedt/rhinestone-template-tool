@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { checkExportReadiness } from '../src/lib/rhinestone-engine/index';
 import type { ExportReadinessResult, RhinestoneTemplate } from '../src/lib/rhinestone-engine/index';
-import { dedupeExportIssues, getExportConfidence, getExportFilename, getExportGate, summarizeExportStatus } from '../app/components/summarizeExportStatus';
+import { dedupeExportIssues, describeExportFilename, getExportConfidence, getExportFilename, getExportGate, summarizeExportStatus } from '../app/components/summarizeExportStatus';
 
 function makeResult(issues: ExportReadinessResult['issues'], ready = false): ExportReadinessResult {
   return {
@@ -165,5 +165,17 @@ describe('summarizeExportStatus — against the real engine (approved vs unappro
       expect(summary.designErrors).toHaveLength(0);
       expect(getExportGate(true, summary)).toBe('needs-calibration');
     }
+  });
+});
+
+describe('describeExportFilename', () => {
+  it('names the stone sizes (small first) and the size of the artwork', () => {
+    expect(describeExportFilename('Resurs 3', { stoneSizes: ['SS10', 'SS6', 'SS10'], widthMm: 288.3, heightMm: 217.4 })).toBe('resurs-3-ss6-ss10-288x217mm');
+    expect(describeExportFilename('Hello', { stoneSizes: ['SS16'], widthMm: 100, heightMm: 40 })).toBe('hello-ss16-100x40mm');
+  });
+  it('leaves out what is not known and falls back for an empty name', () => {
+    expect(describeExportFilename('', {})).toBe('rhinestone-design');
+    expect(describeExportFilename('Logo', { widthMm: null, heightMm: null })).toBe('logo');
+    expect(describeExportFilename(' ', { widthMm: 50, heightMm: 50 }, 'htv-design')).toBe('htv-design-50x50mm');
   });
 });

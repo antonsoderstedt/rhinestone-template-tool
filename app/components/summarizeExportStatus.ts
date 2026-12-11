@@ -92,6 +92,26 @@ export function getExportFilename(projectName: string, uncalibratedOverride: boo
   return `${base}${uncalibratedOverride ? '-uncalibrated' : ''}.svg`;
 }
 
+/**
+ * A file name that says what is in the file: the name, the stone size(s) and the size of the artwork,
+ * e.g. `hello-ss6-ss10-288x217mm`. Parts that are not known are left out. No extension.
+ */
+export function describeExportFilename(
+  projectName: string,
+  parts: { stoneSizes?: readonly string[]; widthMm?: number | null; heightMm?: number | null } = {},
+  fallbackName = 'rhinestone-design',
+): string {
+  const base = projectName.trim().toLowerCase().replace(/\s+/g, '-') || fallbackName;
+  const sizes = [...new Set(parts.stoneSizes ?? [])]
+    .filter(Boolean)
+    .sort((a, b) => (Number.parseInt(a.replace(/\D/g, ''), 10) || 0) - (Number.parseInt(b.replace(/\D/g, ''), 10) || 0))
+    .map((size) => size.toLowerCase());
+  const dims = parts.widthMm != null && parts.heightMm != null && parts.widthMm > 0 && parts.heightMm > 0
+    ? [`${Math.round(parts.widthMm)}x${Math.round(parts.heightMm)}mm`]
+    : [];
+  return [base, ...sizes, ...dims].join('-');
+}
+
 export type ExportConfidenceTone = 'success' | 'warning' | 'danger';
 
 export interface ExportConfidence {
