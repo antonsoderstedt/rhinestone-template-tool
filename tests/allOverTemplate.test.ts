@@ -114,6 +114,11 @@ describe('diamond dots presets', () => {
       expect(t.stones).toHaveLength(126);
       expect(new Set(t.stones.map((s) => s.stoneSize))).toEqual(new Set([size]));
     }
-    expect(diamondDotsPreset('SS6').widthMm).toBeLessThan(diamondDotsPreset('SS10').widthMm);
+    // the same picture, scaled by the hole: same proportions, a smaller sheet
+    const small = diamondDotsPreset('SS6');
+    const large = diamondDotsPreset('SS10');
+    expect(small.widthMm).toBeLessThan(large.widthMm * 0.8);
+    expect(small.spacingMm / large.spacingMm).toBeCloseTo(getRecommendedHoleDiameter('SS6') / getRecommendedHoleDiameter('SS10'), 2);
+    expect(large.spacingMm).toBe(28.84);
   });
 });
