@@ -508,6 +508,7 @@ function validateAreaStyle(value: unknown): AllOverStyle | undefined {
   const ratio = number('fadeRatio', 1, 8); if (ratio !== undefined) style.fadeRatio = ratio;
   if (typeof raw.radialFrom === 'string' && VALID_RADIAL_FROM.has(raw.radialFrom)) style.radialFrom = raw.radialFrom as 'center' | 'edge';
   if (typeof raw.fadeFrom === 'string' && VALID_FADE_FROM.has(raw.fadeFrom)) style.fadeFrom = raw.fadeFrom as AllOverFadeFrom;
+  if (raw.seamless === true) style.seamless = true;
   const size = number('motifSizeMm', 3, 500); if (size !== undefined) style.motifSizeMm = size;
   const motifGap = number('motifGapMm', 0, 500); if (motifGap !== undefined) style.motifGapMm = motifGap;
   const tilt = number('motifTiltDeg', 0, 180); if (tilt !== undefined) style.motifTiltDeg = tilt;

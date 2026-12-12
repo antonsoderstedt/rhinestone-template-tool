@@ -2469,5 +2469,10 @@
   "Raindrops": "Regndroppar",
   "Crosses": "Kors",
   "Night sky": "Natthimmel",
-  "Test patch 15 × 15 cm": "Provbit 15 × 15 cm"
+  "Test patch 15 × 15 cm": "Provbit 15 × 15 cm",
+  "Seamless repeat": "Sömlös upprepning",
+  "Lay copies side by side or above each other and the pattern carries on across the seam.": "Lägg kopior bredvid eller ovanför varandra så fortsätter mönstret obrutet över sömmen.",
+  "Make sheets you can lay next to each other with the pattern carrying on across the seam.": "Gör ark som du kan lägga bredvid varandra så att mönstret fortsätter över sömmen.",
+  "Needs a bigger area, or (for offset patterns) a spacing of at least two stone widths.": "Kräver ett större område, eller (för förskjutna mönster) ett avstånd på minst två stenbredder.",
+  "Fit the area to the sheet": "Anpassa området till arket"
 }
