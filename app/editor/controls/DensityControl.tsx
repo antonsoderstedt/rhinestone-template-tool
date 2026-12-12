@@ -63,7 +63,7 @@ export default function DensityControl({
           onChange={onCustomSpacingChange}
           unit="mm"
           min={0.5}
-          max={20}
+          max={60}
           step={0.1}
         />
       )}

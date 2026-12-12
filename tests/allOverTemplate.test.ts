@@ -87,3 +87,33 @@ describe('all-over templates (plan: jeans and whole garments)', () => {
     for (const { id } of ALL_OVER_PATTERNS) expect(make(id).stones).toEqual(make(id).stones);
   });
 });
+
+describe('diamond dots', () => {
+  const dots = () => createAllOverTemplate({ id: 'd', name: 'd', widthMm: 291.85, heightMm: 320.69, stoneSize: 'SS10', pattern: 'diamond', densityPreset: 'custom', customSpacingMm: 28.84 });
+  it('is 12 rows of 11 and 10 stones in turn: 126 stones', () => {
+    const rows = new Map<number, number>();
+    for (const stone of dots().stones) rows.set(stone.center.y, (rows.get(stone.center.y) ?? 0) + 1);
+    expect([...rows.values()]).toEqual([11, 10, 11, 10, 11, 10, 11, 10, 11, 10, 11, 10]);
+    expect(dots().stones).toHaveLength(126);
+  });
+  it('is about 11.49 x 12.63 in with the holes', () => {
+    const xs = dots().stones.map((s) => s.center.x);
+    const ys = dots().stones.map((s) => s.center.y);
+    const hole = dots().stones[0]!.holeDiameterMm;
+    expect((Math.max(...xs) - Math.min(...xs) + hole) / 25.4).toBeCloseTo(11.49, 1);
+    expect((Math.max(...ys) - Math.min(...ys) + hole) / 25.4).toBeCloseTo(12.62, 1);
+  });
+});
+
+describe('diamond dots presets', () => {
+  it('make 126 stones for SS10 and for SS6, at the same spacing', async () => {
+    const { diamondDotsPreset } = await import('../app/editor/properties/GridToolProperties');
+    for (const size of ['SS10', 'SS6'] as const) {
+      const preset = diamondDotsPreset(size);
+      const t = createAllOverTemplate({ id: 'd', name: 'd', widthMm: preset.widthMm, heightMm: preset.heightMm, stoneSize: size, pattern: 'diamond', densityPreset: 'custom', customSpacingMm: preset.spacingMm });
+      expect(t.stones).toHaveLength(126);
+      expect(new Set(t.stones.map((s) => s.stoneSize))).toEqual(new Set([size]));
+    }
+    expect(diamondDotsPreset('SS6').widthMm).toBeLessThan(diamondDotsPreset('SS10').widthMm);
+  });
+});
