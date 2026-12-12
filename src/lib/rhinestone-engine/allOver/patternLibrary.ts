@@ -8,7 +8,7 @@
 import type { StoneSizeId } from '../types/index';
 import { resolveAllOverSpacing, type AllOverPattern, type AllOverStyle } from './allOverTemplate';
 
-export type PatternCategory = 'scatter' | 'lattice' | 'lines' | 'border' | 'fade' | 'sparkle' | 'motifs' | 'animal';
+export type PatternCategory = 'scatter' | 'lattice' | 'lines' | 'border' | 'fade' | 'sparkle' | 'motifs' | 'animal' | 'trend';
 export type PatternDensity = 'open' | 'standard' | 'tight';
 
 export const PATTERN_CATEGORIES: ReadonlyArray<{ id: PatternCategory; label: string }> = [
@@ -16,6 +16,7 @@ export const PATTERN_CATEGORIES: ReadonlyArray<{ id: PatternCategory; label: str
   { id: 'sparkle', label: 'Sparkle' },
   { id: 'motifs', label: 'Motifs' },
   { id: 'animal', label: 'Animal print' },
+  { id: 'trend', label: 'Trend packs' },
   { id: 'lattice', label: 'Dots in rows' },
   { id: 'lines', label: 'Lines and waves' },
   { id: 'border', label: 'Borders' },
@@ -71,6 +72,14 @@ export const PATTERN_PRESETS: readonly PatternPreset[] = [
   { id: 'giraffe', label: 'Giraffe', category: 'animal', pattern: 'motifs', style: { motifs: ['blob'], motifLayout: 'offset', motifTiltDeg: 180, motifSizeJitter: 0.15 }, motifSizeFactor: 6.5, motifGapFactor: 0.9 },
   { id: 'snake', label: 'Snake', category: 'animal', pattern: 'motifs', style: { motifs: ['scale'], motifLayout: 'offset' }, motifSizeFactor: 4.5, motifGapFactor: 0.3 },
   { id: 'zebra', label: 'Zebra', category: 'animal', pattern: 'waves', style: { waveAmplitudeMm: 12, waveLengthMm: 90, lineAngleDeg: 20 }, gapFactor: 1.4 },
+  { id: 'grunge', label: 'Grunge', category: 'trend', pattern: 'motifs', style: { motifs: ['cross', 'bolt', 'star'], motifLayout: 'scatter', motifTiltDeg: 30, motifSizeJitter: 0.2 }, motifSizeFactor: 7.5, motifGapFactor: 2 },
+  { id: 'disco', label: 'Disco', category: 'trend', pattern: 'motifs', style: { motifs: ['gem', 'sparkle', 'circle'], motifLayout: 'scatter', motifTiltDeg: 20, motifSizeJitter: 0.3 }, motifSizeFactor: 7, motifGapFactor: 1.6 },
+  { id: 'royal', label: 'Royal', category: 'trend', pattern: 'motifs', style: { motifs: ['crown', 'gem', 'sparkle'], motifLayout: 'offset', motifTiltDeg: 8 }, motifSizeFactor: 8, motifGapFactor: 2.4 },
+  { id: 'boho', label: 'Boho', category: 'trend', pattern: 'motifs', style: { motifs: ['flower', 'moon', 'sparkle', 'drop'], motifLayout: 'scatter', motifTiltDeg: 35, motifSizeJitter: 0.2 }, motifSizeFactor: 8, motifGapFactor: 1.8 },
+  { id: 'lucky', label: 'Lucky clovers', category: 'trend', pattern: 'motifs', style: { motifs: ['clover'], motifLayout: 'offset', motifTiltDeg: 25 }, motifSizeFactor: 8, motifGapFactor: 2.2 },
+  { id: 'rain', label: 'Raindrops', category: 'trend', pattern: 'motifs', style: { motifs: ['drop'], motifLayout: 'offset', motifSizeJitter: 0.2 }, motifSizeFactor: 6.5, motifGapFactor: 2 },
+  { id: 'crosses', label: 'Crosses', category: 'trend', pattern: 'motifs', style: { motifs: ['cross'], motifLayout: 'offset', motifTiltDeg: 0 }, motifSizeFactor: 6, motifGapFactor: 2.2 },
+  { id: 'night-sky', label: 'Night sky', category: 'trend', pattern: 'motifs', style: { motifs: ['star', 'sparkle', 'moon'], motifLayout: 'scatter', motifTiltDeg: 40, motifSizeJitter: 0.35 }, motifSizeFactor: 6.5, motifGapFactor: 1.4 },
   { id: 'grid', label: 'Grid', category: 'lattice', pattern: 'grid' },
   { id: 'offset', label: 'Offset rows', category: 'lattice', pattern: 'hex' },
   { id: 'diagonal', label: 'Diagonal', category: 'lattice', pattern: 'diagonal' },

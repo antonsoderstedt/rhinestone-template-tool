@@ -26,3 +26,6 @@ The pattern library (0084) covers dots, lines, borders and fades. What people al
 
 Seen in the app, a motif with about 10 stones did not read as a shape. Motifs now have their own spacing (1.4, 1.7 and 2.3 holes for tight, standard and open, `MOTIF_DENSITY_FACTORS`) and are sized in those units (a heart is about 14 holes across, 20 to 30 stones). The heart is two halves with a stone at the cleft and the point; butterfly wings and flower petals were moved apart so no stones bunch up. Three more shapes (`rosette`, a leopard spot; `blob`, an uneven spot; `scale`, a snake scale) and an "Animal print" library group (leopard, cow, dalmatian, giraffe, snake, and zebra as big waves) use the same engine path.
 
+## Update 2026-12-13: trend packs
+
+Four more shapes (`clover`, `crown`, `cross`, `drop`) and a "Trend packs" library group of eight mixes: Grunge, Disco, Royal, Boho, Lucky clovers, Raindrops, Crosses and Night sky. A shape can have a `fillOnly` outline (used by the heart and the drop) so `filled` works when the visible edge is made of open parts.

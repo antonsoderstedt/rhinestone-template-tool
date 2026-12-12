@@ -11,7 +11,7 @@
 import { generateFillPointsForClosedPolyline } from '../fill/polygonFill';
 import { enforceMinDistance, enforceMinDistanceIndexed, scatterPoints, seededRandom, type Point } from './allOverShapes';
 
-export type MotifId = 'heart' | 'star' | 'sparkle' | 'butterfly' | 'flower' | 'moon' | 'bow' | 'bolt' | 'gem' | 'circle' | 'rosette' | 'blob' | 'scale';
+export type MotifId = 'heart' | 'star' | 'sparkle' | 'butterfly' | 'flower' | 'moon' | 'bow' | 'bolt' | 'gem' | 'circle' | 'rosette' | 'blob' | 'scale' | 'clover' | 'crown' | 'cross' | 'drop';
 export type MotifLayout = 'grid' | 'offset' | 'scatter';
 export type MotifFill = 'outline' | 'filled';
 
@@ -87,6 +87,24 @@ function heartHalf(): Point[] {
   });
 }
 
+/** A raindrop: a point at the top, a round bottom, the two sides running straight from the point to the circle. */
+function dropParts(): Part[] {
+  const r = 0.4;
+  const centreY = 0.1;
+  const apex = { x: 0, y: -0.5 };
+  const beta = Math.acos(r / (centreY - apex.y)); // angle from the top at which the sides touch the circle
+  const arc = Array.from({ length: 101 }, (_, i) => {
+    const phi = beta + (i / 100) * (TAU - 2 * beta);
+    return { x: r * Math.sin(phi), y: centreY - r * Math.cos(phi) };
+  });
+  return [
+    line([apex, arc[0]!]),
+    open(arc),
+    line([arc[arc.length - 1]!, apex]),
+    { points: [apex, ...arc], closed: true, sharp: false, fillOnly: true },
+  ];
+}
+
 const smooth = (points: Point[]): Part => ({ points, closed: true, sharp: false });
 const corners = (points: Point[]): Part => ({ points, closed: true, sharp: true });
 const open = (points: Point[]): Part => ({ points, closed: false, sharp: false });
@@ -140,6 +158,13 @@ function rawMotifs(): Record<MotifId, Part[]> {
       const r = 1 + 0.16 * Math.cos(2 * a + 0.6) + 0.1 * Math.sin(3 * a);
       return { x: r * Math.cos(a), y: 0.8 * r * Math.sin(a) };
     }))],
+    clover: [
+      ...[[0.41, 0], [-0.41, 0], [0, 0.41], [0, -0.41]].map(([x, y]) => smooth(ellipse(x!, y!, 0.19, 0.19, 0, 64))),
+      line([{ x: 0.06, y: 0.6 }, { x: 0.2, y: 0.9 }]),
+    ],
+    crown: [corners([{ x: -0.5, y: 0.35 }, { x: -0.5, y: -0.3 }, { x: -0.25, y: 0.02 }, { x: 0, y: -0.45 }, { x: 0.25, y: 0.02 }, { x: 0.5, y: -0.3 }, { x: 0.5, y: 0.35 }])],
+    cross: [corners([{ x: -0.12, y: -0.5 }, { x: 0.12, y: -0.5 }, { x: 0.12, y: -0.12 }, { x: 0.5, y: -0.12 }, { x: 0.5, y: 0.12 }, { x: 0.12, y: 0.12 }, { x: 0.12, y: 0.5 }, { x: -0.12, y: 0.5 }, { x: -0.12, y: 0.12 }, { x: -0.5, y: 0.12 }, { x: -0.5, y: -0.12 }, { x: -0.12, y: -0.12 }])],
+    drop: dropParts(),
     scale: [corners([{ x: 0, y: -0.5 }, { x: 0.36, y: -0.06 }, { x: 0, y: 0.5 }, { x: -0.36, y: -0.06 }])],
   };
 }
@@ -159,7 +184,7 @@ function normalise(parts: Part[]): Part[] {
 export const MOTIFS: ReadonlyArray<{ id: MotifId; label: string; parts: Part[] }> = (() => {
   const raw = rawMotifs();
   const labels: Record<MotifId, string> = {
-    heart: 'Heart', star: 'Star', sparkle: 'Sparkle', butterfly: 'Butterfly', flower: 'Flower', moon: 'Moon', bow: 'Bow', bolt: 'Lightning', gem: 'Gem', circle: 'Circle', rosette: 'Leopard spot', blob: 'Spot', scale: 'Scale',
+    heart: 'Heart', star: 'Star', sparkle: 'Sparkle', butterfly: 'Butterfly', flower: 'Flower', moon: 'Moon', bow: 'Bow', bolt: 'Lightning', gem: 'Gem', circle: 'Circle', rosette: 'Leopard spot', clover: 'Clover', crown: 'Crown', cross: 'Cross', drop: 'Drop', blob: 'Spot', scale: 'Scale',
   };
   return (Object.keys(raw) as MotifId[]).map((id) => ({ id, label: labels[id], parts: normalise(raw[id]) }));
 })();
