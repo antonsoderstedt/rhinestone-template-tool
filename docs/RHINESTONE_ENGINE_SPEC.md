@@ -997,3 +997,13 @@ Pattern `motifs` repeats shapes (heart, star, sparkle, butterfly, flower, moon, 
 4. A last pass drops stones under the minimum distance. Each stone has `metadata.motif` = its copy. In a garment zone a copy is kept whole or dropped whole.
 5. More copies than the stone limit allows are refused before any are made. An area smaller than one copy gives no stones.
 
+### Seamless repeat (`allOver/seamless.ts`, ADR 0086)
+
+`style.seamless` on grid, hex, diamond and diagonal replaces the points with a sheet of whole repeats.
+
+1. Repeat: grid `(pitch, pitch)`; hex `(pitch, 2 * pitch * sqrt(3) / 2)`; diamond `(pitch, 2 * pitch)`; diagonal `(pitch * sqrt(2), pitch * sqrt(2))`.
+2. Columns = `floor(width / repeatX)`; rows = `floor(height / rowStep)`, made even for offset patterns.
+3. Grid stones at `((c + 0.5) * pitch, (r + 0.5) * rowStep)`. Offset patterns: even rows at `repeatX / 4 + c * repeatX`, odd rows at `3 * repeatX / 4 + c * repeatX`; `y = (r + 0.5) * rowStep`.
+4. Offset patterns need `repeatX / 4 >= hole / 2`; otherwise there is no sheet (`null`). Every stone is at least its radius from the sheet edge.
+5. No accent stones. The sheet has no margin (origin offset 10 mm only).
+

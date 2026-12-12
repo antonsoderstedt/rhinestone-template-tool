@@ -445,6 +445,8 @@ export type { LetterStencilSource, StencilLayoutMode, CreateLetterStencilOptions
 export { createLetterStencilTemplate } from './letterStencil/letterStencilTemplate';
 
 export { createAllOverTemplate, ALL_OVER_PATTERNS, ALL_OVER_MAX_STONES } from './allOver/allOverTemplate';
+export { SEAMLESS_PATTERNS, isSeamlessPattern, seamlessTile } from './allOver/seamless';
+export type { SeamlessPattern, SeamlessTile } from './allOver/seamless';
 export { MOTIFS, MOTIF_IDS, motifStones } from './allOver/motifs';
 export type { MotifId, MotifLayout, MotifFill } from './allOver/motifs';
 export { resolveAllOverSpacing, applyAccents } from './allOver/allOverTemplate';

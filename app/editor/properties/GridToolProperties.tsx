@@ -4,11 +4,11 @@ import StoneProfileControl from '../controls/StoneProfileControl';
 import DensityControl from '../controls/DensityControl';
 import NumericInput from '../controls/NumericInput';
 import { editorFieldLabelClassName, editorSegmentActiveClassName, editorSegmentBaseClassName, editorSegmentIdleClassName, editorSelectClassName } from '../controls/controlStyles';
-import { ALL_OVER_PATTERNS, AREA_SHAPES, getRecommendedHoleDiameter, type AllOverPattern, type AreaShape, type StoneSizeId } from '@/src/lib/rhinestone-engine/index';
+import { ALL_OVER_PATTERNS, AREA_SHAPES, getRecommendedHoleDiameter, isSeamlessPattern, resolveAllOverSpacing, seamlessTile, type AllOverPattern, type AreaShape, type StoneSizeId } from '@/src/lib/rhinestone-engine/index';
 import { useT } from '../../lib/i18n';
 import { ToolPropertiesProps } from './shared';
 import { PatternLibrary } from './PatternLibrary';
-import { PatternStyleControls } from './PatternStyleControls';
+import { PatternStyleControls, cleanAllOverStyle } from './PatternStyleControls';
 
 /** Sizes people cover with stones all over. Millimetres; the user can type any size. */
 export const ALL_OVER_PRESETS: ReadonlyArray<{ label: string; widthMm: number; heightMm: number; shape: AreaShape }> = [
@@ -44,6 +44,21 @@ export function GridToolProperties({ state, dispatch }: ToolPropertiesProps) {
   const { gridTool } = state;
   const area = gridTool.mode === 'area';
   const pattern = ALL_OVER_PATTERNS.find((entry) => entry.id === gridTool.areaPattern);
+  // A seamless repeat: only lattice patterns in a rectangle, and the offset ones need a spacing of two stone widths or more.
+  const seamlessPossible = area && gridTool.areaShape === 'rectangle' && isSeamlessPattern(gridTool.areaPattern);
+  const seamlessOn = seamlessPossible && gridTool.areaStyle?.seamless === true;
+  const seamlessSheet = seamlessPossible
+    ? (() => {
+        try {
+          const { hole, pitch } = resolveAllOverSpacing(gridTool.stoneSize, gridTool.densityPreset, typeof gridTool.customSpacingMm === 'number' ? gridTool.customSpacingMm : undefined);
+          return typeof gridTool.areaWidthMm === 'number' && typeof gridTool.areaHeightMm === 'number'
+            ? seamlessTile(gridTool.areaPattern as Parameters<typeof seamlessTile>[0], pitch, hole, gridTool.areaWidthMm, gridTool.areaHeightMm)
+            : null;
+        } catch {
+          return null;
+        }
+      })()
+    : null;
 
   return (
     <div className="space-y-4">
@@ -177,6 +192,36 @@ export function GridToolProperties({ state, dispatch }: ToolPropertiesProps) {
             style={gridTool.areaStyle ?? {}}
             onChange={(areaStyle) => dispatch({ type: 'UPDATE_GRID_TOOL', updates: { areaStyle } })}
           />
+          {seamlessPossible && (
+            <div className="space-y-1.5" data-testid="seamless-repeat">
+              <label className="flex items-center gap-2 text-xs font-medium text-ink-secondary cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={seamlessOn}
+                  onChange={(event) => dispatch({ type: 'UPDATE_GRID_TOOL', updates: { areaStyle: cleanAllOverStyle({ ...(gridTool.areaStyle ?? {}), seamless: event.target.checked ? true : undefined }) } })}
+                  className="rounded border-border bg-surface-sunken text-accent-600 focus:ring-accent-500 focus:ring-offset-0"
+                />
+                {t('Seamless repeat')}
+              </label>
+              <p className="text-xs text-ink-muted">
+                {seamlessOn && seamlessSheet
+                  ? `${t('Sheet')}: ${seamlessSheet.widthMm.toFixed(1)} × ${seamlessSheet.heightMm.toFixed(1)} mm. ${t('Lay copies side by side or above each other and the pattern carries on across the seam.')}`
+                  : seamlessSheet
+                    ? t('Make sheets you can lay next to each other with the pattern carrying on across the seam.')
+                    : t('Needs a bigger area, or (for offset patterns) a spacing of at least two stone widths.')}
+              </p>
+              {seamlessOn && seamlessSheet && (seamlessSheet.widthMm !== gridTool.areaWidthMm || seamlessSheet.heightMm !== gridTool.areaHeightMm) && (
+                <button
+                  type="button"
+                  data-testid="seamless-fit"
+                  onClick={() => dispatch({ type: 'UPDATE_GRID_TOOL', updates: { areaWidthMm: seamlessSheet.widthMm, areaHeightMm: seamlessSheet.heightMm } })}
+                  className="rounded-md border border-[var(--studio-border)] px-3 py-2 text-xs font-medium text-[var(--studio-ink-secondary)] hover:border-violet-400/50 focus:outline-none focus:ring-2 focus:ring-accent-400"
+                >
+                  {t('Fit the area to the sheet')}
+                </button>
+              )}
+            </div>
+          )}
           {(gridTool.areaPattern === 'scatter' || gridTool.areaPattern === 'motifs') && (
             <button
               type="button"

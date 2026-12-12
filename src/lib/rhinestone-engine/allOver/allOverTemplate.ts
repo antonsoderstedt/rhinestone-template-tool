@@ -14,6 +14,7 @@ import type { RhinestoneTemplate, Stone, StoneSizeId } from '../types/index';
 import { createRhinestoneTemplate } from '../template/createTemplate';
 import { getDensitySpacing, type DensityPreset } from '../spacing/density';
 import { getMinimumCenterDistance, getRecommendedHoleDiameter } from '../profiles/materialProfiles';
+import { isSeamlessPattern, seamlessTile } from './seamless';
 import { motifPoints, type MotifFill, type MotifId, type MotifLayout } from './motifs';
 import { borderPoints, enforceMinDistance, linePoints, pickAccents, radialPoints, scatterPoints, seededRandom, type Point } from './allOverShapes';
 
@@ -52,6 +53,8 @@ export interface AllOverStyle {
   radialFrom?: 'center' | 'edge';
   /** `fade`: the side it starts from. Default the top. */
   fadeFrom?: AllOverFadeFrom;
+  /** Lattice patterns (grid, offset rows, diamond, diagonal): a sheet that can be laid next to a copy of itself with the pattern carrying on across the seam. */
+  seamless?: boolean;
   /** `motifs`: which shapes (one or more; several are mixed at random). Default a heart. */
   motifs?: MotifId[];
   /** `motifs`: how the copies are laid out. Default offset rows. */
@@ -290,14 +293,17 @@ export function createAllOverTemplate(options: CreateAllOverTemplateOptions): Rh
 
   // Accent stones: a few of another size among the others (the ordinary stones too near one are left out).
   // (Not for motifs: leaving stones out would break the shapes.)
-  const accents = pattern === 'motifs' ? { points, isAccent: points.map(() => false), accentSize: undefined, accentHoleMm: hole } : applyAccents(points, { stoneSize, style, pitch, seed: options.seed, materialProfileId });
+  // A seamless repeat replaces the points with a sheet of whole repeats, and has no margin of its own (the quarter or half spacing is the margin).
+  const tile = style.seamless && isSeamlessPattern(pattern) ? seamlessTile(pattern, pitch, hole, widthMm, heightMm) : null;
+  if (tile) points = tile.points;
+  const accents = pattern === 'motifs' || tile ? { points, isAccent: points.map(() => false), accentSize: undefined, accentHoleMm: hole } : applyAccents(points, { stoneSize, style, pitch, seed: options.seed, materialProfileId });
   points = accents.points;
   const { isAccent, accentSize, accentHoleMm: accentHole } = accents;
   if (points.length > ALL_OVER_MAX_STONES) {
     throw new Error(`This area would need ${points.length} stones. Make the area smaller or the spacing wider (the limit is ${ALL_OVER_MAX_STONES}).`);
   }
 
-  const origin = 10 + margin;
+  const origin = 10 + (tile ? 0 : margin);
   const round = (value: number) => Math.round(value * 1e4) / 1e4;
   const stones: Stone[] = points.map((p, i) => {
     const size = isAccent[i] && accentSize ? accentSize : stoneSize;
