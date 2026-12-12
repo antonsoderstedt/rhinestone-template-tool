@@ -122,7 +122,7 @@ export function GridToolProperties({ state, dispatch }: ToolPropertiesProps) {
                         customSpacingMm: preset.spacingMm,
                       },
                     })}
-                    aria-pressed={gridTool.areaPattern === 'diamond' && gridTool.stoneSize === size && gridTool.areaWidthMm === preset.widthMm}
+                    aria-pressed={gridTool.areaPattern === 'diamond' && gridTool.stoneSize === size && gridTool.areaWidthMm === preset.widthMm && gridTool.areaHeightMm === preset.heightMm && gridTool.areaShape === 'rectangle' && gridTool.densityPreset === 'custom' && gridTool.customSpacingMm === preset.spacingMm}
                     className="rounded-full border border-[var(--studio-border)] px-2.5 py-1 text-xs text-[var(--studio-ink-secondary)] transition hover:border-violet-400/50 hover:text-[var(--studio-ink)] aria-pressed:border-violet-500 aria-pressed:text-[var(--studio-ink)]"
                   >
                     {t('Diamond dots')} · {size} · {t('126 stones')}
