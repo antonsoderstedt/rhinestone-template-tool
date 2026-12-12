@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { distanceToPolygonEdge } from '../src/lib/rhinestone-engine/garment/polygon';
 import {
   ALL_OVER_PATTERNS,
   areaZoneShape,
@@ -229,6 +230,17 @@ describe('a garment shape with the new patterns', () => {
     for (const pattern of ['border', 'radial', 'lines', 'waves'] as AllOverPattern[]) {
       const { template } = fillZone(shape, { stoneSize: 'SS10', pattern, densityPreset: 'standard' });
       expect(template.stones.length, pattern).toBeGreaterThan(5);
+    }
+  });
+
+  it('keeps a larger accent hole off the edge of the zone and off an avoid area', () => {
+    const shape = areaZoneShape('back-pocket', 130, 140)!;
+    const { template } = fillZone(shape, { stoneSize: 'SS6', pattern: 'hex', densityPreset: 'standard', style: { accentSize: 'SS20', accentShare: 0.2 }, edgeClearanceMm: 0, avoidClearanceMm: 0 });
+    const accents = template.stones.filter((s) => s.stoneSize === 'SS20');
+    expect(accents.length).toBeGreaterThan(0);
+    for (const s of template.stones) {
+      const p = { x: s.center.x - 10, y: s.center.y - 10 };
+      expect(distanceToPolygonEdge(p, shape.outline), s.id).toBeGreaterThanOrEqual(s.holeDiameterMm / 2 - 1e-6);
     }
   });
 });

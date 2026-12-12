@@ -199,8 +199,29 @@ export function applyAccents(
   const apart = getMinimumCenterDistance(hole / 2, accentHole / 2, materialProfileId);
   const accentApart = Math.max(getMinimumCenterDistance(accentHole / 2, accentHole / 2, materialProfileId), pitch * 2, (pitch * 0.5) / Math.sqrt(share));
   const flags = pickAccents(points, share, accentApart, seededRandom((options.seed ?? 1) + 7919));
-  const accents = points.filter((_, i) => flags[i]);
-  const keep = points.map((p, i) => flags[i] || accents.every((a) => Math.hypot(a.x - p.x, a.y - p.y) >= apart + 5e-4));
+  // Accents are put in buckets `apart` wide, so a stone is only measured against the accents in its own and the eight neighbouring buckets.
+  const cell = Math.max(apart, 1e-6);
+  const buckets = new Map<string, Point[]>();
+  points.forEach((p, i) => {
+    if (!flags[i]) return;
+    const k = `${Math.floor(p.x / cell)},${Math.floor(p.y / cell)}`;
+    const list = buckets.get(k);
+    if (list) list.push(p);
+    else buckets.set(k, [p]);
+  });
+  const nearAccent = (p: Point) => {
+    const cx = Math.floor(p.x / cell);
+    const cy = Math.floor(p.y / cell);
+    for (let y = cy - 1; y <= cy + 1; y++) {
+      for (let x = cx - 1; x <= cx + 1; x++) {
+        for (const a of buckets.get(`${x},${y}`) ?? []) {
+          if (Math.hypot(a.x - p.x, a.y - p.y) < apart + 5e-4) return true;
+        }
+      }
+    }
+    return false;
+  };
+  const keep = points.map((p, i) => flags[i] || !nearAccent(p));
   return { points: points.filter((_, i) => keep[i]), isAccent: flags.filter((_, i) => keep[i]), accentSize, accentHoleMm: accentHole };
 }
 
