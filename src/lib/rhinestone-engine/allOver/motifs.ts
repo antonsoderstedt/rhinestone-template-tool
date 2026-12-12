@@ -9,10 +9,9 @@
  */
 
 import { generateFillPointsForClosedPolyline } from '../fill/polygonFill';
-import { heartCurve } from '../templateLibrary/starterShapes';
 import { enforceMinDistance, enforceMinDistanceIndexed, scatterPoints, seededRandom, type Point } from './allOverShapes';
 
-export type MotifId = 'heart' | 'star' | 'sparkle' | 'butterfly' | 'flower' | 'moon' | 'bow' | 'bolt' | 'gem' | 'circle';
+export type MotifId = 'heart' | 'star' | 'sparkle' | 'butterfly' | 'flower' | 'moon' | 'bow' | 'bolt' | 'gem' | 'circle' | 'rosette' | 'blob' | 'scale';
 export type MotifLayout = 'grid' | 'offset' | 'scatter';
 export type MotifFill = 'outline' | 'filled';
 
@@ -21,6 +20,8 @@ interface Part {
   closed: boolean;
   /** Corners that must keep a stone (a star's tips): the outline is walked edge by edge instead of by arc length. */
   sharp: boolean;
+  /** Only used to fill the inside of a `filled` motif; its edge gets no stones of its own. */
+  fillOnly?: boolean;
 }
 
 const TAU = Math.PI * 2;
@@ -78,30 +79,44 @@ function crescent(): Point[] {
   return [...outer, ...(gap(inner[0]!) <= gap(inner[inner.length - 1]!) ? inner : [...inner].reverse())];
 }
 
+/** Half of the classic heart curve, from the cleft at the top down to the point; y runs down. */
+function heartHalf(): Point[] {
+  return Array.from({ length: 121 }, (_, i) => {
+    const t = (i / 120) * Math.PI;
+    return { x: 16 * Math.sin(t) ** 3, y: -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) };
+  });
+}
+
 const smooth = (points: Point[]): Part => ({ points, closed: true, sharp: false });
 const corners = (points: Point[]): Part => ({ points, closed: true, sharp: true });
+const open = (points: Point[]): Part => ({ points, closed: false, sharp: false });
 const line = (points: Point[]): Part => ({ points, closed: false, sharp: true });
 
 function rawMotifs(): Record<MotifId, Part[]> {
   const mirror = (p: Point): Point => ({ x: -p.x, y: p.y });
   return {
-    heart: [smooth(heartCurve(1).filter((_, i) => i % 4 === 0))],
+    // Two halves, each from the cleft to the point with a stone at both ends, so the heart is even on both sides.
+    heart: [
+      open(heartHalf()),
+      open(heartHalf().map((p) => ({ x: -p.x, y: p.y }))),
+      { points: [...heartHalf(), ...heartHalf().reverse().slice(1, -1).map((p) => ({ x: -p.x, y: p.y }))], closed: true, sharp: false, fillOnly: true },
+    ],
     star: [corners(starPolygon(5, 1, 0.45))],
     sparkle: [corners(starPolygon(4, 1, 0.2))],
     butterfly: [
-      // Two big upper wings and two small lower ones, apart from each other and from the body.
-      smooth(ellipse(0.4, -0.2, 0.34, 0.2, -32)),
-      smooth(ellipse(0.3, 0.26, 0.2, 0.14, 28)),
-      smooth(ellipse(0.4, -0.2, 0.34, 0.2, -32).map(mirror)),
-      smooth(ellipse(0.3, 0.26, 0.2, 0.14, 28).map(mirror)),
-      line([{ x: 0, y: -0.2 }, { x: 0, y: 0.36 }]),
+      // Wings well away from the body and from each other, so no stones bunch up where they would meet.
+      smooth(ellipse(0.5, -0.2, 0.3, 0.19, -32)),
+      smooth(ellipse(0.36, 0.24, 0.19, 0.13, 28)),
+      smooth(ellipse(0.5, -0.2, 0.3, 0.19, -32).map(mirror)),
+      smooth(ellipse(0.36, 0.24, 0.19, 0.13, 28).map(mirror)),
+      line([{ x: 0, y: -0.22 }, { x: 0, y: 0.36 }]),
     ],
     flower: [
       ...Array.from({ length: 5 }, (_, i) => {
         const a = -Math.PI / 2 + (i * TAU) / 5;
-        return smooth(ellipse(0.4 * Math.cos(a), 0.4 * Math.sin(a), 0.2, 0.12, (a * 180) / Math.PI));
+        return smooth(ellipse(0.46 * Math.cos(a), 0.46 * Math.sin(a), 0.22, 0.15, (a * 180) / Math.PI));
       }),
-      smooth(ellipse(0, 0, 0.11, 0.11, 0, 48)),
+      line([{ x: 0, y: 0 }, { x: 0, y: 0 }]),
     ],
     moon: [smooth(crescent())],
     bow: [
@@ -112,6 +127,20 @@ function rawMotifs(): Record<MotifId, Part[]> {
     bolt: [corners([{ x: 0.12, y: -0.5 }, { x: -0.3, y: 0.08 }, { x: -0.03, y: 0.08 }, { x: -0.14, y: 0.5 }, { x: 0.3, y: -0.12 }, { x: 0.04, y: -0.12 }])],
     gem: [corners([{ x: -0.3, y: -0.35 }, { x: 0.3, y: -0.35 }, { x: 0.5, y: -0.08 }, { x: 0, y: 0.5 }, { x: -0.5, y: -0.08 }])],
     circle: [smooth(ellipse(0, 0, 1, 1, 0, 120))],
+    // Animal print: a leopard rosette (a broken ring round a dot), an uneven spot, a snake or giraffe scale.
+    rosette: [
+      open(Array.from({ length: 61 }, (_, i) => {
+        const a = ((40 + (i / 60) * 280) * Math.PI) / 180;
+        return { x: Math.cos(a) * (1 + 0.1 * Math.sin(3 * a)), y: Math.sin(a) * (1 + 0.1 * Math.sin(3 * a)) };
+      })),
+      line([{ x: 0.12, y: 0.05 }, { x: 0.12, y: 0.05 }]),
+    ],
+    blob: [smooth(Array.from({ length: 120 }, (_, i) => {
+      const a = (i / 120) * TAU;
+      const r = 1 + 0.16 * Math.cos(2 * a + 0.6) + 0.1 * Math.sin(3 * a);
+      return { x: r * Math.cos(a), y: 0.8 * r * Math.sin(a) };
+    }))],
+    scale: [corners([{ x: 0, y: -0.5 }, { x: 0.36, y: -0.06 }, { x: 0, y: 0.5 }, { x: -0.36, y: -0.06 }])],
   };
 }
 
@@ -130,7 +159,7 @@ function normalise(parts: Part[]): Part[] {
 export const MOTIFS: ReadonlyArray<{ id: MotifId; label: string; parts: Part[] }> = (() => {
   const raw = rawMotifs();
   const labels: Record<MotifId, string> = {
-    heart: 'Heart', star: 'Star', sparkle: 'Sparkle', butterfly: 'Butterfly', flower: 'Flower', moon: 'Moon', bow: 'Bow', bolt: 'Lightning', gem: 'Gem', circle: 'Circle',
+    heart: 'Heart', star: 'Star', sparkle: 'Sparkle', butterfly: 'Butterfly', flower: 'Flower', moon: 'Moon', bow: 'Bow', bolt: 'Lightning', gem: 'Gem', circle: 'Circle', rosette: 'Leopard spot', blob: 'Spot', scale: 'Scale',
   };
   return (Object.keys(raw) as MotifId[]).map((id) => ({ id, label: labels[id], parts: normalise(raw[id]) }));
 })();
@@ -181,7 +210,7 @@ export function motifStones(id: MotifId, size: number, pitch: number, minCentre:
   if (!motif) throw new Error(`motifStones: unknown motif "${String(id)}".`);
   const points: Point[] = [];
   for (const part of motif.parts) {
-    points.push(...sampleOutline(part, size, pitch));
+    if (!part.fillOnly) points.push(...sampleOutline(part, size, pitch));
     if (fill === 'filled' && part.closed) {
       const scaled = part.points.map((p) => ({ x: p.x * size, y: p.y * size }));
       points.push(...generateFillPointsForClosedPolyline({ points: scaled, closed: true }, { spacingMm: pitch, pattern: 'offset-grid', insetMm: pitch * 0.8 }));

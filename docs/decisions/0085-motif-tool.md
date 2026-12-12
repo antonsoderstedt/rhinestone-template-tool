@@ -21,3 +21,8 @@ The pattern library (0084) covers dots, lines, borders and fades. What people al
 - Still pure and deterministic, millimetres only, collision checks untouched; export is unchanged (every stone a `<circle>`).
 - A motif smaller than 3.5 spacings is enlarged to that, so it always has stones enough to read as a shape.
 - Not done: your own motifs from an uploaded outline, an animal print, seamless tiling.
+
+## Update 2026-12-12: legibility and animal prints
+
+Seen in the app, a motif with about 10 stones did not read as a shape. Motifs now have their own spacing (1.4, 1.7 and 2.3 holes for tight, standard and open, `MOTIF_DENSITY_FACTORS`) and are sized in those units (a heart is about 14 holes across, 20 to 30 stones). The heart is two halves with a stone at the cleft and the point; butterfly wings and flower petals were moved apart so no stones bunch up. Three more shapes (`rosette`, a leopard spot; `blob`, an uneven spot; `scale`, a snake scale) and an "Animal print" library group (leopard, cow, dalmatian, giraffe, snake, and zebra as big waves) use the same engine path.
+

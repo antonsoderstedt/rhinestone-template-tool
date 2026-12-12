@@ -28,9 +28,9 @@ function minGap(stones: ReadonlyArray<{ center: { x: number; y: number } }>) {
 }
 
 describe('motif shapes', () => {
-  it('has ten motifs, each with outlines that fit a circle of radius 0.5', () => {
-    expect(MOTIFS).toHaveLength(10);
-    expect(new Set(MOTIF_IDS).size).toBe(10);
+  it('has thirteen motifs, each with outlines that fit a circle of radius 0.5', () => {
+    expect(MOTIFS).toHaveLength(13);
+    expect(new Set(MOTIF_IDS).size).toBe(13);
     for (const motif of MOTIFS) {
       expect(motif.parts.length, motif.id).toBeGreaterThan(0);
       const far = Math.max(...motif.parts.flatMap((p) => p.points).map((p) => Math.hypot(p.x, p.y)));
@@ -61,7 +61,7 @@ describe('motif shapes', () => {
       const filled = motifStones(id, 90, 8, min, 'filled').length;
       expect(filled, id).toBeGreaterThanOrEqual(outline);
       // Thin shapes (a sparkle's tips, a bow's wings, a bolt) have no room for stones inside the edge row.
-      if (!['sparkle', 'bow', 'bolt'].includes(id)) expect(filled, id).toBeGreaterThan(outline);
+      if (!['sparkle', 'bow', 'bolt', 'rosette', 'scale'].includes(id)) expect(filled, id).toBeGreaterThan(outline);
     });
   }
 
