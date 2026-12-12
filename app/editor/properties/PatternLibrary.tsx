@@ -37,11 +37,11 @@ export function patternLibraryUpdates(
 
 const THUMB_MM = 70;
 /** Motifs are bigger than a few stones, so their picture covers more of the sheet. */
-const MOTIF_THUMB_MM = 90;
+const MOTIF_THUMB_MM = 170;
 
 /** A small picture of what an entry looks like: the engine's own stones in a square of the chosen size and density. */
 function PatternThumb({ preset, stoneSize, density }: { preset: PatternPreset; stoneSize: StoneSizeId; density: PatternDensity }) {
-  const thumb = preset.category === 'motifs' ? MOTIF_THUMB_MM : THUMB_MM;
+  const thumb = preset.category === 'motifs' || preset.category === 'animal' ? MOTIF_THUMB_MM : THUMB_MM;
   const picture = useMemo(() => {
     const resolved = resolvePatternPreset(preset, stoneSize, density);
     const template = createAllOverTemplate({
