@@ -33,8 +33,8 @@ export function isSeamlessPattern(pattern: string): pattern is SeamlessPattern {
 }
 
 const EPS = 1e-9;
-/** The sheet size is rounded to a millionth of a millimetre, so asking for exactly that size again must still give the same sheet. */
-const FIT_EPS = 1e-4;
+/** In millimetres: the sheet size is rounded to a millionth of a millimetre, so asking for exactly that size again must still give the same sheet. */
+const FIT_TOLERANCE_MM = 1e-5;
 const round = (v: number) => Math.round(v * 1e6) / 1e6;
 
 /**
@@ -60,8 +60,8 @@ export function seamlessTile(pattern: SeamlessPattern, pitch: number, hole: numb
   if (brick ? px / 4 < hole / 2 - EPS : px / 2 < hole / 2 - EPS) return null;
   if (rowStep / 2 < hole / 2 - EPS) return null;
 
-  const columns = Math.floor(widthMm / px + FIT_EPS);
-  let rows = Math.floor(heightMm / rowStep + FIT_EPS);
+  const columns = Math.floor((widthMm + FIT_TOLERANCE_MM) / px);
+  let rows = Math.floor((heightMm + FIT_TOLERANCE_MM) / rowStep);
   if (brick) rows -= rows % 2;
   if (columns < 1 || rows < 1) return null;
 
