@@ -66,6 +66,20 @@ describe('seamless repeat', () => {
     }
   });
 
+  it('never makes a sheet bigger than the area asked for, however wide the spacing (by more than the rounding tolerance)', () => {
+    const hole = getRecommendedHoleDiameter('SS10');
+    for (const pitch of [5, 8.24, 37.3, 120, 250.5]) {
+      for (const pattern of SEAMLESS_PATTERNS) {
+        for (const [w, h] of [[215.9, 279.4], [1000, 1000], [300.00001, 300]] as const) {
+          const t = seamlessTile(pattern, pitch, hole, w, h);
+          if (!t) continue;
+          expect(t.widthMm, `${pattern} ${pitch}`).toBeLessThanOrEqual(w + 1e-5);
+          expect(t.heightMm, `${pattern} ${pitch}`).toBeLessThanOrEqual(h + 1e-5);
+        }
+      }
+    }
+  });
+
   it('is whole repeats, in an even number of rows for offset patterns', () => {
     const { hole, pitch } = resolve('SS10');
     const hex = seamlessTile('hex', pitch, hole, 300, 300)!;
