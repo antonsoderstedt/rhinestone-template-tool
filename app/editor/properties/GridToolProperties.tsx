@@ -20,19 +20,20 @@ export const ALL_OVER_PRESETS: ReadonlyArray<{ label: string; widthMm: number; h
 
 /**
  * A ready-made pattern: 12 rows of 11 and 10 stones in turn (126 stones), as sold as a full-size "diamond dots" sheet.
- * The stones are 28.84 mm apart whatever their size; the area is 10 spacings wide and 11 high plus one hole, so with SS10
- * it is 11.49 x 12.63 in.
+ * With SS10 the stones are 28.84 mm apart and the area is 10 spacings wide and 11 high plus one hole (11.49 x 12.63 in).
+ * Other sizes are the same picture scaled by the size of the hole, so the stones sit in the same proportion to the gaps.
  */
 export const DIAMOND_DOTS_SPACING_MM = 28.84;
 export const DIAMOND_DOTS_SIZES: readonly StoneSizeId[] = ['SS10', 'SS6'];
 
 export function diamondDotsPreset(stoneSize: StoneSizeId) {
   const hole = getRecommendedHoleDiameter(stoneSize);
+  const spacingMm = Math.round(DIAMOND_DOTS_SPACING_MM * (hole / getRecommendedHoleDiameter('SS10')) * 100) / 100;
   return {
     stoneSize,
-    widthMm: Math.round((10 * DIAMOND_DOTS_SPACING_MM + hole) * 100) / 100,
-    heightMm: Math.round((11 * DIAMOND_DOTS_SPACING_MM + hole) * 100) / 100,
-    spacingMm: DIAMOND_DOTS_SPACING_MM,
+    widthMm: Math.round((10 * spacingMm + hole) * 100) / 100,
+    heightMm: Math.round((11 * spacingMm + hole) * 100) / 100,
+    spacingMm,
   };
 }
 
