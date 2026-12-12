@@ -165,7 +165,9 @@ export function fillZone(shape: ZoneShape, options: FillZoneOptions): ZoneFill {
   let removedByEdge = 0;
   let removedByAvoid = 0;
   const kept = placed.filter((p) => {
-    const verdict = classifyZonePoint(shape, p, edgeClearance, avoidClearance);
+    // An accent stone's larger hole needs its own clearance: the centre must be at least its radius from an edge.
+    const radius = p.holeDiameterMm / 2;
+    const verdict = classifyZonePoint(shape, p, Math.max(edgeClearance, radius), Math.max(avoidClearance, radius));
     if (verdict === 'edge') removedByEdge++;
     if (verdict === 'avoid') removedByAvoid++;
     if (verdict !== 'ok') return false;
