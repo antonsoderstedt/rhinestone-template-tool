@@ -127,7 +127,7 @@ export function buildGeneratorStateFromEditorState(state: EditorState): Generato
         densityPreset: state.gridTool.densityPreset,
         customSpacingMm: typeof state.gridTool.customSpacingMm === 'number' ? state.gridTool.customSpacingMm : 4.0,
         ...(state.gridTool.mode === 'area' && typeof state.gridTool.areaWidthMm === 'number' && typeof state.gridTool.areaHeightMm === 'number'
-          ? { area: { widthMm: state.gridTool.areaWidthMm, heightMm: state.gridTool.areaHeightMm, pattern: state.gridTool.areaPattern, seed: state.gridTool.areaSeed, shape: state.gridTool.areaShape } }
+          ? { area: { widthMm: state.gridTool.areaWidthMm, heightMm: state.gridTool.areaHeightMm, pattern: state.gridTool.areaPattern, seed: state.gridTool.areaSeed, shape: state.gridTool.areaShape, ...(Object.keys(state.gridTool.areaStyle ?? {}).length > 0 ? { style: state.gridTool.areaStyle } : {}) } }
           : {}),
       } satisfies ManualGridProjectState;
     case 'outline-text':

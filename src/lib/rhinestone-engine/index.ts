@@ -445,7 +445,10 @@ export type { LetterStencilSource, StencilLayoutMode, CreateLetterStencilOptions
 export { createLetterStencilTemplate } from './letterStencil/letterStencilTemplate';
 
 export { createAllOverTemplate, ALL_OVER_PATTERNS, ALL_OVER_MAX_STONES } from './allOver/allOverTemplate';
-export type { AllOverPattern, CreateAllOverTemplateOptions } from './allOver/allOverTemplate';
+export { resolveAllOverSpacing, applyAccents } from './allOver/allOverTemplate';
+export { PATTERN_PRESETS, PATTERN_CATEGORIES, PATTERN_DENSITIES, PATTERN_DENSITY_FACTORS, PATTERN_SHEETS, accentSizeFor, resolvePatternPreset } from './allOver/patternLibrary';
+export type { PatternPreset, PatternCategory, PatternDensity, ResolvedPatternPreset } from './allOver/patternLibrary';
+export type { AllOverPattern, AllOverStyle, AllOverFadeFrom, CreateAllOverTemplateOptions } from './allOver/allOverTemplate';
 
 export { withBasePath } from './deploy/basePath';
 export { setFontCatalog, getFontCatalogRevision, subscribeFontCatalog, resolveFontAlias, isLegacyLibraryCopy, type FontCatalogFont } from './textOutline/fontRegistry';

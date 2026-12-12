@@ -12,6 +12,7 @@
 import type { StoneSizeId } from '../types/index';
 import { INTERIOR_PATTERNS, type InteriorPattern } from '../artwork/interiorPattern';
 import type { DensityPreset } from '../spacing/density';
+import type { AllOverPattern, AllOverStyle, AllOverFadeFrom } from '../allOver/allOverTemplate';
 import { AREA_SHAPE_IDS } from '../garment/areaShapes';
 import type { OutlineTextAlign } from '../textOutline/outlineTextTemplate';
 import type { TemplateCoverageMode, TemplateFillMode, ContourCoverageSettings } from '../fill/fillTemplate';
@@ -96,7 +97,7 @@ export interface ManualGridProjectState {
   densityPreset: DensityPreset;
   customSpacingMm: number;
   /** Present when the grid tool was covering an area ("all over") instead of making rows and columns. */
-  area?: { widthMm: number; heightMm: number; pattern: 'grid' | 'hex' | 'diagonal' | 'diamond' | 'scatter' | 'fade'; seed: number; shape?: 'rectangle' | 'back-pocket' | 'front-pocket' | 'tapered' };
+  area?: { widthMm: number; heightMm: number; pattern: AllOverPattern; seed: number; shape?: 'rectangle' | 'back-pocket' | 'front-pocket' | 'tapered'; style?: AllOverStyle };
 }
 
 export interface PolylineLogoProjectState {
@@ -482,7 +483,31 @@ function validateDotMatrixText(s: UnknownRecord): DotMatrixTextProjectState {
   };
 }
 
-const VALID_AREA_PATTERNS = new Set(['grid', 'hex', 'diagonal', 'diamond', 'scatter', 'fade']);
+const VALID_AREA_PATTERNS = new Set(['grid', 'hex', 'diagonal', 'diamond', 'scatter', 'fade', 'lines', 'waves', 'border', 'radial']);
+const VALID_FADE_FROM = new Set(['top', 'bottom', 'left', 'right']);
+const VALID_RADIAL_FROM = new Set(['center', 'edge']);
+
+/** The pattern choices of an area, kept only where they are of the right kind and in range; anything else is dropped rather than refused. */
+function validateAreaStyle(value: unknown): AllOverStyle | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
+  const raw = value as UnknownRecord;
+  const style: AllOverStyle = {};
+  const number = (key: string, low: number, high: number) => {
+    const v = raw[key];
+    return typeof v === 'number' && Number.isFinite(v) && v >= low && v <= high ? v : undefined;
+  };
+  const angle = number('lineAngleDeg', -360, 360); if (angle !== undefined) style.lineAngleDeg = angle;
+  const gap = number('lineGapMm', 0.1, 500); if (gap !== undefined) style.lineGapMm = gap;
+  const amplitude = number('waveAmplitudeMm', 0, 60); if (amplitude !== undefined) style.waveAmplitudeMm = amplitude;
+  const length = number('waveLengthMm', 1, 1000); if (length !== undefined) style.waveLengthMm = length;
+  const rows = number('borderRows', 1, 8); if (rows !== undefined) style.borderRows = Math.round(rows);
+  const share = number('accentShare', 0, 0.3); if (share !== undefined) style.accentShare = share;
+  const ratio = number('fadeRatio', 1, 8); if (ratio !== undefined) style.fadeRatio = ratio;
+  if (typeof raw.radialFrom === 'string' && VALID_RADIAL_FROM.has(raw.radialFrom)) style.radialFrom = raw.radialFrom as 'center' | 'edge';
+  if (typeof raw.fadeFrom === 'string' && VALID_FADE_FROM.has(raw.fadeFrom)) style.fadeFrom = raw.fadeFrom as AllOverFadeFrom;
+  if (typeof raw.accentSize === 'string' && VALID_STONE_SIZES.has(raw.accentSize)) style.accentSize = raw.accentSize as StoneSizeId;
+  return Object.keys(style).length > 0 ? style : undefined;
+}
 
 function validateArea(value: unknown): NonNullable<ManualGridProjectState['area']> {
   const area = asRecord(value, 'generatorState.area');
@@ -491,7 +516,8 @@ function validateArea(value: unknown): NonNullable<ManualGridProjectState['area'
   if (widthMm <= 0 || heightMm <= 0 || widthMm > 5000 || heightMm > 5000) throw new Error('[Project] generatorState.area must be between 0 and 5000 mm');
   const pattern = area.pattern;
   if (typeof pattern !== 'string' || !VALID_AREA_PATTERNS.has(pattern)) throw new Error('[Project] generatorState.area.pattern is not a known pattern');
-  return { widthMm, heightMm, pattern: pattern as 'grid' | 'hex' | 'diagonal' | 'diamond' | 'scatter' | 'fade', seed: requireFiniteNumber(area, 'seed', 'generatorState.area'), ...(typeof area.shape === 'string' && AREA_SHAPE_IDS.has(area.shape) ? { shape: area.shape as 'rectangle' | 'back-pocket' | 'front-pocket' | 'tapered' } : {}) };
+  const style = validateAreaStyle(area.style);
+  return { widthMm, heightMm, pattern: pattern as AllOverPattern, seed: requireFiniteNumber(area, 'seed', 'generatorState.area'), ...(typeof area.shape === 'string' && AREA_SHAPE_IDS.has(area.shape) ? { shape: area.shape as 'rectangle' | 'back-pocket' | 'front-pocket' | 'tapered' } : {}), ...(style ? { style } : {}) };
 }
 
 function validateManualGrid(s: UnknownRecord): ManualGridProjectState {

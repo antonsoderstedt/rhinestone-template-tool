@@ -802,7 +802,7 @@ export default function EditorShell() {
             densityPreset: project.generatorState.densityPreset,
             customSpacingMm: project.generatorState.customSpacingMm,
             ...(project.generatorState.area
-              ? { mode: 'area' as const, areaWidthMm: project.generatorState.area.widthMm, areaHeightMm: project.generatorState.area.heightMm, areaPattern: project.generatorState.area.pattern, areaSeed: project.generatorState.area.seed, areaShape: project.generatorState.area.shape ?? 'rectangle' }
+              ? { mode: 'area' as const, areaWidthMm: project.generatorState.area.widthMm, areaHeightMm: project.generatorState.area.heightMm, areaPattern: project.generatorState.area.pattern, areaSeed: project.generatorState.area.seed, areaShape: project.generatorState.area.shape ?? 'rectangle', areaStyle: project.generatorState.area.style ?? {} }
               : { mode: 'rows' as const }),
           },
         });

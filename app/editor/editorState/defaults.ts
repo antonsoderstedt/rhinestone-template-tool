@@ -141,6 +141,7 @@ export const DEFAULT_GRID_TOOL_STATE: GridToolState = {
   areaPattern: 'hex',
   areaShape: 'rectangle',
   areaSeed: 1,
+  areaStyle: {},
 };
 
 export const DEFAULT_MANUAL_TOOL_STATE: ManualToolState = {

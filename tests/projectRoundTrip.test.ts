@@ -486,6 +486,29 @@ describe('cover an area (all over) round trip', () => {
     expect(() => parseRhinestoneProject(JSON.stringify(broken))).toThrow(/area/);
   });
 
+  it('keeps the pattern choices (lines, border, fade side, accent stones) and drops bad ones', () => {
+    const state = cloneState();
+    state.activeTool = 'grid';
+    const style = { lineAngleDeg: 45, lineGapMm: 9, waveAmplitudeMm: 5, borderRows: 3, fadeFrom: 'left' as const, radialFrom: 'edge' as const, fadeRatio: 3, accentSize: 'SS16' as const, accentShare: 0.1 };
+    state.gridTool = { ...state.gridTool, mode: 'area', areaWidthMm: 215.9, areaHeightMm: 279.4, areaPattern: 'waves', areaStyle: style };
+    const file = buildProjectFileFromEditorState(state)!;
+    const restored = parseRhinestoneProject(serializeRhinestoneProject(file));
+    expect(restored.generatorState).toMatchObject({ area: { pattern: 'waves', style } });
+
+    const broken = JSON.parse(serializeRhinestoneProject(file)) as { generatorState: { area: { style: Record<string, unknown> } } };
+    broken.generatorState.area.style = { lineAngleDeg: 'sideways', borderRows: 99, accentShare: 0.9, fadeFrom: 'up', accentSize: 'SS99', lineGapMm: 9 };
+    const cleaned = parseRhinestoneProject(JSON.stringify(broken)).generatorState as { area?: { style?: Record<string, unknown> } };
+    expect(cleaned.area?.style).toEqual({ lineGapMm: 9 });
+  });
+
+  it('a project with no pattern choices has no style, and an empty one is not saved', () => {
+    const state = cloneState();
+    state.activeTool = 'grid';
+    state.gridTool = { ...state.gridTool, mode: 'area', areaWidthMm: 100, areaHeightMm: 100, areaStyle: {} };
+    const file = buildProjectFileFromEditorState(state)!;
+    expect((file.generatorState as { area?: { style?: unknown } }).area?.style).toBeUndefined();
+  });
+
   it('a rows-and-columns grid has no area', () => {
     const state = cloneState();
     state.activeTool = 'grid';
