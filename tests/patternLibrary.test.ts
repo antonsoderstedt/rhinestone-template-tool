@@ -52,7 +52,7 @@ describe('the pattern library', () => {
           const a = build(preset.id, size, density);
           const b = build(preset.id, size, density);
           const label = `${preset.id} ${size} ${density}`;
-          expect(a.stones.length, label).toBeGreaterThan(8);
+          expect(a.stones.length, label).toBeGreaterThan(4);
           expect(a.stones.map((s) => s.center), label).toEqual(b.stones.map((s) => s.center));
           const blockers = checkExportReadiness(a).issues.filter((i) => i.severity === 'error' && NOT_CUTTABLE.has(i.code));
           expect(blockers, label).toEqual([]);

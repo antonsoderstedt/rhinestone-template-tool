@@ -19,18 +19,69 @@ export function seededRandom(seed: number): () => number {
   };
 }
 
+/** Bridson's Poisson-disc sampling: random points, none closer than `radius`, spread evenly. */
+export function scatterPoints(width: number, height: number, radius: number, random: () => number): Point[] {
+  const cell = radius / Math.SQRT2;
+  const cols = Math.max(1, Math.ceil(width / cell) + 1);
+  const rows = Math.max(1, Math.ceil(height / cell) + 1);
+  const grid = new Int32Array(cols * rows).fill(-1);
+  const points: Point[] = [];
+  const active: number[] = [];
+  const insert = (p: Point) => {
+    points.push(p);
+    grid[Math.floor(p.y / cell) * cols + Math.floor(p.x / cell)] = points.length - 1;
+    active.push(points.length - 1);
+  };
+  const far = (p: Point) => {
+    const cx = Math.floor(p.x / cell);
+    const cy = Math.floor(p.y / cell);
+    for (let y = Math.max(0, cy - 2); y <= Math.min(rows - 1, cy + 2); y++) {
+      for (let x = Math.max(0, cx - 2); x <= Math.min(cols - 1, cx + 2); x++) {
+        const index = grid[y * cols + x]!;
+        if (index >= 0 && Math.hypot(points[index]!.x - p.x, points[index]!.y - p.y) < radius) return false;
+      }
+    }
+    return true;
+  };
+  insert({ x: random() * width, y: random() * height });
+  while (active.length > 0) {
+    const pick = Math.floor(random() * active.length);
+    const base = points[active[pick]!]!;
+    let placed = false;
+    for (let attempt = 0; attempt < 30; attempt++) {
+      const angle = random() * Math.PI * 2;
+      const distance = radius * (1 + random());
+      const candidate = { x: base.x + Math.cos(angle) * distance, y: base.y + Math.sin(angle) * distance };
+      if (candidate.x < 0 || candidate.y < 0 || candidate.x > width || candidate.y > height) continue;
+      if (!far(candidate)) continue;
+      insert(candidate);
+      placed = true;
+      break;
+    }
+    if (!placed) active.splice(pick, 1);
+  }
+  // Sorted, so the order of the stones does not depend on the order they were found in.
+  return points.sort((a, b) => a.y - b.y || a.x - b.x);
+}
+
 /**
  * Drops every point that is nearer than `minDistance` to a point kept before it. The first of two clashing points stays, so the result only
  * depends on the order of the input. Used so a pattern with bends, corners or rings can never put two holes too close. A hair of margin (0.5 micron
  * more than the minimum) keeps the rounding of a stone's position from ever bringing a pair under it.
  */
 export function enforceMinDistance(points: readonly Point[], minDistance: number): Point[] {
-  if (!(minDistance > 0)) return [...points];
+  return enforceMinDistanceIndexed(points, minDistance).map((i) => points[i]!);
+}
+
+/** As `enforceMinDistance`, but returns the indexes of the points that stay, so something kept alongside the points (a group) can follow them. */
+export function enforceMinDistanceIndexed(points: readonly Point[], minDistance: number): number[] {
+  if (!(minDistance > 0)) return points.map((_, i) => i);
   const cell = minDistance;
   const buckets = new Map<string, Point[]>();
-  const kept: Point[] = [];
+  const kept: number[] = [];
   const key = (cx: number, cy: number) => `${cx},${cy}`;
-  for (const p of points) {
+  for (let index = 0; index < points.length; index++) {
+    const p = points[index]!;
     const cx = Math.floor(p.x / cell);
     const cy = Math.floor(p.y / cell);
     let clash = false;
@@ -45,7 +96,7 @@ export function enforceMinDistance(points: readonly Point[], minDistance: number
       }
     }
     if (clash) continue;
-    kept.push(p);
+    kept.push(index);
     const k = key(cx, cy);
     const list = buckets.get(k);
     if (list) list.push(p);

@@ -118,7 +118,7 @@ export function fillZone(shape: ZoneShape, options: FillZoneOptions): ZoneFill {
   const sideways = options.pattern === 'fade' && (from === 'left' || from === 'right');
   const isBorder = options.pattern === 'border';
   const spacing = resolveAllOverSpacing(options.stoneSize, options.densityPreset, options.customSpacingMm, options.materialProfileId);
-  type Placed = { x: number; y: number; stoneSize: StoneSizeId; holeDiameterMm: number };
+  type Placed = { x: number; y: number; stoneSize: StoneSizeId; holeDiameterMm: number; group?: number };
   let placed: Placed[];
   let resolvedSpacingMm: number;
   if (isBorder) {
@@ -153,7 +153,8 @@ export function fillZone(shape: ZoneShape, options: FillZoneOptions): ZoneFill {
     placed = base.stones.map((s) => {
       const x = s.center.x - ORIGIN;
       const y = s.center.y - ORIGIN;
-      const rest = { stoneSize: s.stoneSize, holeDiameterMm: s.holeDiameterMm };
+      const motif = s.metadata?.['motif'];
+      const rest = { stoneSize: s.stoneSize, holeDiameterMm: s.holeDiameterMm, ...(typeof motif === 'number' ? { group: motif } : {}) };
       if (options.pattern !== 'fade') return { x, y, ...rest };
       if (from === 'bottom') return { x, y: shape.heightMm - y, ...rest };
       if (from === 'left') return { x: y, y: x, ...rest };
@@ -164,14 +165,23 @@ export function fillZone(shape: ZoneShape, options: FillZoneOptions): ZoneFill {
 
   let removedByEdge = 0;
   let removedByAvoid = 0;
-  const kept = placed.filter((p) => {
+  const verdicts = placed.map((p) => {
     // An accent stone's larger hole needs its own clearance: the centre must be at least its radius from an edge.
     const radius = p.holeDiameterMm / 2;
-    const verdict = classifyZonePoint(shape, p, Math.max(edgeClearance, radius), Math.max(avoidClearance, radius));
-    if (verdict === 'edge') removedByEdge++;
-    if (verdict === 'avoid') removedByAvoid++;
-    if (verdict !== 'ok') return false;
-    return true;
+    return classifyZonePoint(shape, p, Math.max(edgeClearance, radius), Math.max(avoidClearance, radius));
+  });
+  // A motif is kept whole or not at all: one stone that does not fit takes its copy with it (no half hearts at the edge).
+  const groupVerdict = new Map<number, 'edge' | 'avoid'>();
+  placed.forEach((p, i) => {
+    const verdict = verdicts[i]!;
+    if (p.group !== undefined && verdict !== 'ok' && !groupVerdict.has(p.group)) groupVerdict.set(p.group, verdict);
+  });
+  const kept = placed.filter((p, i) => {
+    const verdict = verdicts[i]!;
+    const lost = verdict !== 'ok' ? verdict : p.group !== undefined ? groupVerdict.get(p.group) : undefined;
+    if (lost === 'edge') removedByEdge++;
+    if (lost === 'avoid') removedByAvoid++;
+    return lost === undefined;
   });
 
   const round = (v: number) => Math.round(v * 1e4) / 1e4;
