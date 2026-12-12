@@ -14,12 +14,13 @@ import { createRhinestoneTemplate } from '../template/createTemplate';
 import { getDensitySpacing, type DensityPreset } from '../spacing/density';
 import { getMinimumCenterDistance, getRecommendedHoleDiameter } from '../profiles/materialProfiles';
 
-export type AllOverPattern = 'grid' | 'hex' | 'diagonal' | 'scatter' | 'fade';
+export type AllOverPattern = 'grid' | 'hex' | 'diagonal' | 'diamond' | 'scatter' | 'fade';
 
 export const ALL_OVER_PATTERNS: ReadonlyArray<{ id: AllOverPattern; label: string; description: string }> = [
   { id: 'grid', label: 'Grid', description: 'Straight rows and columns.' },
   { id: 'hex', label: 'Offset rows', description: 'Every second row shifted by half a stone: the most even cover.' },
   { id: 'diagonal', label: 'Diagonal', description: 'A grid turned 45 degrees.' },
+  { id: 'diamond', label: 'Diamond dots', description: 'Every second row shifted by half a stone, with the rows as far apart as the stones in a row: an open diamond lattice.' },
   { id: 'scatter', label: 'Scatter', description: 'Evenly spread at random, like sparkle dust.' },
   { id: 'fade', label: 'Fade', description: 'Close together at the top, thinning out towards the bottom.' },
 ];
@@ -59,9 +60,9 @@ function seededRandom(seed: number): () => number {
 
 type Point = { x: number; y: number };
 
-function gridPoints(width: number, height: number, pitch: number, offsetRows: boolean): Point[] {
+function gridPoints(width: number, height: number, pitch: number, offsetRows: boolean, squareRows = false): Point[] {
   const points: Point[] = [];
-  const rowStep = offsetRows ? (pitch * Math.sqrt(3)) / 2 : pitch;
+  const rowStep = offsetRows && !squareRows ? (pitch * Math.sqrt(3)) / 2 : pitch;
   let row = 0;
   for (let y = 0; y <= height + 1e-9; y += rowStep, row++) {
     const shift = offsetRows && row % 2 === 1 ? pitch / 2 : 0;
@@ -160,7 +161,7 @@ export function createAllOverTemplate(options: CreateAllOverTemplateOptions): Rh
   const height = Math.max(0, heightMm - 2 * margin);
 
   // A cheap upper bound before any points are made, so a huge area does not freeze the page.
-  const estimate = (width * height) / (pitch * pitch * (pattern === 'grid' ? 1 : 0.866));
+  const estimate = (width * height) / (pitch * pitch * (pattern === 'grid' || pattern === 'diamond' ? 1 : 0.866));
   if (estimate > ALL_OVER_MAX_STONES * 1.2) {
     throw new Error(`This area would need about ${Math.round(estimate)} stones. Make the area smaller or the spacing wider (the limit is ${ALL_OVER_MAX_STONES}).`);
   }
@@ -175,6 +176,9 @@ export function createAllOverTemplate(options: CreateAllOverTemplateOptions): Rh
       break;
     case 'diagonal':
       points = diagonalPoints(width, height, pitch);
+      break;
+    case 'diamond':
+      points = gridPoints(width, height, pitch, true, true);
       break;
     case 'scatter':
       points = scatterPoints(width, height, pitch, seededRandom(options.seed ?? 1));

@@ -4,7 +4,7 @@ import StoneProfileControl from '../controls/StoneProfileControl';
 import DensityControl from '../controls/DensityControl';
 import NumericInput from '../controls/NumericInput';
 import { editorFieldLabelClassName, editorSegmentActiveClassName, editorSegmentBaseClassName, editorSegmentIdleClassName, editorSelectClassName } from '../controls/controlStyles';
-import { ALL_OVER_PATTERNS, AREA_SHAPES, type AllOverPattern, type AreaShape } from '@/src/lib/rhinestone-engine/index';
+import { ALL_OVER_PATTERNS, AREA_SHAPES, getRecommendedHoleDiameter, type AllOverPattern, type AreaShape, type StoneSizeId } from '@/src/lib/rhinestone-engine/index';
 import { useT } from '../../lib/i18n';
 import { ToolPropertiesProps } from './shared';
 
@@ -17,6 +17,24 @@ export const ALL_OVER_PRESETS: ReadonlyArray<{ label: string; widthMm: number; h
   { label: 'Tote bag', widthMm: 300, heightMm: 350, shape: 'rectangle' },
   { label: 'A4 sheet', widthMm: 210, heightMm: 297, shape: 'rectangle' },
 ];
+
+/**
+ * A ready-made pattern: 12 rows of 11 and 10 stones in turn (126 stones), as sold as a full-size "diamond dots" sheet.
+ * The stones are 28.84 mm apart whatever their size; the area is 10 spacings wide and 11 high plus one hole, so with SS10
+ * it is 11.49 x 12.63 in.
+ */
+export const DIAMOND_DOTS_SPACING_MM = 28.84;
+export const DIAMOND_DOTS_SIZES: readonly StoneSizeId[] = ['SS10', 'SS6'];
+
+export function diamondDotsPreset(stoneSize: StoneSizeId) {
+  const hole = getRecommendedHoleDiameter(stoneSize);
+  return {
+    stoneSize,
+    widthMm: Math.round((10 * DIAMOND_DOTS_SPACING_MM + hole) * 100) / 100,
+    heightMm: Math.round((11 * DIAMOND_DOTS_SPACING_MM + hole) * 100) / 100,
+    spacingMm: DIAMOND_DOTS_SPACING_MM,
+  };
+}
 
 export function GridToolProperties({ state, dispatch }: ToolPropertiesProps) {
   const t = useT();
@@ -80,6 +98,37 @@ export function GridToolProperties({ state, dispatch }: ToolPropertiesProps) {
                   {t(preset.label)} · {preset.widthMm} × {preset.heightMm}
                 </button>
               ))}
+            </div>
+          </div>
+          <div className="space-y-1.5" role="group" aria-label={t('Ready-made patterns')}>
+            <span className={editorFieldLabelClassName}>{t('Ready-made patterns')}</span>
+            <div className="flex flex-wrap gap-1.5">
+              {DIAMOND_DOTS_SIZES.map((size) => {
+                const preset = diamondDotsPreset(size);
+                return (
+                  <button
+                    key={size}
+                    type="button"
+                    data-testid={`preset-diamond-dots-${size.toLowerCase()}`}
+                    onClick={() => dispatch({
+                      type: 'UPDATE_GRID_TOOL',
+                      updates: {
+                        areaWidthMm: preset.widthMm,
+                        areaHeightMm: preset.heightMm,
+                        areaShape: 'rectangle',
+                        areaPattern: 'diamond',
+                        stoneSize: size,
+                        densityPreset: 'custom',
+                        customSpacingMm: preset.spacingMm,
+                      },
+                    })}
+                    aria-pressed={gridTool.areaPattern === 'diamond' && gridTool.stoneSize === size && gridTool.areaWidthMm === preset.widthMm && gridTool.areaHeightMm === preset.heightMm && gridTool.areaShape === 'rectangle' && gridTool.densityPreset === 'custom' && gridTool.customSpacingMm === preset.spacingMm}
+                    className="rounded-full border border-[var(--studio-border)] px-2.5 py-1 text-xs text-[var(--studio-ink-secondary)] transition hover:border-violet-400/50 hover:text-[var(--studio-ink)] aria-pressed:border-violet-500 aria-pressed:text-[var(--studio-ink)]"
+                  >
+                    {t('Diamond dots')} · {size} · {t('126 stones')}
+                  </button>
+                );
+              })}
             </div>
           </div>
           <div className="space-y-1.5" role="group" aria-label={t('Shape')}>
