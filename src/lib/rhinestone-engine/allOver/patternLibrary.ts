@@ -134,6 +134,7 @@ export function resolvePatternPreset(preset: PatternPreset, stoneSize: StoneSize
 
 /** Sheet sizes of the magnetic templates and mats people use. Millimetres. */
 export const PATTERN_SHEETS: ReadonlyArray<{ id: string; label: string; widthMm: number; heightMm: number }> = [
+  { id: 'test-patch', label: 'Test patch 15 × 15 cm', widthMm: 150, heightMm: 150 },
   { id: 'letter', label: 'Letter 8.5 × 11 in', widthMm: 215.9, heightMm: 279.4 },
   { id: 'a4', label: 'A4', widthMm: 210, heightMm: 297 },
   { id: 'mat-12', label: '12 × 12 in mat', widthMm: 304.8, heightMm: 304.8 },

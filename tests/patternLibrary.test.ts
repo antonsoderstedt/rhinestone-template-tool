@@ -134,6 +134,27 @@ describe('the pattern library', () => {
     const letter = PATTERN_SHEETS.find((s) => s.id === 'letter')!;
     expect(letter.widthMm).toBeCloseTo(8.5 * 25.4, 0);
     expect(letter.heightMm).toBeCloseTo(11 * 25.4, 0);
-    expect(PATTERN_SHEETS.map((s) => s.id)).toEqual(expect.arrayContaining(['letter', 'a4', 'mat-12']));
+    expect(PATTERN_SHEETS.map((s) => s.id)).toEqual(expect.arrayContaining(['test-patch', 'letter', 'a4', 'mat-12']));
+  });
+
+  it('a 15 x 15 cm test patch gives every entry a small piece to press first, with several copies of a motif', () => {
+    const patch = PATTERN_SHEETS.find((s) => s.id === 'test-patch')!;
+    expect([patch.widthMm, patch.heightMm]).toEqual([150, 150]);
+    for (const preset of PATTERN_PRESETS) {
+      for (const size of ['SS6', 'SS8', 'SS10'] as const) {
+        const r = resolvePatternPreset(preset, size, 'standard');
+        const t = createAllOverTemplate({
+          id: 't', name: 't', widthMm: patch.widthMm, heightMm: patch.heightMm, stoneSize: size,
+          pattern: r.pattern, style: r.style, densityPreset: 'custom', customSpacingMm: r.customSpacingMm,
+        });
+        expect(t.stones.length, `${preset.id} ${size}`).toBeGreaterThan(0);
+        if (preset.pattern === 'motifs') expect(new Set(t.stones.map((s) => s.metadata?.['motif'])).size, `${preset.id} ${size}`).toBeGreaterThanOrEqual(2);
+        for (const s of t.stones) {
+          expect(s.center.x).toBeLessThanOrEqual(patch.widthMm + 20 + 1e-6);
+          expect(s.center.y).toBeLessThanOrEqual(patch.heightMm + 20 + 1e-6);
+        }
+      }
+    }
   });
 });
+
