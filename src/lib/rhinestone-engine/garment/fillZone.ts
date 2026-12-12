@@ -1,5 +1,6 @@
 import type { RhinestoneTemplate, Stone, StoneSizeId } from '../types/index';
-import { createAllOverTemplate, type AllOverPattern } from '../allOver/allOverTemplate';
+import { applyAccents, createAllOverTemplate, resolveAllOverSpacing, type AllOverPattern, type AllOverStyle } from '../allOver/allOverTemplate';
+import { enforceMinDistance } from '../allOver/allOverShapes';
 import { createRhinestoneTemplate } from '../template/createTemplate';
 import { getRecommendedHoleDiameter } from '../profiles/materialProfiles';
 import type { DensityPreset } from '../spacing/density';
@@ -23,6 +24,8 @@ export interface FillZoneOptions {
   /** For `fade`: how many times wider the spacing is at the far side than at the start. Default 2. */
   fadeRatio?: number;
   fadeFrom?: FadeFrom;
+  /** The choices of the patterns that have some (lines, waves, border, rings) and the accent stones. `fadeFrom` here is the fade's own. */
+  style?: AllOverStyle;
   /** How far in from the edge of the zone a stone's centre stays. Default: the zone's own. */
   edgeClearanceMm?: number;
   /** How far from an avoid area a stone's centre stays. Default 2. */
@@ -63,6 +66,49 @@ export function classifyZonePoint(shape: ZoneShape, p: { x: number; y: number },
 /** The point of the template where the area's corner is (the all-over generator puts it at (10, 10) with no margin). */
 const ORIGIN = 10;
 
+
+/**
+ * Rows of stones that follow the outline of a zone inwards (the `border` pattern, which for a shape must follow the shape and not the box round
+ * it): the outline is walked `pitch` apart, and each row is moved inwards a further `pitch`. The first row is `firstInset` in from the edge.
+ */
+function outlineBorderPoints(outline: { x: number; y: number }[], pitch: number, rows: number, firstInset: number): { x: number; y: number }[] {
+  const n = outline.length;
+  if (n < 3) return [];
+  const lengths = outline.map((a, i) => {
+    const b = outline[(i + 1) % n]!;
+    return Math.hypot(b.x - a.x, b.y - a.y);
+  });
+  const total = lengths.reduce((sum, v) => sum + v, 0);
+  if (!(total > 0)) return [];
+  const count = Math.max(1, Math.floor(total / pitch));
+  const step = total / count;
+  const points: { x: number; y: number }[] = [];
+  for (let row = 0; row < rows; row++) {
+    const inset = firstInset + row * pitch;
+    for (let i = 0; i < count; i++) {
+      let d = (i * step + (row % 2 === 1 ? step / 2 : 0)) % total;
+      let seg = 0;
+      while (seg < n - 1 && d > lengths[seg]!) {
+        d -= lengths[seg]!;
+        seg++;
+      }
+      const a = outline[seg]!;
+      const b = outline[(seg + 1) % n]!;
+      const len = lengths[seg]! || 1;
+      const t = d / len;
+      const p = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+      const tx = (b.x - a.x) / len;
+      const ty = (b.y - a.y) / len;
+      // The inward side is the one a small step from the edge is inside the shape.
+      const probe = { x: p.x - ty * 0.5, y: p.y + tx * 0.5 };
+      const sign = pointInPolygon(probe, outline) ? 1 : -1;
+      const q = { x: p.x - ty * inset * sign, y: p.y + tx * inset * sign };
+      if (pointInPolygon(q, outline) && distanceToPolygonEdge(q, outline) >= inset * 0.8 - 1e-6) points.push(q);
+    }
+  }
+  return points;
+}
+
 export function fillZone(shape: ZoneShape, options: FillZoneOptions): ZoneFill {
   const hole = getRecommendedHoleDiameter(options.stoneSize, options.materialProfileId);
   const { edge: edgeClearance, avoid: avoidClearance } = zoneClearances(shape, hole, options.edgeClearanceMm, options.avoidClearanceMm);
@@ -70,30 +116,51 @@ export function fillZone(shape: ZoneShape, options: FillZoneOptions): ZoneFill {
   // The fade runs down the page in the generator; for the other sides the box is turned or flipped.
   const from: FadeFrom = options.fadeFrom ?? 'top';
   const sideways = options.pattern === 'fade' && (from === 'left' || from === 'right');
-  const base = createAllOverTemplate({
-    id: 'zone-pattern',
-    name: 'Zone pattern',
-    widthMm: sideways ? shape.heightMm : shape.widthMm,
-    heightMm: sideways ? shape.widthMm : shape.heightMm,
-    stoneSize: options.stoneSize,
-    pattern: options.pattern,
-    densityPreset: options.densityPreset,
-    customSpacingMm: options.customSpacingMm,
-    seed: options.seed,
-    fadeRatio: options.fadeRatio,
-    marginMm: 0,
-    materialProfileId: options.materialProfileId,
-  });
-
-  const placed = base.stones.map((s) => {
-    const x = s.center.x - ORIGIN;
-    const y = s.center.y - ORIGIN;
-    if (options.pattern !== 'fade') return { x, y };
-    if (from === 'bottom') return { x, y: shape.heightMm - y };
-    if (from === 'left') return { x: y, y: x };
-    if (from === 'right') return { x: shape.widthMm - y, y: x };
-    return { x, y };
-  });
+  const isBorder = options.pattern === 'border';
+  const spacing = resolveAllOverSpacing(options.stoneSize, options.densityPreset, options.customSpacingMm, options.materialProfileId);
+  type Placed = { x: number; y: number; stoneSize: StoneSizeId; holeDiameterMm: number };
+  let placed: Placed[];
+  let resolvedSpacingMm: number;
+  if (isBorder) {
+    const rows = Math.round(Math.min(8, Math.max(1, options.style?.borderRows ?? 2)));
+    const ring = enforceMinDistance(outlineBorderPoints(shape.outline, spacing.pitch, rows, edgeClearance), spacing.minCentre);
+    const accents = applyAccents(ring, { stoneSize: options.stoneSize, style: options.style, pitch: spacing.pitch, seed: options.seed, materialProfileId: options.materialProfileId });
+    placed = accents.points.map((p, i) => ({
+      x: p.x,
+      y: p.y,
+      stoneSize: accents.isAccent[i] && accents.accentSize ? accents.accentSize : options.stoneSize,
+      holeDiameterMm: accents.isAccent[i] ? accents.accentHoleMm : spacing.hole,
+    }));
+    resolvedSpacingMm = spacing.pitch;
+  } else {
+    const base = createAllOverTemplate({
+      id: 'zone-pattern',
+      name: 'Zone pattern',
+      widthMm: sideways ? shape.heightMm : shape.widthMm,
+      heightMm: sideways ? shape.widthMm : shape.heightMm,
+      stoneSize: options.stoneSize,
+      pattern: options.pattern,
+      densityPreset: options.densityPreset,
+      customSpacingMm: options.customSpacingMm,
+      seed: options.seed,
+      fadeRatio: options.fadeRatio,
+      // The side of a fade is turned below, for the zone as a whole, so the generator makes it from the top.
+      style: options.style ? { ...options.style, fadeFrom: 'top' } : undefined,
+      marginMm: 0,
+      materialProfileId: options.materialProfileId,
+    });
+    resolvedSpacingMm = Number(base.metadata?.['resolvedSpacingMm'] ?? 0);
+    placed = base.stones.map((s) => {
+      const x = s.center.x - ORIGIN;
+      const y = s.center.y - ORIGIN;
+      const rest = { stoneSize: s.stoneSize, holeDiameterMm: s.holeDiameterMm };
+      if (options.pattern !== 'fade') return { x, y, ...rest };
+      if (from === 'bottom') return { x, y: shape.heightMm - y, ...rest };
+      if (from === 'left') return { x: y, y: x, ...rest };
+      if (from === 'right') return { x: shape.widthMm - y, y: x, ...rest };
+      return { x, y, ...rest };
+    });
+  }
 
   let removedByEdge = 0;
   let removedByAvoid = 0;
@@ -107,10 +174,10 @@ export function fillZone(shape: ZoneShape, options: FillZoneOptions): ZoneFill {
 
   const round = (v: number) => Math.round(v * 1e4) / 1e4;
   const stones: Stone[] = kept.map((p, i) => ({
-    id: `${options.stoneSize.toLowerCase()}-zone-${i + 1}`,
+    id: `${p.stoneSize.toLowerCase()}-zone-${i + 1}`,
     center: { x: round(ORIGIN + p.x), y: round(ORIGIN + p.y) },
-    stoneSize: options.stoneSize,
-    holeDiameterMm: hole,
+    stoneSize: p.stoneSize,
+    holeDiameterMm: p.holeDiameterMm,
     metadata: { placement: options.pattern, zone: shape.id },
   }));
   const template = createRhinestoneTemplate({
@@ -124,7 +191,7 @@ export function fillZone(shape: ZoneShape, options: FillZoneOptions): ZoneFill {
       zone: shape.id,
       pattern: options.pattern,
       stoneSize: options.stoneSize,
-      resolvedSpacingMm: Number(base.metadata?.['resolvedSpacingMm'] ?? 0),
+      resolvedSpacingMm,
       seed: options.seed ?? 1,
     },
   });

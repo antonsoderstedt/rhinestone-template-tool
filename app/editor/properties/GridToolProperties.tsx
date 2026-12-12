@@ -7,6 +7,8 @@ import { editorFieldLabelClassName, editorSegmentActiveClassName, editorSegmentB
 import { ALL_OVER_PATTERNS, AREA_SHAPES, getRecommendedHoleDiameter, type AllOverPattern, type AreaShape, type StoneSizeId } from '@/src/lib/rhinestone-engine/index';
 import { useT } from '../../lib/i18n';
 import { ToolPropertiesProps } from './shared';
+import { PatternLibrary } from './PatternLibrary';
+import { PatternStyleControls } from './PatternStyleControls';
 
 /** Sizes people cover with stones all over. Millimetres; the user can type any size. */
 export const ALL_OVER_PRESETS: ReadonlyArray<{ label: string; widthMm: number; heightMm: number; shape: AreaShape }> = [
@@ -132,6 +134,7 @@ export function GridToolProperties({ state, dispatch }: ToolPropertiesProps) {
               })}
             </div>
           </div>
+          <PatternLibrary stoneSize={gridTool.stoneSize} onChoose={(updates) => dispatch({ type: 'UPDATE_GRID_TOOL', updates })} />
           <div className="space-y-1.5" role="group" aria-label={t('Shape')}>
             <span className={editorFieldLabelClassName}>{t('Shape')}</span>
             <div className="flex flex-wrap gap-1.5">
@@ -168,6 +171,12 @@ export function GridToolProperties({ state, dispatch }: ToolPropertiesProps) {
             </select>
             {pattern && <p className="text-xs text-ink-muted">{t(pattern.description)}</p>}
           </div>
+          <PatternStyleControls
+            pattern={gridTool.areaPattern}
+            stoneSize={gridTool.stoneSize}
+            style={gridTool.areaStyle ?? {}}
+            onChange={(areaStyle) => dispatch({ type: 'UPDATE_GRID_TOOL', updates: { areaStyle } })}
+          />
           {gridTool.areaPattern === 'scatter' && (
             <button
               type="button"

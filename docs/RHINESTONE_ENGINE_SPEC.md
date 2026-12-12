@@ -954,6 +954,29 @@ their own (applied when the effective template is built). The SVG export writes 
 nothing else changes: the stroke stays the same for all stones, because a different stroke colour makes Cricut Design Space split
 the file into colour layers and the template is cut as one.
 
+## All-over patterns (`allOver/`, ADR 0084)
+
+`createAllOverTemplate` covers an area in a pattern: `grid`, `hex` (offset rows), `diagonal`, `diamond` (offset rows a full spacing apart), `scatter`
+(Poisson disc, seeded), `fade` (offset rows that thin out from a side), and since ADR 0084 `lines`, `waves`, `border` and `radial`. The pattern
+choices are in an optional `style` (`AllOverStyle`): `lineAngleDeg`, `lineGapMm`, `waveAmplitudeMm`, `waveLengthMm`, `borderRows`, `fadeFrom`,
+`radialFrom`, `fadeRatio` and the accents (`accentSize`, `accentShare`).
+
+- **Lines** are `pitch` apart along a line and `lineGapMm` (default two spacings, never under the least two stones can be apart) between lines, at any
+  angle; the first line lies along the edge. **Waves** add `waveAmplitudeMm * sin(2 pi s / waveLengthMm)` across the line.
+- **Border** walks the rectangle's outline `rows` times, each row one spacing further in and every second row half a step along. In a garment
+  zone (`fillZone`) it follows the zone's own outline instead of the box round it.
+- **Rings** are concentric rings round the middle; the spacing is `pitch` where closest and `fadeRatio` times that where thinnest (the middle or the
+  edge, `radialFrom`). Every second ring is turned half a step.
+- **Fade** runs from `fadeFrom` (top, bottom, left or right); the generator turns or flips the area.
+- **Accents** turn about `accentShare` (0 to 0.3) of the stones into `accentSize`, chosen with the seed (`seed + 7919`) and kept at least two spacings apart;
+  every ordinary stone nearer an accent than two such holes need is left out.
+- Every pattern but the plain lattices goes through `enforceMinDistance` (keeps the first of two clashing points, with half a micron of margin for
+  rounding), so no two holes can be nearer than a cut allows. Same input, same stones.
+
+`allOver/patternLibrary.ts` is the catalogue behind the Grid tool's pattern library: entries with a spacing set as a number of hole widths
+(`PATTERN_DENSITY_FACTORS`: tight 1.5, standard 2.4, open 3.6), so an entry looks the same in SS6, SS8 and SS10. `resolvePatternPreset` turns an
+entry, a stone size and a density into a pattern, a style and a custom spacing.
+
 ## DXF and EPS export
 
 `createDxfExport` and `createEpsExport` (`export/vectorExport.ts`) write the template's stones as circles: DXF `CIRCLE` entities

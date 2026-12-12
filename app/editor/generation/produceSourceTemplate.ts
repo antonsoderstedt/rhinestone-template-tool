@@ -57,6 +57,8 @@ export async function produceSourceTemplate(input: ProduceSourceTemplateInput): 
             densityPreset: generationGridTool.densityPreset,
             customSpacingMm: typeof generationGridTool.customSpacingMm === 'number' ? generationGridTool.customSpacingMm : undefined,
             seed: generationGridTool.areaSeed,
+            style: generationGridTool.areaStyle,
+            fadeFrom: generationGridTool.areaStyle?.fadeFrom,
           }).template : createAllOverTemplate({
             id: 'grid-preview',
             name: 'All over',
@@ -67,6 +69,7 @@ export async function produceSourceTemplate(input: ProduceSourceTemplateInput): 
             densityPreset: generationGridTool.densityPreset,
             customSpacingMm: typeof generationGridTool.customSpacingMm === 'number' ? generationGridTool.customSpacingMm : undefined,
             seed: generationGridTool.areaSeed,
+            style: generationGridTool.areaStyle,
           });
         })()
         : createStoneGridTemplate({
