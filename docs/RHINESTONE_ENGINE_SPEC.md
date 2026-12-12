@@ -986,3 +986,14 @@ of the (optionally padded) design. See ADR 0025.
 ### Straighten the rows (`snapSelectionToRows`)
 
 The selected stones are grouped into rows by height (a stone joins the row above when it is within `rowToleranceMm`, default 35% of the median nearest-neighbour distance, of that row's last stone). Every stone of a row moves to the row's average height; only y changes. Unselected stones never move. A stone whose move would bring it closer to another stone than the floor (or than the pair was) stays put. Pure and deterministic.
+
+### Motifs (`allOver/motifs.ts`, ADR 0085)
+
+Pattern `motifs` repeats shapes (heart, star, sparkle, butterfly, flower, moon, bow, lightning, gem, circle) over the area.
+
+1. A motif is closed or open outlines in unit coordinates, centred on (0, 0) with its farthest point 0.5 away.
+2. For a size `s` (never under 3.5 pitches) each outline is walked `pitch` apart: sharp outlines get a stone at each corner and equal steps on each edge, smooth ones equal steps of arc length. `filled` adds `generateFillPointsForClosedPolyline` (offset grid, inset 0.8 pitch). Points closer than the minimum centre distance are dropped (the first is kept).
+3. Copies are placed on a grid, in offset rows (row step 0.866 of a cell) or scattered (Poisson disc), where a cell is `2 * radius + gap` and `radius` includes the size variation. Each copy picks a motif, a size (steps of 0.05) and a tilt with the seeded generator.
+4. A last pass drops stones under the minimum distance. Each stone has `metadata.motif` = its copy. In a garment zone a copy is kept whole or dropped whole.
+5. More copies than the stone limit allows are refused before any are made. An area smaller than one copy gives no stones.
+

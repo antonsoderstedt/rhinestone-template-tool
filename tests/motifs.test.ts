@@ -1,0 +1,214 @@
+import { describe, expect, it } from 'vitest';
+import {
+  MOTIFS,
+  MOTIF_IDS,
+  areaZoneShape,
+  checkExportReadiness,
+  createAllOverTemplate,
+  fillZone,
+  getMinimumCenterDistance,
+  getRecommendedHoleDiameter,
+  motifStones,
+  type AllOverStyle,
+  type MotifId,
+  type StoneSizeId,
+} from '../src/lib/rhinestone-engine/index';
+import { distanceToPolygonEdge } from '../src/lib/rhinestone-engine/garment/polygon';
+
+const NOT_CUTTABLE = new Set(['STONE_OVERLAP', 'STONE_COLLISION', 'STONE_TIGHT_GAP', 'NO_STONES']);
+const make = (style: AllOverStyle, extra: Record<string, unknown> = {}) =>
+  createAllOverTemplate({ id: 't', name: 't', widthMm: 150, heightMm: 170, stoneSize: 'SS10', pattern: 'motifs', style, densityPreset: 'custom', customSpacingMm: 8, ...extra });
+
+function minGap(stones: ReadonlyArray<{ center: { x: number; y: number } }>) {
+  let best = Infinity;
+  for (let i = 0; i < stones.length; i++) for (let j = i + 1; j < stones.length; j++) {
+    best = Math.min(best, Math.hypot(stones[i]!.center.x - stones[j]!.center.x, stones[i]!.center.y - stones[j]!.center.y));
+  }
+  return best;
+}
+
+describe('motif shapes', () => {
+  it('has ten motifs, each with outlines that fit a circle of radius 0.5', () => {
+    expect(MOTIFS).toHaveLength(10);
+    expect(new Set(MOTIF_IDS).size).toBe(10);
+    for (const motif of MOTIFS) {
+      expect(motif.parts.length, motif.id).toBeGreaterThan(0);
+      const far = Math.max(...motif.parts.flatMap((p) => p.points).map((p) => Math.hypot(p.x, p.y)));
+      expect(far, motif.id).toBeLessThanOrEqual(0.5 + 1e-9);
+      expect(far, motif.id).toBeGreaterThan(0.45);
+    }
+  });
+
+  for (const id of MOTIF_IDS) {
+    it(`${id}: stones along the outline, at least a cut apart, the same every time`, () => {
+      const hole = getRecommendedHoleDiameter('SS10');
+      const min = getMinimumCenterDistance(hole / 2, hole / 2);
+      const a = motifStones(id, 40, 8, min, 'outline');
+      const b = motifStones(id, 40, 8, min, 'outline');
+      expect(a).toEqual(b);
+      expect(a.length).toBeGreaterThanOrEqual(4);
+      for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) {
+        expect(Math.hypot(a[i]!.x - a[j]!.x, a[i]!.y - a[j]!.y)).toBeGreaterThanOrEqual(min - 1e-6);
+      }
+      // Within the circle the motif fits.
+      for (const p of a) expect(Math.hypot(p.x, p.y)).toBeLessThanOrEqual(20 + 1e-6);
+    });
+
+    it(`${id}: filled has more stones than the outline`, () => {
+      const hole = getRecommendedHoleDiameter('SS10');
+      const min = getMinimumCenterDistance(hole / 2, hole / 2);
+      const outline = motifStones(id, 90, 8, min, 'outline').length;
+      const filled = motifStones(id, 90, 8, min, 'filled').length;
+      expect(filled, id).toBeGreaterThanOrEqual(outline);
+      // Thin shapes (a sparkle's tips, a bow's wings, a bolt) have no room for stones inside the edge row.
+      if (!['sparkle', 'bow', 'bolt'].includes(id)) expect(filled, id).toBeGreaterThan(outline);
+    });
+  }
+
+  it('a heart is wider than tall at the top and has its point down (more stones above the middle than below)', () => {
+    const stones = motifStones('heart', 60, 5, 4, 'outline');
+    const widest = stones.reduce((best, p) => (Math.abs(p.x) > Math.abs(best.x) ? p : best));
+    expect(widest.y).toBeLessThan(0);
+    expect(stones.some((p) => p.y > 20 && Math.abs(p.x) < 8)).toBe(true);
+  });
+
+  it('a star has a stone at each of its ten corners, tips included', () => {
+    const stones = motifStones('star', 60, 6, 4, 'outline');
+    const corners = MOTIFS.find((m) => m.id === 'star')!.parts[0]!.points;
+    expect(corners).toHaveLength(10);
+    for (const c of corners) {
+      expect(stones.some((p) => Math.hypot(p.x - c.x * 60, p.y - c.y * 60) < 1e-6)).toBe(true);
+    }
+  });
+});
+
+describe('motifs over an area', () => {
+  const layouts = ['grid', 'offset', 'scatter'] as const;
+  for (const layout of layouts) {
+    for (const size of ['SS6', 'SS8', 'SS10'] as StoneSizeId[]) {
+      it(`${layout} in ${size}: deterministic, inside the area and cuttable`, () => {
+        const build = () => createAllOverTemplate({
+          id: 't', name: 't', widthMm: 120, heightMm: 140, stoneSize: size, pattern: 'motifs',
+          style: { motifs: ['heart', 'star', 'butterfly'], motifLayout: layout, motifSizeMm: 26, motifGapMm: 8, motifTiltDeg: 15, motifSizeJitter: 0.2 },
+          densityPreset: 'standard', seed: 3,
+        });
+        const a = build();
+        const b = build();
+        expect(a.stones.map((s) => s.center)).toEqual(b.stones.map((s) => s.center));
+        expect(a.stones.length).toBeGreaterThan(30);
+        for (const s of a.stones) {
+          expect(s.center.x).toBeGreaterThanOrEqual(10 - 1e-6);
+          expect(s.center.x).toBeLessThanOrEqual(130 + 1e-6);
+          expect(s.center.y).toBeGreaterThanOrEqual(10 - 1e-6);
+          expect(s.center.y).toBeLessThanOrEqual(150 + 1e-6);
+        }
+        const blockers = checkExportReadiness(a).issues.filter((i) => i.severity === 'error' && NOT_CUTTABLE.has(i.code));
+        expect(blockers).toEqual([]);
+      });
+    }
+  }
+
+  it('every stone knows which copy it belongs to, and copies are whole shapes', () => {
+    const t = make({ motifs: ['heart'], motifLayout: 'grid', motifSizeMm: 30, motifGapMm: 10 });
+    const groups = new Map<number, number>();
+    for (const s of t.stones) {
+      const g = s.metadata?.['motif'];
+      expect(typeof g).toBe('number');
+      groups.set(g as number, (groups.get(g as number) ?? 0) + 1);
+    }
+    expect(groups.size).toBeGreaterThan(8);
+    const counts = [...groups.values()];
+    expect(new Set(counts).size).toBe(1); // no tilt, no size change: every heart has the same stones
+  });
+
+  it('a bigger gap gives fewer copies; a bigger motif gives fewer, larger ones', () => {
+    const tight = make({ motifSizeMm: 30, motifGapMm: 4 });
+    const wide = make({ motifSizeMm: 30, motifGapMm: 30 });
+    expect(wide.stones.length).toBeLessThan(tight.stones.length);
+    const copies = (t: ReturnType<typeof make>) => new Set(t.stones.map((s) => s.metadata?.['motif'])).size;
+    expect(copies(make({ motifSizeMm: 50 }))).toBeLessThan(copies(make({ motifSizeMm: 25 })));
+  });
+
+  it('a mix puts every chosen motif in the design (several copies, a few of each)', () => {
+    const t = make({ motifs: ['heart', 'star'], motifLayout: 'grid', motifSizeMm: 28, motifGapMm: 6 }, { widthMm: 220, heightMm: 240 });
+    const perGroup = new Map<unknown, number>();
+    for (const s of t.stones) perGroup.set(s.metadata?.['motif'], (perGroup.get(s.metadata?.['motif']) ?? 0) + 1);
+    expect(new Set(perGroup.values()).size).toBeGreaterThan(1); // two different stone counts: the heart's and the star's
+  });
+
+  it('filled copies have more stones than outlines', () => {
+    const outline = make({ motifFill: 'outline', motifSizeMm: 40 });
+    const filled = make({ motifFill: 'filled', motifSizeMm: 40 });
+    expect(filled.stones.length).toBeGreaterThan(outline.stones.length);
+    expect(minGap(filled.stones)).toBeGreaterThanOrEqual(getMinimumCenterDistance(getRecommendedHoleDiameter('SS10') / 2, getRecommendedHoleDiameter('SS10') / 2) - 1e-6);
+  });
+
+  it('tilt and size variation change the copies but not the count of copies', () => {
+    const still = make({ motifs: ['star'], motifLayout: 'grid', motifSizeMm: 30, motifGapMm: 10 });
+    const varied = make({ motifs: ['star'], motifLayout: 'grid', motifSizeMm: 30, motifGapMm: 10, motifTiltDeg: 30, motifSizeJitter: 0.3 });
+    expect(still.stones.map((s) => s.center)).not.toEqual(varied.stones.map((s) => s.center));
+    expect(new Set(varied.stones.map((s) => s.metadata?.['motif'])).size).toBeGreaterThan(5);
+  });
+
+  it('a different seed gives a different scatter; the same seed the same', () => {
+    const one = make({ motifLayout: 'scatter' }, { seed: 1 });
+    const same = make({ motifLayout: 'scatter' }, { seed: 1 });
+    const other = make({ motifLayout: 'scatter' }, { seed: 2 });
+    expect(one.stones.map((s) => s.center)).toEqual(same.stones.map((s) => s.center));
+    expect(one.stones.map((s) => s.center)).not.toEqual(other.stones.map((s) => s.center));
+  });
+
+  it('an area smaller than one motif gives no stones rather than an error, and a huge one is refused', () => {
+    const tiny = createAllOverTemplate({ id: 't', name: 't', widthMm: 20, heightMm: 20, stoneSize: 'SS10', pattern: 'motifs', style: { motifSizeMm: 60 } });
+    expect(tiny.stones).toHaveLength(0);
+    expect(() => createAllOverTemplate({ id: 't', name: 't', widthMm: 4000, heightMm: 4000, stoneSize: 'SS6', pattern: 'motifs', style: { motifSizeMm: 5, motifGapMm: 0 }, densityPreset: 'dense' })).toThrow(/stones|motifs/);
+  });
+
+  it('motifs never get accent stones (they would break the shapes)', () => {
+    const t = make({ accentSize: 'SS16', accentShare: 0.2 });
+    expect(new Set(t.stones.map((s) => s.stoneSize))).toEqual(new Set(['SS10']));
+  });
+});
+
+describe('motifs in a garment shape', () => {
+  it('keeps whole copies only: no copy has stones missing', () => {
+    const shape = areaZoneShape('back-pocket', 130, 140)!;
+    const style: AllOverStyle = { motifs: ['heart'], motifLayout: 'grid', motifSizeMm: 28, motifGapMm: 8 };
+    const full = createAllOverTemplate({ id: 't', name: 't', widthMm: 130, heightMm: 140, stoneSize: 'SS10', pattern: 'motifs', style, densityPreset: 'standard', marginMm: 0 });
+    const perCopyFull = Math.max(...[...new Set(full.stones.map((s) => s.metadata?.['motif']))].map((g) => full.stones.filter((s) => s.metadata?.['motif'] === g).length));
+    const { template } = fillZone(shape, { stoneSize: 'SS10', pattern: 'motifs', densityPreset: 'standard', style });
+    expect(template.stones.length).toBeGreaterThan(0);
+    // Every stone stays inside the zone with its own clearance, and the stones come in whole hearts.
+    for (const s of template.stones) {
+      expect(distanceToPolygonEdge({ x: s.center.x - 10, y: s.center.y - 10 }, shape.outline)).toBeGreaterThanOrEqual(s.holeDiameterMm / 2 - 1e-6);
+    }
+    expect(template.stones.length % perCopyFull).toBe(0);
+  });
+
+  it('the zone has fewer copies than the box round it', () => {
+    const shape = areaZoneShape('tapered', 250, 600)!;
+    const style: AllOverStyle = { motifs: ['star'], motifLayout: 'offset', motifSizeMm: 30, motifGapMm: 10 };
+    const box = createAllOverTemplate({ id: 't', name: 't', widthMm: 250, heightMm: 600, stoneSize: 'SS10', pattern: 'motifs', style, densityPreset: 'standard', marginMm: 0 });
+    const { template } = fillZone(shape, { stoneSize: 'SS10', pattern: 'motifs', densityPreset: 'standard', style });
+    expect(template.stones.length).toBeGreaterThan(0);
+    expect(template.stones.length).toBeLessThan(box.stones.length);
+  });
+});
+
+describe('every motif is tried as a pattern in every stone size', () => {
+  for (const id of MOTIF_IDS as readonly MotifId[]) {
+    it(`${id} is cuttable in SS6, SS8 and SS10, outline and filled`, () => {
+      for (const size of ['SS6', 'SS8', 'SS10'] as StoneSizeId[]) {
+        for (const fill of ['outline', 'filled'] as const) {
+          const t = createAllOverTemplate({
+            id: 't', name: 't', widthMm: 110, heightMm: 110, stoneSize: size, pattern: 'motifs',
+            style: { motifs: [id], motifSizeMm: 30, motifGapMm: 8, motifFill: fill }, densityPreset: 'standard',
+          });
+          expect(t.stones.length, `${id} ${size} ${fill}`).toBeGreaterThan(8);
+          const blockers = checkExportReadiness(t).issues.filter((i) => i.severity === 'error' && NOT_CUTTABLE.has(i.code));
+          expect(blockers, `${id} ${size} ${fill}`).toEqual([]);
+        }
+      }
+    });
+  }
+});

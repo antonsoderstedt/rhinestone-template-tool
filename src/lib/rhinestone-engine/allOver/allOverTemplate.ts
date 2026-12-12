@@ -14,9 +14,10 @@ import type { RhinestoneTemplate, Stone, StoneSizeId } from '../types/index';
 import { createRhinestoneTemplate } from '../template/createTemplate';
 import { getDensitySpacing, type DensityPreset } from '../spacing/density';
 import { getMinimumCenterDistance, getRecommendedHoleDiameter } from '../profiles/materialProfiles';
-import { borderPoints, enforceMinDistance, linePoints, pickAccents, radialPoints, seededRandom, type Point } from './allOverShapes';
+import { motifPoints, type MotifFill, type MotifId, type MotifLayout } from './motifs';
+import { borderPoints, enforceMinDistance, linePoints, pickAccents, radialPoints, scatterPoints, seededRandom, type Point } from './allOverShapes';
 
-export type AllOverPattern = 'grid' | 'hex' | 'diagonal' | 'diamond' | 'scatter' | 'fade' | 'lines' | 'waves' | 'border' | 'radial';
+export type AllOverPattern = 'grid' | 'hex' | 'diagonal' | 'diamond' | 'scatter' | 'fade' | 'lines' | 'waves' | 'border' | 'radial' | 'motifs';
 
 export const ALL_OVER_PATTERNS: ReadonlyArray<{ id: AllOverPattern; label: string; description: string }> = [
   { id: 'grid', label: 'Grid', description: 'Straight rows and columns.' },
@@ -28,6 +29,7 @@ export const ALL_OVER_PATTERNS: ReadonlyArray<{ id: AllOverPattern; label: strin
   { id: 'lines', label: 'Lines', description: 'Parallel lines of stones: across, down or at an angle.' },
   { id: 'waves', label: 'Waves', description: 'Lines that swing from side to side.' },
   { id: 'border', label: 'Border', description: 'One or more rows of stones following the edge of the area.' },
+  { id: 'motifs', label: 'Motifs', description: 'A shape (a heart, a star, a butterfly, a flower...) repeated over the area.' },
   { id: 'radial', label: 'Rings', description: 'Rings round the middle, close together in the middle and thinning out (or the other way round).' },
 ];
 
@@ -50,6 +52,20 @@ export interface AllOverStyle {
   radialFrom?: 'center' | 'edge';
   /** `fade`: the side it starts from. Default the top. */
   fadeFrom?: AllOverFadeFrom;
+  /** `motifs`: which shapes (one or more; several are mixed at random). Default a heart. */
+  motifs?: MotifId[];
+  /** `motifs`: how the copies are laid out. Default offset rows. */
+  motifLayout?: MotifLayout;
+  /** `motifs`: how big a motif is, the width of the circle it fits (mm). Default 30. */
+  motifSizeMm?: number;
+  /** `motifs`: the space between two motifs (mm). Default 10. */
+  motifGapMm?: number;
+  /** `motifs`: only the outline, or the inside filled with stones too. Default the outline. */
+  motifFill?: MotifFill;
+  /** `motifs`: each is turned by a random angle up to this far either way (0 to 180 degrees). Default 0. */
+  motifTiltDeg?: number;
+  /** `motifs`: each is bigger or smaller by up to this share of its size (0 to 0.5). Default 0. */
+  motifSizeJitter?: number;
   /** `fade` and `radial`: how many times wider the spacing is where it is thinnest than where it is closest (1 to 8). Default 2. */
   fadeRatio?: number;
   /** Any pattern: a second stone size sprinkled among the others. Not used when it is the same as the main size. */
@@ -101,51 +117,6 @@ function diagonalPoints(width: number, height: number, pitch: number): Point[] {
     for (let x = row % 2 === 0 ? 0 : step; x <= width + 1e-9; x += step * 2) points.push({ x, y });
   }
   return points;
-}
-
-/** Bridson's Poisson-disc sampling: random points, none closer than `radius`, spread evenly. */
-function scatterPoints(width: number, height: number, radius: number, random: () => number): Point[] {
-  const cell = radius / Math.SQRT2;
-  const cols = Math.max(1, Math.ceil(width / cell) + 1);
-  const rows = Math.max(1, Math.ceil(height / cell) + 1);
-  const grid = new Int32Array(cols * rows).fill(-1);
-  const points: Point[] = [];
-  const active: number[] = [];
-  const insert = (p: Point) => {
-    points.push(p);
-    grid[Math.floor(p.y / cell) * cols + Math.floor(p.x / cell)] = points.length - 1;
-    active.push(points.length - 1);
-  };
-  const far = (p: Point) => {
-    const cx = Math.floor(p.x / cell);
-    const cy = Math.floor(p.y / cell);
-    for (let y = Math.max(0, cy - 2); y <= Math.min(rows - 1, cy + 2); y++) {
-      for (let x = Math.max(0, cx - 2); x <= Math.min(cols - 1, cx + 2); x++) {
-        const index = grid[y * cols + x]!;
-        if (index >= 0 && Math.hypot(points[index]!.x - p.x, points[index]!.y - p.y) < radius) return false;
-      }
-    }
-    return true;
-  };
-  insert({ x: random() * width, y: random() * height });
-  while (active.length > 0) {
-    const pick = Math.floor(random() * active.length);
-    const base = points[active[pick]!]!;
-    let placed = false;
-    for (let attempt = 0; attempt < 30; attempt++) {
-      const angle = random() * Math.PI * 2;
-      const distance = radius * (1 + random());
-      const candidate = { x: base.x + Math.cos(angle) * distance, y: base.y + Math.sin(angle) * distance };
-      if (candidate.x < 0 || candidate.y < 0 || candidate.x > width || candidate.y > height) continue;
-      if (!far(candidate)) continue;
-      insert(candidate);
-      placed = true;
-      break;
-    }
-    if (!placed) active.splice(pick, 1);
-  }
-  // Sorted, so the order of the stones does not depend on the order they were found in.
-  return points.sort((a, b) => a.y - b.y || a.x - b.x);
 }
 
 /** Offset rows whose spacing grows from `pitch` at the top to `pitch * ratio` at the bottom. */
@@ -248,6 +219,8 @@ export function createAllOverTemplate(options: CreateAllOverTemplateOptions): Rh
   }
 
   let points: Point[];
+  // For `motifs`: which copy of a motif each stone belongs to (a zone fill drops a whole copy that does not fit).
+  let motifGroups: number[] | undefined;
   switch (pattern) {
     case 'grid':
       points = gridPoints(width, height, pitch, false);
@@ -291,12 +264,33 @@ export function createAllOverTemplate(options: CreateAllOverTemplateOptions): Rh
     case 'radial':
       points = enforceMinDistance(radialPoints(width, height, pitch, fadeRatio, style.radialFrom ?? 'center', minCentre), minCentre);
       break;
+    case 'motifs': {
+      const made = motifPoints({
+        width,
+        height,
+        pitch,
+        minCentre,
+        motifs: style.motifs ?? ['heart'],
+        layout: style.motifLayout ?? 'offset',
+        sizeMm: finiteOr(style.motifSizeMm, 30),
+        gapMm: finiteOr(style.motifGapMm, 10),
+        fill: style.motifFill ?? 'outline',
+        tiltDeg: finiteOr(style.motifTiltDeg, 0),
+        sizeJitter: finiteOr(style.motifSizeJitter, 0),
+        seed: options.seed ?? 1,
+        maxMotifs: Math.floor((ALL_OVER_MAX_STONES * 1.2) / 5),
+      });
+      points = made.points;
+      motifGroups = made.groups;
+      break;
+    }
     default:
       throw new Error(`createAllOverTemplate: unknown pattern "${String(pattern)}".`);
   }
 
   // Accent stones: a few of another size among the others (the ordinary stones too near one are left out).
-  const accents = applyAccents(points, { stoneSize, style, pitch, seed: options.seed, materialProfileId });
+  // (Not for motifs: leaving stones out would break the shapes.)
+  const accents = pattern === 'motifs' ? { points, isAccent: points.map(() => false), accentSize: undefined, accentHoleMm: hole } : applyAccents(points, { stoneSize, style, pitch, seed: options.seed, materialProfileId });
   points = accents.points;
   const { isAccent, accentSize, accentHoleMm: accentHole } = accents;
   if (points.length > ALL_OVER_MAX_STONES) {
@@ -307,12 +301,14 @@ export function createAllOverTemplate(options: CreateAllOverTemplateOptions): Rh
   const round = (value: number) => Math.round(value * 1e4) / 1e4;
   const stones: Stone[] = points.map((p, i) => {
     const size = isAccent[i] && accentSize ? accentSize : stoneSize;
+    const metadata: Record<string, string | number | boolean> = { placement: pattern };
+    if (motifGroups) metadata.motif = motifGroups[i]!;
     return {
       id: `${size.toLowerCase()}-all-${i + 1}`,
       center: { x: round(origin + p.x), y: round(origin + p.y) },
       stoneSize: size,
       holeDiameterMm: isAccent[i] ? accentHole : hole,
-      metadata: { placement: pattern },
+      metadata,
     };
   });
 

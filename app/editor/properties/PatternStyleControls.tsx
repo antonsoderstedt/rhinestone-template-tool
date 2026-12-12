@@ -1,6 +1,6 @@
 'use client';
 
-import { getRecommendedHoleDiameter, type AllOverFadeFrom, type AllOverPattern, type AllOverStyle, type StoneSizeId } from '@/src/lib/rhinestone-engine/index';
+import { MOTIFS, getRecommendedHoleDiameter, type AllOverFadeFrom, type AllOverPattern, type AllOverStyle, type MotifFill, type MotifId, type MotifLayout, type StoneSizeId } from '@/src/lib/rhinestone-engine/index';
 import { useT } from '../../lib/i18n';
 import NumericInput from '../controls/NumericInput';
 import { editorFieldLabelClassName, editorSelectClassName } from '../controls/controlStyles';
@@ -38,6 +38,12 @@ export function PatternStyleControls({ pattern, stoneSize, style, onChange }: Pa
   const number = (value: number | '') => (typeof value === 'number' ? value : undefined);
   const lines = pattern === 'lines' || pattern === 'waves';
   const spreads = pattern === 'fade' || pattern === 'radial';
+  const chosenMotifs: MotifId[] = style.motifs && style.motifs.length > 0 ? style.motifs : ['heart'];
+  const toggleMotif = (id: MotifId) => {
+    const next = chosenMotifs.includes(id) ? chosenMotifs.filter((m) => m !== id) : [...chosenMotifs, id];
+    // At least one motif stays chosen.
+    set({ motifs: next.length > 0 ? next : chosenMotifs });
+  };
 
   return (
     <div className="space-y-3" role="group" aria-label={t('Pattern options')} data-testid="pattern-style">
@@ -102,6 +108,69 @@ export function PatternStyleControls({ pattern, stoneSize, style, onChange }: Pa
           onChange={(v) => set({ fadeRatio: number(v) })} />
       )}
 
+      {pattern === 'motifs' && (
+        <div className="space-y-3" role="group" aria-label={t('Motifs')}>
+          <div className="space-y-1.5">
+            <span className={editorFieldLabelClassName}>{t('Motifs')}</span>
+            <div className="flex flex-wrap gap-1.5">
+              {MOTIFS.map((motif) => (
+                <button
+                  key={motif.id}
+                  type="button"
+                  data-testid={`motif-${motif.id}`}
+                  aria-pressed={chosenMotifs.includes(motif.id)}
+                  onClick={() => toggleMotif(motif.id)}
+                  className="rounded-full border border-[var(--studio-border)] px-2.5 py-1 text-xs text-[var(--studio-ink-secondary)] transition hover:border-violet-400/50 hover:text-[var(--studio-ink)] aria-pressed:border-violet-500 aria-pressed:bg-violet-500/15 aria-pressed:text-[var(--studio-ink)]"
+                >
+                  {t(motif.label)}
+                </button>
+              ))}
+            </div>
+            <p className="text-xs text-ink-muted">{t('Choose one, or several to mix.')}</p>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <span className={editorFieldLabelClassName}>{t('Layout')}</span>
+              <select
+                aria-label={t('Layout')}
+                value={style.motifLayout ?? 'offset'}
+                onChange={(event) => set({ motifLayout: event.target.value as MotifLayout })}
+                className={editorSelectClassName}
+              >
+                <option value="offset">{t('Offset rows')}</option>
+                <option value="grid">{t('Grid')}</option>
+                <option value="scatter">{t('Scatter')}</option>
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <span className={editorFieldLabelClassName}>{t('Fill')}</span>
+              <select
+                aria-label={t('Fill')}
+                value={style.motifFill ?? 'outline'}
+                onChange={(event) => set({ motifFill: event.target.value as MotifFill })}
+                className={editorSelectClassName}
+              >
+                <option value="outline">{t('Outline')}</option>
+                <option value="filled">{t('Filled')}</option>
+              </select>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <NumericInput label={t('Motif size')} value={style.motifSizeMm ?? 30} unit="mm" min={5} max={300} step={1}
+              onChange={(v) => set({ motifSizeMm: number(v) })} />
+            <NumericInput label={t('Space between')} value={style.motifGapMm ?? 10} unit="mm" min={0} max={300} step={1}
+              onChange={(v) => set({ motifGapMm: number(v) })} />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <NumericInput label={t('Random tilt')} value={style.motifTiltDeg ?? 0} unit="°" min={0} max={180} step={5}
+              onChange={(v) => set({ motifTiltDeg: number(v) })} />
+            <NumericInput label={t('Size variation')} value={Math.round((style.motifSizeJitter ?? 0) * 100)} unit="%" min={0} max={50} step={5}
+              onChange={(v) => set({ motifSizeJitter: typeof v === 'number' ? v / 100 : undefined })} />
+          </div>
+        </div>
+      )}
+
+      {pattern !== 'motifs' && (
       <div className="space-y-1.5">
         <span className={editorFieldLabelClassName}>{t('Accent stones')}</span>
         <select
@@ -120,6 +189,7 @@ export function PatternStyleControls({ pattern, stoneSize, style, onChange }: Pa
             onChange={(v) => set({ accentShare: typeof v === 'number' ? v / 100 : undefined })} />
         )}
       </div>
+      )}
     </div>
   );
 }

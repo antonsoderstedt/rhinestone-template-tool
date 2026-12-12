@@ -1,0 +1,23 @@
+# 0085. Motif tool: shapes repeated over an area
+
+Date: 2026-12-12. Status: accepted.
+
+## Context
+
+The pattern library (0084) covers dots, lines, borders and fades. What people also put on jeans and tops is shapes: hearts, stars, butterflies, flowers, bows, moons (the trend and Y2K looks). Each one is a few dozen stones in the shape of the motif, repeated over the area.
+
+## Decision
+
+- New all-over pattern `motifs` (`allOver/motifs.ts`). Ten motifs (heart, star, sparkle, butterfly, flower, moon, bow, lightning, gem, circle) are defined as outlines in unit coordinates, each fitting a circle of radius 0.5 so it can be turned freely.
+- A motif's stones are placed along its outlines, `pitch` apart (a sharp outline gets a stone at every corner, so star tips and bow corners are kept; a smooth one gets equal steps of arc length). `filled` adds the inside with the offset fill used by the shape tool. Stones closer than the cut minimum are dropped.
+- Copies are laid out in a grid, offset rows or scattered (Poisson disc), with optional random tilt and size variation. Several motifs can be chosen; each copy picks one with the seeded random generator. The same seed gives the same result.
+- Every stone carries `metadata.motif`, the index of its copy. `fillZone` (jeans pockets and other garment zones) keeps a copy whole or drops it whole: one stone that fails the edge or avoid test takes its copy with it, so a zone never gets half a heart.
+- Motifs get no accent stones (leaving stones out would break the shapes).
+- The library has 12 motif presets. Their size is a multiple of the standard spacing of the stone size, so a heart is the same size at every density and SS6/SS8/SS10 give the same look; density changes how many stones a heart has.
+- `AllOverStyle` gains `motifs`, `motifLayout`, `motifSizeMm`, `motifGapMm`, `motifFill`, `motifTiltDeg` and `motifSizeJitter`; project files validate them and drop bad values.
+
+## Consequences
+
+- Still pure and deterministic, millimetres only, collision checks untouched; export is unchanged (every stone a `<circle>`).
+- A motif smaller than 3.5 spacings is enlarged to that, so it always has stones enough to read as a shape.
+- Not done: your own motifs from an uploaded outline, an animal print, seamless tiling.

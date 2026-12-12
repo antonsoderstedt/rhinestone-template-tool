@@ -36,16 +36,19 @@ export function patternLibraryUpdates(
 }
 
 const THUMB_MM = 70;
+/** Motifs are bigger than a few stones, so their picture covers more of the sheet. */
+const MOTIF_THUMB_MM = 90;
 
 /** A small picture of what an entry looks like: the engine's own stones in a square of the chosen size and density. */
 function PatternThumb({ preset, stoneSize, density }: { preset: PatternPreset; stoneSize: StoneSizeId; density: PatternDensity }) {
+  const thumb = preset.category === 'motifs' ? MOTIF_THUMB_MM : THUMB_MM;
   const picture = useMemo(() => {
     const resolved = resolvePatternPreset(preset, stoneSize, density);
     const template = createAllOverTemplate({
       id: 'thumb',
       name: 'thumb',
-      widthMm: THUMB_MM,
-      heightMm: THUMB_MM,
+      widthMm: thumb,
+      heightMm: thumb,
       stoneSize,
       pattern: resolved.pattern,
       style: resolved.style,
@@ -55,10 +58,10 @@ function PatternThumb({ preset, stoneSize, density }: { preset: PatternPreset; s
       marginMm: 1.5,
     });
     return template.stones.map((s) => ({ id: s.id, x: s.center.x - 10, y: s.center.y - 10, r: s.holeDiameterMm / 2 }));
-  }, [preset, stoneSize, density]);
+  }, [preset, stoneSize, density, thumb]);
 
   return (
-    <svg viewBox={`0 0 ${THUMB_MM} ${THUMB_MM}`} className="h-14 w-full rounded bg-[var(--studio-well)]" aria-hidden="true" focusable="false">
+    <svg viewBox={`0 0 ${thumb} ${thumb}`} className="h-24 w-full rounded bg-[var(--studio-well)]" aria-hidden="true" focusable="false">
       {picture.map((c) => (
         <circle key={c.id} cx={c.x} cy={c.y} r={c.r} fill="var(--studio-ink-secondary)" />
       ))}

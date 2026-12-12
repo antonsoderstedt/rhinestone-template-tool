@@ -13,6 +13,7 @@ import type { StoneSizeId } from '../types/index';
 import { INTERIOR_PATTERNS, type InteriorPattern } from '../artwork/interiorPattern';
 import type { DensityPreset } from '../spacing/density';
 import type { AllOverPattern, AllOverStyle, AllOverFadeFrom } from '../allOver/allOverTemplate';
+import { MOTIF_IDS, type MotifFill, type MotifId, type MotifLayout } from '../allOver/motifs';
 import { AREA_SHAPE_IDS } from '../garment/areaShapes';
 import type { OutlineTextAlign } from '../textOutline/outlineTextTemplate';
 import type { TemplateCoverageMode, TemplateFillMode, ContourCoverageSettings } from '../fill/fillTemplate';
@@ -483,7 +484,9 @@ function validateDotMatrixText(s: UnknownRecord): DotMatrixTextProjectState {
   };
 }
 
-const VALID_AREA_PATTERNS = new Set(['grid', 'hex', 'diagonal', 'diamond', 'scatter', 'fade', 'lines', 'waves', 'border', 'radial']);
+const VALID_AREA_PATTERNS = new Set(['grid', 'hex', 'diagonal', 'diamond', 'scatter', 'fade', 'lines', 'waves', 'border', 'radial', 'motifs']);
+const VALID_MOTIF_LAYOUTS = new Set(['grid', 'offset', 'scatter']);
+const VALID_MOTIF_FILLS = new Set(['outline', 'filled']);
 const VALID_FADE_FROM = new Set(['top', 'bottom', 'left', 'right']);
 const VALID_RADIAL_FROM = new Set(['center', 'edge']);
 
@@ -505,6 +508,16 @@ function validateAreaStyle(value: unknown): AllOverStyle | undefined {
   const ratio = number('fadeRatio', 1, 8); if (ratio !== undefined) style.fadeRatio = ratio;
   if (typeof raw.radialFrom === 'string' && VALID_RADIAL_FROM.has(raw.radialFrom)) style.radialFrom = raw.radialFrom as 'center' | 'edge';
   if (typeof raw.fadeFrom === 'string' && VALID_FADE_FROM.has(raw.fadeFrom)) style.fadeFrom = raw.fadeFrom as AllOverFadeFrom;
+  const size = number('motifSizeMm', 3, 500); if (size !== undefined) style.motifSizeMm = size;
+  const motifGap = number('motifGapMm', 0, 500); if (motifGap !== undefined) style.motifGapMm = motifGap;
+  const tilt = number('motifTiltDeg', 0, 180); if (tilt !== undefined) style.motifTiltDeg = tilt;
+  const jitter = number('motifSizeJitter', 0, 0.5); if (jitter !== undefined) style.motifSizeJitter = jitter;
+  if (typeof raw.motifLayout === 'string' && VALID_MOTIF_LAYOUTS.has(raw.motifLayout)) style.motifLayout = raw.motifLayout as MotifLayout;
+  if (typeof raw.motifFill === 'string' && VALID_MOTIF_FILLS.has(raw.motifFill)) style.motifFill = raw.motifFill as MotifFill;
+  if (Array.isArray(raw.motifs)) {
+    const chosen = raw.motifs.filter((m): m is MotifId => typeof m === 'string' && (MOTIF_IDS as readonly string[]).includes(m)).slice(0, 10);
+    if (chosen.length > 0) style.motifs = chosen;
+  }
   if (typeof raw.accentSize === 'string' && VALID_STONE_SIZES.has(raw.accentSize)) style.accentSize = raw.accentSize as StoneSizeId;
   return Object.keys(style).length > 0 ? style : undefined;
 }

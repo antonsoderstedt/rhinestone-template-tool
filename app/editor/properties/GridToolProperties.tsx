@@ -177,7 +177,7 @@ export function GridToolProperties({ state, dispatch }: ToolPropertiesProps) {
             style={gridTool.areaStyle ?? {}}
             onChange={(areaStyle) => dispatch({ type: 'UPDATE_GRID_TOOL', updates: { areaStyle } })}
           />
-          {gridTool.areaPattern === 'scatter' && (
+          {(gridTool.areaPattern === 'scatter' || gridTool.areaPattern === 'motifs') && (
             <button
               type="button"
               onClick={() => dispatch({ type: 'UPDATE_GRID_TOOL', updates: { areaSeed: gridTool.areaSeed + 1 } })}
