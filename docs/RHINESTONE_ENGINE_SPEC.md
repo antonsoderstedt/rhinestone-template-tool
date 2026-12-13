@@ -1007,3 +1007,7 @@ Pattern `motifs` repeats shapes (heart, star, sparkle, butterfly, flower, moon, 
 4. Offset patterns need `repeatX / 4 >= hole / 2`; otherwise there is no sheet (`null`). Every stone is at least its radius from the sheet edge.
 5. No accent stones. The sheet has no margin (origin offset 10 mm only).
 
+### Strips kept clear (`allOverShapes.ts`, ADR 0087)
+
+`style.keepClear{Left,Right,Top,Bottom}Mm`: a stone centre at area coordinates `(x, y)` is dropped when `x < left`, `x > width - right`, `y < top` or `y > height - bottom` (area = the width and height asked for, measured from its corner). For motifs the whole copy is dropped. In a zone the test is on the zone box (`widthMm` x `heightMm`) after a fade is turned back; a dropped stone counts as removed by the edge. Not applied to a seamless sheet.
+

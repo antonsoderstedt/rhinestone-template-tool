@@ -1,6 +1,6 @@
 import type { RhinestoneTemplate, Stone, StoneSizeId } from '../types/index';
 import { applyAccents, createAllOverTemplate, resolveAllOverSpacing, type AllOverPattern, type AllOverStyle } from '../allOver/allOverTemplate';
-import { enforceMinDistance } from '../allOver/allOverShapes';
+import { enforceMinDistance, inKeepClear, keepClearOf } from '../allOver/allOverShapes';
 import { createRhinestoneTemplate } from '../template/createTemplate';
 import { getRecommendedHoleDiameter } from '../profiles/materialProfiles';
 import type { DensityPreset } from '../spacing/density';
@@ -145,7 +145,8 @@ export function fillZone(shape: ZoneShape, options: FillZoneOptions): ZoneFill {
       seed: options.seed,
       fadeRatio: options.fadeRatio,
       // The side of a fade is turned below, for the zone as a whole, so the generator makes it from the top.
-      style: options.style ? { ...options.style, fadeFrom: 'top' } : undefined,
+      // The strips kept clear are applied to the zone's box below, after a fade has been turned back, not inside the generator.
+      style: options.style ? { ...options.style, fadeFrom: 'top', keepClearLeftMm: undefined, keepClearRightMm: undefined, keepClearTopMm: undefined, keepClearBottomMm: undefined } : undefined,
       marginMm: 0,
       materialProfileId: options.materialProfileId,
     });
@@ -165,10 +166,13 @@ export function fillZone(shape: ZoneShape, options: FillZoneOptions): ZoneFill {
 
   let removedByEdge = 0;
   let removedByAvoid = 0;
+  const keepClear = keepClearOf(options.style ?? {});
   const verdicts = placed.map((p) => {
     // An accent stone's larger hole needs its own clearance: the centre must be at least its radius from an edge.
     const radius = p.holeDiameterMm / 2;
-    return classifyZonePoint(shape, p, Math.max(edgeClearance, radius), Math.max(avoidClearance, radius));
+    const verdict = classifyZonePoint(shape, p, Math.max(edgeClearance, radius), Math.max(avoidClearance, radius));
+    // A strip kept clear along a side of the zone's box (a seam): counted with the edge.
+    return verdict === 'ok' && keepClear && inKeepClear(p.x, p.y, shape.widthMm, shape.heightMm, keepClear) ? 'edge' : verdict;
   });
   // A motif is kept whole or not at all: one stone that does not fit takes its copy with it (no half hearts at the edge).
   const groupVerdict = new Map<number, 'edge' | 'avoid'>();

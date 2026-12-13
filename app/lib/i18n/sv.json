@@ -2474,5 +2474,9 @@
   "Lay copies side by side or above each other and the pattern carries on across the seam.": "Lägg kopior bredvid eller ovanför varandra så fortsätter mönstret obrutet över sömmen.",
   "Make sheets you can lay next to each other with the pattern carrying on across the seam.": "Gör ark som du kan lägga bredvid varandra så att mönstret fortsätter över sömmen.",
   "Needs a bigger area, or (for offset patterns) a spacing of at least two stone widths.": "Kräver ett större område, eller (för förskjutna mönster) ett avstånd på minst två stenbredder.",
-  "Fit the area to the sheet": "Anpassa området till arket"
+  "Fit the area to the sheet": "Anpassa området till arket",
+  "Keep clear along the sides": "Håll fritt längs sidorna",
+  "Top": "Topp",
+  "Bottom": "Botten",
+  "No stones this close to the side: a seam, a hem or a strap.": "Inga stenar så här nära sidan: en söm, en fåll eller ett band."
 }
