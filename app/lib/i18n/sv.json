@@ -2505,5 +2505,13 @@
   "Bandana paisley field": "Bandana, paisleyfält",
   "Pattern in every size": "Mönstret i alla storlekar",
   "\"{name}\" as one sheet each in SS6, SS8 and SS10, with the spacing and holes of each stone, in one zip.": "\"{name}\" som ett ark var i SS6, SS8 och SS10, med varje stens eget avstånd och hål, i en zip.",
-  "Download SS6, SS8 and SS10": "Ladda ner SS6, SS8 och SS10"
+  "Download SS6, SS8 and SS10": "Ladda ner SS6, SS8 och SS10",
+  "Cutting time": "Skärtid",
+  "How long the cutter takes for this design.": "Hur lång tid skäraren tar för den här designen.",
+  "Holes to cut": "Hål att skära",
+  "Cut length": "Skärlängd",
+  "Moves between holes": "Förflyttningar mellan hål",
+  "Seconds per stone on my cutter": "Sekunder per sten på min skärare",
+  "Based on the seconds per stone you typed.": "Baserat på de sekunder per sten du skrev in.",
+  "A guess from typical cutter speeds. Time a test patch on your cutter and type the seconds per stone for a real number.": "En gissning från typiska skärhastigheter. Tajma en testbit på din skärare och skriv in sekunder per sten för ett riktigt tal."
 }

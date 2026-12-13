@@ -1024,3 +1024,7 @@ The motif list has 33 shapes: the twelve star signs (open strokes), paisley, rin
 ### Pattern pack (2026-12-14)
 
 `buildPatternPack(request)` returns one `createAllOverTemplate` result per stone size (default SS6, SS8, SS10) for a library entry, using `resolvePatternPreset` for the size-dependent spacing, line gap, motif size and accent size. Deterministic; the same area for every size.
+
+### Cutting time (2026-12-14)
+
+`estimateCutTime(stones, settings)`: seconds = holes x per-hole overhead + circle length / cut speed + sweep length / travel speed, where the sweep walks the holes row by row (every other row backwards). Defaults 0.25 s, 40 mm/s, 150 mm/s; a measured seconds per stone (timed on the owner's cutter) replaces the model. An estimate, labelled as such. Pure and deterministic.

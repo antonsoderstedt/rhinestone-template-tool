@@ -8,6 +8,7 @@ import QuickFixes from './QuickFixes';
 import DesignPartsPanel from './DesignPartsPanel';
 import StoneEstimateCard from './StoneEstimateCard';
 import JobQuoteCard from './JobQuoteCard';
+import CutTimeCard from './CutTimeCard';
 import StoneColourCounts from './controls/StoneColourCounts';
 import StoneColourPicker from './controls/StoneColourPicker';
 import { detailSuggestion, generatorStoneSize, getQuickFixes, nextLargerStone, type QuickFixAction } from './quickFixItems';
@@ -36,7 +37,7 @@ interface EditorPropertiesPanelProps {
   artworkInfo?: ArtworkInfo | null;
   exportReadiness?: ExportReadinessResult | null;
   /** Stones of the design as it will be exported, for the "stones to buy" estimate. */
-  stones?: ReadonlyArray<{ stoneSize: import('@/src/lib/rhinestone-engine/index').StoneSizeId; metadata?: Record<string, unknown> }>;
+  stones?: ReadonlyArray<{ stoneSize: import('@/src/lib/rhinestone-engine/index').StoneSizeId; metadata?: Record<string, unknown>; center: { x: number; y: number }; holeDiameterMm: number }>;
   /** One-click fixes (spacing, fit to mat). `canResize` is false for hand-made designs. */
   onQuickFix?: (action: QuickFixAction) => void;
   canResize?: boolean;
@@ -168,6 +169,12 @@ export default function EditorPropertiesPanel({ state, dispatch, mode, outlineFo
         {stones && stones.length > 0 && exportReadiness && (
           <PanelSection title={t('Job quote')} description={t('What a job costs and takes: stones, flock and work. You type the prices.')} defaultOpen={false}>
             <JobQuoteCard stones={stones} widthMm={exportReadiness.summary.widthMm} heightMm={exportReadiness.summary.heightMm} />
+          </PanelSection>
+        )}
+
+        {stones && stones.length > 0 && (
+          <PanelSection title={t('Cutting time')} description={t('How long the cutter takes for this design.')} defaultOpen={false}>
+            <CutTimeCard stones={stones} />
           </PanelSection>
         )}
 
