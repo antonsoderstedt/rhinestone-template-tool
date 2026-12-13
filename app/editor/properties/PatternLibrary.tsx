@@ -29,6 +29,7 @@ export function patternLibraryUpdates(
     mode: 'area',
     areaPattern: resolved.pattern,
     areaStyle: resolved.style,
+    areaPreset: { id: preset.id, density },
     densityPreset: 'custom',
     customSpacingMm: resolved.customSpacingMm,
     ...(sheet ? { areaWidthMm: sheet.widthMm, areaHeightMm: sheet.heightMm, areaShape: 'rectangle' as const } : {}),
