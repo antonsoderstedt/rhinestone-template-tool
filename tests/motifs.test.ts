@@ -28,9 +28,9 @@ function minGap(stones: ReadonlyArray<{ center: { x: number; y: number } }>) {
 }
 
 describe('motif shapes', () => {
-  it('has seventeen motifs, each with outlines that fit a circle of radius 0.5', () => {
-    expect(MOTIFS).toHaveLength(17);
-    expect(new Set(MOTIF_IDS).size).toBe(17);
+  it('has thirty-three motifs, each with outlines that fit a circle of radius 0.5', () => {
+    expect(MOTIFS).toHaveLength(33);
+    expect(new Set(MOTIF_IDS).size).toBe(33);
     for (const motif of MOTIFS) {
       expect(motif.parts.length, motif.id).toBeGreaterThan(0);
       const far = Math.max(...motif.parts.flatMap((p) => p.points).map((p) => Math.hypot(p.x, p.y)));
@@ -61,7 +61,7 @@ describe('motif shapes', () => {
       const filled = motifStones(id, 90, 8, min, 'filled').length;
       expect(filled, id).toBeGreaterThanOrEqual(outline);
       // Thin shapes (a sparkle's tips, a bow's wings, a bolt) have no room for stones inside the edge row.
-      if (!['sparkle', 'bow', 'bolt', 'rosette', 'scale', 'clover', 'cross', 'crown'].includes(id)) expect(filled, id).toBeGreaterThan(outline);
+      if (!['sparkle', 'bow', 'bolt', 'rosette', 'scale', 'clover', 'cross', 'crown', 'sunburst', 'aries', 'taurus', 'gemini', 'cancer', 'leo', 'virgo', 'libra', 'scorpio', 'sagittarius', 'capricorn', 'aquarius', 'pisces', 'ringdot'].includes(id)) expect(filled, id).toBeGreaterThan(outline);
     });
   }
 
