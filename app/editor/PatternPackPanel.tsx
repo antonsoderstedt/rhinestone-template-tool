@@ -1,8 +1,9 @@
 'use client';
 
 import { Package } from 'lucide-react';
-import { buildPatternPack, createBasicSvgExport, createZip, PATTERN_PACK_SIZES, type AllOverStyle, type ExportOptions } from '@/src/lib/rhinestone-engine/index';
+import { buildPatternPack, describeCutTime, estimateCutTime, createBasicSvgExport, createZip, PATTERN_PACK_SIZES, type AllOverStyle, type ExportOptions } from '@/src/lib/rhinestone-engine/index';
 import { useT } from '../lib/i18n';
+import { readCutTimeSettings } from '../lib/cutTimeSettings';
 import type { PatternPackSource } from './patternPackSource';
 
 function triggerDownload(blob: Blob, filename: string) {
@@ -37,6 +38,7 @@ export default function PatternPackPanel({
     const pack = buildPatternPack({ ...source, baseStyle });
     const suffix = uncalibrated ? '-uncalibrated' : '';
     const base = filenameBase.replace(/-ss\d+(?=-|$)/gi, '');
+    const cutSettings = readCutTimeSettings();
     const encoder = new TextEncoder();
     const files = pack.map(({ stoneSize, template }) => ({
       name: `${base}-${stoneSize.toLowerCase()}${suffix}.svg`,
@@ -45,7 +47,7 @@ export default function PatternPackPanel({
     const summary = [
       `${source.label}: ${source.widthMm} × ${source.heightMm} mm`,
       '',
-      ...pack.map(({ stoneSize, template }) => `${stoneSize}: ${template.stones.length} stones, hole ${template.stones[0]?.holeDiameterMm ?? '-'} mm`),
+      ...pack.map(({ stoneSize, template }) => `${stoneSize}: ${template.stones.length} stones, hole ${template.stones[0]?.holeDiameterMm ?? '-'} mm, cutting about ${describeCutTime(estimateCutTime(template.stones, cutSettings).seconds)}`),
       '',
     ].join('\n');
     files.push({ name: `${base}-pack.txt`, data: encoder.encode(summary) });

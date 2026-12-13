@@ -205,6 +205,8 @@ export {
 } from './sizing/matFit';
 
 // Stone usage / cost estimate
+export { DEFAULT_CUT_TIME_SETTINGS, describeCutTime, estimateCutTime, sweepLengthMm } from './estimate/cutTime';
+export type { CutTimeEstimate, CutTimeSettings, CutTimeStone } from './estimate/cutTime';
 export { createJobQuote, DEFAULT_JOB_QUOTE_SETTINGS } from './estimate/jobQuote';
 export type { JobQuote, JobQuoteSettings } from './estimate/jobQuote';
 export { createOrderList, orderListText } from './estimate/orderList';

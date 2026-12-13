@@ -69,7 +69,7 @@ export function StudioContextPanel({
   outlineFontStatus: OutlineFontStatus;
   artworkInfo: ArtworkInfo | null;
   exportReadiness: ExportReadinessResult | null;
-  stones?: ReadonlyArray<{ stoneSize: import('@/src/lib/rhinestone-engine/index').StoneSizeId }>;
+  stones?: ReadonlyArray<{ stoneSize: import('@/src/lib/rhinestone-engine/index').StoneSizeId; metadata?: Record<string, unknown>; center: { x: number; y: number }; holeDiameterMm: number }>;
   onQuickFix: (action: import('../quickFixItems').QuickFixAction) => void;
   canResize: boolean;
   overlapEnlargement: { scale: number; widthMm: number } | null;
