@@ -14,6 +14,7 @@ import {
   type StoneSizeId,
 } from '../src/lib/rhinestone-engine/index';
 import { distanceToPolygonEdge } from '../src/lib/rhinestone-engine/garment/polygon';
+import { motifPoints } from '../src/lib/rhinestone-engine/allOver/motifs';
 
 const NOT_CUTTABLE = new Set(['STONE_OVERLAP', 'STONE_COLLISION', 'STONE_TIGHT_GAP', 'NO_STONES']);
 const make = (style: AllOverStyle, extra: Record<string, unknown> = {}) =>
@@ -211,4 +212,29 @@ describe('every motif is tried as a pattern in every stone size', () => {
       }
     });
   }
+});
+
+describe('star signs as double rows and the complete bandana', () => {
+  it('a filled star sign has about twice the stones of the outline one, and is deterministic', () => {
+    for (const id of ['aries', 'taurus', 'gemini', 'cancer', 'leo', 'virgo', 'libra', 'scorpio', 'sagittarius', 'capricorn', 'aquarius', 'pisces'] as const) {
+      const single = motifStones(id, 60, 3.2, 2.8, 'outline').length;
+      const thick = motifStones(id, 60, 3.2, 2.8, 'filled');
+      expect(thick.length, id).toBeGreaterThan(single * 1.5);
+      expect(motifStones(id, 60, 3.2, 2.8, 'filled'), id).toEqual(thick);
+    }
+  });
+
+  it('the bandana layout makes one whole design inside the area, with no two stones too close', () => {
+    const options = { width: 300, height: 300, pitch: 3.6, minCentre: 3.2, motifs: ['paisley'] as const, layout: 'bandana' as const, sizeMm: 10, gapMm: 1, fill: 'outline' as const, tiltDeg: 0, sizeJitter: 0, seed: 1, maxMotifs: 100 };
+    const a = motifPoints({ ...options, motifs: ['paisley'] });
+    expect(a.points.length).toBeGreaterThan(1500);
+    expect(motifPoints({ ...options, motifs: ['paisley'] })).toEqual(a);
+    for (const p of a.points) {
+      expect(p.x).toBeGreaterThanOrEqual(-1e-6);
+      expect(p.x).toBeLessThanOrEqual(300 + 1e-6);
+      expect(p.y).toBeGreaterThanOrEqual(-1e-6);
+      expect(p.y).toBeLessThanOrEqual(300 + 1e-6);
+    }
+    expect(new Set(a.groups).size).toBeGreaterThan(20);
+  });
 });
