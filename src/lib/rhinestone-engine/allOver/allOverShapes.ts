@@ -233,3 +233,37 @@ export function pickAccents(points: readonly Point[], share: number, minGap: num
   for (const i of chosen) flags[i] = true;
   return flags;
 }
+
+/** How far in from each side of the area no stone centre may sit (mm): a seam, a hem or a strap. */
+export interface KeepClear {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+export function keepClearOf(style: { keepClearLeftMm?: number; keepClearRightMm?: number; keepClearTopMm?: number; keepClearBottomMm?: number }): KeepClear | null {
+  const one = (v: number | undefined) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
+  const keep = { left: one(style.keepClearLeftMm), right: one(style.keepClearRightMm), top: one(style.keepClearTopMm), bottom: one(style.keepClearBottomMm) };
+  return keep.left + keep.right + keep.top + keep.bottom > 0 ? keep : null;
+}
+
+/** Whether a point (measured from the area's corner, in an area `width` x `height`) is in a strip that is kept clear. */
+export function inKeepClear(x: number, y: number, width: number, height: number, keep: KeepClear): boolean {
+  return x < keep.left - 1e-9 || x > width - keep.right + 1e-9 || y < keep.top - 1e-9 || y > height - keep.bottom + 1e-9;
+}
+
+/**
+ * The points outside the kept-clear strips. `offset` is where the points' own (0, 0) sits in the area. For motifs (`groups` given) a copy that has
+ * a stone in a strip is left out whole, so no half hearts are left along a seam.
+ */
+export function filterKeepClear(points: Point[], groups: number[] | undefined, offset: number, width: number, height: number, keep: KeepClear): { points: Point[]; groups: number[] | undefined } {
+  const bad = points.map((p) => inKeepClear(p.x + offset, p.y + offset, width, height, keep));
+  const badGroups = new Set<number>();
+  if (groups) bad.forEach((b, i) => { if (b) badGroups.add(groups[i]!); });
+  const keepIt = points.map((_, i) => (groups ? !badGroups.has(groups[i]!) : !bad[i]));
+  return {
+    points: points.filter((_, i) => keepIt[i]),
+    groups: groups ? groups.filter((_, i) => keepIt[i]) : undefined,
+  };
+}

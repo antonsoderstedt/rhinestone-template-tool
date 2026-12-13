@@ -190,6 +190,16 @@ export function PatternStyleControls({ pattern, stoneSize, style, onChange }: Pa
         )}
       </div>
       )}
+      <div className="space-y-1.5" role="group" aria-label={t('Keep clear along the sides')} data-testid="keep-clear">
+        <span className={editorFieldLabelClassName}>{t('Keep clear along the sides')}</span>
+        <div className="grid grid-cols-2 gap-3">
+          <NumericInput label={t('Left')} value={style.keepClearLeftMm ?? 0} unit="mm" min={0} max={500} step={1} onChange={(v) => set({ keepClearLeftMm: number(v) })} />
+          <NumericInput label={t('Right')} value={style.keepClearRightMm ?? 0} unit="mm" min={0} max={500} step={1} onChange={(v) => set({ keepClearRightMm: number(v) })} />
+          <NumericInput label={t('Top')} value={style.keepClearTopMm ?? 0} unit="mm" min={0} max={500} step={1} onChange={(v) => set({ keepClearTopMm: number(v) })} />
+          <NumericInput label={t('Bottom')} value={style.keepClearBottomMm ?? 0} unit="mm" min={0} max={500} step={1} onChange={(v) => set({ keepClearBottomMm: number(v) })} />
+        </div>
+        <p className="text-xs text-ink-muted">{t('No stones this close to the side: a seam, a hem or a strap.')}</p>
+      </div>
     </div>
   );
 }

@@ -15,6 +15,7 @@ import { createRhinestoneTemplate } from '../template/createTemplate';
 import { getDensitySpacing, type DensityPreset } from '../spacing/density';
 import { getMinimumCenterDistance, getRecommendedHoleDiameter } from '../profiles/materialProfiles';
 import { isSeamlessPattern, seamlessTile } from './seamless';
+import { filterKeepClear, keepClearOf } from './allOverShapes';
 import { motifPoints, type MotifFill, type MotifId, type MotifLayout } from './motifs';
 import { borderPoints, enforceMinDistance, linePoints, pickAccents, radialPoints, scatterPoints, seededRandom, type Point } from './allOverShapes';
 
@@ -53,6 +54,11 @@ export interface AllOverStyle {
   radialFrom?: 'center' | 'edge';
   /** `fade`: the side it starts from. Default the top. */
   fadeFrom?: AllOverFadeFrom;
+  /** Strips along the sides of the area where no stone centre sits, in mm from that side (a seam, a hem): 0 or missing for none. */
+  keepClearLeftMm?: number;
+  keepClearRightMm?: number;
+  keepClearTopMm?: number;
+  keepClearBottomMm?: number;
   /** Lattice patterns (grid, offset rows, diamond, diagonal): a sheet that can be laid next to a copy of itself with the pattern carrying on across the seam. */
   seamless?: boolean;
   /** `motifs`: which shapes (one or more; several are mixed at random). Default a heart. */
@@ -296,6 +302,13 @@ export function createAllOverTemplate(options: CreateAllOverTemplateOptions): Rh
   // A seamless repeat replaces the points with a sheet of whole repeats, and has no margin of its own (the quarter or half spacing is the margin).
   const tile = style.seamless && isSeamlessPattern(pattern) ? seamlessTile(pattern, pitch, hole, widthMm, heightMm) : null;
   if (tile) points = tile.points;
+  // Strips kept clear along the sides (a seam, a hem). A seamless sheet has none: its own edge clearance is what makes it repeat.
+  const keepClear = tile ? null : keepClearOf(style);
+  if (keepClear) {
+    const kept = filterKeepClear(points, motifGroups, margin, widthMm, heightMm, keepClear);
+    points = kept.points;
+    motifGroups = kept.groups;
+  }
   const accents = pattern === 'motifs' || tile ? { points, isAccent: points.map(() => false), accentSize: undefined, accentHoleMm: hole } : applyAccents(points, { stoneSize, style, pitch, seed: options.seed, materialProfileId });
   points = accents.points;
   const { isAccent, accentSize, accentHoleMm: accentHole } = accents;
