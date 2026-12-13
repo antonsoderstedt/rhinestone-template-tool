@@ -1016,3 +1016,7 @@ Pattern `motifs` repeats shapes (heart, star, sparkle, butterfly, flower, moon, 
 ### Motif shapes added 2026-12-13
 
 The motif list has 33 shapes: the twelve star signs (open strokes), paisley, ring with a dot, sunburst and leopard ring were added. `MOTIF_SIZE_SCALE` shrinks the small ones relative to the motif size. Placement, spacing and the minimum centre distance are unchanged.
+
+### Thick star signs and the bandana layout (2026-12-13)
+
+`motifStones` draws a stroke part (the star signs) as two offset rows, half a spacing to each side, when the fill is `filled`. `motifPoints` with layout `bandana` returns one composed design (frame rows, border paisleys, corner sunbursts, central medallion, four paisleys) sized by the shorter side of the area. Both are deterministic and keep the minimum centre distance.

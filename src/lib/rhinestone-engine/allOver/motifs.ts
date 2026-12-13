@@ -14,7 +14,7 @@ import { enforceMinDistance, enforceMinDistanceIndexed, scatterPoints, seededRan
 export type MotifId = 'heart' | 'star' | 'sparkle' | 'butterfly' | 'flower' | 'moon' | 'bow' | 'bolt' | 'gem' | 'circle' | 'rosette' | 'blob' | 'scale' | 'clover' | 'crown' | 'cross' | 'drop'
   | 'paisley' | 'ringdot' | 'sunburst' | 'leopard'
   | 'aries' | 'taurus' | 'gemini' | 'cancer' | 'leo' | 'virgo' | 'libra' | 'scorpio' | 'sagittarius' | 'capricorn' | 'aquarius' | 'pisces';
-export type MotifLayout = 'grid' | 'offset' | 'scatter';
+export type MotifLayout = 'grid' | 'offset' | 'scatter' | 'bandana';
 export type MotifFill = 'outline' | 'filled';
 
 interface Part {
@@ -24,6 +24,8 @@ interface Part {
   sharp: boolean;
   /** Only used to fill the inside of a `filled` motif; its edge gets no stones of its own. */
   fillOnly?: boolean;
+  /** A stroke drawn with one row of stones, or with two side by side when the motif is `filled` (the star signs). */
+  stroke?: boolean;
 }
 
 const TAU = Math.PI * 2;
@@ -119,18 +121,20 @@ function zodiacParts(): Partial<Record<MotifId, Part[]>> {
   const L = (...pts: Array<[number, number]>) => line(pts.map(([x, y]) => ({ x, y })));
   const O = (pts: Point[]) => open(pts);
   const mirrorX = (pts: Point[]) => pts.map((p) => ({ x: -p.x, y: p.y }));
-  return {
+  const strokes = (table: Partial<Record<MotifId, Part[]>>): Partial<Record<MotifId, Part[]>> =>
+    Object.fromEntries(Object.entries(table).map(([id, parts]) => [id, parts!.map((part) => ({ ...part, stroke: true }))]));
+  return strokes({
     aries: [O(arc(-0.27, -0.15, 0.27, 0, -230)), O(mirrorX(arc(-0.27, -0.15, 0.27, 0, -230))), L([0, -0.15], [0, 0.5])],
-    taurus: [O(arc(0, -0.2, 0.4, 180, 360)), smooth(arc(0, 0.2, 0.3, 0, 360).slice(0, -1))],
+    taurus: [O(arc(0, -0.46, 0.42, 25, 155)), smooth(arc(0, 0.22, 0.28, 0, 360).slice(0, -1))],
     gemini: [L([-0.36, -0.38], [0.36, -0.38]), L([-0.36, 0.38], [0.36, 0.38]), L([-0.14, -0.38], [-0.14, 0.38]), L([0.14, -0.38], [0.14, 0.38])],
-    cancer: [O(arc(0, 0, 0.44, 200, 345)), smooth(arc(-0.27, -0.12, 0.11, 0, 360).slice(0, -1)), O(arc(0, 0, 0.44, 20, 165)), smooth(arc(0.27, 0.12, 0.11, 0, 360).slice(0, -1))],
+    cancer: [O(arc(0, 0, 0.44, 190, 345)), smooth(arc(-0.27, -0.05, 0.15, 0, 360).slice(0, -1)), O(arc(0, 0, 0.44, 10, 165)), smooth(arc(0.27, 0.05, 0.15, 0, 360).slice(0, -1))],
     leo: [smooth(arc(-0.28, 0.2, 0.13, 0, 360).slice(0, -1)), O(spline([[-0.2, 0.1], [-0.1, -0.2], [0.02, -0.4], [0.2, -0.46], [0.34, -0.32], [0.36, -0.1], [0.27, 0.15], [0.2, 0.34], [0.26, 0.48], [0.4, 0.5]], false))],
     virgo: [
       O(spline([[-0.48, -0.3], [-0.4, -0.4], [-0.3, -0.3], [-0.3, 0.38]], false)),
       O(spline([[-0.3, -0.3], [-0.2, -0.4], [-0.1, -0.3], [-0.1, 0.38]], false)),
       O(spline([[-0.1, -0.3], [0, -0.4], [0.1, -0.3], [0.1, 0.1], [0.18, 0.3], [0.32, 0.3], [0.42, 0.14], [0.34, -0.02], [0.2, 0.06], [0.14, 0.22]], false)),
     ],
-    libra: [L([-0.5, 0.38], [0.5, 0.38]), O([{ x: -0.5, y: 0.17 }, ...arc(0, 0.08, 0.26, 150, 390), { x: 0.5, y: 0.17 }])],
+    libra: [L([-0.5, 0.38], [0.5, 0.38]), L([-0.5, 0.26], [-0.2, 0.26]), L([0.2, 0.26], [0.5, 0.26]), O([{ x: -0.2, y: 0.26 }, ...arc(0, 0.04, 0.3, 140, 400), { x: 0.2, y: 0.26 }])],
     scorpio: [
       O(spline([[-0.48, -0.3], [-0.4, -0.4], [-0.3, -0.3], [-0.3, 0.38]], false)),
       O(spline([[-0.3, -0.3], [-0.2, -0.4], [-0.1, -0.3], [-0.1, 0.38]], false)),
@@ -139,15 +143,40 @@ function zodiacParts(): Partial<Record<MotifId, Part[]>> {
     ],
     sagittarius: [L([-0.45, 0.45], [0.45, -0.45]), L([0.45, -0.45], [0.45, -0.1]), L([0.45, -0.45], [0.1, -0.45]), L([-0.35, -0.15], [0.15, 0.35])],
     capricorn: [
-      O(spline([[-0.48, -0.3], [-0.4, -0.42], [-0.3, -0.32], [-0.28, 0.05], [-0.2, 0.3], [-0.1, 0.1], [-0.02, -0.25], [0.04, -0.05], [0.05, 0.2]], false)),
-      O(arc(0.27, 0.2, 0.22, 180, 540)),
+      O(spline([[-0.48, -0.4], [-0.38, -0.47], [-0.28, -0.37], [-0.27, 0.1], [-0.27, 0.4]], false)),
+      O(spline([[-0.27, -0.18], [-0.2, -0.4], [0, -0.45], [0.1, -0.3], [0.12, 0.05], [0.12, 0.2]], false)),
+      O(arc(0.32, 0.2, 0.2, 180, 540)),
+      O(spline([[0.2, 0.37], [0.12, 0.47], [0.02, 0.44]], false)),
     ],
     aquarius: [
-      L([-0.5, -0.12], [-0.25, -0.34], [0, -0.12], [0.25, -0.34], [0.5, -0.12]),
-      L([-0.5, 0.34], [-0.25, 0.12], [0, 0.34], [0.25, 0.12], [0.5, 0.34]),
+      O(spline([[-0.5, -0.1], [-0.25, -0.32], [0, -0.1], [0.25, -0.32], [0.5, -0.1]], false)),
+      O(spline([[-0.5, 0.3], [-0.25, 0.08], [0, 0.3], [0.25, 0.08], [0.5, 0.3]], false)),
     ],
-    pisces: [O(arc(0.3, 0, 0.55, 145, 215)), O(mirrorX(arc(0.3, 0, 0.55, 145, 215))), L([-0.36, 0], [0.36, 0])],
+    pisces: [O(arc(-0.8, 0, 0.7, -35, 35)), O(mirrorX(arc(-0.8, 0, 0.7, -35, 35))), L([-0.4, 0], [0.4, 0])],
+  });
+}
+
+/** A polyline moved `d` to its left (right when negative): corners are mitred (a limited amount), the ends keep the normal of their one edge. */
+function offsetPolyline(pts: Point[], closed: boolean, d: number): Point[] {
+  const n = pts.length;
+  const unit = (a: Point, b: Point) => {
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    return len < 1e-9 ? null : { x: -(b.y - a.y) / len, y: (b.x - a.x) / len };
   };
+  return pts.map((p, i) => {
+    const prev = closed || i > 0 ? unit(pts[(i + n - 1) % n]!, p) : null;
+    const next = closed || i < n - 1 ? unit(p, pts[(i + 1) % n]!) : null;
+    const a = prev ?? next;
+    const b = next ?? prev;
+    if (!a || !b) return p;
+    const mx = a.x + b.x;
+    const my = a.y + b.y;
+    const ml = Math.hypot(mx, my);
+    if (ml < 1e-9) return { x: p.x + a.x * d, y: p.y + a.y * d };
+    const m = { x: mx / ml, y: my / ml };
+    const k = 1 / Math.max(0.5, m.x * a.x + m.y * a.y);
+    return { x: p.x + m.x * d * k, y: p.y + m.y * d * k };
+  });
 }
 
 /** Half of the classic heart curve, from the cleft at the top down to the point; y runs down. */
@@ -333,8 +362,19 @@ export function motifStones(id: MotifId, size: number, pitch: number, minCentre:
   if (!motif) throw new Error(`motifStones: unknown motif "${String(id)}".`);
   const points: Point[] = [];
   for (const part of motif.parts) {
+    if (part.stroke && fill === 'filled') {
+      // A thick stroke: two rows of stones, half a spacing to each side of the line.
+      const scaled = part.points.map((p) => ({ x: p.x * size, y: p.y * size }));
+      const degenerate = scaled.every((p) => Math.hypot(p.x - scaled[0]!.x, p.y - scaled[0]!.y) < 1e-9);
+      if (degenerate) {
+        points.push(scaled[0]!);
+        continue;
+      }
+      for (const d of [pitch / 2, -pitch / 2]) points.push(...sampleOutline({ ...part, points: offsetPolyline(scaled, part.closed, d) }, 1, pitch));
+      continue;
+    }
     if (!part.fillOnly) points.push(...sampleOutline(part, size, pitch));
-    if (fill === 'filled' && part.closed) {
+    if (fill === 'filled' && part.closed && !part.stroke) {
       const scaled = part.points.map((p) => ({ x: p.x * size, y: p.y * size }));
       points.push(...generateFillPointsForClosedPolyline({ points: scaled, closed: true }, { spacingMm: pitch, pattern: 'offset-grid', insetMm: pitch * 0.8 }));
     }
@@ -365,9 +405,88 @@ export interface MotifPointsOptions {
   maxMotifs: number;
 }
 
+/** A square of stones `pitch` apart, one row per entry of `insets` (mm from the edge of the square). */
+function squareRows(x0: number, y0: number, side: number, pitch: number, insets: number[]): Point[] {
+  const out: Point[] = [];
+  for (const inset of insets) {
+    const a = x0 + inset;
+    const b = x0 + side - inset;
+    const c = y0 + inset;
+    const d = y0 + side - inset;
+    const corners4: Point[] = [{ x: a, y: c }, { x: b, y: c }, { x: b, y: d }, { x: a, y: d }];
+    for (let i = 0; i < 4; i++) {
+      const p = corners4[i]!;
+      const q = corners4[(i + 1) % 4]!;
+      const steps = Math.max(1, Math.floor(Math.hypot(q.x - p.x, q.y - p.y) / pitch));
+      for (let k = 0; k < steps; k++) out.push({ x: p.x + ((q.x - p.x) * k) / steps, y: p.y + ((q.y - p.y) * k) / steps });
+    }
+  }
+  return out;
+}
+
+/**
+ * A whole bandana in the biggest square that fits the area: a frame of dotted rows, a band of paisleys turning round the edge with a flower in
+ * each corner, and in the field a medallion with four big paisleys turning round it and small rings between them.
+ */
+function bandanaPoints(options: MotifPointsOptions): { points: Point[]; groups: number[] } {
+  const { width, height, pitch, minCentre, fill } = options;
+  const u = Math.min(width, height);
+  const row = Math.max(pitch, minCentre);
+  const x0 = (width - u) / 2;
+  const y0 = (height - u) / 2;
+  const cx = width / 2;
+  const cy = height / 2;
+  const band = Math.max(0.19 * u, row * 6);
+  const points: Point[] = [];
+  const groups: number[] = [];
+  let group = 0;
+  const add = (pts: Point[]) => {
+    for (const p of pts) {
+      points.push(p);
+      groups.push(group);
+    }
+    group++;
+  };
+  add(squareRows(x0, y0, u, pitch, [0, row, 2 * row]));
+  add(squareRows(x0, y0, u, pitch, [band - row, band]));
+  const put = (id: MotifId, x: number, y: number, sizeMm: number, deg: number) => {
+    const local = motifStones(id, sizeMm * (MOTIF_SIZE_SCALE[id] ?? 1), pitch, minCentre, fill);
+    const a = (deg * Math.PI) / 180;
+    add(local.map((p) => ({ x: x + p.x * Math.cos(a) - p.y * Math.sin(a), y: y + p.x * Math.sin(a) + p.y * Math.cos(a) })));
+  };
+  // The band: paisleys and small rings in turn along each side, every side turned a quarter further so they follow the edge round.
+  const mid = (3 * row + band - row) / 2;
+  const span = u - 2 * band;
+  const paisley = Math.min(band - 4 * row, span / 3);
+  const count = Math.max(1, Math.floor(span / (paisley * 1.25)));
+  for (let side = 0; side < 4; side++) {
+    for (let i = 0; i < count; i++) {
+      const t = band + ((i + 0.5) * span) / count;
+      const along = [{ x: x0 + t, y: y0 + mid }, { x: x0 + u - mid, y: y0 + t }, { x: x0 + u - t, y: y0 + u - mid }, { x: x0 + mid, y: y0 + u - t }][side]!;
+      put('paisley', along.x, along.y, paisley, 90 * side - 20);
+      if (i < count - 1) {
+        const tn = band + ((i + 1) * span) / count;
+        const between = [{ x: x0 + tn, y: y0 + mid }, { x: x0 + u - mid, y: y0 + tn }, { x: x0 + u - tn, y: y0 + u - mid }, { x: x0 + mid, y: y0 + u - tn }][side]!;
+        put('ringdot', between.x, between.y, paisley * 0.55, 0);
+      }
+    }
+  }
+  for (const [kx, ky] of [[0, 0], [1, 0], [1, 1], [0, 1]] as const) put('sunburst', x0 + kx * (u - band) + band / 2, y0 + ky * (u - band) + band / 2, band * 1.1, 0);
+  // The field: a medallion in the middle, four big paisleys turning round it, a ring between each pair.
+  const field = u - 2 * band;
+  put('sunburst', cx, cy, field * 0.27, 0);
+  put('ringdot', cx, cy, field * 0.6, 0);
+  const big = field * 0.46;
+  [[1, -1], [1, 1], [-1, 1], [-1, -1]].forEach(([sx, sy], k) => put('paisley', cx + sx! * field * 0.255, cy + sy! * field * 0.255, big, 90 * k - 20));
+  for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]] as const) put('ringdot', cx + dx * field * 0.4, cy + dy * field * 0.4, field * 0.2, 0);
+  const kept = enforceMinDistanceIndexed(points, minCentre);
+  return { points: kept.map((i) => points[i]!), groups: kept.map((i) => groups[i]!) };
+}
+
 /** Copies of the chosen motifs over the area. Returns the stones and, for each, which copy it belongs to. */
 export function motifPoints(options: MotifPointsOptions): { points: Point[]; groups: number[] } {
   const { width, height, pitch, minCentre, layout, fill } = options;
+  if (layout === 'bandana') return bandanaPoints(options);
   const motifs = options.motifs.length > 0 ? options.motifs : (['heart'] as MotifId[]);
   const jitter = Math.min(0.5, Math.max(0, options.sizeJitter));
   const tilt = Math.min(180, Math.max(0, options.tiltDeg));
