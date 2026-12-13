@@ -14,6 +14,8 @@ import type { RhinestoneTemplate, TemplateLibraryEntry, TemplateLibraryRecord, T
 import { useStudioTheme } from '../lib/studioTheme';
 import { planPreviousSessionKeep } from './previousSession';
 import TestPatchPanel from './TestPatchPanel';
+import PatternPackPanel from './PatternPackPanel';
+import { patternPackSourceOf } from './patternPackSource';
 import MoreFormatsPanel from './MoreFormatsPanel';
 import DesignSpaceGuide from './DesignSpaceGuide';
 import ReportProblemDialog from '../components/ReportProblemDialog';
@@ -1637,6 +1639,20 @@ export default function EditorShell() {
                 uncalibrated={gate.uncalibrated}
                 onDownloaded={(message) => setToast({ message, tone: gate.uncalibrated ? 'warning' : 'success' })}
               />
+              {sourceTool === 'grid' && !state.editableTemplate.isEditable && (() => {
+                const packSource = patternPackSourceOf(state.gridTool);
+                return packSource ? (
+                  <PatternPackPanel
+                    source={packSource}
+                    baseStyle={state.gridTool.areaStyle ?? {}}
+                    svgOptions={svgOptions}
+                    filenameBase={filenameBase}
+                    downloadAllowed={gate.downloadAllowed}
+                    uncalibrated={gate.uncalibrated}
+                    onDownloaded={(message) => setToast({ message, tone: gate.uncalibrated ? 'warning' : 'success' })}
+                  />
+                ) : null;
+              })()}
               <TestPatchPanel
                 template={effectiveTemplate}
                 svgOptions={svgOptions}

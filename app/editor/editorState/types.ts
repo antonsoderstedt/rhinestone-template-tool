@@ -1,4 +1,4 @@
-import type { AllOverPattern, AllOverStyle, AreaShape, InteriorPattern } from '@/src/lib/rhinestone-engine/index';
+import type { AllOverPattern, AllOverStyle, AreaShape, InteriorPattern, PatternDensity } from '@/src/lib/rhinestone-engine/index';
 import { RhinestoneTemplate, StoneSizeId, DensityPreset, TemplateFillMode, TemplateCoverageMode, FillPattern, FillPlacementPattern, RadialPlacementSettings, ContourCoverageSettings, TextAlign as OutlineTextAlign, Stone, type GeneratorId } from '@/src/lib/rhinestone-engine/index';
 import type { WorkspaceSettings } from '../../lib/workspaceSettings';
 import { type PartAlign, type DesignPart, type PartTransform } from '../designParts';
@@ -135,6 +135,8 @@ export interface GridToolState {
   areaSeed: number;
   /** The choices of the patterns that have some (lines, waves, border, rings, fade side) and the accent stones. */
   areaStyle: AllOverStyle;
+  /** The library entry the area was last set from (and its density), so the export can offer the same pattern in the other stone sizes. */
+  areaPreset?: { id: string; density: PatternDensity } | null;
 }
 
 // ─── Manual Tool State ────────────────────────────────────────────────────────

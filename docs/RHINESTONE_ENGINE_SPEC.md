@@ -1020,3 +1020,7 @@ The motif list has 33 shapes: the twelve star signs (open strokes), paisley, rin
 ### Thick star signs and the bandana layout (2026-12-13)
 
 `motifStones` draws a stroke part (the star signs) as two offset rows, half a spacing to each side, when the fill is `filled`. `motifPoints` with layout `bandana` returns one composed design (frame rows, border paisleys, corner sunbursts, central medallion, four paisleys) sized by the shorter side of the area. Both are deterministic and keep the minimum centre distance.
+
+### Pattern pack (2026-12-14)
+
+`buildPatternPack(request)` returns one `createAllOverTemplate` result per stone size (default SS6, SS8, SS10) for a library entry, using `resolvePatternPreset` for the size-dependent spacing, line gap, motif size and accent size. Deterministic; the same area for every size.
