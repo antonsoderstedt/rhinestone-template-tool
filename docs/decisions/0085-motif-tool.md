@@ -46,3 +46,7 @@ Shapes only: the engine algorithm is unchanged (still pure, deterministic, minim
 
 - The star signs are marked as strokes. In `outline` they are one row of stones (the script look of the d.bleu tights); in `filled` every stroke becomes two rows half a spacing to each side of the line (the block look of the Etsy templates), with mitred corners. The `Zodiac signs` preset uses `filled`. Cancer, Taurus, Capricorn, Libra, Pisces and Aquarius were redrawn after the references.
 - A new motif layout, `bandana`, makes one whole bandana in the biggest square of the area instead of repeating shapes: a frame of three dotted rows, a band of paisleys and small rings turning round the edge with a sunburst in each corner, an inner frame, and in the field a medallion with four big paisleys turning round it and rings between. Preset `Complete bandana`. The shapes chosen are ignored by this layout.
+
+## Update 2026-12-14: the bandana gets drops and flowers
+
+Between the paisleys of the band the `bandana` layout now alternates a small flower, a ring with a dot and a drop turned along the band, and the field has a small flower on each of the four lines between the big paisleys. Not done: the stepped corners of the inner frame and the double row of paisleys of the Etsy field.

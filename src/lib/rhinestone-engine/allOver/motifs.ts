@@ -467,7 +467,11 @@ function bandanaPoints(options: MotifPointsOptions): { points: Point[]; groups: 
       if (i < count - 1) {
         const tn = band + ((i + 1) * span) / count;
         const between = [{ x: x0 + tn, y: y0 + mid }, { x: x0 + u - mid, y: y0 + tn }, { x: x0 + u - tn, y: y0 + u - mid }, { x: x0 + mid, y: y0 + u - tn }][side]!;
-        put('ringdot', between.x, between.y, paisley * 0.55, 0);
+        // Small shapes between the paisleys, in turn: a flower, a ring with a dot, a drop turned along the band.
+        const kind = (i + side) % 3;
+        if (kind === 0) put('flower', between.x, between.y, paisley * 0.42, 0);
+        else if (kind === 1) put('ringdot', between.x, between.y, paisley * 0.55, 0);
+        else put('drop', between.x, between.y, paisley * 0.4, 90 * side + 180);
       }
     }
   }
@@ -479,6 +483,8 @@ function bandanaPoints(options: MotifPointsOptions): { points: Point[]; groups: 
   const big = field * 0.46;
   [[1, -1], [1, 1], [-1, 1], [-1, -1]].forEach(([sx, sy], k) => put('paisley', cx + sx! * field * 0.255, cy + sy! * field * 0.255, big, 90 * k - 20));
   for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]] as const) put('ringdot', cx + dx * field * 0.4, cy + dy * field * 0.4, field * 0.2, 0);
+  // Small flowers on the four lines between the paisleys, nearer the middle than the rings, as on the printed ones.
+  for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]] as const) put('flower', cx + dx * field * 0.26, cy + dy * field * 0.26, field * 0.09, 0);
   const kept = enforceMinDistanceIndexed(points, minCentre);
   return { points: kept.map((i) => points[i]!), groups: kept.map((i) => groups[i]!) };
 }
