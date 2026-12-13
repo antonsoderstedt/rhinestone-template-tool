@@ -33,8 +33,11 @@ export function isSeamlessPattern(pattern: string): pattern is SeamlessPattern {
 }
 
 const EPS = 1e-9;
-/** In millimetres: the sheet size is rounded to a millionth of a millimetre, so asking for exactly that size again must still give the same sheet. */
-const FIT_TOLERANCE_MM = 1e-5;
+/**
+ * How much bigger than the area a sheet may come out (mm). The sheet size is rounded to a millionth of a millimetre (`round`), so asking for a
+ * sheet its own size again can be a few millionths short; ten millionths of slack keeps that request giving the same sheet.
+ */
+export const FIT_TOLERANCE_MM = 1e-5;
 const round = (v: number) => Math.round(v * 1e6) / 1e6;
 
 /**
