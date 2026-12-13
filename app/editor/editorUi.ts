@@ -201,6 +201,9 @@ export const TEXT_EXAMPLES: readonly { label: string; text: string }[] = [
   { label: 'A word', text: 'LOVE' },
 ];
 
+/** The twelve star signs as words, to try in every font. */
+export const ZODIAC_NAMES: readonly string[] = ['ARIES', 'TAURUS', 'GEMINI', 'CANCER', 'LEO', 'VIRGO', 'LIBRA', 'SCORPIO', 'SAGITTARIUS', 'CAPRICORN', 'AQUARIUS', 'PISCES'];
+
 export function getCanvasHint(activeTool: EditorTool): string {
   return TOOL_CANVAS_HINTS[activeTool] ?? 'Pan, zoom, and fit the current design without leaving the editor.';
 }

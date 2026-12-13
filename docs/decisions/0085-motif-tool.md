@@ -29,3 +29,15 @@ Seen in the app, a motif with about 10 stones did not read as a shape. Motifs no
 ## Update 2026-12-13: trend packs
 
 Four more shapes (`clover`, `crown`, `cross`, `drop`) and a "Trend packs" library group of eight mixes: Grunge, Disco, Royal, Boho, Lucky clovers, Raindrops, Crosses and Night sky. A shape can have a `fillOnly` outline (used by the heart and the drop) so `filled` works when the visible edge is made of open parts.
+
+## Update 2026-12-13: star signs, paisley and leopard rings
+
+Sixteen more motif shapes, 33 in all:
+
+- The twelve star signs (aries … pisces), drawn as open strokes (arcs, lines and splines) so they come out as a single row of stones like the commercial templates. They are thin, so a "filled" look adds no stones to them.
+- `paisley` (teardrop with a curled tail and an inner outline), `ringdot` (a ring with a dot), `sunburst` (eight rays) and `leopard` (an uneven ring with a second ring inside), for bandana and leopard prints.
+- `MOTIF_SIZE_SCALE` makes the small ones (ring, sunburst) a fraction of the motif size, so a bandana mix has big paisleys and small fillers.
+- A new library group "Zodiac and bandana": Zodiac signs, Zodiac and stars, Bandana paisley, Paisley rows, Leopard rings.
+- The Text tool has a "Star signs" row that puts a sign's name in the text box, so it can be tried in every font of the style gallery.
+
+Shapes only: the engine algorithm is unchanged (still pure, deterministic, minimum centre distance enforced).

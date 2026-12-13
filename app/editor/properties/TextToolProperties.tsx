@@ -12,7 +12,7 @@ import FillModeControl from '../controls/FillModeControl';
 import TextStyleGallery from '../controls/TextStyleGallery';
 import PlacementModeControl from '../controls/PlacementModeControl';
 import { editorFieldLabelClassName, editorSegmentActiveClassName, editorSegmentBaseClassName, editorSegmentIdleClassName, editorSelectClassName, editorTextareaClassName } from '../controls/controlStyles';
-import { TEXT_EXAMPLES } from '../editorUi';
+import { TEXT_EXAMPLES, ZODIAC_NAMES } from '../editorUi';
 import { getGeneratorCapabilityProfile } from '@/src/lib/rhinestone-engine/index';
 import { useT } from '../../lib/i18n';
 import { ToolPropertiesProps } from './shared';
@@ -80,6 +80,20 @@ export function TextToolProperties({ state, dispatch, outlineFontStatus }: ToolP
             className="rounded-full border border-[var(--studio-border)] bg-[var(--studio-well)] px-2.5 py-1 text-xs text-[var(--studio-ink-secondary)] transition hover:border-violet-400/50 hover:text-[var(--studio-ink)]"
           >
             {example.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1.5" data-testid="zodiac-names" aria-label={t('Star signs')}>
+        <span className="text-xs uppercase tracking-[0.14em] text-[var(--studio-ink-muted)]">{t('Star signs')}</span>
+        {ZODIAC_NAMES.map((name) => (
+          <button
+            key={name}
+            type="button"
+            onClick={() => dispatch({ type: 'UPDATE_TEXT_TOOL', updates: { text: name } })}
+            className="rounded-full border border-[var(--studio-border)] bg-[var(--studio-well)] px-2 py-0.5 text-xs text-[var(--studio-ink-secondary)] transition hover:border-violet-400/50 hover:text-[var(--studio-ink)]"
+          >
+            {t(name.charAt(0) + name.slice(1).toLowerCase())}
           </button>
         ))}
       </div>

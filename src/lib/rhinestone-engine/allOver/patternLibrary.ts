@@ -8,7 +8,7 @@
 import type { StoneSizeId } from '../types/index';
 import { resolveAllOverSpacing, type AllOverPattern, type AllOverStyle } from './allOverTemplate';
 
-export type PatternCategory = 'scatter' | 'lattice' | 'lines' | 'border' | 'fade' | 'sparkle' | 'motifs' | 'animal' | 'trend';
+export type PatternCategory = 'scatter' | 'lattice' | 'lines' | 'border' | 'fade' | 'sparkle' | 'motifs' | 'animal' | 'trend' | 'zodiac';
 export type PatternDensity = 'open' | 'standard' | 'tight';
 
 export const PATTERN_CATEGORIES: ReadonlyArray<{ id: PatternCategory; label: string }> = [
@@ -17,6 +17,7 @@ export const PATTERN_CATEGORIES: ReadonlyArray<{ id: PatternCategory; label: str
   { id: 'motifs', label: 'Motifs' },
   { id: 'animal', label: 'Animal print' },
   { id: 'trend', label: 'Trend packs' },
+  { id: 'zodiac', label: 'Zodiac and bandana' },
   { id: 'lattice', label: 'Dots in rows' },
   { id: 'lines', label: 'Lines and waves' },
   { id: 'border', label: 'Borders' },
@@ -80,6 +81,11 @@ export const PATTERN_PRESETS: readonly PatternPreset[] = [
   { id: 'rain', label: 'Raindrops', category: 'trend', pattern: 'motifs', style: { motifs: ['drop'], motifLayout: 'offset', motifSizeJitter: 0.2 }, motifSizeFactor: 6.5, motifGapFactor: 2 },
   { id: 'crosses', label: 'Crosses', category: 'trend', pattern: 'motifs', style: { motifs: ['cross'], motifLayout: 'offset', motifTiltDeg: 0 }, motifSizeFactor: 6, motifGapFactor: 2.2 },
   { id: 'night-sky', label: 'Night sky', category: 'trend', pattern: 'motifs', style: { motifs: ['star', 'sparkle', 'moon'], motifLayout: 'scatter', motifTiltDeg: 40, motifSizeJitter: 0.35 }, motifSizeFactor: 6.5, motifGapFactor: 1.4 },
+  { id: 'zodiac', label: 'Zodiac signs', category: 'zodiac', pattern: 'motifs', style: { motifs: ['aries', 'taurus', 'gemini', 'cancer', 'leo', 'virgo', 'libra', 'scorpio', 'sagittarius', 'capricorn', 'aquarius', 'pisces'], motifLayout: 'offset', motifTiltDeg: 12 }, motifSizeFactor: 11, motifGapFactor: 2.4 },
+  { id: 'zodiac-stars', label: 'Zodiac and stars', category: 'zodiac', pattern: 'motifs', style: { motifs: ['aries', 'taurus', 'gemini', 'cancer', 'leo', 'virgo', 'libra', 'scorpio', 'sagittarius', 'capricorn', 'aquarius', 'pisces', 'star', 'sparkle', 'sparkle', 'moon'], motifLayout: 'scatter', motifTiltDeg: 20, motifSizeJitter: 0.2 }, motifSizeFactor: 9, motifGapFactor: 2.4 },
+  { id: 'bandana', label: 'Bandana paisley', category: 'zodiac', pattern: 'motifs', style: { motifs: ['paisley', 'paisley', 'paisley', 'ringdot', 'sunburst'], motifLayout: 'scatter', motifTiltDeg: 180, motifSizeJitter: 0.2 }, motifSizeFactor: 10, motifGapFactor: 0.3 },
+  { id: 'paisley-grid', label: 'Paisley rows', category: 'zodiac', pattern: 'motifs', style: { motifs: ['paisley'], motifLayout: 'offset', motifTiltDeg: 12 }, motifSizeFactor: 11, motifGapFactor: 1.6 },
+  { id: 'leopard-rings', label: 'Leopard rings', category: 'zodiac', pattern: 'motifs', style: { motifs: ['leopard'], motifLayout: 'scatter', motifTiltDeg: 180, motifSizeJitter: 0.3 }, motifSizeFactor: 7, motifGapFactor: 0.2 },
   { id: 'grid', label: 'Grid', category: 'lattice', pattern: 'grid' },
   { id: 'offset', label: 'Offset rows', category: 'lattice', pattern: 'hex' },
   { id: 'diagonal', label: 'Diagonal', category: 'lattice', pattern: 'diagonal' },

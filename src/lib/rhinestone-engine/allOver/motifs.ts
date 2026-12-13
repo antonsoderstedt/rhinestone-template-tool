@@ -11,7 +11,9 @@
 import { generateFillPointsForClosedPolyline } from '../fill/polygonFill';
 import { enforceMinDistance, enforceMinDistanceIndexed, scatterPoints, seededRandom, type Point } from './allOverShapes';
 
-export type MotifId = 'heart' | 'star' | 'sparkle' | 'butterfly' | 'flower' | 'moon' | 'bow' | 'bolt' | 'gem' | 'circle' | 'rosette' | 'blob' | 'scale' | 'clover' | 'crown' | 'cross' | 'drop';
+export type MotifId = 'heart' | 'star' | 'sparkle' | 'butterfly' | 'flower' | 'moon' | 'bow' | 'bolt' | 'gem' | 'circle' | 'rosette' | 'blob' | 'scale' | 'clover' | 'crown' | 'cross' | 'drop'
+  | 'paisley' | 'ringdot' | 'sunburst' | 'leopard'
+  | 'aries' | 'taurus' | 'gemini' | 'cancer' | 'leo' | 'virgo' | 'libra' | 'scorpio' | 'sagittarius' | 'capricorn' | 'aquarius' | 'pisces';
 export type MotifLayout = 'grid' | 'offset' | 'scatter';
 export type MotifFill = 'outline' | 'filled';
 
@@ -77,6 +79,75 @@ function crescent(): Point[] {
   const last = outer[outer.length - 1]!;
   const gap = (p: Point) => Math.hypot(p.x - last.x, p.y - last.y);
   return [...outer, ...(gap(inner[0]!) <= gap(inner[inner.length - 1]!) ? inner : [...inner].reverse())];
+}
+
+
+/** A smooth curve through the points (Catmull-Rom), `steps` points per segment; closed or open. */
+function spline(through: Array<[number, number]>, closed: boolean, steps = 12): Point[] {
+  const pts = through.map(([x, y]) => ({ x, y }));
+  const n = pts.length;
+  const at = (i: number) => (closed ? pts[((i % n) + n) % n]! : pts[Math.min(n - 1, Math.max(0, i))]!);
+  const out: Point[] = [];
+  const segments = closed ? n : n - 1;
+  for (let i = 0; i < segments; i++) {
+    const [p0, p1, p2, p3] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+    for (let k = 0; k < steps; k++) {
+      const t = k / steps;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      const f = (a: number, b: number, c: number, d: number) => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
+      out.push({ x: f(p0.x, p1.x, p2.x, p3.x), y: f(p0.y, p1.y, p2.y, p3.y) });
+    }
+  }
+  if (!closed) out.push(pts[n - 1]!);
+  return out;
+}
+
+/** An arc of a circle (degrees, y down so 270 is the top), open. */
+function arc(cx: number, cy: number, r: number, fromDeg: number, toDeg: number): Point[] {
+  const steps = Math.max(8, Math.ceil(Math.abs(toDeg - fromDeg) / 4));
+  return Array.from({ length: steps + 1 }, (_, i) => {
+    const a = ((fromDeg + ((toDeg - fromDeg) * i) / steps) * Math.PI) / 180;
+    return { x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) };
+  });
+}
+
+/** How much of the size each motif gets (default 1): a ring with a dot is smaller than a paisley beside it. */
+export const MOTIF_SIZE_SCALE: Partial<Record<MotifId, number>> = { ringdot: 0.4, sunburst: 0.6 };
+
+function zodiacParts(): Partial<Record<MotifId, Part[]>> {
+  const L = (...pts: Array<[number, number]>) => line(pts.map(([x, y]) => ({ x, y })));
+  const O = (pts: Point[]) => open(pts);
+  const mirrorX = (pts: Point[]) => pts.map((p) => ({ x: -p.x, y: p.y }));
+  return {
+    aries: [O(arc(-0.27, -0.15, 0.27, 0, -230)), O(mirrorX(arc(-0.27, -0.15, 0.27, 0, -230))), L([0, -0.15], [0, 0.5])],
+    taurus: [O(arc(0, -0.2, 0.4, 180, 360)), smooth(arc(0, 0.2, 0.3, 0, 360).slice(0, -1))],
+    gemini: [L([-0.36, -0.38], [0.36, -0.38]), L([-0.36, 0.38], [0.36, 0.38]), L([-0.14, -0.38], [-0.14, 0.38]), L([0.14, -0.38], [0.14, 0.38])],
+    cancer: [O(arc(0, 0, 0.44, 200, 345)), smooth(arc(-0.27, -0.12, 0.11, 0, 360).slice(0, -1)), O(arc(0, 0, 0.44, 20, 165)), smooth(arc(0.27, 0.12, 0.11, 0, 360).slice(0, -1))],
+    leo: [smooth(arc(-0.28, 0.2, 0.13, 0, 360).slice(0, -1)), O(spline([[-0.2, 0.1], [-0.1, -0.2], [0.02, -0.4], [0.2, -0.46], [0.34, -0.32], [0.36, -0.1], [0.27, 0.15], [0.2, 0.34], [0.26, 0.48], [0.4, 0.5]], false))],
+    virgo: [
+      O(spline([[-0.48, -0.3], [-0.4, -0.4], [-0.3, -0.3], [-0.3, 0.38]], false)),
+      O(spline([[-0.3, -0.3], [-0.2, -0.4], [-0.1, -0.3], [-0.1, 0.38]], false)),
+      O(spline([[-0.1, -0.3], [0, -0.4], [0.1, -0.3], [0.1, 0.1], [0.18, 0.3], [0.32, 0.3], [0.42, 0.14], [0.34, -0.02], [0.2, 0.06], [0.14, 0.22]], false)),
+    ],
+    libra: [L([-0.5, 0.38], [0.5, 0.38]), O([{ x: -0.5, y: 0.17 }, ...arc(0, 0.08, 0.26, 150, 390), { x: 0.5, y: 0.17 }])],
+    scorpio: [
+      O(spline([[-0.48, -0.3], [-0.4, -0.4], [-0.3, -0.3], [-0.3, 0.38]], false)),
+      O(spline([[-0.3, -0.3], [-0.2, -0.4], [-0.1, -0.3], [-0.1, 0.38]], false)),
+      O(spline([[-0.1, -0.3], [0, -0.4], [0.1, -0.3], [0.1, 0.3], [0.2, 0.42], [0.36, 0.34]], false)),
+      L([0.36, 0.34], [0.26, 0.22]), L([0.36, 0.34], [0.24, 0.44]), L([0.1, 0.3], [0.1, 0.3]),
+    ],
+    sagittarius: [L([-0.45, 0.45], [0.45, -0.45]), L([0.45, -0.45], [0.45, -0.1]), L([0.45, -0.45], [0.1, -0.45]), L([-0.35, -0.15], [0.15, 0.35])],
+    capricorn: [
+      O(spline([[-0.48, -0.3], [-0.4, -0.42], [-0.3, -0.32], [-0.28, 0.05], [-0.2, 0.3], [-0.1, 0.1], [-0.02, -0.25], [0.04, -0.05], [0.05, 0.2]], false)),
+      O(arc(0.27, 0.2, 0.22, 180, 540)),
+    ],
+    aquarius: [
+      L([-0.5, -0.12], [-0.25, -0.34], [0, -0.12], [0.25, -0.34], [0.5, -0.12]),
+      L([-0.5, 0.34], [-0.25, 0.12], [0, 0.34], [0.25, 0.12], [0.5, 0.34]),
+    ],
+    pisces: [O(arc(0.3, 0, 0.55, 145, 215)), O(mirrorX(arc(0.3, 0, 0.55, 145, 215))), L([-0.36, 0], [0.36, 0])],
+  };
 }
 
 /** Half of the classic heart curve, from the cleft at the top down to the point; y runs down. */
@@ -165,6 +236,33 @@ function rawMotifs(): Record<MotifId, Part[]> {
     crown: [corners([{ x: -0.5, y: 0.35 }, { x: -0.5, y: -0.3 }, { x: -0.25, y: 0.02 }, { x: 0, y: -0.45 }, { x: 0.25, y: 0.02 }, { x: 0.5, y: -0.3 }, { x: 0.5, y: 0.35 }])],
     cross: [corners([{ x: -0.12, y: -0.5 }, { x: 0.12, y: -0.5 }, { x: 0.12, y: -0.12 }, { x: 0.5, y: -0.12 }, { x: 0.5, y: 0.12 }, { x: 0.12, y: 0.12 }, { x: 0.12, y: 0.5 }, { x: -0.12, y: 0.5 }, { x: -0.12, y: 0.12 }, { x: -0.5, y: 0.12 }, { x: -0.5, y: -0.12 }, { x: -0.12, y: -0.12 }])],
     drop: dropParts(),
+    paisley: [
+      // The classic teardrop with its tail curling up to the right, with a second outline inside it and a dot in the bulb.
+      smooth(spline([[0.42, -0.48], [0.1, -0.42], [-0.15, -0.25], [-0.32, 0.05], [-0.34, 0.3], [-0.2, 0.46], [0.02, 0.5], [0.22, 0.4], [0.3, 0.2], [0.24, -0.02], [0.14, -0.15], [0.18, -0.3], [0.3, -0.42]], true)),
+      smooth(spline([[-0.05, -0.12], [-0.17, 0.08], [-0.18, 0.28], [-0.06, 0.38], [0.07, 0.31], [0.1, 0.14], [0.03, -0.02]], true)),
+    ],
+    ringdot: [smooth(ellipse(0, 0, 1, 1, 0, 120)), line([{ x: 0, y: 0 }, { x: 0, y: 0 }])],
+    sunburst: [
+      ...Array.from({ length: 8 }, (_, i) => {
+        const a = (i * TAU) / 8;
+        return line([{ x: 0.14 * Math.cos(a), y: 0.14 * Math.sin(a) }, { x: 0.5 * Math.cos(a), y: 0.5 * Math.sin(a) }]);
+      }),
+      line([{ x: 0, y: 0 }, { x: 0, y: 0 }]),
+    ],
+    // A leopard spot: an uneven outline with a second one inside it, so it reads as a ring of two rows.
+    leopard: [
+      smooth(Array.from({ length: 160 }, (_, i) => {
+        const a = (i / 160) * TAU;
+        const r = 1 + 0.18 * Math.cos(2 * a + 0.7) + 0.1 * Math.sin(3 * a + 0.3);
+        return { x: r * Math.cos(a), y: 0.72 * r * Math.sin(a) };
+      })),
+      smooth(Array.from({ length: 120 }, (_, i) => {
+        const a = (i / 120) * TAU;
+        const r = 0.5 + 0.1 * Math.cos(2 * a + 0.7) + 0.06 * Math.sin(3 * a + 0.3);
+        return { x: r * Math.cos(a), y: 0.7 * r * Math.sin(a) };
+      })),
+    ],
+    ...(zodiacParts() as Record<'aries' | 'taurus' | 'gemini' | 'cancer' | 'leo' | 'virgo' | 'libra' | 'scorpio' | 'sagittarius' | 'capricorn' | 'aquarius' | 'pisces', Part[]>),
     scale: [corners([{ x: 0, y: -0.5 }, { x: 0.36, y: -0.06 }, { x: 0, y: 0.5 }, { x: -0.36, y: -0.06 }])],
   };
 }
@@ -184,7 +282,7 @@ function normalise(parts: Part[]): Part[] {
 export const MOTIFS: ReadonlyArray<{ id: MotifId; label: string; parts: Part[] }> = (() => {
   const raw = rawMotifs();
   const labels: Record<MotifId, string> = {
-    heart: 'Heart', star: 'Star', sparkle: 'Sparkle', butterfly: 'Butterfly', flower: 'Flower', moon: 'Moon', bow: 'Bow', bolt: 'Lightning', gem: 'Gem', circle: 'Circle', rosette: 'Leopard spot', clover: 'Clover', crown: 'Crown', cross: 'Cross', drop: 'Drop', blob: 'Spot', scale: 'Scale',
+    heart: 'Heart', star: 'Star', sparkle: 'Sparkle', butterfly: 'Butterfly', flower: 'Flower', moon: 'Moon', bow: 'Bow', bolt: 'Lightning', gem: 'Gem', circle: 'Circle', rosette: 'Leopard spot', paisley: 'Paisley', ringdot: 'Ring', sunburst: 'Sunburst', leopard: 'Leopard ring', aries: 'Aries', taurus: 'Taurus', gemini: 'Gemini', cancer: 'Cancer', leo: 'Leo', virgo: 'Virgo', libra: 'Libra', scorpio: 'Scorpio', sagittarius: 'Sagittarius', capricorn: 'Capricorn', aquarius: 'Aquarius', pisces: 'Pisces', clover: 'Clover', crown: 'Crown', cross: 'Cross', drop: 'Drop', blob: 'Spot', scale: 'Scale',
   };
   return (Object.keys(raw) as MotifId[]).map((id) => ({ id, label: labels[id], parts: normalise(raw[id]) }));
 })();
@@ -315,7 +413,7 @@ export function motifPoints(options: MotifPointsOptions): { points: Point[]; gro
     const key = `${id}:${scale}`;
     let local = cache.get(key);
     if (!local) {
-      local = motifStones(id, size * scale, pitch, minCentre, fill);
+      local = motifStones(id, size * scale * (MOTIF_SIZE_SCALE[id] ?? 1), pitch, minCentre, fill);
       cache.set(key, local);
     }
     const cos = Math.cos(angle);
