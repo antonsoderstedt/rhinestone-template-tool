@@ -26,6 +26,7 @@ import {
 } from '../svgAlphabet/svgAlphabetRegistry';
 import type { SvgAlphabetGlyphLoader } from '../svgAlphabet/svgAlphabetTemplate';
 import { loadRhinestoneFont } from '../rhinestoneFont/rhinestoneFontLoader';
+import { getSupportedRhinestoneFontStoneSizes } from '../rhinestoneFont/rhinestoneFontRegistry';
 import { extractStonesFromGlyph } from '../rhinestoneFont/glyphExtraction';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -270,6 +271,14 @@ export async function createLetterStencilTemplate(
       for (const stone of normalized.stones) allDiameters.push(stone.diameterMm);
     }
   } else {
+    // Say so before asking for a file that does not exist: a font made for SS6 and SS10 has no SS8 file to fetch (it was a 404 in the console).
+    const supportedSizes = getSupportedRhinestoneFontStoneSizes(source.rhinestoneFontId);
+    if (supportedSizes.length > 0 && !supportedSizes.includes(targetStoneSizeId)) {
+      throw new Error(
+        `Rhinestone font ${source.rhinestoneFontId} supports ${supportedSizes.join(', ')}. ` +
+        `Requested: ${targetStoneSizeId}.`,
+      );
+    }
     const loaded = await loadRhinestoneFont(source.rhinestoneFontId, targetStoneSizeId);
     sourceDisplayName = loaded.definition.displayName;
     sourceIdForMetadata = loaded.definition.fontId;

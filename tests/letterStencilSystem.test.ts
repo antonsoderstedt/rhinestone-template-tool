@@ -68,6 +68,26 @@ const shortGlyph = makeCircleSvg([
 ]);
 
 describe('Letter Stencil System', () => {
+  it('says a font has no file for the stone size before asking for one (Blessed has SS6 and SS10 only)', async () => {
+    const fetched: string[] = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      fetched.push(String(input));
+      return new Response('nope', { status: 404 });
+    }) as typeof fetch;
+    try {
+      await expect(createLetterStencilTemplate({
+        text: 'A',
+        source: { type: 'rhinestone-font', rhinestoneFontId: 'blessed-stone' } as never,
+        targetStoneSizeId: 'SS8',
+        targetStoneSizeMm: 2.6,
+      })).rejects.toThrow(/supports SS6, SS10\. Requested: SS8/);
+      expect(fetched).toEqual([]);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+
   it('emits one card per non-space character', async () => {
     const loader = inMemoryLoader({ A: narrowGlyph, B: narrowGlyph, C: narrowGlyph });
     const res = await createLetterStencilTemplate({
