@@ -235,13 +235,14 @@ describe('star signs as double rows and the complete bandana', () => {
       expect(p.y).toBeGreaterThanOrEqual(-1e-6);
       expect(p.y).toBeLessThanOrEqual(300 + 1e-6);
     }
-    // 2 frames + 4 corner sunbursts + 4 sides x (3 paisleys + 2 fillers) + a medallion (sunburst and ring), 4 big paisleys, 4 rings and 4 flowers.
+    // 2 frames + 4 corner sunbursts + 4 sides x (3 paisleys + 2 fillers) + a medallion (sunburst and ring), 4 big paisleys, 4 rings and 4 flowers. The inner frame is stepped in the corners.
     const sizes = new Map<number, number>();
     for (const g of a.groups) sizes.set(g, (sizes.get(g) ?? 0) + 1);
     expect(sizes.size).toBe(2 + 4 + 4 * 5 + 2 + 4 + 4 + 4);
-    // The fillers of the band: the flower, the ring with a dot and the drop are all there, at the size the layout gives them (a paisley is 42.6 mm here).
+    // The fillers of the band: the flower, the ring with a dot and the drop are all there, at the size the layout gives them (here band 57, corner step 17.1, so the paisleys have 300 - 2 x 74.1 = 151.8 mm to share and each is 151.8 / 3.9 = 38.92 mm).
     const counts = new Set(sizes.values());
-    for (const [id, size] of [['flower', 42.6 * 0.42], ['ringdot', 42.6 * 0.55 * 0.4], ['drop', 42.6 * 0.4]] as const) {
+    const paisley = (300 - 2 * (0.19 * 300 + 0.3 * 0.19 * 300)) / 3.9;
+    for (const [id, size] of [['flower', paisley * 0.42], ['ringdot', paisley * 0.55 * 0.4], ['drop', paisley * 0.4]] as const) {
       expect(counts.has(motifStones(id, size, 3.6, 3.2, 'outline').length), id).toBe(true);
     }
   });

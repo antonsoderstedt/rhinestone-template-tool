@@ -54,3 +54,7 @@ Between the paisleys of the band the `bandana` layout now alternates a small flo
 ## Update 2026-12-14: a star sign with its name
 
 When the text is exactly the name of a star sign (outline text) a checkbox, "Put the sign's symbol above the name", puts the sign's symbol, drawn as two rows of stones, centred above the text (`addZodiacSymbolAbove`): the symbol is 45 % of the text width (14 to 40 stone spacings), three spacings above the text, which moves down to make room. Saved in the project as `signSymbolAbove`. Not done for the rhinestone-font and letter-stencil text modes.
+
+## Update 2026-12-14: stepped corners on the bandana
+
+The inner frame of the complete bandana now has a step in each corner (`steppedSquareRows`, step = max(2 rows, 0.3 band)): the line turns in one step and back to the edge, so the corner cell is bigger and the frame looks stair-stepped as on the printed bandanas. The corner sunbursts sit in the bigger cell and the band paisleys start after it (so each is a little smaller, span / 3.9, to keep three to a side). Not done: the second, denser paisley row of the printed field.

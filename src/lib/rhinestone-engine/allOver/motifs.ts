@@ -425,6 +425,35 @@ function squareRows(x0: number, y0: number, side: number, pitch: number, insets:
 }
 
 /**
+ * A square of stones with a step in each corner: at inset `inset` the line stops `step` short of the corner, goes in one step and turns
+ * back to the edge, so the corner cell is bigger than the band and the frame looks stair-stepped as on the printed bandanas.
+ */
+function steppedSquareRows(x0: number, y0: number, side: number, pitch: number, insets: number[], step: number): Point[] {
+  const out: Point[] = [];
+  const cx = x0 + side / 2;
+  const cy = y0 + side / 2;
+  for (const i of insets) {
+    const corner = [{ x: x0 + i, y: y0 + i + step }, { x: x0 + i + step, y: y0 + i + step }, { x: x0 + i + step, y: y0 + i }];
+    const poly: Point[] = [];
+    for (let k = 0; k < 4; k++) {
+      for (const p of corner) {
+        let dx = p.x - cx;
+        let dy = p.y - cy;
+        for (let r = 0; r < k; r++) [dx, dy] = [-dy, dx];
+        poly.push({ x: cx + dx, y: cy + dy });
+      }
+    }
+    for (let a = 0; a < poly.length; a++) {
+      const p = poly[a]!;
+      const q = poly[(a + 1) % poly.length]!;
+      const steps = Math.max(1, Math.floor(Math.hypot(q.x - p.x, q.y - p.y) / pitch));
+      for (let t = 0; t < steps; t++) out.push({ x: p.x + ((q.x - p.x) * t) / steps, y: p.y + ((q.y - p.y) * t) / steps });
+    }
+  }
+  return out;
+}
+
+/**
  * A whole bandana in the biggest square that fits the area: a frame of dotted rows, a band of paisleys turning round the edge with a flower in
  * each corner, and in the field a medallion with four big paisleys turning round it and small rings between them.
  */
@@ -448,7 +477,8 @@ function bandanaPoints(options: MotifPointsOptions): { points: Point[]; groups: 
     group++;
   };
   add(squareRows(x0, y0, u, pitch, [0, row, 2 * row]));
-  add(squareRows(x0, y0, u, pitch, [band - row, band]));
+  const step = Math.max(2 * row, 0.3 * band);
+  add(steppedSquareRows(x0, y0, u, pitch, [band - row, band], step));
   const put = (id: MotifId, x: number, y: number, sizeMm: number, deg: number) => {
     const local = motifStones(id, sizeMm * (MOTIF_SIZE_SCALE[id] ?? 1), pitch, minCentre, fill);
     const a = (deg * Math.PI) / 180;
@@ -456,16 +486,17 @@ function bandanaPoints(options: MotifPointsOptions): { points: Point[]; groups: 
   };
   // The band: paisleys and small rings in turn along each side, every side turned a quarter further so they follow the edge round.
   const mid = (3 * row + band - row) / 2;
-  const span = u - 2 * band;
-  const paisley = Math.min(band - 4 * row, span / 3);
+  const lead = band + step;
+  const span = u - 2 * lead;
+  const paisley = Math.min(band - 4 * row, span / 3.9);
   const count = Math.max(1, Math.floor(span / (paisley * 1.25)));
   for (let side = 0; side < 4; side++) {
     for (let i = 0; i < count; i++) {
-      const t = band + ((i + 0.5) * span) / count;
+      const t = lead + ((i + 0.5) * span) / count;
       const along = [{ x: x0 + t, y: y0 + mid }, { x: x0 + u - mid, y: y0 + t }, { x: x0 + u - t, y: y0 + u - mid }, { x: x0 + mid, y: y0 + u - t }][side]!;
       put('paisley', along.x, along.y, paisley, 90 * side - 20);
       if (i < count - 1) {
-        const tn = band + ((i + 1) * span) / count;
+        const tn = lead + ((i + 1) * span) / count;
         const between = [{ x: x0 + tn, y: y0 + mid }, { x: x0 + u - mid, y: y0 + tn }, { x: x0 + u - tn, y: y0 + u - mid }, { x: x0 + mid, y: y0 + u - tn }][side]!;
         // Small shapes between the paisleys, in turn: a flower, a ring with a dot, a drop turned along the band.
         const kind = (i + side) % 3;
@@ -475,7 +506,7 @@ function bandanaPoints(options: MotifPointsOptions): { points: Point[]; groups: 
       }
     }
   }
-  for (const [kx, ky] of [[0, 0], [1, 0], [1, 1], [0, 1]] as const) put('sunburst', x0 + kx * (u - band) + band / 2, y0 + ky * (u - band) + band / 2, band * 1.1, 0);
+  for (const [kx, ky] of [[0, 0], [1, 0], [1, 1], [0, 1]] as const) put('sunburst', x0 + kx * (u - lead) + lead / 2, y0 + ky * (u - lead) + lead / 2, band * 1.1, 0);
   // The field: a medallion in the middle, four big paisleys turning round it, a ring between each pair.
   const field = u - 2 * band;
   put('sunburst', cx, cy, field * 0.27, 0);
