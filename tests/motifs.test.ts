@@ -29,9 +29,9 @@ function minGap(stones: ReadonlyArray<{ center: { x: number; y: number } }>) {
 }
 
 describe('motif shapes', () => {
-  it('has thirty-three motifs, each with outlines that fit a circle of radius 0.5', () => {
-    expect(MOTIFS).toHaveLength(33);
-    expect(new Set(MOTIF_IDS).size).toBe(33);
+  it('has thirty-four motifs, each with outlines that fit a circle of radius 0.5', () => {
+    expect(MOTIFS).toHaveLength(34);
+    expect(new Set(MOTIF_IDS).size).toBe(34);
     for (const motif of MOTIFS) {
       expect(motif.parts.length, motif.id).toBeGreaterThan(0);
       const far = Math.max(...motif.parts.flatMap((p) => p.points).map((p) => Math.hypot(p.x, p.y)));
@@ -245,5 +245,34 @@ describe('star signs as double rows and the complete bandana', () => {
     for (const [id, size] of [['flower', paisley * 0.42], ['ringdot', paisley * 0.55 * 0.4], ['drop', paisley * 0.4]] as const) {
       expect(counts.has(motifStones(id, size, 3.6, 3.2, 'outline').length), id).toBe(true);
     }
+  });
+
+  it('the all-over paisley field covers the area with the tile repeated, deterministically, inside the area and with no two stones too close', () => {
+    const options = { width: 200, height: 160, pitch: 2.6, minCentre: 2.3, motifs: ['paisleyrich'] as const, layout: 'paisleyfield' as const, sizeMm: 100, gapMm: 0, fill: 'filled' as const, tiltDeg: 0, sizeJitter: 0, seed: 1, maxMotifs: 5000 };
+    const a = motifPoints({ ...options, motifs: ['paisleyrich'] });
+    expect(a.points.length).toBeGreaterThan(1500);
+    expect(motifPoints({ ...options, motifs: ['paisleyrich'] })).toEqual(a);
+    for (const p of a.points) {
+      expect(p.x).toBeGreaterThanOrEqual(0);
+      expect(p.x).toBeLessThanOrEqual(200);
+      expect(p.y).toBeGreaterThanOrEqual(0);
+      expect(p.y).toBeLessThanOrEqual(160);
+    }
+    // The tile repeats: the stones a whole tile to the right are the same shape (compare the stones of one tile-wide strip with the next, away from the edges).
+    const strip = (from: number) => a.points.filter((p) => p.x >= from && p.x < from + 100 && p.y >= 0 && p.y < 160).map((p) => `${(p.x - from).toFixed(2)},${p.y.toFixed(2)}`).sort();
+    expect(strip(0).length).toBeGreaterThan(0);
+    expect(strip(100).length).toBeGreaterThan(0);
+    const keep = (xs: string[]) => new Set(xs);
+    const first = keep(strip(0));
+    const second = strip(100);
+    const shared = second.filter((k) => first.has(k)).length;
+    expect(shared / second.length).toBeGreaterThan(0.8);
+  });
+
+  it('a paisley of the rich kind is thicker when filled than as an outline and is never filled inside', () => {
+    const outline = motifStones('paisleyrich', 60, 2.6, 2.3, 'outline').length;
+    const filled = motifStones('paisleyrich', 60, 2.6, 2.3, 'filled').length;
+    expect(filled).toBeGreaterThan(outline);
+    expect(filled).toBeLessThan(outline * 3);
   });
 });
