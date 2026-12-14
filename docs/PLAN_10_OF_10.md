@@ -228,3 +228,4 @@ Add one line per finished item: `YYYY-MM-DD  item  PR #  what was verified (brow
 - 2026-12-14: Bandana: stepped corners on the inner frame (the corner cell grows, sunburst and paisley band follow); test updated; rendered and checked.
 - 2026-12-14: Bandana paisley field rebuilt after the SS6 38 cm printed template: new motif `paisleyrich` and layout `paisleyfield` (one tile of five paisleys and nine rings repeated over the area); tests; rendered and compared by eye.
 - 2026-12-14: Paisley field: shapes no longer overlap (tile tuned by measuring, test keeps at least two spacings between shapes).
+- 2026-12-14: Font library folders: RHINESTONE_FONT_LIBRARY_DIR can list several folders (':' between them), for a library split over more than one place; test added.
