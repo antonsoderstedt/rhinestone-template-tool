@@ -1032,3 +1032,7 @@ The motif list has 33 shapes: the twelve star signs (open strokes), paisley, rin
 ### Star sign with its name (2026-12-14)
 
 `addZodiacSymbolAbove(template, sign)` adds the sign's `filled` (two-row) motif centred above a text template's stones, at the text's stone size, with a spacing of max(minimum centre distance, 1.4 holes); the text stones move down by the symbol height plus three spacings. `zodiacSignOfText` recognises a text that is one sign's name. Deterministic.
+
+### Bandana: stepped inner-frame corners (2026-12-14)
+
+The two inner frame rows are drawn by `steppedSquareRows`: each corner has one step of max(2 rows, 0.3 band) mm. The band paisleys span `u - 2 (band + step)` and are `min(band - 4 rows, span / 3.9)`. Still deterministic; no two stones closer than the minimum centre distance.
