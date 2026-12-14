@@ -230,3 +230,4 @@ Add one line per finished item: `YYYY-MM-DD  item  PR #  what was verified (brow
 - 2026-12-14: Paisley field: shapes no longer overlap (tile tuned by measuring, test keeps at least two spacings between shapes).
 - 2026-12-14: Font library folders: RHINESTONE_FONT_LIBRARY_DIR can list several folders (':' between them), for a library split over more than one place; test added.
 - 2026-12-15: Stencils: new control "Space between the stones" (1–3×, default 1): the stones of every letter move further apart while keeping their size, cards grow with them; saved in the project (optional field, older projects = 1); test added.
+- 2026-12-15: The same "Space between the stones" control in the Rhinestone Font mode (stone fonts in the Text tool); test added.

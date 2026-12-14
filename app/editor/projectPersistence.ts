@@ -239,6 +239,7 @@ export function buildGeneratorStateFromEditorState(state: EditorState): Generato
         targetStoneSizeMm: calibration.diameterMm,
         letterSpacingMm: typeof state.rhinestoneFontTool.letterSpacingMm === 'number' ? state.rhinestoneFontTool.letterSpacingMm : 0,
         lineSpacingMm: typeof state.rhinestoneFontTool.lineSpacingMm === 'number' ? state.rhinestoneFontTool.lineSpacingMm : 0,
+        stoneSpacingFactor: state.rhinestoneFontTool.stoneSpacingFactor,
         presentationMode: state.rhinestoneFontTool.presentationMode,
         includeGuideBox: state.includeGuideBox,
         includeLabels: state.includeLabels,

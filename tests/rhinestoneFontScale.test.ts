@@ -70,6 +70,16 @@ describe('rhinestone font scale', () => {
     expect(gapsOf(ss10)[0]! / gapsOf(ss6)[0]!).toBeCloseTo(3.429 / 2.54, 3);
   });
 
+  it('stoneSpacingFactor spreads the stones but keeps their size, and is held to 1–3', () => {
+    const font = fontWithStones(10000, 220, 250);
+    const base = layoutRhinestoneFontText({ ...options, font, targetStoneSizeMm: 3.429 });
+    const wide = layoutRhinestoneFontText({ ...options, font, targetStoneSizeMm: 3.429, stoneSpacingFactor: 1.5 });
+    expect(wide.stones.every((stone) => stone.diameterMm === 3.429)).toBe(true);
+    expect(gapsOf(wide)[0]! / gapsOf(base)[0]!).toBeCloseTo(1.5, 3);
+    expect(gapsOf(layoutRhinestoneFontText({ ...options, font, targetStoneSizeMm: 3.429, stoneSpacingFactor: 0.4 }))[0]!).toBeCloseTo(gapsOf(base)[0]!, 6);
+    expect(gapsOf(layoutRhinestoneFontText({ ...options, font, targetStoneSizeMm: 3.429, stoneSpacingFactor: 9 }))[0]!).toBeCloseTo(gapsOf(base)[0]! * 3, 3);
+  });
+
   it('is deterministic', () => {
     const font = fontWithStones(10000, 220, 250);
     expect(layoutRhinestoneFontText({ ...options, font, targetStoneSizeMm: 3.429 })).toEqual(layoutRhinestoneFontText({ ...options, font, targetStoneSizeMm: 3.429 }));

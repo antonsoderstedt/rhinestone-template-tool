@@ -159,6 +159,7 @@ export const DEFAULT_RHINESTONE_FONT_TOOL_STATE: RhinestoneFontToolState = {
   stoneSize: 'SS10',
   letterSpacingMm: 1,
   lineSpacingMm: 0,
+  stoneSpacingFactor: 1,
   presentationMode: 'stones',
   unsupportedCharacters: [],
   warnings: [],

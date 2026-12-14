@@ -18,6 +18,8 @@ export interface CreateRhinestoneFontTemplateOptions {
   targetStoneSizeMm: number;
   letterSpacingMm: number;
   lineSpacingMm: number;
+  /** 1 = as the font is drawn; larger puts the stones further apart. Optional, default 1. */
+  stoneSpacingFactor?: number;
 }
 
 export interface RhinestoneFontTemplateResult {
@@ -49,6 +51,7 @@ export async function createRhinestoneFontTemplate(
     targetStoneSizeId,
     letterSpacingMm,
     lineSpacingMm,
+    stoneSpacingFactor: options.stoneSpacingFactor,
   });
 
   // Convert to stones

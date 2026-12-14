@@ -166,6 +166,8 @@ export interface RhinestoneFontToolState {
   stoneSize: StoneSizeId;
   letterSpacingMm: number | '';
   lineSpacingMm: number | '';
+  /** 1 = the font's own spacing between the stones, larger = further apart. */
+  stoneSpacingFactor: number;
   presentationMode: RhinestoneFontPresentationMode;
   unsupportedCharacters: string[];
   warnings: string[];

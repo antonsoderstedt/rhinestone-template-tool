@@ -139,6 +139,22 @@ export function RhinestoneFontToolProperties({ state, dispatch, outlineFontStatu
         step={0.5}
       />
 
+      <NumericInput
+        label={t('Space between the stones')}
+        value={rhinestoneFontTool.stoneSpacingFactor}
+        onChange={(value) => dispatch({
+          type: 'UPDATE_RHINESTONE_FONT_TOOL',
+          updates: { stoneSpacingFactor: typeof value === 'number' ? Math.min(Math.max(value, 1), 3) : 1 },
+        })}
+        unit="×"
+        min={1}
+        max={3}
+        step={0.1}
+      />
+      <span className="-mt-2 text-xs text-ink-muted">
+        {t('1 = as the font is drawn. Higher puts the stones further apart; the stones keep their size and the letters get bigger.')}
+      </span>
+
       {rhinestoneFontTool.unsupportedCharacters.length > 0 && (
         <div role="alert" className="rounded-xl border border-warning-500/30 bg-warning-50 px-3 py-3 text-xs text-warning-600">
           Unsupported characters: {rhinestoneFontTool.unsupportedCharacters.join(', ')}.

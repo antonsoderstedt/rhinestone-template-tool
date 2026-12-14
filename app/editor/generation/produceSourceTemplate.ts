@@ -190,6 +190,7 @@ export async function produceSourceTemplate(input: ProduceSourceTemplateInput): 
           targetStoneSizeMm: targetDiameterMm,
           letterSpacingMm: typeof state.rhinestoneFontTool.letterSpacingMm === 'number' ? state.rhinestoneFontTool.letterSpacingMm : defaultLetterSpacingMm,
           lineSpacingMm: typeof state.rhinestoneFontTool.lineSpacingMm === 'number' ? state.rhinestoneFontTool.lineSpacingMm : defaultLineSpacingMm,
+          stoneSpacingFactor: state.rhinestoneFontTool.stoneSpacingFactor,
         });
         if (requestId !== currentRequestId()) return SKIP_GENERATION;
         template = result.template;
