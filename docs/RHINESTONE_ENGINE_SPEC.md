@@ -1036,3 +1036,7 @@ The motif list has 33 shapes: the twelve star signs (open strokes), paisley, rin
 ### Bandana: stepped inner-frame corners (2026-12-14)
 
 The two inner frame rows are drawn by `steppedSquareRows`: each corner has one step of max(2 rows, 0.3 band) mm. The band paisleys span `u - 2 (band + step)` and are `min(band - 4 rows, span / 3.9)`. Still deterministic; no two stones closer than the minimum centre distance.
+
+### All-over bandana paisley (2026-12-14)
+
+Layout `paisleyfield`: the tile `PAISLEY_TILE` (794 units wide; paisleys `paisleyrich` at five positions and rotations, rings at nine) is repeated from the top left over the area, with one extra tile of margin, and only stones inside the area are kept. Tile width = max(`sizeMm`, 12 spacings). `paisleyrich`: an outer line offset 0.13 of the motif size from the body (one row), the body and an inner teardrop as strokes (two rows when `filled`). Deterministic; no two stones closer than the minimum centre distance.

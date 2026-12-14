@@ -12,9 +12,9 @@ import { generateFillPointsForClosedPolyline } from '../fill/polygonFill';
 import { enforceMinDistance, enforceMinDistanceIndexed, scatterPoints, seededRandom, type Point } from './allOverShapes';
 
 export type MotifId = 'heart' | 'star' | 'sparkle' | 'butterfly' | 'flower' | 'moon' | 'bow' | 'bolt' | 'gem' | 'circle' | 'rosette' | 'blob' | 'scale' | 'clover' | 'crown' | 'cross' | 'drop'
-  | 'paisley' | 'ringdot' | 'sunburst' | 'leopard'
+  | 'paisley' | 'paisleyrich' | 'ringdot' | 'sunburst' | 'leopard'
   | 'aries' | 'taurus' | 'gemini' | 'cancer' | 'leo' | 'virgo' | 'libra' | 'scorpio' | 'sagittarius' | 'capricorn' | 'aquarius' | 'pisces';
-export type MotifLayout = 'grid' | 'offset' | 'scatter' | 'bandana';
+export type MotifLayout = 'grid' | 'offset' | 'scatter' | 'bandana' | 'paisleyfield';
 export type MotifFill = 'outline' | 'filled';
 
 interface Part {
@@ -26,6 +26,8 @@ interface Part {
   fillOnly?: boolean;
   /** A stroke drawn with one row of stones, or with two side by side when the motif is `filled` (the star signs). */
   stroke?: boolean;
+  /** A closed outline that is always one row of stones and never filled inside, even when the motif is `filled`. */
+  single?: boolean;
 }
 
 const TAU = Math.PI * 2;
@@ -116,6 +118,20 @@ function arc(cx: number, cy: number, r: number, fromDeg: number, toDeg: number):
 
 /** How much of the size each motif gets (default 1): a ring with a dot is smaller than a paisley beside it. */
 export const MOTIF_SIZE_SCALE: Partial<Record<MotifId, number>> = { ringdot: 0.4, sunburst: 0.6 };
+
+/** The paisley of a printed bandana: a thin outer line, the body drawn two rows thick, and a thick teardrop inside it. */
+function paisleyRichParts(): Part[] {
+  const body = spline([[0.42, -0.48], [0.1, -0.42], [-0.15, -0.25], [-0.32, 0.05], [-0.34, 0.3], [-0.2, 0.46], [0.02, 0.5], [0.22, 0.4], [0.3, 0.2], [0.24, -0.02], [0.14, -0.15], [0.18, -0.3], [0.3, -0.42]], true);
+  const inner = spline([[-0.05, -0.12], [-0.17, 0.08], [-0.18, 0.28], [-0.06, 0.38], [0.07, 0.31], [0.1, 0.14], [0.03, -0.02]], true);
+  // Which way is out depends on the way round the outline runs.
+  const area = body.reduce((sum, p, i) => sum + p.x * body[(i + 1) % body.length]!.y - body[(i + 1) % body.length]!.x * p.y, 0);
+  const outer = offsetPolyline(body, true, area > 0 ? -0.13 : 0.13);
+  return [
+    { ...smooth(outer), single: true },
+    { ...smooth(body), stroke: true },
+    { ...smooth(inner), stroke: true },
+  ];
+}
 
 function zodiacParts(): Partial<Record<MotifId, Part[]>> {
   const L = (...pts: Array<[number, number]>) => line(pts.map(([x, y]) => ({ x, y })));
@@ -270,7 +286,8 @@ function rawMotifs(): Record<MotifId, Part[]> {
       smooth(spline([[0.42, -0.48], [0.1, -0.42], [-0.15, -0.25], [-0.32, 0.05], [-0.34, 0.3], [-0.2, 0.46], [0.02, 0.5], [0.22, 0.4], [0.3, 0.2], [0.24, -0.02], [0.14, -0.15], [0.18, -0.3], [0.3, -0.42]], true)),
       smooth(spline([[-0.05, -0.12], [-0.17, 0.08], [-0.18, 0.28], [-0.06, 0.38], [0.07, 0.31], [0.1, 0.14], [0.03, -0.02]], true)),
     ],
-    ringdot: [smooth(ellipse(0, 0, 1, 1, 0, 120)), line([{ x: 0, y: 0 }, { x: 0, y: 0 }])],
+    paisleyrich: paisleyRichParts(),
+    ringdot: [{ ...smooth(ellipse(0, 0, 1, 1, 0, 120)), single: true }, line([{ x: 0, y: 0 }, { x: 0, y: 0 }])],
     sunburst: [
       ...Array.from({ length: 8 }, (_, i) => {
         const a = (i * TAU) / 8;
@@ -311,7 +328,7 @@ function normalise(parts: Part[]): Part[] {
 export const MOTIFS: ReadonlyArray<{ id: MotifId; label: string; parts: Part[] }> = (() => {
   const raw = rawMotifs();
   const labels: Record<MotifId, string> = {
-    heart: 'Heart', star: 'Star', sparkle: 'Sparkle', butterfly: 'Butterfly', flower: 'Flower', moon: 'Moon', bow: 'Bow', bolt: 'Lightning', gem: 'Gem', circle: 'Circle', rosette: 'Leopard spot', paisley: 'Paisley', ringdot: 'Ring', sunburst: 'Sunburst', leopard: 'Leopard ring', aries: 'Aries', taurus: 'Taurus', gemini: 'Gemini', cancer: 'Cancer', leo: 'Leo', virgo: 'Virgo', libra: 'Libra', scorpio: 'Scorpio', sagittarius: 'Sagittarius', capricorn: 'Capricorn', aquarius: 'Aquarius', pisces: 'Pisces', clover: 'Clover', crown: 'Crown', cross: 'Cross', drop: 'Drop', blob: 'Spot', scale: 'Scale',
+    heart: 'Heart', star: 'Star', sparkle: 'Sparkle', butterfly: 'Butterfly', flower: 'Flower', moon: 'Moon', bow: 'Bow', bolt: 'Lightning', gem: 'Gem', circle: 'Circle', rosette: 'Leopard spot', paisley: 'Paisley', paisleyrich: 'Bandana paisley', ringdot: 'Ring', sunburst: 'Sunburst', leopard: 'Leopard ring', aries: 'Aries', taurus: 'Taurus', gemini: 'Gemini', cancer: 'Cancer', leo: 'Leo', virgo: 'Virgo', libra: 'Libra', scorpio: 'Scorpio', sagittarius: 'Sagittarius', capricorn: 'Capricorn', aquarius: 'Aquarius', pisces: 'Pisces', clover: 'Clover', crown: 'Crown', cross: 'Cross', drop: 'Drop', blob: 'Spot', scale: 'Scale',
   };
   return (Object.keys(raw) as MotifId[]).map((id) => ({ id, label: labels[id], parts: normalise(raw[id]) }));
 })();
@@ -374,7 +391,7 @@ export function motifStones(id: MotifId, size: number, pitch: number, minCentre:
       continue;
     }
     if (!part.fillOnly) points.push(...sampleOutline(part, size, pitch));
-    if (fill === 'filled' && part.closed && !part.stroke) {
+    if (fill === 'filled' && part.closed && !part.stroke && !part.single) {
       const scaled = part.points.map((p) => ({ x: p.x * size, y: p.y * size }));
       points.push(...generateFillPointsForClosedPolyline({ points: scaled, closed: true }, { spacingMm: pitch, pattern: 'offset-grid', insetMm: pitch * 0.8 }));
     }
@@ -520,10 +537,69 @@ function bandanaPoints(options: MotifPointsOptions): { points: Point[]; groups: 
   return { points: kept.map((i) => points[i]!), groups: kept.map((i) => groups[i]!) };
 }
 
+/**
+ * The all-over paisley of a printed bandana: one tile of paisleys turned every way and rings of three sizes between them, repeated over the area
+ * (the tile is `sizeMm` wide, positions measured off the printed one). Shapes at the edge are cut by it, as on the print.
+ */
+const PAISLEY_TILE: ReadonlyArray<{ id: MotifId; x: number; y: number; size: number; deg: number }> = [
+  { id: 'paisleyrich', x: 190, y: 230, size: 421, deg: -10 },
+  { id: 'paisleyrich', x: 470, y: 170, size: 296, deg: 190 },
+  { id: 'paisleyrich', x: 300, y: 650, size: 421, deg: -75 },
+  { id: 'paisleyrich', x: 740, y: 690, size: 394, deg: 170 },
+  { id: 'paisleyrich', x: 610, y: 430, size: 296, deg: 95 },
+  ...([[330, 165, 64], [600, 255, 72], [740, 300, 80], [365, 410, 104], [45, 490, 70], [225, 500, 64], [570, 600, 76], [540, 735, 64], [155, 795, 60]] as const)
+    .map(([x, y, size]) => ({ id: 'ringdot' as MotifId, x, y, size, deg: 0 })),
+];
+const PAISLEY_TILE_SIZE = 794;
+
+function paisleyFieldPoints(options: MotifPointsOptions): { points: Point[]; groups: number[] } {
+  const { width, height, pitch, minCentre, fill } = options;
+  const tile = Math.max(options.sizeMm, pitch * 12);
+  const k = tile / PAISLEY_TILE_SIZE;
+  const cols = Math.ceil(width / tile) + 1;
+  const rows = Math.ceil(height / tile) + 1;
+  if (cols * rows * PAISLEY_TILE.length > options.maxMotifs * 4) {
+    throw new Error(`This area would need about ${cols * rows * PAISLEY_TILE.length} motifs. Make the area smaller or the pattern bigger.`);
+  }
+  const points: Point[] = [];
+  const groups: number[] = [];
+  let group = 0;
+  const cache = new Map<string, Point[]>();
+  for (let r = -1; r < rows; r++) {
+    for (let c = -1; c < cols; c++) {
+      for (const m of PAISLEY_TILE) {
+        const size = m.size * k;
+        const key = `${m.id}:${size.toFixed(4)}`;
+        let local = cache.get(key);
+        if (!local) {
+          local = motifStones(m.id, size, pitch, minCentre, fill);
+          cache.set(key, local);
+        }
+        const a = (m.deg * Math.PI) / 180;
+        const ox = (c * PAISLEY_TILE_SIZE + m.x) * k;
+        const oy = (r * PAISLEY_TILE_SIZE + m.y) * k;
+        let any = false;
+        for (const p of local) {
+          const x = ox + p.x * Math.cos(a) - p.y * Math.sin(a);
+          const y = oy + p.x * Math.sin(a) + p.y * Math.cos(a);
+          if (x < 0 || x > width || y < 0 || y > height) continue;
+          points.push({ x, y });
+          groups.push(group);
+          any = true;
+        }
+        if (any) group++;
+      }
+    }
+  }
+  const kept = enforceMinDistanceIndexed(points, minCentre);
+  return { points: kept.map((i) => points[i]!), groups: kept.map((i) => groups[i]!) };
+}
+
 /** Copies of the chosen motifs over the area. Returns the stones and, for each, which copy it belongs to. */
 export function motifPoints(options: MotifPointsOptions): { points: Point[]; groups: number[] } {
   const { width, height, pitch, minCentre, layout, fill } = options;
   if (layout === 'bandana') return bandanaPoints(options);
+  if (layout === 'paisleyfield') return paisleyFieldPoints(options);
   const motifs = options.motifs.length > 0 ? options.motifs : (['heart'] as MotifId[]);
   const jitter = Math.min(0.5, Math.max(0, options.sizeJitter));
   const tilt = Math.min(180, Math.max(0, options.tiltDeg));
