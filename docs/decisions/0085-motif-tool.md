@@ -50,3 +50,7 @@ Shapes only: the engine algorithm is unchanged (still pure, deterministic, minim
 ## Update 2026-12-14: the bandana gets drops and flowers
 
 Between the paisleys of the band the `bandana` layout now alternates a small flower, a ring with a dot and a drop turned along the band, and the field has a small flower on each of the four lines between the big paisleys. Not done: the stepped corners of the inner frame and the double row of paisleys of the Etsy field.
+
+## Update 2026-12-14: a star sign with its name
+
+When the text is exactly the name of a star sign (outline text) a checkbox, "Put the sign's symbol above the name", puts the sign's symbol, drawn as two rows of stones, centred above the text (`addZodiacSymbolAbove`): the symbol is 45 % of the text width (14 to 40 stone spacings), three spacings above the text, which moves down to make room. Saved in the project as `signSymbolAbove`. Not done for the rhinestone-font and letter-stencil text modes.

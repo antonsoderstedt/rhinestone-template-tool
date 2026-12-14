@@ -1,7 +1,7 @@
 'use client';
 
 import { useFontCatalogRevision } from '@/app/lib/useFontCatalog';
-import { getOutlineFontDefinition, getSupportedTextCoverageModes } from '@/src/lib/rhinestone-engine/index';
+import { getOutlineFontDefinition, getSupportedTextCoverageModes, zodiacSignOfText } from '@/src/lib/rhinestone-engine/index';
 import StoneProfileControl from '../controls/StoneProfileControl';
 import EdgeStoneSizeControl from '../controls/EdgeStoneSizeControl';
 import DensityControl from '../controls/DensityControl';
@@ -97,6 +97,17 @@ export function TextToolProperties({ state, dispatch, outlineFontStatus }: ToolP
           </button>
         ))}
       </div>
+
+      {zodiacSignOfText(textTool.text) && textTool.mode === 'outline' && (
+        <label className="flex items-center gap-2 text-xs text-[var(--studio-ink-secondary)]" data-testid="sign-symbol-above">
+          <input
+            type="checkbox"
+            checked={textTool.signSymbolAbove === true}
+            onChange={(event) => dispatch({ type: 'UPDATE_TEXT_TOOL', updates: { signSymbolAbove: event.target.checked } })}
+          />
+          {t('Put the sign’s symbol above the name')}
+        </label>
+      )}
 
       <TextStyleGallery state={state} dispatch={dispatch} />
       {textTool.mode === 'outline' && outlineFontStatus && outlineFontStatus.fontId === textTool.fontId && outlineFontStatus.status === 'loading' && (

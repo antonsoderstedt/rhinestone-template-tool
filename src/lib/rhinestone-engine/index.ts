@@ -453,6 +453,7 @@ export { MOTIFS, MOTIF_IDS, motifStones } from './allOver/motifs';
 export type { MotifId, MotifLayout, MotifFill } from './allOver/motifs';
 export { resolveAllOverSpacing, applyAccents } from './allOver/allOverTemplate';
 export { PATTERN_PRESETS, PATTERN_CATEGORIES, PATTERN_DENSITIES, PATTERN_DENSITY_FACTORS, PATTERN_SHEETS, accentSizeFor, resolvePatternPreset } from './allOver/patternLibrary';
+export { ZODIAC_SIGN_IDS, addZodiacSymbolAbove, zodiacSignOfText } from './allOver/zodiacSign';
 export { PATTERN_PACK_SIZES, buildPatternPack } from './allOver/patternPack';
 export type { PatternPackEntry, PatternPackRequest } from './allOver/patternPack';
 export type { PatternPreset, PatternCategory, PatternDensity, ResolvedPatternPreset } from './allOver/patternLibrary';

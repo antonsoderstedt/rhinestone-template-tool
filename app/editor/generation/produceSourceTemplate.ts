@@ -1,6 +1,6 @@
 import { type EditorAction } from '../EditorState';
 import type { EditorState } from '../EditorState';
-import { createStoneGridTemplate, createAllOverTemplate, areaZoneShape, fillZone, createOutlineTextTemplateAsync, createDotMatrixTextTemplate, LEGACY_OUTLINE_FONT_ID, createRhinestoneFontTemplate, createSvgAlphabetTemplate, createLetterStencilTemplate, defaultSvgAlphabetGlyphLoader, createImportedTemplate, TRW_STONE_SIZE_CALIBRATION } from '@/src/lib/rhinestone-engine/index';
+import { createStoneGridTemplate, createAllOverTemplate, areaZoneShape, fillZone, createOutlineTextTemplateAsync, createDotMatrixTextTemplate, LEGACY_OUTLINE_FONT_ID, createRhinestoneFontTemplate, addZodiacSymbolAbove, zodiacSignOfText, createSvgAlphabetTemplate, createLetterStencilTemplate, defaultSvgAlphabetGlyphLoader, createImportedTemplate, TRW_STONE_SIZE_CALIBRATION } from '@/src/lib/rhinestone-engine/index';
 import type { RhinestoneTemplate } from '@/src/lib/rhinestone-engine/index';
 import { generateRasterArtwork, type ArtworkInfo } from '../artworkGeneration';
 import { generateSvgArtworkAsync } from '../artworkWorkerClient';
@@ -120,6 +120,8 @@ export async function produceSourceTemplate(input: ProduceSourceTemplateInput): 
           });
           if (requestId !== currentRequestId()) return SKIP_GENERATION;
           setOutlineFontStatus(replaceOutlineFontStatus({ status: 'idle', message: null, fontId: generationTextTool.fontId }));
+          const sign = generationTextTool.signSymbolAbove ? zodiacSignOfText(generationTextTool.text) : null;
+          if (template && sign) template = addZodiacSymbolAbove(template, sign);
 
           // Legacy vector font only: characters with no real glyph
           // silently fell back to '?' — surface that instead of
