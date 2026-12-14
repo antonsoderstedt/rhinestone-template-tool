@@ -227,3 +227,4 @@ Add one line per finished item: `YYYY-MM-DD  item  PR #  what was verified (brow
 - 2026-12-14: Star sign with its name: in the Text tool, when the text is a sign's name a checkbox puts the sign's symbol (two rows of stones) above it (`addZodiacSymbolAbove`, saved as `signSymbolAbove`); unit tests; checked in the running app (ARIES: 205 stones, 292 with the symbol).
 - 2026-12-14: Bandana: stepped corners on the inner frame (the corner cell grows, sunburst and paisley band follow); test updated; rendered and checked.
 - 2026-12-14: Bandana paisley field rebuilt after the SS6 38 cm printed template: new motif `paisleyrich` and layout `paisleyfield` (one tile of five paisleys and nine rings repeated over the area); tests; rendered and compared by eye.
+- 2026-12-14: Paisley field: shapes no longer overlap (tile tuned by measuring, test keeps at least two spacings between shapes).
