@@ -194,6 +194,8 @@ export interface LetterStencilToolState {
   cardPaddingMm: number | '';
   cardCornerRadiusMm: number | '';
   minCardWidthMm: number | '';
+  /** 1 = the font's own spacing between the stones, larger = further apart. */
+  stoneSpacingFactor: number;
   layoutMode: LetterStencilLayoutMode;
   cutSheetGapMm: number | '';
   unsupportedCharacters: string[];

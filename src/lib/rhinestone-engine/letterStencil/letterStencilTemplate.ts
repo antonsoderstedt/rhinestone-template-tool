@@ -65,6 +65,13 @@ export interface CreateLetterStencilOptions {
   /** Minimum card width so single-stroke letters (I, 1) don't collapse (mm). Default 12. */
   minCardWidthMm?: number;
 
+  /**
+   * Spreads the stones of every letter apart (or leaves them as drawn): 1 keeps the font's own spacing, 1.5 puts
+   * the stones one and a half times as far from each other. The stones keep their size, so the letters get bigger
+   * and the gaps between the stones wider. Never below 1 (that would make stones overlap). Default 1.
+   */
+  stoneSpacingFactor?: number;
+
   /** How cards are arranged on the sheet. Default 'cut-sheet'. */
   layoutMode?: StencilLayoutMode;
   /** For 'cut-sheet' mode: gap between adjacent cards (mm). Default 3. */
@@ -204,6 +211,25 @@ function scaleGlyph(g: RawGlyph, scale: number): RawGlyph {
   };
 }
 
+/** Moves the stones of a glyph `factor` times as far from each other; the stones keep their size. */
+function spreadGlyph(g: RawGlyph, factor: number, stoneRadiusMm: number): RawGlyph {
+  if (factor === 1 || g.stones.length === 0) return g;
+  const minX = factor * (g.minX + stoneRadiusMm) - stoneRadiusMm;
+  const minY = factor * (g.minY + stoneRadiusMm) - stoneRadiusMm;
+  const maxX = factor * (g.maxX - stoneRadiusMm) + stoneRadiusMm;
+  const maxY = factor * (g.maxY - stoneRadiusMm) + stoneRadiusMm;
+  return {
+    stones: g.stones.map((s) => ({ x: s.x * factor, y: s.y * factor, diameterMm: s.diameterMm })),
+    minX,
+    minY,
+    maxX,
+    maxY,
+    widthMm: maxX - minX,
+    heightMm: maxY - minY,
+    advanceWidthMm: g.advanceWidthMm * factor,
+  };
+}
+
 // ─── Public API ───────────────────────────────────────────────────────────────
 
 export async function createLetterStencilTemplate(
@@ -219,7 +245,9 @@ export async function createLetterStencilTemplate(
     minCardWidthMm = 12,
     layoutMode = 'cut-sheet',
     cutSheetGapMm = 3,
+    stoneSpacingFactor: requestedSpacingFactor = 1,
   } = options;
+  const stoneSpacingFactor = Number.isFinite(requestedSpacingFactor) ? Math.min(Math.max(requestedSpacingFactor, 1), 3) : 1;
 
   // Resolve source metadata (display name is used in warnings) and pre-extract
   // every unique non-space character.
@@ -326,7 +354,7 @@ export async function createLetterStencilTemplate(
   let globalMinY = 0;
   let globalMaxY = 0;
   for (const [ch, raw] of rawByChar) {
-    const scaled = scaleGlyph(raw, scale);
+    const scaled = spreadGlyph(scaleGlyph(raw, scale), stoneSpacingFactor, targetStoneSizeMm / 2);
     scaledByChar.set(ch, scaled);
     if (useFontMetrics) {
       globalMinY = Math.min(globalMinY, scaled.minY);

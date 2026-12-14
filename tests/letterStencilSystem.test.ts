@@ -284,6 +284,29 @@ describe('Letter Stencil System', () => {
     expect(res.cards[0]!.widthMm).toBeGreaterThanOrEqual(20);
   });
 
+  it('stoneSpacingFactor spreads the stones apart but keeps their size', async () => {
+    const loader = inMemoryLoader({ A: narrowGlyph });
+    const make = (stoneSpacingFactor?: number) => createLetterStencilTemplate({
+      text: 'A',
+      source: svgAlphabetSource(loader),
+      targetStoneSizeId: 'SS10',
+      targetStoneSizeMm: 3.429,
+      stoneSpacingFactor,
+    });
+    const base = await make();
+    const wide = await make(1.5);
+    const baseStones = base.template.stones;
+    const wideStones = wide.template.stones;
+    expect(wideStones.length).toBe(baseStones.length);
+    expect(wideStones[0]!.holeDiameterMm).toBeCloseTo(baseStones[0]!.holeDiameterMm, 6);
+    const span = (st: typeof baseStones) => Math.max(...st.map((x) => x.center.y)) - Math.min(...st.map((x) => x.center.y));
+    expect(span(wideStones)).toBeCloseTo(span(baseStones) * 1.5, 3);
+    expect(wide.cards[0]!.widthMm).toBeGreaterThanOrEqual(base.cards[0]!.widthMm);
+    // Below 1 would make stones overlap: it is held at 1.
+    const tight = await make(0.5);
+    expect(span(tight.template.stones)).toBeCloseTo(span(baseStones), 6);
+  });
+
   it('defaults to cut-sheet spacing so card frames remain separately cuttable', async () => {
     const loader = inMemoryLoader({ A: narrowGlyph, B: narrowGlyph });
     const res = await createLetterStencilTemplate({

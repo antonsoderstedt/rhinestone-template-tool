@@ -189,6 +189,22 @@ export function LetterStencilToolProperties({ state, dispatch, outlineFontStatus
         )}
       </label>
 
+      <NumericInput
+        label={t('Space between the stones')}
+        value={letterStencilTool.stoneSpacingFactor}
+        onChange={(value) => dispatch({
+          type: 'UPDATE_LETTER_STENCIL_TOOL',
+          updates: { stoneSpacingFactor: typeof value === 'number' ? Math.min(Math.max(value, 1), 3) : 1 },
+        })}
+        unit="×"
+        min={1}
+        max={3}
+        step={0.1}
+      />
+      <span className="-mt-2 text-xs text-ink-muted">
+        {t('1 = as the font is drawn. Higher puts the stones further apart; the stones keep their size and the letters get bigger.')}
+      </span>
+
       <div className="flex flex-col gap-1.5">
         <span className="text-xs font-medium text-ink-secondary">{t('Layout mode')}</span>
         <div className="grid grid-cols-2 gap-2">

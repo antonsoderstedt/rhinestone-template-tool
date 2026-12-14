@@ -183,6 +183,7 @@ export const DEFAULT_LETTER_STENCIL_TOOL_STATE: LetterStencilToolState = {
   cardPaddingMm: 3,
   cardCornerRadiusMm: 2,
   minCardWidthMm: 12,
+  stoneSpacingFactor: 1,
   layoutMode: 'cut-sheet',
   cutSheetGapMm: 3,
   unsupportedCharacters: [],
