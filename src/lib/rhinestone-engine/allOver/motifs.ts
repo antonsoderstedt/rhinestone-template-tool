@@ -541,16 +541,16 @@ function bandanaPoints(options: MotifPointsOptions): { points: Point[]; groups: 
  * The all-over paisley of a printed bandana: one tile of paisleys turned every way and rings of three sizes between them, repeated over the area
  * (the tile is `sizeMm` wide, positions measured off the printed one). Shapes at the edge are cut by it, as on the print.
  */
-const PAISLEY_TILE: ReadonlyArray<{ id: MotifId; x: number; y: number; size: number; deg: number }> = [
+export const PAISLEY_TILE: ReadonlyArray<{ id: MotifId; x: number; y: number; size: number; deg: number }> = [
   { id: 'paisleyrich', x: 190, y: 230, size: 421, deg: -10 },
   { id: 'paisleyrich', x: 470, y: 170, size: 296, deg: 190 },
   { id: 'paisleyrich', x: 300, y: 650, size: 421, deg: -75 },
-  { id: 'paisleyrich', x: 740, y: 690, size: 394, deg: 170 },
-  { id: 'paisleyrich', x: 610, y: 430, size: 296, deg: 95 },
-  ...([[330, 165, 64], [600, 255, 72], [740, 300, 80], [365, 410, 104], [45, 490, 70], [225, 500, 64], [570, 600, 76], [540, 735, 64], [155, 795, 60]] as const)
+  { id: 'paisleyrich', x: 746, y: 702, size: 376, deg: 170 },
+  { id: 'paisleyrich', x: 604, y: 418, size: 296, deg: 95 },
+  ...([[330, 165, 64], [600, 247, 72], [740, 300, 80], [365, 410, 104], [45, 490, 45], [122, 453, 64], [570, 600, 76], [540, 735, 64], [155, 795, 60]] as const)
     .map(([x, y, size]) => ({ id: 'ringdot' as MotifId, x, y, size, deg: 0 })),
 ];
-const PAISLEY_TILE_SIZE = 794;
+export const PAISLEY_TILE_SIZE = 794;
 
 function paisleyFieldPoints(options: MotifPointsOptions): { points: Point[]; groups: number[] } {
   const { width, height, pitch, minCentre, fill } = options;

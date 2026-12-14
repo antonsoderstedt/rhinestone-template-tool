@@ -275,4 +275,18 @@ describe('star signs as double rows and the complete bandana', () => {
     expect(filled).toBeGreaterThan(outline);
     expect(filled).toBeLessThan(outline * 3);
   });
+
+  it('no two shapes of the all-over paisley field lie on top of each other: stones of different shapes are at least two spacings apart', () => {
+    for (const pitch of [2.6, 4.2]) {
+      const r = motifPoints({ width: 400, height: 400, pitch, minCentre: pitch * 0.9, motifs: ['paisleyrich'], layout: 'paisleyfield', sizeMm: 250, gapMm: 0, fill: 'filled', tiltDeg: 0, sizeJitter: 0, seed: 1, maxMotifs: 5000 });
+      let nearest = Infinity;
+      for (let i = 0; i < r.points.length; i++) {
+        for (let j = i + 1; j < r.points.length; j++) {
+          if (r.groups[i] === r.groups[j]) continue;
+          nearest = Math.min(nearest, Math.hypot(r.points[i]!.x - r.points[j]!.x, r.points[i]!.y - r.points[j]!.y));
+        }
+      }
+      expect(nearest / pitch, `pitch ${pitch}`).toBeGreaterThanOrEqual(2);
+    }
+  });
 });
