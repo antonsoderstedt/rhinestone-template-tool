@@ -899,6 +899,13 @@ Generates a `RhinestoneTemplate` containing rows of holes at varying diameters f
 
 ---
 
+## Letter stencils: stone spacing (`letterStencil/letterStencilTemplate.ts`)
+
+`stoneSpacingFactor` (default 1, held to 1–3) moves the stones of every glyph that many times as far from each other
+after the glyph has been scaled to the requested stone size. The stones keep their diameter, the glyph's bounds and
+advance grow with the factor (the bounds are moved by the stone radius so the outermost stones stay inside), and the
+cards follow. The Rhinestone Font layout (`rhinestoneFont/glyphExtraction.ts`, `layoutRhinestoneFontText`) takes the same option: positions, advance widths, spaces and line height grow with it, letter and line spacing in mm do not. A factor below 1 is held at 1, because it would put stones on top of each other. Same input, same output.
+
 ## SVG Alphabet Baseline Metrics
 
 Curated SVG alphabets store each character in its own file, so no cross-file

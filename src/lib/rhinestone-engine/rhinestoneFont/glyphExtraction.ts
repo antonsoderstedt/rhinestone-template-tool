@@ -321,6 +321,8 @@ export interface RhinestoneFontTextOptions {
   targetStoneSizeId: StoneSizeId;
   letterSpacingMm: number;
   lineSpacingMm: number;
+  /** 1 = the font's own spacing between the stones; larger puts them further apart (stones keep their size). Held to 1–3. */
+  stoneSpacingFactor?: number;
 }
 
 /**
@@ -339,12 +341,15 @@ export function measureNativeStoneDiameterFontUnits(font: opentype.Font, text: s
 
 export function layoutRhinestoneFontText(options: RhinestoneFontTextOptions): RhinestoneFontTextLayout {
   const { text, font, targetStoneSizeMm, letterSpacingMm, lineSpacingMm } = options;
+  const spread = Number.isFinite(options.stoneSpacingFactor) ? Math.min(Math.max(options.stoneSpacingFactor!, 1), 3) : 1;
 
   // Scale factor from font units to mm: the stones the font draws get exactly the target diameter, and everything
   // else (spacing between stones, advance widths, line height) scales with them, so a font designed with
   // separate stones stays separate.
   const nativeDiameter = measureNativeStoneDiameterFontUnits(font, text) ?? TRW_ESTIMATED_STONE_DIAMETER_FONT_UNITS;
+  // The stones keep their diameter; only the distances (positions, advances, line height) grow with the spread.
   const scaleFactor = targetStoneSizeMm / nativeDiameter;
+  const positionScale = scaleFactor * spread;
 
   const stones: RhinestoneFontTextLayout['stones'] = [];
   const unsupportedCharacters: string[] = [];
@@ -364,7 +369,7 @@ export function layoutRhinestoneFontText(options: RhinestoneFontTextOptions): Rh
       if (char === ' ') {
         const spaceGlyph = font.charToGlyph(' ');
         const spaceWidth = spaceGlyph?.advanceWidth || font.unitsPerEm * 0.25;
-        currentX += spaceWidth * scaleFactor;
+        currentX += spaceWidth * positionScale;
         continue;
       }
 
@@ -380,8 +385,8 @@ export function layoutRhinestoneFontText(options: RhinestoneFontTextOptions): Rh
       for (let stoneIdx = 0; stoneIdx < extracted.stones.length; stoneIdx++) {
         const stone = extracted.stones[stoneIdx]!;
         stones.push({
-          x: currentX + stone.localX * scaleFactor,
-          y: currentY + stone.localY * scaleFactor,
+          x: currentX + stone.localX * positionScale,
+          y: currentY + stone.localY * positionScale,
           diameterMm: targetStoneSizeMm,
           character: char,
           glyphIndex: charIdx,
@@ -389,10 +394,10 @@ export function layoutRhinestoneFontText(options: RhinestoneFontTextOptions): Rh
         });
       }
 
-      currentX += extracted.advanceWidth * scaleFactor + letterSpacingMm;
+      currentX += extracted.advanceWidth * positionScale + letterSpacingMm;
     }
 
-    currentY += font.unitsPerEm * scaleFactor + lineSpacingMm;
+    currentY += font.unitsPerEm * positionScale + lineSpacingMm;
   }
 
   // Calculate bounds

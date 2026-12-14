@@ -208,6 +208,8 @@ export interface RhinestoneFontProjectState {
   targetStoneSizeMm: number;
   letterSpacingMm: number;
   lineSpacingMm: number;
+  /** Optional: projects saved before the spacing control have none (= 1). */
+  stoneSpacingFactor?: number;
   presentationMode?: 'stones' | 'line' | 'digits';
   includeGuideBox: boolean;
   includeLabels: boolean;
@@ -236,6 +238,8 @@ export interface LetterStencilProjectState {
   cardPaddingMm: number;
   cardCornerRadiusMm: number;
   minCardWidthMm: number;
+  /** Optional: projects saved before the spacing control have none (= 1). */
+  stoneSpacingFactor?: number;
   layoutMode: 'preview' | 'cut-sheet';
   cutSheetGapMm: number;
   includeGuideBox: boolean;
@@ -715,6 +719,7 @@ function validateLetterStencil(s: UnknownRecord): LetterStencilProjectState {
     cardPaddingMm: requireFiniteNumber(s, 'cardPaddingMm', ctx),
     cardCornerRadiusMm: requireFiniteNumber(s, 'cardCornerRadiusMm', ctx),
     minCardWidthMm: requireFiniteNumber(s, 'minCardWidthMm', ctx),
+    stoneSpacingFactor: typeof s.stoneSpacingFactor === 'number' && Number.isFinite(s.stoneSpacingFactor) ? Math.min(Math.max(s.stoneSpacingFactor, 1), 3) : undefined,
     layoutMode: requireEnum<'preview' | 'cut-sheet'>(s, 'layoutMode', ctx, new Set(['preview', 'cut-sheet'])),
     cutSheetGapMm: requireFiniteNumber(s, 'cutSheetGapMm', ctx),
     includeGuideBox: requireBoolean(s, 'includeGuideBox', ctx),
@@ -733,6 +738,7 @@ function validateRhinestoneFont(s: UnknownRecord): RhinestoneFontProjectState {
     targetStoneSizeMm: requireFiniteNumber(s, 'targetStoneSizeMm', ctx),
     letterSpacingMm: requireFiniteNumber(s, 'letterSpacingMm', ctx),
     lineSpacingMm: requireFiniteNumber(s, 'lineSpacingMm', ctx),
+    stoneSpacingFactor: typeof s.stoneSpacingFactor === 'number' && Number.isFinite(s.stoneSpacingFactor) ? Math.min(Math.max(s.stoneSpacingFactor, 1), 3) : undefined,
     includeGuideBox: requireBoolean(s, 'includeGuideBox', ctx),
     includeLabels: requireBoolean(s, 'includeLabels', ctx),
     paddingMm: requireFiniteNumber(s, 'paddingMm', ctx),

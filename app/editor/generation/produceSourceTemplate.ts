@@ -190,6 +190,7 @@ export async function produceSourceTemplate(input: ProduceSourceTemplateInput): 
           targetStoneSizeMm: targetDiameterMm,
           letterSpacingMm: typeof state.rhinestoneFontTool.letterSpacingMm === 'number' ? state.rhinestoneFontTool.letterSpacingMm : defaultLetterSpacingMm,
           lineSpacingMm: typeof state.rhinestoneFontTool.lineSpacingMm === 'number' ? state.rhinestoneFontTool.lineSpacingMm : defaultLineSpacingMm,
+          stoneSpacingFactor: state.rhinestoneFontTool.stoneSpacingFactor,
         });
         if (requestId !== currentRequestId()) return SKIP_GENERATION;
         template = result.template;
@@ -273,6 +274,7 @@ export async function produceSourceTemplate(input: ProduceSourceTemplateInput): 
           cardPaddingMm: typeof state.letterStencilTool.cardPaddingMm === 'number' ? state.letterStencilTool.cardPaddingMm : 3,
           cardCornerRadiusMm: typeof state.letterStencilTool.cardCornerRadiusMm === 'number' ? state.letterStencilTool.cardCornerRadiusMm : 2,
           minCardWidthMm: typeof state.letterStencilTool.minCardWidthMm === 'number' ? state.letterStencilTool.minCardWidthMm : 12,
+          stoneSpacingFactor: state.letterStencilTool.stoneSpacingFactor,
           layoutMode: state.letterStencilTool.layoutMode,
           cutSheetGapMm: typeof state.letterStencilTool.cutSheetGapMm === 'number' ? state.letterStencilTool.cutSheetGapMm : 3,
         });
