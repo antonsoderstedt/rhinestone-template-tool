@@ -1019,7 +1019,7 @@ The motif list has 33 shapes: the twelve star signs (open strokes), paisley, rin
 
 ### Thick star signs and the bandana layout (2026-12-13)
 
-`motifStones` draws a stroke part (the star signs) as two offset rows, half a spacing to each side, when the fill is `filled`. `motifPoints` with layout `bandana` returns one composed design (frame rows, border paisleys, corner sunbursts, central medallion, four paisleys) sized by the shorter side of the area. Both are deterministic and keep the minimum centre distance.
+`motifStones` draws a stroke part (the star signs) as two offset rows, half a spacing to each side, when the fill is `filled`. `motifPoints` with layout `bandana` returns one composed design sized by the shorter side of the area: frame rows, border paisleys with a small flower, a ring with a dot or a drop between each pair in turn (a drop is turned along the band), corner sunbursts, an inner frame, and in the field a medallion, four big paisleys, four rings and four small flowers on the lines between the paisleys (updated 2026-12-14). Both are deterministic and keep the minimum centre distance.
 
 ### Pattern pack (2026-12-14)
 

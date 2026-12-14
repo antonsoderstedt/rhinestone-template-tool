@@ -235,6 +235,14 @@ describe('star signs as double rows and the complete bandana', () => {
       expect(p.y).toBeGreaterThanOrEqual(-1e-6);
       expect(p.y).toBeLessThanOrEqual(300 + 1e-6);
     }
-    expect(new Set(a.groups).size).toBeGreaterThan(20);
+    // 2 frames + 4 corner sunbursts + 4 sides x (3 paisleys + 2 fillers) + a medallion (sunburst and ring), 4 big paisleys, 4 rings and 4 flowers.
+    const sizes = new Map<number, number>();
+    for (const g of a.groups) sizes.set(g, (sizes.get(g) ?? 0) + 1);
+    expect(sizes.size).toBe(2 + 4 + 4 * 5 + 2 + 4 + 4 + 4);
+    // The fillers of the band: the flower, the ring with a dot and the drop are all there, at the size the layout gives them (a paisley is 42.6 mm here).
+    const counts = new Set(sizes.values());
+    for (const [id, size] of [['flower', 42.6 * 0.42], ['ringdot', 42.6 * 0.55 * 0.4], ['drop', 42.6 * 0.4]] as const) {
+      expect(counts.has(motifStones(id, size, 3.6, 3.2, 'outline').length), id).toBe(true);
+    }
   });
 });
