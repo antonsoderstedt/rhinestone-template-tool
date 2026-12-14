@@ -1028,3 +1028,7 @@ The motif list has 33 shapes: the twelve star signs (open strokes), paisley, rin
 ### Cutting time (2026-12-14)
 
 `estimateCutTime(stones, settings)`: seconds = holes x per-hole overhead + circle length / cut speed + sweep length / travel speed, where the sweep walks the holes row by row (every other row backwards). Defaults 0.25 s, 40 mm/s, 150 mm/s; a measured seconds per stone (timed on the owner's cutter) replaces the model. An estimate, labelled as such. Pure and deterministic.
+
+### Star sign with its name (2026-12-14)
+
+`addZodiacSymbolAbove(template, sign)` adds the sign's `filled` (two-row) motif centred above a text template's stones, at the text's stone size, with a spacing of max(minimum centre distance, 1.4 holes); the text stones move down by the symbol height plus three spacings. `zodiacSignOfText` recognises a text that is one sign's name. Deterministic.

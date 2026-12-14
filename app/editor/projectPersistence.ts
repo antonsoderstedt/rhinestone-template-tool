@@ -137,6 +137,7 @@ export function buildGeneratorStateFromEditorState(state: EditorState): Generato
         stoneSize: state.textTool.stoneSize,
         outlineTextStyle: state.textTool.outlineTextStyle,
         edgeStoneSize: state.textTool.edgeStoneSize,
+        ...(state.textTool.signSymbolAbove ? { signSymbolAbove: true } : {}),
         fontId: state.textTool.fontId,
         fontSizeMm: typeof state.textTool.fontSizeMm === 'number' ? state.textTool.fontSizeMm : 25,
         targetWidthMm: typeof state.textTool.targetWidthMm === 'number' ? state.textTool.targetWidthMm : null,

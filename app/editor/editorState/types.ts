@@ -25,6 +25,8 @@ export interface TextToolState {
   outlineTextStyle: OutlineTextStyle;
   /** Filled letters with two sizes: the smaller stone along the edge; null = one size. */
   edgeStoneSize: StoneSizeId | null;
+  /** The text is a star sign's name: put the sign's symbol above it. */
+  signSymbolAbove?: boolean;
   text: string;
   stoneSize: StoneSizeId;
   fontId: string;
