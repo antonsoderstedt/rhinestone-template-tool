@@ -492,7 +492,7 @@ function validateDotMatrixText(s: UnknownRecord): DotMatrixTextProjectState {
 }
 
 const VALID_AREA_PATTERNS = new Set(['grid', 'hex', 'diagonal', 'diamond', 'scatter', 'fade', 'lines', 'waves', 'border', 'radial', 'motifs']);
-const VALID_MOTIF_LAYOUTS = new Set(['grid', 'offset', 'scatter', 'bandana', 'paisleyfield', 'paisleywhole']);
+const VALID_MOTIF_LAYOUTS = new Set(['grid', 'offset', 'scatter', 'bandana', 'paisleyfield', 'paisleywhole', 'paisleyseamless']);
 const VALID_MOTIF_FILLS = new Set(['outline', 'filled']);
 const VALID_FADE_FROM = new Set(['top', 'bottom', 'left', 'right']);
 const VALID_RADIAL_FROM = new Set(['center', 'edge']);

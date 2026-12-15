@@ -14,7 +14,7 @@ import { enforceMinDistance, enforceMinDistanceIndexed, scatterPoints, seededRan
 export type MotifId = 'heart' | 'star' | 'sparkle' | 'butterfly' | 'flower' | 'moon' | 'bow' | 'bolt' | 'gem' | 'circle' | 'rosette' | 'blob' | 'scale' | 'clover' | 'crown' | 'cross' | 'drop'
   | 'paisley' | 'paisleyrich' | 'ringdot' | 'sunburst' | 'leopard'
   | 'aries' | 'taurus' | 'gemini' | 'cancer' | 'leo' | 'virgo' | 'libra' | 'scorpio' | 'sagittarius' | 'capricorn' | 'aquarius' | 'pisces';
-export type MotifLayout = 'grid' | 'offset' | 'scatter' | 'bandana' | 'paisleyfield' | 'paisleywhole';
+export type MotifLayout = 'grid' | 'offset' | 'scatter' | 'bandana' | 'paisleyfield' | 'paisleywhole' | 'paisleyseamless';
 export type MotifFill = 'outline' | 'filled';
 
 interface Part {
@@ -552,14 +552,23 @@ export const PAISLEY_TILE: ReadonlyArray<{ id: MotifId; x: number; y: number; si
 ];
 export const PAISLEY_TILE_SIZE = 794;
 
-function paisleyFieldPoints(options: MotifPointsOptions, wholeOnly: boolean): { points: Point[]; groups: number[] } {
+function paisleyFieldPoints(options: MotifPointsOptions, mode: 'cut' | 'whole' | 'seamless'): { points: Point[]; groups: number[] } {
   const { width, height, pitch, minCentre, fill } = options;
   // Whole shapes only: the tile is never bigger than the area, so there is always room for some shapes.
+  const wholeOnly = mode === 'whole';
   const wantedTile = wholeOnly ? Math.min(options.sizeMm, width, height) : options.sizeMm;
   const tile = Math.max(wantedTile, pitch * 12);
+  // Seamless: a whole number of tiles fits the area in each direction (the tile is stretched a little to make it
+  // so), so what leaves the right edge comes in at the left one and the sheet can be repeated without a seam.
+  const tilesX = mode === 'seamless' ? Math.max(1, Math.round(width / tile)) : 0;
+  const tilesY = mode === 'seamless' ? Math.max(1, Math.round(height / tile)) : 0;
+  const tileX = mode === 'seamless' ? width / tilesX : tile;
+  const tileY = mode === 'seamless' ? height / tilesY : tile;
   const k = tile / PAISLEY_TILE_SIZE;
-  const cols = Math.ceil(width / tile) + 1;
-  const rows = Math.ceil(height / tile) + 1;
+  const kx = tileX / PAISLEY_TILE_SIZE;
+  const ky = tileY / PAISLEY_TILE_SIZE;
+  const cols = Math.ceil(width / tileX) + 1;
+  const rows = Math.ceil(height / tileY) + 1;
   if (cols * rows * PAISLEY_TILE.length > options.maxMotifs * 4) {
     throw new Error(`This area would need about ${cols * rows * PAISLEY_TILE.length} motifs. Make the area smaller or the pattern bigger.`);
   }
@@ -570,7 +579,9 @@ function paisleyFieldPoints(options: MotifPointsOptions, wholeOnly: boolean): { 
   for (let r = -1; r < rows; r++) {
     for (let c = -1; c < cols; c++) {
       for (const m of PAISLEY_TILE) {
-        const size = m.size * k;
+        // The shapes keep their proportions (the mean of the two stretches); only the places move with the tile.
+        const kShape = mode === 'seamless' ? Math.sqrt(kx * ky) : k;
+        const size = m.size * kShape;
         const key = `${m.id}:${size.toFixed(4)}`;
         let local = cache.get(key);
         if (!local) {
@@ -578,8 +589,8 @@ function paisleyFieldPoints(options: MotifPointsOptions, wholeOnly: boolean): { 
           cache.set(key, local);
         }
         const a = (m.deg * Math.PI) / 180;
-        const ox = (c * PAISLEY_TILE_SIZE + m.x) * k;
-        const oy = (r * PAISLEY_TILE_SIZE + m.y) * k;
+        const ox = (c * PAISLEY_TILE_SIZE + m.x) * kx;
+        const oy = (r * PAISLEY_TILE_SIZE + m.y) * ky;
         let any = false;
         const placed: Point[] = [];
         let cut = false;
@@ -605,7 +616,9 @@ function paisleyFieldPoints(options: MotifPointsOptions, wholeOnly: boolean): { 
 export function motifPoints(options: MotifPointsOptions): { points: Point[]; groups: number[] } {
   const { width, height, pitch, minCentre, layout, fill } = options;
   if (layout === 'bandana') return bandanaPoints(options);
-  if (layout === 'paisleyfield' || layout === 'paisleywhole') return paisleyFieldPoints(options, layout === 'paisleywhole');
+  if (layout === 'paisleyfield') return paisleyFieldPoints(options, 'cut');
+  if (layout === 'paisleywhole') return paisleyFieldPoints(options, 'whole');
+  if (layout === 'paisleyseamless') return paisleyFieldPoints(options, 'seamless');
   const motifs = options.motifs.length > 0 ? options.motifs : (['heart'] as MotifId[]);
   const jitter = Math.min(0.5, Math.max(0, options.sizeJitter));
   const tilt = Math.min(180, Math.max(0, options.tiltDeg));
