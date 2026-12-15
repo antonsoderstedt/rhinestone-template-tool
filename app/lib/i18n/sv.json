@@ -2517,5 +2517,6 @@
   "Put the sign’s symbol above the name": "Lägg stjärntecknets symbol ovanför namnet",
   "Space between the stones": "Avstånd mellan stenarna",
   "1 = as the font is drawn. Higher puts the stones further apart; the stones keep their size and the letters get bigger.": "1 = som typsnittet är ritat. Högre ger större avstånd mellan stenarna; stenarna behåller sin storlek och bokstäverna blir större.",
-  "Bandana paisley, whole shapes": "Bandanapaisley, hela figurer"
+  "Bandana paisley, whole shapes": "Bandanapaisley, hela figurer",
+  "Bandana paisley, seamless repeat": "Bandanapaisley, sömlös upprepning"
 }

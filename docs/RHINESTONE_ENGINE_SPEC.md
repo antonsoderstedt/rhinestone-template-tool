@@ -910,6 +910,10 @@ cards follow. The Rhinestone Font layout (`rhinestoneFont/glyphExtraction.ts`, `
 
 Layout `paisleywhole` places the same tile as `paisleyfield`, but drops every shape (paisley or ring) that has a stone outside the area, and caps the tile width at the smaller side of the area. Stones of the kept shapes are exactly those of `paisleyfield`. Deterministic.
 
+## Paisley field: seamless repeat (`allOver/motifs.ts`)
+
+Layout `paisleyseamless` rounds the area's width and height to a whole number of tiles (at least one) and sets the tile pitch to area / count in each direction; shape sizes use the mean of the two stretches. The field is then periodic with the area as its period, so placing copies side by side or stacked gives no seam. Deterministic.
+
 ## SVG Alphabet Baseline Metrics
 
 Curated SVG alphabets store each character in its own file, so no cross-file

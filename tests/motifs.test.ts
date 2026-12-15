@@ -304,4 +304,18 @@ describe('star signs as double rows and the complete bandana', () => {
     }
     expect(motifPoints({ ...base, layout: 'paisleywhole' })).toEqual(whole);
   });
+
+  it('the seamless paisley field repeats exactly: a sheet twice as wide is the same sheet twice', () => {
+    const base = { height: 200, pitch: 3.6, minCentre: 3.24, motifs: ['paisleyrich'] as const, layout: 'paisleyseamless' as const, sizeMm: 100, gapMm: 0, fill: 'filled' as const, tiltDeg: 0, sizeJitter: 0, seed: 1, maxMotifs: 5000 };
+    const one = motifPoints({ ...base, width: 200 });
+    const two = motifPoints({ ...base, width: 400 });
+    expect(one.points.length).toBeGreaterThan(100);
+    const key = (x: number, y: number) => `${Math.round(x * 100)},${Math.round(y * 100)}`;
+    const wide = new Set(two.points.map((p) => key(p.x, p.y)));
+    const shifted = new Set(two.points.map((p) => key(p.x - 200, p.y)));
+    const share = (set: Set<string>, pts: typeof one.points, dx: number) => pts.filter((p) => set.has(key(p.x + dx, p.y))).length / pts.length;
+    expect(share(wide, one.points, 0)).toBeGreaterThan(0.98);
+    expect(share(shifted, one.points, 0)).toBeGreaterThan(0.98);
+    expect(motifPoints({ ...base, width: 200 })).toEqual(one);
+  });
 });
