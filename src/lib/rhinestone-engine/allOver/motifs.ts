@@ -14,7 +14,7 @@ import { enforceMinDistance, enforceMinDistanceIndexed, scatterPoints, seededRan
 export type MotifId = 'heart' | 'star' | 'sparkle' | 'butterfly' | 'flower' | 'moon' | 'bow' | 'bolt' | 'gem' | 'circle' | 'rosette' | 'blob' | 'scale' | 'clover' | 'crown' | 'cross' | 'drop'
   | 'paisley' | 'paisleyrich' | 'ringdot' | 'sunburst' | 'leopard'
   | 'aries' | 'taurus' | 'gemini' | 'cancer' | 'leo' | 'virgo' | 'libra' | 'scorpio' | 'sagittarius' | 'capricorn' | 'aquarius' | 'pisces';
-export type MotifLayout = 'grid' | 'offset' | 'scatter' | 'bandana' | 'paisleyfield';
+export type MotifLayout = 'grid' | 'offset' | 'scatter' | 'bandana' | 'paisleyfield' | 'paisleywhole';
 export type MotifFill = 'outline' | 'filled';
 
 interface Part {
@@ -552,9 +552,11 @@ export const PAISLEY_TILE: ReadonlyArray<{ id: MotifId; x: number; y: number; si
 ];
 export const PAISLEY_TILE_SIZE = 794;
 
-function paisleyFieldPoints(options: MotifPointsOptions): { points: Point[]; groups: number[] } {
+function paisleyFieldPoints(options: MotifPointsOptions, wholeOnly: boolean): { points: Point[]; groups: number[] } {
   const { width, height, pitch, minCentre, fill } = options;
-  const tile = Math.max(options.sizeMm, pitch * 12);
+  // Whole shapes only: the tile is never bigger than the area, so there is always room for some shapes.
+  const wantedTile = wholeOnly ? Math.min(options.sizeMm, width, height) : options.sizeMm;
+  const tile = Math.max(wantedTile, pitch * 12);
   const k = tile / PAISLEY_TILE_SIZE;
   const cols = Math.ceil(width / tile) + 1;
   const rows = Math.ceil(height / tile) + 1;
@@ -579,14 +581,18 @@ function paisleyFieldPoints(options: MotifPointsOptions): { points: Point[]; gro
         const ox = (c * PAISLEY_TILE_SIZE + m.x) * k;
         const oy = (r * PAISLEY_TILE_SIZE + m.y) * k;
         let any = false;
+        const placed: Point[] = [];
+        let cut = false;
         for (const p of local) {
           const x = ox + p.x * Math.cos(a) - p.y * Math.sin(a);
           const y = oy + p.x * Math.sin(a) + p.y * Math.cos(a);
-          if (x < 0 || x > width || y < 0 || y > height) continue;
-          points.push({ x, y });
-          groups.push(group);
+          if (x < 0 || x > width || y < 0 || y > height) { cut = true; continue; }
+          placed.push({ x, y });
           any = true;
         }
+        // "Whole shapes only": a shape the edge would cut is left out altogether.
+        if (wholeOnly && cut) continue;
+        for (const q of placed) { points.push(q); groups.push(group); }
         if (any) group++;
       }
     }
@@ -599,7 +605,7 @@ function paisleyFieldPoints(options: MotifPointsOptions): { points: Point[]; gro
 export function motifPoints(options: MotifPointsOptions): { points: Point[]; groups: number[] } {
   const { width, height, pitch, minCentre, layout, fill } = options;
   if (layout === 'bandana') return bandanaPoints(options);
-  if (layout === 'paisleyfield') return paisleyFieldPoints(options);
+  if (layout === 'paisleyfield' || layout === 'paisleywhole') return paisleyFieldPoints(options, layout === 'paisleywhole');
   const motifs = options.motifs.length > 0 ? options.motifs : (['heart'] as MotifId[]);
   const jitter = Math.min(0.5, Math.max(0, options.sizeJitter));
   const tilt = Math.min(180, Math.max(0, options.tiltDeg));

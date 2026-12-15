@@ -906,6 +906,10 @@ after the glyph has been scaled to the requested stone size. The stones keep the
 advance grow with the factor (the bounds are moved by the stone radius so the outermost stones stay inside), and the
 cards follow. The Rhinestone Font layout (`rhinestoneFont/glyphExtraction.ts`, `layoutRhinestoneFontText`) takes the same option: positions, advance widths, spaces and line height grow with it, letter and line spacing in mm do not. A factor below 1 is held at 1, because it would put stones on top of each other. Same input, same output.
 
+## Paisley field: whole shapes (`allOver/motifs.ts`)
+
+Layout `paisleywhole` places the same tile as `paisleyfield`, but drops every shape (paisley or ring) that has a stone outside the area, and caps the tile width at the smaller side of the area. Stones of the kept shapes are exactly those of `paisleyfield`. Deterministic.
+
 ## SVG Alphabet Baseline Metrics
 
 Curated SVG alphabets store each character in its own file, so no cross-file

@@ -289,4 +289,19 @@ describe('star signs as double rows and the complete bandana', () => {
       expect(nearest / pitch, `pitch ${pitch}`).toBeGreaterThanOrEqual(2);
     }
   });
+
+  it('the whole-shapes paisley field leaves out every shape the edge would cut, and keeps the rest as they are', () => {
+    const base = { width: 300, height: 300, pitch: 3.6, minCentre: 3.24, motifs: ['paisleyrich'] as const, sizeMm: 190, gapMm: 0, fill: 'filled' as const, tiltDeg: 0, sizeJitter: 0, seed: 1, maxMotifs: 5000 };
+    const cutField = motifPoints({ ...base, layout: 'paisleyfield' });
+    const whole = motifPoints({ ...base, layout: 'paisleywhole' });
+    expect(whole.points.length).toBeGreaterThan(0);
+    expect(whole.points.length).toBeLessThan(cutField.points.length);
+    // Every stone of the whole-shapes field is also in the cut field (nothing is moved), and nothing leaves the area.
+    const keys = new Set(cutField.points.map((p) => `${p.x.toFixed(4)},${p.y.toFixed(4)}`));
+    for (const p of whole.points) {
+      expect(keys.has(`${p.x.toFixed(4)},${p.y.toFixed(4)}`)).toBe(true);
+      expect(p.x >= 0 && p.x <= 300 && p.y >= 0 && p.y <= 300).toBe(true);
+    }
+    expect(motifPoints({ ...base, layout: 'paisleywhole' })).toEqual(whole);
+  });
 });
