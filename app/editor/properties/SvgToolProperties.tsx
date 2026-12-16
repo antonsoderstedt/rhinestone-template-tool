@@ -227,6 +227,7 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
 
           {/* Density */}
           <DensityControl
+            stoneSize={svgTool.stoneSize}
             densityPreset={svgTool.densityPreset}
             customSpacingMm={svgTool.customSpacingMm}
             onDensityChange={(preset) => dispatch({ type: 'UPDATE_SVG_TOOL', updates: { densityPreset: preset } })}

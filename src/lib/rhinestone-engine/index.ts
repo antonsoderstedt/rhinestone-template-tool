@@ -248,7 +248,7 @@ export type { ArtworkSetup } from './artwork/recommend';
 
 // Spacing / density controls
 export type { DensityPreset, GetDensitySpacingOptions, DensitySpacingResult } from './spacing/density';
-export { getDensitySpacing, getDensityPresetOptions } from './spacing/density';
+export { getDensitySpacing, getDensityPresetOptions, minimumCentreDistance, clampCustomSpacing } from './spacing/density';
 export type { ResolveStoneSpacingOptions, ResolveStoneSpacingStrategy } from './spacing/resolveStoneSpacing';
 export { resolveStoneSpacing } from './spacing/resolveStoneSpacing';
 export type { AutoFixSpacingOptions, AutoFixSpacingResult } from './spacing/autoFix';

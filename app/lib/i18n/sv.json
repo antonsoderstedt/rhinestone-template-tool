@@ -2520,5 +2520,7 @@
   "Bandana paisley, whole shapes": "Bandanapaisley, hela figurer",
   "Bandana paisley, seamless repeat": "Bandanapaisley, sömlös upprepning",
   "Extra card height": "Extra korthöjd",
-  "Makes every card taller, half above and half below the letters.": "Gör varje kort högre, hälften ovanför och hälften nedanför bokstäverna."
+  "Makes every card taller, half above and half below the letters.": "Gör varje kort högre, hälften ovanför och hälften nedanför bokstäverna.",
+  "Distance between stone centres": "Avstånd mellan stenarnas mitt",
+  "Smallest for this stone: {mm} mm": "Minsta för den här stenen: {mm} mm"
 }

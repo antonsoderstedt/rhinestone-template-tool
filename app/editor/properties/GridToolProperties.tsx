@@ -241,6 +241,7 @@ export function GridToolProperties({ state, dispatch }: ToolPropertiesProps) {
       />
 
       <DensityControl
+        stoneSize={gridTool.stoneSize}
         densityPreset={gridTool.densityPreset}
         customSpacingMm={gridTool.customSpacingMm}
         onDensityChange={(preset) => dispatch({ type: 'UPDATE_GRID_TOOL', updates: { densityPreset: preset } })}
