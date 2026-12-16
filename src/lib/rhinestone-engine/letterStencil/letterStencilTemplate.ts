@@ -72,6 +72,9 @@ export interface CreateLetterStencilOptions {
    */
   stoneSpacingFactor?: number;
 
+  /** Height added to every card beyond the letters and padding, half above and half below (mm). Default 0. */
+  cardExtraHeightMm?: number;
+
   /** How cards are arranged on the sheet. Default 'cut-sheet'. */
   layoutMode?: StencilLayoutMode;
   /** For 'cut-sheet' mode: gap between adjacent cards (mm). Default 3. */
@@ -246,7 +249,9 @@ export async function createLetterStencilTemplate(
     layoutMode = 'cut-sheet',
     cutSheetGapMm = 3,
     stoneSpacingFactor: requestedSpacingFactor = 1,
+    cardExtraHeightMm: requestedExtraHeightMm = 0,
   } = options;
+  const cardExtraHeightMm = Number.isFinite(requestedExtraHeightMm) ? Math.max(requestedExtraHeightMm, 0) : 0;
   const stoneSpacingFactor = Number.isFinite(requestedSpacingFactor) ? Math.min(Math.max(requestedSpacingFactor, 1), 3) : 1;
 
   // Resolve source metadata (display name is used in warnings) and pre-extract
@@ -430,7 +435,7 @@ export async function createLetterStencilTemplate(
     spaceBelowMm = Math.max(spaceBelowMm, glyph.heightMm - anchor);
   }
   const naturalCardHeightMm = useFontMetrics ? globalMaxY - globalMinY : spaceAboveMm + spaceBelowMm;
-  const cardHeightMm = naturalCardHeightMm + 2 * cardPaddingMm;
+  const cardHeightMm = naturalCardHeightMm + 2 * cardPaddingMm + cardExtraHeightMm;
 
   // Emit cards in the order characters appear in text (respecting duplicates).
   const stones: Stone[] = [];
@@ -511,9 +516,10 @@ export async function createLetterStencilTemplate(
     // their x-height-sized "body" reaching it, letting the actual tail hang
     // down into the spaceBelowMm allowance instead of dragging the whole
     // glyph upward or overflowing past the card's bottom edge.
+    const topMm = cardY + cardPaddingMm + cardExtraHeightMm / 2;
     const glyphOffsetY = useFontMetrics
-      ? cardY + cardPaddingMm - globalMinY
-      : cardY + cardPaddingMm + spaceAboveMm - anchorHeightMmFor(ch, scaled);
+      ? topMm - globalMinY
+      : topMm + spaceAboveMm - anchorHeightMmFor(ch, scaled);
 
     for (const s of scaled.stones) {
       stones.push({

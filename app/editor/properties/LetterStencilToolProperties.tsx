@@ -242,6 +242,22 @@ export function LetterStencilToolProperties({ state, dispatch, outlineFontStatus
       />
 
       <NumericInput
+        label={t('Extra card height')}
+        value={letterStencilTool.cardExtraHeightMm}
+        onChange={(value) => dispatch({
+          type: 'UPDATE_LETTER_STENCIL_TOOL',
+          updates: { cardExtraHeightMm: value },
+        })}
+        unit="mm"
+        min={0}
+        max={60}
+        step={1}
+      />
+      <span className="-mt-2 text-xs text-ink-muted">
+        {t('Makes every card taller, half above and half below the letters.')}
+      </span>
+
+      <NumericInput
         label={t('Card corner radius')}
         value={letterStencilTool.cardCornerRadiusMm}
         onChange={(value) => dispatch({

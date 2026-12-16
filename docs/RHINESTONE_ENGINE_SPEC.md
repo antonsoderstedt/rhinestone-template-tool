@@ -130,6 +130,10 @@ The engine must produce **byte-identical output** for identical inputs. This mea
 
 No module in `/src/lib/rhinestone-engine/` may import from `/app/`.
 
+## Letter stencils: extra card height
+
+`cardExtraHeightMm` (default 0, never negative) is added to the common card height; the letters move down by half of it, so the space is split above and below them. Cards stay equal in height.
+
 ## SVG export grouping (`export/svgExport.ts`)
 
 Stones that belong to a piece are written in a `<g id="piece-N">` of their own, in the order of their first stone: a stencil card (its frame rect in the same group), a letter (`metadata.piece`, set by the stone-font, SVG-alphabet and dot-matrix generators), a motif (`metadata.motif`), or a kept part of the design (`metadata.partId`). The piece is saved with editable stones. Stones without a piece stay in `<g id="stones">` and other frames in `<g id="cuts">`. Holes remain `<circle>` elements; only the grouping differs. Outline-text letters are not yet split into pieces.

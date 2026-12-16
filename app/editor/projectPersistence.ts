@@ -271,6 +271,7 @@ export function buildGeneratorStateFromEditorState(state: EditorState): Generato
         cardCornerRadiusMm: typeof state.letterStencilTool.cardCornerRadiusMm === 'number' ? state.letterStencilTool.cardCornerRadiusMm : 0,
         minCardWidthMm: typeof state.letterStencilTool.minCardWidthMm === 'number' ? state.letterStencilTool.minCardWidthMm : 0,
         stoneSpacingFactor: state.letterStencilTool.stoneSpacingFactor,
+        cardExtraHeightMm: typeof state.letterStencilTool.cardExtraHeightMm === 'number' ? state.letterStencilTool.cardExtraHeightMm : 0,
         layoutMode: state.letterStencilTool.layoutMode,
         cutSheetGapMm: typeof state.letterStencilTool.cutSheetGapMm === 'number' ? state.letterStencilTool.cutSheetGapMm : 0,
         includeGuideBox: state.includeGuideBox,
