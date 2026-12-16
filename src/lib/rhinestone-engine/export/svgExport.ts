@@ -154,6 +154,56 @@ function cutShapeBounds(shape: CutShape): { minX: number; minY: number; maxX: nu
   };
 }
 
+// ─── Grouping ─────────────────────────────────────────────────────────────────
+
+/**
+ * Which letter or shape a stone belongs to, so that it arrives in the cutting program as one group: a stencil card,
+ * a letter, a motif, or a kept part of the design. Null for stones that belong to no such piece.
+ */
+export function pieceOfStone(stone: Stone): string | null {
+  const metadata = stone.metadata ?? {};
+  if (typeof metadata.cardId === 'string') return `card:${metadata.cardId}`;
+  if (typeof metadata.piece === 'string') return metadata.piece;
+  if (typeof metadata.motif === 'number') return `motif:${metadata.motif}`;
+  return null;
+}
+
+/** The group key of a stone: its piece, kept apart from the same piece in another part of the design. */
+function pieceKey(stone: Stone): string | null {
+  const part = typeof stone.metadata?.partId === 'string' ? stone.metadata.partId : '';
+  const piece = pieceOfStone(stone);
+  if (piece === null) return part ? `${part}|` : null;
+  return `${part}|${piece}`;
+}
+
+interface Piece {
+  stones: Stone[];
+  frames: CutShape[];
+}
+
+/** The pieces in the order their first stone comes; a stencil card's frame goes into the card's own group. */
+function splitIntoPieces(stones: readonly Stone[], cutShapes: readonly CutShape[]): { pieces: Piece[]; loose: Stone[]; frames: CutShape[] } {
+  const byKey = new Map<string, Piece>();
+  const loose: Stone[] = [];
+  for (const stone of stones) {
+    const key = pieceKey(stone);
+    if (key === null) {
+      loose.push(stone);
+      continue;
+    }
+    const piece = byKey.get(key);
+    if (piece) piece.stones.push(stone);
+    else byKey.set(key, { stones: [stone], frames: [] });
+  }
+  const frames: CutShape[] = [];
+  for (const shape of cutShapes) {
+    const piece = shape.id ? byKey.get(`|card:${shape.id}`) : undefined;
+    if (piece) piece.frames.push(shape);
+    else frames.push(shape);
+  }
+  return { pieces: [...byKey.values()], loose, frames };
+}
+
 // ─── Public API ───────────────────────────────────────────────────────────────
 
 /**
@@ -252,10 +302,14 @@ export function createBasicSvgExport(
     lines.push(`  <g id="guide" />`);
   }
 
-  // Cut-shapes layer (stencil-card frames, etc.)
-  if (cutShapes.length > 0) {
+  // Every letter or shape is a group of its own (frame and holes together), so it can be moved and arranged by
+  // itself in Design Space. What belongs to no piece stays in the "cuts" and "stones" layers.
+  const { pieces, loose, frames } = splitIntoPieces(template.stones, cutShapes);
+
+  // Cut-shapes layer (frames that belong to no piece)
+  if (frames.length > 0) {
     lines.push(`  <g id="cuts">`);
-    for (const shape of cutShapes) {
+    for (const shape of frames) {
       lines.push(renderCutShape(shape, dp));
     }
     lines.push(`  </g>`);
@@ -263,12 +317,21 @@ export function createBasicSvgExport(
     lines.push(`  <g id="cuts" />`);
   }
 
+  pieces.forEach((piece, index) => {
+    lines.push(`  <g id="piece-${index + 1}">`);
+    for (const shape of piece.frames) lines.push(renderCutShape(shape, dp));
+    for (const stone of piece.stones) lines.push(renderStoneCircle(stone, dp));
+    lines.push(`  </g>`);
+  });
+
   // Stones layer
-  lines.push(`  <g id="stones">`);
-  for (const stone of template.stones) {
-    lines.push(renderStoneCircle(stone, dp));
+  if (loose.length > 0 || pieces.length === 0) {
+    lines.push(`  <g id="stones">`);
+    for (const stone of loose) {
+      lines.push(renderStoneCircle(stone, dp));
+    }
+    lines.push(`  </g>`);
   }
-  lines.push(`  </g>`);
 
   // Labels layer
   if (opts.includeLabels && template.stones.length > 0) {

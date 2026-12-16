@@ -11,7 +11,7 @@ import type {
   SvgUploadProjectState,
   TemplateImportProjectState,
 } from '@/src/lib/rhinestone-engine/index';
-import { TRW_STONE_SIZE_CALIBRATION } from '@/src/lib/rhinestone-engine/index';
+import { TRW_STONE_SIZE_CALIBRATION, pieceOfStone } from '@/src/lib/rhinestone-engine/index';
 import type { RhinestoneTemplate } from '@/src/lib/rhinestone-engine/index';
 import type { EditableStone, EditorState } from './EditorState';
 import { composeDesign } from './designParts';
@@ -53,6 +53,7 @@ function toSavedStones(stones: readonly EditableStone[]) {
           : undefined,
       group: typeof stone.metadata?.group === 'string' ? stone.metadata.group : undefined,
       stoneColour: stoneColourOf(stone) ?? undefined,
+      piece: pieceOfStone(stone) ?? undefined,
     };
     return saved;
   });
@@ -344,11 +345,12 @@ export function buildProjectFileFromEditorState(state: EditorState): RhinestoneP
   };
 }
 
-export function savedStoneToEditableStone(stone: { id: string; x: number; y: number; stoneSize: EditableStone['stoneSize']; holeDiameterMm: number; color?: string; group?: string; stoneColour?: string }): EditableStone {
+export function savedStoneToEditableStone(stone: { id: string; x: number; y: number; stoneSize: EditableStone['stoneSize']; holeDiameterMm: number; color?: string; group?: string; stoneColour?: string; piece?: string }): EditableStone {
   const metadata: NonNullable<EditableStone['metadata']> = {};
   if (stone.color) metadata.fill = stone.color;
   if (stone.group) metadata.group = stone.group;
   if (stone.stoneColour) metadata.stoneColour = stone.stoneColour;
+  if (stone.piece) metadata.piece = stone.piece;
   return {
     id: stone.id,
     center: { x: stone.x, y: stone.y },

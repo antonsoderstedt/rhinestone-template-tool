@@ -164,6 +164,7 @@ export async function createSvgAlphabetTemplate(
   const aboveBaselineMmFor = (char: string, heightMm: number): number =>
     heightMm * (1 - (baselineByChar?.[char] ?? 0));
 
+  let glyphCounter = 0;
   for (const line of lines) {
     let currentX = 0;
     let lineHeight = 0;
@@ -191,6 +192,7 @@ export async function createSvgAlphabetTemplate(
       if (!rawGlyph) continue; // Unsupported — already logged
 
       const scaledGlyph = scaleGlyph(rawGlyph, scale);
+      const piece = `glyph-${glyphCounter++}`;
       const glyphOffsetY = baselineByChar
         ? currentY + lineAscentMm - aboveBaselineMmFor(char, scaledGlyph.heightMm)
         : currentY;
@@ -202,6 +204,7 @@ export async function createSvgAlphabetTemplate(
           holeDiameterMm: targetStoneSizeMm,
           metadata: {
             character: char,
+            piece,
             svgAlphabetId: resolvedAlphabetId,
             presentationMode: 'stones',
           },

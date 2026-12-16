@@ -272,3 +272,26 @@ describe('createBasicSvgExport — uncalibrated override', () => {
     expect(stonesOf(override)).toBe(stonesOf(normal));
   });
 });
+
+describe('SVG export grouping', () => {
+  it('puts every stencil card (frame and holes) in a group of its own', async () => {
+    const stone = (id: string, x: number, cardId: string) => ({ id, center: { x, y: 5 }, stoneSize: 'SS10' as const, holeDiameterMm: 3, metadata: { cardId } });
+    const frame = (id: string, x: number) => ({ type: 'rect' as const, id, x, y: 0, widthMm: 15, heightMm: 12 });
+    const svg = createBasicSvgExport({ id: 't', name: 't', unit: 'mm', stones: [stone('a', 5, 'card-0'), stone('b', 25, 'card-1'), stone('c', 9, 'card-0')], cutShapes: [frame('card-0', 0), frame('card-1', 20)] });
+    const groups = [...svg.matchAll(/<g id="(piece-\d+)">([\s\S]*?)<\/g>/g)];
+    expect(groups.map((g) => g[1])).toEqual(['piece-1', 'piece-2']);
+    expect(groups[0]![2]).toContain('cut-card-0');
+    expect(groups[0]![2]!.match(/<circle/g)).toHaveLength(2);
+    expect(groups[1]![2]).toContain('cut-card-1');
+    expect(groups[1]![2]!.match(/<circle/g)).toHaveLength(1);
+    expect(svg).not.toContain('<g id="stones">');
+  });
+
+  it('keeps stones without a piece in the stones layer, and separates letters by their piece', () => {
+    const stone = (id: string, piece?: string) => ({ id, center: { x: 5, y: 5 }, stoneSize: 'SS10' as const, holeDiameterMm: 3, metadata: piece ? { piece } : undefined });
+    const svg = createBasicSvgExport({ id: 't', name: 't', unit: 'mm', stones: [stone('a', '0-0'), stone('b', '0-1'), stone('c')] });
+    expect(svg.match(/<g id="piece-\d+">/g)).toHaveLength(2);
+    expect(svg).toContain('<g id="stones">');
+  });
+});
+

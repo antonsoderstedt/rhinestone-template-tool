@@ -181,6 +181,8 @@ export interface SavedStone {
   group?: string;
   /** The colour this stone will be (`#rrggbb`); no effect on cutting. */
   stoneColour?: string;
+  /** Which letter or shape the stone belongs to: one group in the exported SVG. */
+  piece?: string;
 }
 
 export interface EditableTemplateState {
@@ -671,6 +673,7 @@ function validateSavedStone(v: unknown, idx: number): SavedStone {
   };
   if (typeof s.color === 'string') result.color = s.color;
   if (typeof s.group === 'string') result.group = s.group;
+  if (typeof s.piece === 'string') result.piece = s.piece;
   if (s.stoneColour !== undefined) {
     if (typeof s.stoneColour !== 'string' || !/^#[0-9a-f]{6}$/i.test(s.stoneColour)) throw new Error(`[Project] ${ctx}.stoneColour must be a colour like #aabbcc`);
     result.stoneColour = s.stoneColour.toLowerCase();
