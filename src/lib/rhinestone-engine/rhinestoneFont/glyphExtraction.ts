@@ -43,6 +43,7 @@ export interface RhinestoneFontTextLayout {
     diameterMm: number;
     character: string;
     glyphIndex: number;
+    lineIndex: number;
     stoneIndex: number;
   }>;
   widthMm: number;
@@ -390,6 +391,7 @@ export function layoutRhinestoneFontText(options: RhinestoneFontTextOptions): Rh
           diameterMm: targetStoneSizeMm,
           character: char,
           glyphIndex: charIdx,
+          lineIndex: lineIdx,
           stoneIndex: stoneIdx,
         });
       }

@@ -222,6 +222,7 @@ export function createDotMatrixTextTemplate(
               center: { x: cx, y: cy },
               stoneSize,
               holeDiameterMm,
+              metadata: { piece: `${li}-${ci}` },
             });
           }
         }

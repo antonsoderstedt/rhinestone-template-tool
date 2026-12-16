@@ -233,3 +233,4 @@ Add one line per finished item: `YYYY-MM-DD  item  PR #  what was verified (brow
 - 2026-12-15: The same "Space between the stones" control in the Rhinestone Font mode (stone fonts in the Text tool); test added.
 - 2026-12-15: Pattern library: "Bandana paisley, whole shapes" (layout `paisleywhole`): the paisley field without shapes cut by the edge; the old preset stays; test added.
 - 2026-12-15: Pattern library: "Bandana paisley, seamless repeat" (layout `paisleyseamless`): a whole number of tiles fits the area, so sheets repeat without a seam; test (a double-width sheet is the same sheet twice) added.
+- 2026-12-16: SVG export: every stencil card, letter or motif is a group of its own (frame and holes together), so Design Space shows one layer group per letter; test added. Outline text is not split yet.

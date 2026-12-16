@@ -65,6 +65,7 @@ export async function createRhinestoneFontTemplate(
     metadata: {
       character: stone.character,
       glyphIndex: stone.glyphIndex,
+      piece: `${stone.lineIndex}-${stone.glyphIndex}`,
       stoneIndex: stone.stoneIndex,
       presentationMode: loaded.definition.style === 'Line'
         ? 'line'
