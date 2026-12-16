@@ -1,6 +1,6 @@
 import { type EditorAction } from '../EditorState';
 import type { EditorState } from '../EditorState';
-import { createStoneGridTemplate, createAllOverTemplate, areaZoneShape, fillZone, createOutlineTextTemplateAsync, createDotMatrixTextTemplate, LEGACY_OUTLINE_FONT_ID, createRhinestoneFontTemplate, addZodiacSymbolAbove, zodiacSignOfText, createSvgAlphabetTemplate, createLetterStencilTemplate, defaultSvgAlphabetGlyphLoader, createImportedTemplate, TRW_STONE_SIZE_CALIBRATION } from '@/src/lib/rhinestone-engine/index';
+import { createStoneGridTemplate, createAllOverTemplate, areaZoneShape, fillZone, createOutlineTextTemplateAsync, createDotMatrixTextTemplate, LEGACY_OUTLINE_FONT_ID, createRhinestoneFontTemplate, addZodiacSymbolAbove, zodiacSignOfText, createSvgAlphabetTemplate, createLetterStencilTemplate, defaultSvgAlphabetGlyphLoader, createImportedTemplate, TRW_STONE_SIZE_CALIBRATION, clampCustomSpacing } from '@/src/lib/rhinestone-engine/index';
 import type { RhinestoneTemplate } from '@/src/lib/rhinestone-engine/index';
 import { generateRasterArtwork, type ArtworkInfo } from '../artworkGeneration';
 import { generateSvgArtworkAsync } from '../artworkWorkerClient';
@@ -55,7 +55,7 @@ export async function produceSourceTemplate(input: ProduceSourceTemplateInput): 
             stoneSize: generationGridTool.stoneSize,
             pattern: generationGridTool.areaPattern,
             densityPreset: generationGridTool.densityPreset,
-            customSpacingMm: typeof generationGridTool.customSpacingMm === 'number' ? generationGridTool.customSpacingMm : undefined,
+            customSpacingMm: clampCustomSpacing(generationGridTool.stoneSize, typeof generationGridTool.customSpacingMm === 'number' ? generationGridTool.customSpacingMm : undefined),
             seed: generationGridTool.areaSeed,
             style: generationGridTool.areaStyle,
             fadeFrom: generationGridTool.areaStyle?.fadeFrom,
@@ -67,7 +67,7 @@ export async function produceSourceTemplate(input: ProduceSourceTemplateInput): 
             stoneSize: generationGridTool.stoneSize,
             pattern: generationGridTool.areaPattern,
             densityPreset: generationGridTool.densityPreset,
-            customSpacingMm: typeof generationGridTool.customSpacingMm === 'number' ? generationGridTool.customSpacingMm : undefined,
+            customSpacingMm: clampCustomSpacing(generationGridTool.stoneSize, typeof generationGridTool.customSpacingMm === 'number' ? generationGridTool.customSpacingMm : undefined),
             seed: generationGridTool.areaSeed,
             style: generationGridTool.areaStyle,
           });
@@ -79,7 +79,7 @@ export async function produceSourceTemplate(input: ProduceSourceTemplateInput): 
         columns: generationGridTool.columns,
         rows: generationGridTool.rows,
         densityPreset: generationGridTool.densityPreset,
-        customSpacingMm: typeof generationGridTool.customSpacingMm === 'number' ? generationGridTool.customSpacingMm : undefined,
+        customSpacingMm: clampCustomSpacing(generationGridTool.stoneSize, typeof generationGridTool.customSpacingMm === 'number' ? generationGridTool.customSpacingMm : undefined),
       });
       setOutlineFontStatus((current) => current.status === 'idle' ? current : { status: 'idle', message: null, fontId: generationTextTool.fontId });
       break;
@@ -111,7 +111,7 @@ export async function produceSourceTemplate(input: ProduceSourceTemplateInput): 
             preserveAspectRatio: generationTextTool.preserveAspectRatio,
             coverageMode: generationTextTool.coverageMode,
             densityPreset: generationTextTool.densityPreset,
-            customSpacingMm: typeof generationTextTool.customSpacingMm === 'number' ? generationTextTool.customSpacingMm : undefined,
+            customSpacingMm: clampCustomSpacing(generationTextTool.stoneSize, typeof generationTextTool.customSpacingMm === 'number' ? generationTextTool.customSpacingMm : undefined),
             fillMode: generationTextTool.fillMode,
             fillPattern: generationTextTool.fillPattern,
             placementPattern: generationTextTool.placementPattern,
@@ -146,7 +146,7 @@ export async function produceSourceTemplate(input: ProduceSourceTemplateInput): 
             targetHeightMm: typeof generationTextTool.targetHeightMm === 'number' ? generationTextTool.targetHeightMm : undefined,
             preserveAspectRatio: generationTextTool.preserveAspectRatio,
             densityPreset: generationTextTool.densityPreset,
-            customSpacingMm: typeof generationTextTool.customSpacingMm === 'number' ? generationTextTool.customSpacingMm : undefined,
+            customSpacingMm: clampCustomSpacing(generationTextTool.stoneSize, typeof generationTextTool.customSpacingMm === 'number' ? generationTextTool.customSpacingMm : undefined),
           });
           setOutlineFontStatus((current) => current.status === 'idle' ? current : { status: 'idle', message: null, fontId: generationTextTool.fontId });
         }
@@ -275,6 +275,7 @@ export async function produceSourceTemplate(input: ProduceSourceTemplateInput): 
           cardCornerRadiusMm: typeof state.letterStencilTool.cardCornerRadiusMm === 'number' ? state.letterStencilTool.cardCornerRadiusMm : 2,
           minCardWidthMm: typeof state.letterStencilTool.minCardWidthMm === 'number' ? state.letterStencilTool.minCardWidthMm : 12,
           stoneSpacingFactor: state.letterStencilTool.stoneSpacingFactor,
+          cardExtraHeightMm: typeof state.letterStencilTool.cardExtraHeightMm === 'number' ? state.letterStencilTool.cardExtraHeightMm : 0,
           layoutMode: state.letterStencilTool.layoutMode,
           cutSheetGapMm: typeof state.letterStencilTool.cutSheetGapMm === 'number' ? state.letterStencilTool.cutSheetGapMm : 3,
         });

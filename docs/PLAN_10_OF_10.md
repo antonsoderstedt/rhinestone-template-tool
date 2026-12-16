@@ -234,3 +234,5 @@ Add one line per finished item: `YYYY-MM-DD  item  PR #  what was verified (brow
 - 2026-12-15: Pattern library: "Bandana paisley, whole shapes" (layout `paisleywhole`): the paisley field without shapes cut by the edge; the old preset stays; test added.
 - 2026-12-15: Pattern library: "Bandana paisley, seamless repeat" (layout `paisleyseamless`): a whole number of tiles fits the area, so sheets repeat without a seam; test (a double-width sheet is the same sheet twice) added.
 - 2026-12-16: SVG export: every stencil card, letter or motif is a group of its own (frame and holes together), so Design Space shows one layer group per letter; test added. Outline text is not split yet.
+- 2026-12-16: Stencils: "Extra card height" (mm, default 0) for more room above and below the letters; test added.
+- 2026-12-17: Spacing: a mm field for the distance between stone centres is always shown (typing switches to Custom); a value below the stone's minimum is held at the minimum with a note instead of an empty design; test added.

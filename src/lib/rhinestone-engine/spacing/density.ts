@@ -62,6 +62,20 @@ export interface DensitySpacingResult {
  * @throws if preset is "custom" and customSpacingMm is missing or invalid.
  * @throws if customSpacingMm is below the stone's minCenterDistanceMm.
  */
+export function minimumCentreDistance(stoneSize: StoneSizeId, materialProfileId?: string): number {
+  const radius = getRecommendedHoleDiameter(stoneSize, materialProfileId) / 2;
+  return getMinimumCenterDistance(radius, radius, materialProfileId);
+}
+
+/**
+ * A typed centre distance, never below the smallest one the stone allows (an empty field gives that smallest one).
+ * Below it the generators refuse, which left the design empty without a word.
+ */
+export function clampCustomSpacing(stoneSize: StoneSizeId, spacingMm: number | undefined, materialProfileId?: string): number {
+  const minimum = minimumCentreDistance(stoneSize, materialProfileId);
+  return spacingMm !== undefined && Number.isFinite(spacingMm) ? Math.max(spacingMm, minimum) : minimum;
+}
+
 export function getDensitySpacing(
   options: GetDensitySpacingOptions,
 ): DensitySpacingResult {

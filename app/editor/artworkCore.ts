@@ -13,6 +13,7 @@ import type { PlacedShape } from '@/src/lib/rhinestone-engine/artwork/layers';
 import { importSvgArtwork, type ImportedShape, type SvgImportResult } from '@/src/lib/rhinestone-engine/svg/svgImport';
 import type { RhinestoneTemplate, StoneSizeId } from '@/src/lib/rhinestone-engine/types/index';
 import type { TemplateCoverageMode } from '@/src/lib/rhinestone-engine/fill/fillTemplate';
+import { clampCustomSpacing } from '@/src/lib/rhinestone-engine/spacing/density';
 import type { SvgToolState } from './EditorState';
 
 export interface ArtworkLayerInfo {
@@ -96,7 +97,7 @@ export function generateSvgArtwork(
 ): ArtworkGeneration {
   const imported = shapesOverride ? null : getImportedArtwork(svgTool.uploadedSvgText ?? '');
   const shapes = shapesOverride ?? imported!.shapes;
-  const custom = typeof svgTool.customSpacingMm === 'number' ? svgTool.customSpacingMm : undefined;
+  const custom = clampCustomSpacing(svgTool.stoneSize, typeof svgTool.customSpacingMm === 'number' ? svgTool.customSpacingMm : undefined);
   const usePreset = svgTool.densityPreset !== 'custom' || custom !== undefined;
 
   const result = createArtworkTemplate({

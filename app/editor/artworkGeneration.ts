@@ -5,6 +5,7 @@
 
 import { buildRasterLayers, createArtworkTemplate, type ArtworkLook, type RasterImage } from '@/src/lib/rhinestone-engine/index';
 import { dotsOf, type TextThumbnail } from './textStyleThumbnails';
+import { clampCustomSpacing } from '@/src/lib/rhinestone-engine/spacing/density';
 import type { SvgToolState } from './EditorState';
 import { ARTWORK_SETUPS, generateSvgArtwork, lookFromCoverage, type ArtworkGeneration, type ArtworkSetupId } from './artworkCore';
 import { defaultEdgeStoneSize } from '@/src/lib/rhinestone-engine/index';
@@ -12,7 +13,7 @@ import { defaultEdgeStoneSize } from '@/src/lib/rhinestone-engine/index';
 export * from './artworkCore';
 
 export function generateRasterArtwork(svgTool: SvgToolState, image: RasterImage): ArtworkGeneration {
-  const custom = typeof svgTool.customSpacingMm === 'number' ? svgTool.customSpacingMm : undefined;
+  const custom = clampCustomSpacing(svgTool.stoneSize, typeof svgTool.customSpacingMm === 'number' ? svgTool.customSpacingMm : undefined);
   const usePreset = svgTool.densityPreset !== 'custom' || custom !== undefined;
   const width = typeof svgTool.targetWidthMm === 'number' ? svgTool.targetWidthMm : undefined;
   const height = typeof svgTool.targetHeightMm === 'number' ? svgTool.targetHeightMm : undefined;

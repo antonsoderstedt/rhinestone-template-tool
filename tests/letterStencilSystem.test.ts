@@ -307,6 +307,18 @@ describe('Letter Stencil System', () => {
     expect(span(tight.template.stones)).toBeCloseTo(span(baseStones), 6);
   });
 
+  it('cardExtraHeightMm makes the cards taller and keeps the letters in the middle', async () => {
+    const loader = inMemoryLoader({ A: narrowGlyph });
+    const make = (cardExtraHeightMm?: number) => createLetterStencilTemplate({
+      text: 'A', source: svgAlphabetSource(loader), targetStoneSizeId: 'SS10', targetStoneSizeMm: 3.429, cardExtraHeightMm,
+    });
+    const base = await make();
+    const tall = await make(10);
+    expect(tall.cards[0]!.heightMm).toBeCloseTo(base.cards[0]!.heightMm + 10, 6);
+    expect(tall.template.stones[0]!.center.y).toBeCloseTo(base.template.stones[0]!.center.y + 5, 6);
+    expect((await make(-4)).cards[0]!.heightMm).toBeCloseTo(base.cards[0]!.heightMm, 6);
+  });
+
   it('defaults to cut-sheet spacing so card frames remain separately cuttable', async () => {
     const loader = inMemoryLoader({ A: narrowGlyph, B: narrowGlyph });
     const res = await createLetterStencilTemplate({

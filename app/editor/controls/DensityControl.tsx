@@ -3,7 +3,7 @@
  */
 
 import { useId } from 'react';
-import type { DensityPreset } from '@/src/lib/rhinestone-engine/index';
+import { getDensitySpacing, minimumCentreDistance, type DensityPreset, type StoneSizeId } from '@/src/lib/rhinestone-engine/index';
 import NumericInput from './NumericInput';
 import { editorSelectClassName } from './controlStyles';
 import { GLOSSARY } from '../editorUi';
@@ -11,6 +11,8 @@ import FieldHeader from './FieldHeader';
 
 import { useT } from '../../lib/i18n';
 interface DensityControlProps {
+  /** The stone decides the smallest distance and what each preset means in mm. */
+  stoneSize: StoneSizeId;
   densityPreset: DensityPreset;
   customSpacingMm: number | '';
   onDensityChange: (preset: DensityPreset) => void;
@@ -27,6 +29,7 @@ const DENSITY_OPTIONS: { value: DensityPreset; label: string }[] = [
 ];
 
 export default function DensityControl({
+  stoneSize,
   densityPreset,
   customSpacingMm,
   onDensityChange,
@@ -34,6 +37,10 @@ export default function DensityControl({
 }: DensityControlProps) {
   const t = useT();
   const selectId = useId();
+  const minimum = minimumCentreDistance(stoneSize);
+  // What the chosen preset means in mm; in Custom, what has been typed.
+  const shown = densityPreset === 'custom' ? customSpacingMm : Math.round(getDensitySpacing({ stoneSize, preset: densityPreset }).spacingMm * 100) / 100;
+  const tooSmall = densityPreset === 'custom' && typeof customSpacingMm === 'number' && customSpacingMm < minimum;
   return (
     <div className="space-y-3">
       <div className="flex flex-col gap-1.5">
@@ -56,17 +63,21 @@ export default function DensityControl({
         </select>
       </div>
 
-      {densityPreset === 'custom' && (
-        <NumericInput
-          label={t('Custom Spacing')}
-          value={customSpacingMm}
-          onChange={onCustomSpacingChange}
-          unit="mm"
-          min={0.5}
-          max={60}
-          step={0.1}
-        />
-      )}
+      <NumericInput
+        label={t('Distance between stone centres')}
+        value={shown}
+        onChange={(value) => {
+          if (densityPreset !== 'custom') onDensityChange('custom');
+          onCustomSpacingChange(value);
+        }}
+        unit="mm"
+        min={minimum}
+        max={60}
+        step={0.1}
+      />
+      <span className={`-mt-2 block text-xs ${tooSmall ? 'text-warning-600' : 'text-ink-muted'}`} role={tooSmall ? 'alert' : undefined}>
+        {t('Smallest for this stone: {mm} mm', { mm: Math.round(minimum * 100) / 100 })}
+      </span>
     </div>
   );
 }

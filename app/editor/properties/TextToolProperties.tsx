@@ -261,6 +261,7 @@ export function TextToolProperties({ state, dispatch, outlineFontStatus }: ToolP
 
       {/* Density */}
       <DensityControl
+        stoneSize={textTool.stoneSize}
         densityPreset={textTool.densityPreset}
         customSpacingMm={textTool.customSpacingMm}
         onDensityChange={(preset) => dispatch({ type: 'UPDATE_TEXT_TOOL', updates: { densityPreset: preset } })}

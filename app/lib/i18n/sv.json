@@ -2518,5 +2518,9 @@
   "Space between the stones": "Avstånd mellan stenarna",
   "1 = as the font is drawn. Higher puts the stones further apart; the stones keep their size and the letters get bigger.": "1 = som typsnittet är ritat. Högre ger större avstånd mellan stenarna; stenarna behåller sin storlek och bokstäverna blir större.",
   "Bandana paisley, whole shapes": "Bandanapaisley, hela figurer",
-  "Bandana paisley, seamless repeat": "Bandanapaisley, sömlös upprepning"
+  "Bandana paisley, seamless repeat": "Bandanapaisley, sömlös upprepning",
+  "Extra card height": "Extra korthöjd",
+  "Makes every card taller, half above and half below the letters.": "Gör varje kort högre, hälften ovanför och hälften nedanför bokstäverna.",
+  "Distance between stone centres": "Avstånd mellan stenarnas mitt",
+  "Smallest for this stone: {mm} mm": "Minsta för den här stenen: {mm} mm"
 }
