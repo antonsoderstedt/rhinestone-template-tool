@@ -2576,5 +2576,6 @@
   "Take this shape back to the Text tool to change the text.": "Ta tillbaka formen till Text-verktyget för att ändra texten.",
   "Pick an object on the canvas or in Layers to change it.": "Markera ett objekt på ytan eller i Lager för att ändra det.",
   "Rotate by": "Rotera med",
-  "Add to canvas": "Lägg till på ytan"
+  "Add to canvas": "Lägg till på ytan",
+  "Tool settings": "Verktygsinställningar"
 }
