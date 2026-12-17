@@ -27,6 +27,7 @@ import { decodeSharePayload, readSharePayload } from '../lib/shareLink';
 import VersionHistoryDialog from './VersionHistoryDialog';
 import { labelVersion, readVersions, recordVersion, writeVersions } from '../lib/versionHistory';
 import EditorTopbar from './EditorTopbar';
+import ObjectBar from './ObjectBar';
 import EditorCanvas from './EditorCanvas';
 import EditorStatusBar from './EditorStatusBar';
 import EditorDialog from './EditorDialog';
@@ -1725,6 +1726,7 @@ export default function EditorShell() {
               />
             </>
           )}
+          <ObjectBar state={state} dispatch={editorDispatch} />
           <EditorCanvas
             artworkSource={artworkInfo?.source ?? null}
             state={state}

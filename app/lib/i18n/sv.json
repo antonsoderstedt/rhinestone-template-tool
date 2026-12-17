@@ -2537,5 +2537,14 @@
   "Move down in the list": "Flytta ner i listan",
   "Group the marked layers so they move together. Mark more with Shift or Cmd/Ctrl-click.": "Gruppera de markerade lagren så att de flyttas tillsammans. Markera fler med Shift eller Cmd/Ctrl-klick.",
   "Split the picked group into separate layers.": "Dela upp den valda gruppen i separata lager.",
-  "Click a layer to pick it on the canvas. Double click a name to rename it. Shift-click marks several layers to group.": "Klicka på ett lager för att välja det på ytan. Dubbelklicka på ett namn för att byta namn. Shift-klick markerar flera lager att gruppera."
+  "Click a layer to pick it on the canvas. Double click a name to rename it. Shift-click marks several layers to group.": "Klicka på ett lager för att välja det på ytan. Dubbelklicka på ett namn för att byta namn. Shift-klick markerar flera lager att gruppera.",
+  "Selected object": "Valt objekt",
+  "Centre horizontally": "Centrera i sidled",
+  "Centre vertically": "Centrera på höjden",
+  "Rotate a quarter turn": "Rotera ett kvarts varv",
+  "Flip left to right": "Spegla vänster–höger",
+  "Flip top to bottom": "Spegla uppifrån och ner",
+  "Bring forward": "Flytta framåt",
+  "Send backward": "Flytta bakåt",
+  "Delete (Undo brings it back)": "Radera (Ångra tar tillbaka det)"
 }

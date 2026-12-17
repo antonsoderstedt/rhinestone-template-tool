@@ -241,3 +241,4 @@ Add one line per finished item: `YYYY-MM-DD  item  PR #  what was verified (brow
 - 2026-12-17: Pen in a design with no template (0 stones, e.g. an empty Stencils text) said "Stone added" but kept nothing; it now starts an empty editable design. Test added.
 - 2026-12-17: Import: the box shows the stone size found in the file (mm and SS) and the note under the size list says plainly that it does not resize the circles.
 - 2026-12-17: Layers panel (phase 2 of the Cricut-like canvas): rename, hide, lock, order, group/ungroup; saved in the project file. ADR 0088.
+- 2026-12-17: Bar for the picked object above the canvas (phase 3 of the Cricut-like canvas): size, centre, rotate, flip, arrange, duplicate, lock, hide, delete.
