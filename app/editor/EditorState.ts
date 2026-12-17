@@ -23,7 +23,8 @@ const isLockedGroup = (state: EditorState, id: string) => groupMemberIds(state.p
 /** The part with its outline changed (in the part's own coordinates) and its stones filled again to match. */
 function refilled(part: DesignPart, outline: NonNullable<DesignPart['outline']>): DesignPart {
   const stones = fillOutline(outline, { stoneSize: part.fill?.stoneSize ?? part.stones[0]?.stoneSize ?? 'SS10', spacingMm: part.fill?.spacingMm });
-  return { ...part, outline, stones };
+  // A resized or turned shape no longer matches what its tool would make.
+  return { ...part, outline, stones, source: undefined };
 }
 
 function withPartsHistory(state: EditorState, parts: DesignPart[], key: string | null): EditorState {
@@ -270,8 +271,22 @@ function reduceEditor(state: EditorState, action: EditorAction): EditorState {
       if (outline.length === 0 || stones.length === 0) return state;
       const working = state.editableTemplate.isEditable ? state.editableTemplate.stones : state.template?.stones ?? [];
       const below = offsetBelow([...working, ...partsStones(state.parts)], 0, 0);
-      const part: DesignPart = { id: nextPartId(state.parts), name: action.name, offsetX: below.x, offsetY: below.y, outline, fill: { stoneSize: action.stoneSize, ...(action.spacingMm !== undefined ? { spacingMm: action.spacingMm } : {}) }, stones };
+      const part: DesignPart = { id: nextPartId(state.parts), name: action.name, offsetX: below.x, offsetY: below.y, outline, fill: { stoneSize: action.stoneSize, ...(action.spacingMm !== undefined ? { spacingMm: action.spacingMm } : {}) }, ...(action.source ? { source: action.source } : {}), stones };
       return { ...withPartsHistory(state, [...state.parts, part], null), selectedObjectId: part.id };
+    }
+
+    case 'EDIT_PART_SOURCE': {
+      const part = state.parts.find((candidate) => candidate.id === action.id);
+      if (!part?.source || part.locked || state.editableTemplate.isEditable) return state;
+      const next = withPartsHistory(state, state.parts.filter((candidate) => candidate.id !== part.id), null);
+      return {
+        ...next,
+        activeTool: 'text',
+        textTool: { ...state.textTool, ...(part.source.settings as Partial<EditorState['textTool']>) },
+        // The tool draws its piece at its own origin; this puts it where the shape was.
+        workingOffset: { x: Math.round((part.offsetX - part.source.origin.x) * 1e4) / 1e4, y: Math.round((part.offsetY - part.source.origin.y) * 1e4) / 1e4 },
+        selectedObjectId: 'working',
+      };
     }
 
     case 'COMBINE_PARTS': {

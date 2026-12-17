@@ -245,3 +245,4 @@ Add one line per finished item: `YYYY-MM-DD  item  PR #  what was verified (brow
 - 2026-12-17: Size and turn handles plus W/H/Rotate fields for the picked object (phase 4 of the Cricut-like canvas); the minimum stone gap is kept.
 - 2026-12-17: Combine (Weld, Unite, Subtract, Intersect, Exclude) on shapes, with an outline boolean in the engine (phase 5 of the Cricut-like canvas, first version). ADR 0089.
 - 2026-12-17: Text and Artwork can be made into shapes and combined (phase 6, first part, of the Cricut-like canvas).
+- 2026-12-17: "Edit text" takes a text shape back to the Text tool in the same place (phase 6, second part).

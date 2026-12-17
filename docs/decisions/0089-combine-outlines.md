@@ -31,6 +31,11 @@ which add that outline as a part (`ADD_OUTLINE`) filled with the tool's stone si
 is, so it can be cleared or kept. The fill of the part is the standard outline fill, not the text tool's glyph layout, so the stone
 pattern of a letter can differ from the Text tool's.
 
+Re-editing: a shape made from the Text tool keeps `source` (the tool's settings and where its top-left was in the tool's own
+coordinates). "Edit text" (`EDIT_PART_SOURCE`) removes the shape (one undo step), loads the settings into the Text tool and sets the
+working offset so the live text lands where the shape was. This is deliberately not a full "live object": the shape is still frozen
+once added, the link is dropped when it is resized or turned, and Artwork is not covered (its file would double the project size).
+
 ## Not decided here
 
 Imported SVG templates and picture uploads; keeping a tool's own layout for combined text; Weld-with-a-bridge for letters; combining the piece still being made; per-ring (compound path) editing.

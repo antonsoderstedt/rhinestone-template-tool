@@ -343,7 +343,9 @@ export type EditorAction =
   /** A basic shape as a new part (an outline filled with stones), placed below what is already there. */
   | { type: 'ADD_SHAPE'; shape: BasicShape; widthMm: number; heightMm: number; stoneSize: StoneSizeId; name: string }
   /** An outline from a tool (text, artwork) as a new part, filled with stones, placed below what is already there. */
-  | { type: 'ADD_OUTLINE'; outline: Outline; name: string; stoneSize: StoneSizeId; spacingMm?: number }
+  | { type: 'ADD_OUTLINE'; outline: Outline; name: string; stoneSize: StoneSizeId; spacingMm?: number; source?: DesignPart['source'] }
+  /** Takes a shape made from the Text tool back to that tool with the settings it had, in the same place, to change the text again. */
+  | { type: 'EDIT_PART_SOURCE'; id: string }
   /** Combines the outlines of the parts (bottom layer first) into one part, filled again with stones. */
   | { type: 'COMBINE_PARTS'; ids: string[]; operation: CombineOperation; name: string }
   /** Scales (stones spread or draw together, keeping their size and the minimum gap) and/or turns an object, a group about its common middle. */

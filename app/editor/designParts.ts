@@ -30,6 +30,12 @@ export interface DesignPart {
    * can be combined with others, and is refilled when it is resized or turned. Parts made from a tool have none.
    */
   outline?: Outline;
+  /**
+   * Where a shape came from, so it can be taken back to its tool and edited again ("Edit text"). `settings` is what the tool had
+   * (the text tool's state), `origin` where the top-left of the shape was in the tool's own coordinates. Lost when the shape is
+   * resized or turned (it no longer matches what the tool would make).
+   */
+  source?: { tool: 'text'; settings: Record<string, unknown>; origin: { x: number; y: number } };
   /** How an outline is filled with stones. */
   fill?: { stoneSize: StoneSizeId; spacingMm?: number };
   /** The part's stones as they were when it was added (before the offset). */

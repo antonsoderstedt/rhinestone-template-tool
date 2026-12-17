@@ -72,3 +72,7 @@ Combine functions (Weld, Unite, Subtract, Intersect, Exclude); a layout that loo
   tools show into a shape (outline + fill) that can be moved, resized, combined and layered like the others (ADR 0089 update). The
   original tool piece stays as it is. Not yet: the shape does not stay linked to the tool (to change the text again, add it again),
   fonts made of lines have no outline, picture uploads and imported templates, the piece being made cannot be combined directly.
+- 2026-12-17, phase 6 (second part, done): a shape made with "Text as shape" keeps the Text tool's settings and position; "Edit text"
+  in the bar above the canvas takes it back to the Text tool in the same place (one undo step) to change the text. Dropped when
+  the shape is resized or turned. Not done: Artwork shapes, a permanent link that updates the shape as the tool changes (the
+  shape stays frozen once added; this is the smaller, safer step towards replacing ADR 0022's frozen parts).
