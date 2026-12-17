@@ -1,11 +1,44 @@
 'use client';
 
+import { useState } from 'react';
 import { AlignHorizontalJustifyCenter, AlignVerticalJustifyCenter, ChevronDown, ChevronUp, Copy, Eye, FlipHorizontal2, FlipVertical2, Lock, LockOpen, RotateCw, Trash2 } from 'lucide-react';
 import type { EditorAction, EditorState } from './EditorState';
 import { boundsOfStones, groupMemberIds, nextPartId, partsStones } from './designParts';
 import { useT } from '../lib/i18n';
 
 const button = 'inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[var(--studio-ink-secondary)] hover:bg-[var(--studio-hover-overlay)] hover:text-[var(--studio-ink)] focus:outline-none focus:ring-2 focus:ring-violet-400 disabled:cursor-not-allowed disabled:opacity-40';
+
+/** A number that is applied when Enter is pressed or the field is left, not on every key (typing 25 must not scale by 2, then by 25). */
+function CommitField({ label, value, unit, disabled, onCommit }: { label: string; value: string; unit: string; disabled?: boolean; onCommit: (value: number) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    const parsed = Number(draft?.replace(',', '.'));
+    setDraft(null);
+    if (draft !== null && Number.isFinite(parsed) && String(parsed) !== value) onCommit(parsed);
+  };
+  return (
+    <label className="inline-flex shrink-0 items-center gap-1 text-xs text-[var(--studio-ink-muted)]">
+      {label}
+      <input
+        type="text"
+        inputMode="decimal"
+        disabled={disabled}
+        aria-label={label}
+        value={draft ?? value}
+        onFocus={(event) => event.currentTarget.select()}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') event.currentTarget.blur();
+          if (event.key === 'Escape') setDraft(null);
+          event.stopPropagation();
+        }}
+        className="w-14 rounded border border-[var(--studio-border)] bg-[var(--studio-well)] px-1.5 py-0.5 text-xs text-[var(--studio-ink)] disabled:opacity-40"
+      />
+      {unit}
+    </label>
+  );
+}
 
 function Divider() {
   return <span aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-[var(--studio-border)]" />;
@@ -31,7 +64,9 @@ export default function ObjectBar({ state, dispatch }: { state: EditorState; dis
     ? boundsOfStones(state.editableTemplate.isEditable ? state.editableTemplate.stones : state.template?.stones ?? [])
     : boundsOfStones(partsStones(state.parts.filter((candidate) => members.includes(candidate.id))));
   const name = working ? t('Current piece') : grouped ? part!.groupName ?? t('Group') : part!.name;
-  const size = bounds ? `${(bounds.maxX - bounds.minX).toFixed(1)} × ${(bounds.maxY - bounds.minY).toFixed(1)} mm` : '';
+  const width = bounds ? bounds.maxX - bounds.minX : 0;
+  const height = bounds ? bounds.maxY - bounds.minY : 0;
+  const size = bounds ? `${width.toFixed(1)} × ${height.toFixed(1)} mm` : '';
   const single = part !== null && !grouped && !locked;
 
   const remove = () => {
@@ -53,7 +88,16 @@ export default function ObjectBar({ state, dispatch }: { state: EditorState; dis
   return (
     <div role="toolbar" aria-label={t('Selected object')} data-testid="object-bar" className="flex shrink-0 items-center gap-0.5 overflow-x-auto border-b border-[var(--studio-border)] bg-[var(--studio-surface)] px-2 py-1">
       <span className="mr-1 max-w-[10rem] shrink-0 truncate text-xs font-semibold text-[var(--studio-ink)]" title={name}>{name}</span>
-      <span className="mr-1 shrink-0 text-xs text-[var(--studio-ink-muted)]" data-testid="object-bar-size">{size}</span>
+      {part && !locked && bounds ? (
+        <>
+          <CommitField label={t('W')} unit="mm" value={width.toFixed(1)} onCommit={(next) => next > 0 && dispatch({ type: 'TRANSFORM_OBJECT', id: part.id, scale: next / width })} />
+          <CommitField label={t('H')} unit="mm" value={height.toFixed(1)} onCommit={(next) => next > 0 && dispatch({ type: 'TRANSFORM_OBJECT', id: part.id, scale: next / height })} />
+          <CommitField label={t('Rotate')} unit="°" value="0" onCommit={(next) => dispatch({ type: 'TRANSFORM_OBJECT', id: part.id, degrees: next })} />
+          <span className="sr-only" data-testid="object-bar-size">{size}</span>
+        </>
+      ) : (
+        <span className="mr-1 shrink-0 text-xs text-[var(--studio-ink-muted)]" data-testid="object-bar-size">{size}</span>
+      )}
       <Divider />
       {working ? (
         <>

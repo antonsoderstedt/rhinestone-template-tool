@@ -339,6 +339,8 @@ export type EditorAction =
   /** Puts the parts (and anything already grouped with them) in one group. */
   | { type: 'GROUP_PARTS'; ids: string[]; name: string }
   | { type: 'UNGROUP_PARTS'; id: string }
+  /** Scales (stones spread or draw together, keeping their size and the minimum gap) and/or turns an object, a group about its common middle. */
+  | { type: 'TRANSFORM_OBJECT'; id: string; scale?: number; degrees?: number }
   /** Moves a layer (a part or a whole group) one place up or down the list. */
   | { type: 'MOVE_LAYER'; id: string; direction: 'up' | 'down' }
   | { type: 'SET_WORKING_OFFSET'; x: number; y: number }
