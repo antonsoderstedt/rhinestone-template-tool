@@ -113,7 +113,7 @@ export function StudioContextPanel({
         <EditorPropertiesPanel
           state={state}
           dispatch={dispatch}
-          mode={tab}
+          mode={tab === 'source' && !isMobile ? 'layers' : tab}
           outlineFontStatus={outlineFontStatus}
           artworkInfo={artworkInfo}
           exportReadiness={tab === 'inspector' ? exportReadiness : null}
@@ -123,6 +123,29 @@ export function StudioContextPanel({
           overlapEnlargement={overlapEnlargement}
         />
       </div>
+    </aside>
+  );
+}
+
+// ─── Tool settings drawer (left of the canvas, desktop) ─────────────────────
+
+export function StudioToolDrawer({
+  state,
+  dispatch,
+  outlineFontStatus,
+  artworkInfo,
+}: {
+  state: EditorState;
+  dispatch: React.Dispatch<EditorAction>;
+  outlineFontStatus: OutlineFontStatus;
+  artworkInfo: ArtworkInfo | null;
+}) {
+  const t = useT();
+  // Select has no settings of its own, so the drawer stays closed and the canvas keeps the room.
+  if (state.activeTool === 'select') return null;
+  return (
+    <aside aria-label={t('Tool settings')} className="order-1 hidden min-h-0 shrink-0 overflow-hidden border-[var(--studio-border)] lg:order-none lg:flex lg:h-full lg:w-[280px] lg:border-r">
+      <EditorPropertiesPanel state={state} dispatch={dispatch} mode="tool" outlineFontStatus={outlineFontStatus} artworkInfo={artworkInfo} />
     </aside>
   );
 }

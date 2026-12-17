@@ -33,7 +33,8 @@ import { SelectToolProperties } from './properties/SelectToolProperties';
 interface EditorPropertiesPanelProps {
   state: EditorState;
   dispatch: React.Dispatch<EditorAction>;
-  mode: 'source' | 'inspector';
+  /** 'source' = tool settings + layers in one column (phones). 'tool' = only the tool settings (left drawer). 'layers' = only layers and the selected object (right column on desktop). */
+  mode: 'source' | 'tool' | 'layers' | 'inspector';
   outlineFontStatus?: OutlineFontStatus;
   artworkInfo?: ArtworkInfo | null;
   exportReadiness?: ExportReadinessResult | null;
@@ -48,21 +49,20 @@ interface EditorPropertiesPanelProps {
 
 export default function EditorPropertiesPanel({ state, dispatch, mode, outlineFontStatus, artworkInfo, exportReadiness, stones, onQuickFix, canResize = false, overlapEnlargement = null }: EditorPropertiesPanelProps) {
   const t = useT();
-  if (mode === 'source') {
+  if (mode === 'source' || mode === 'tool' || mode === 'layers') {
     const sourceTool = getSourcePanelTool(state);
     const statusCopy = getEditableStatusCopy(state.editableTemplate.isEditable);
+    const showTool = mode !== 'layers' && state.activeTool !== 'select';
+    const showLayers = mode !== 'tool';
+    const selectHint = mode !== 'tool' && state.activeTool === 'select';
     return (
       <div className="rhinestone-studio-panel flex h-full w-full flex-col gap-3 overflow-y-auto overscroll-contain bg-[var(--studio-surface)] p-3 backdrop-blur-xl">
-
-        {state.activeTool === 'select' ? (
-          <>
-            <PanelSection title={t('Select tool')} description={t('Click, shift-click, or drag a box on the canvas to select stones.')}>
-              <p className="text-xs text-[var(--studio-ink-muted)]">{t('Switch to the Inspect tab to fine-tune selection position, alignment, and export options.')}</p>
-            </PanelSection>
-            <LayersPanel state={state} dispatch={dispatch} artworkInfo={artworkInfo} />
-            {state.parts.length > 0 && <DesignPartsPanel state={state} dispatch={dispatch} />}
-          </>
-        ) : (
+        {selectHint && (
+          <PanelSection title={t('Select tool')} description={t('Click, shift-click, or drag a box on the canvas to select stones.')}>
+            <p className="text-xs text-[var(--studio-ink-muted)]">{t('Switch to the Inspect tab to fine-tune selection position, alignment, and export options.')}</p>
+          </PanelSection>
+        )}
+        {showTool && (
           <>
             <PanelSection title={statusCopy.label} description={statusCopy.description} defaultOpen={false}>
               <div className={`rounded-md border px-3 py-2 shadow-sm ${state.editableTemplate.isEditable ? 'border-sky-400/30 bg-sky-500/10 text-sky-200' : 'border-violet-400/30 bg-violet-500/15 text-violet-100'}`}>
@@ -84,8 +84,12 @@ export default function EditorPropertiesPanel({ state, dispatch, mode, outlineFo
               {sourceTool === 'grid' && <GridToolProperties state={state} dispatch={dispatch} />}
               {sourceTool === 'manual' && <ManualToolProperties state={state} dispatch={dispatch} />}
             </PanelSection>
+          </>
+        )}
+        {showLayers && (
+          <>
             <LayersPanel state={state} dispatch={dispatch} artworkInfo={artworkInfo} />
-            <DesignPartsPanel state={state} dispatch={dispatch} />
+            {(state.activeTool !== 'select' || state.parts.length > 0) && <DesignPartsPanel state={state} dispatch={dispatch} />}
           </>
         )}
       </div>

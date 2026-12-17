@@ -61,7 +61,7 @@ import { findAssetById, readActiveCalibrationProfile, readWorkspaceSettings } fr
 import { generateAndResolveTemplate } from './generateAndResolveTemplate';
 import { calculateCanvasWorkspaceBounds, MAX_CANVAS_ZOOM, MIN_CANVAS_ZOOM, validatePersistedCanvasView } from './canvasCoordinates';
 import { useT } from '../lib/i18n';
-import { CanvasActionStrip, MobilePanel, StudioContextPanel, StudioToolRail } from './shell/StudioChrome';
+import { CanvasActionStrip, MobilePanel, StudioContextPanel, StudioToolDrawer, StudioToolRail } from './shell/StudioChrome';
 import { SKIP_GENERATION, produceSourceTemplate, replaceOutlineFontStatus } from './generation/produceSourceTemplate';
 import { parseGarmentPlacement } from '../lib/starterDesigns';
 
@@ -1712,6 +1712,8 @@ export default function EditorShell() {
             setMobilePanel(tool === 'select' ? 'inspect' : 'design');
           }}
         />
+
+        <StudioToolDrawer state={state} dispatch={editorDispatch} outlineFontStatus={outlineFontStatus} artworkInfo={artworkInfo} />
 
         <main id="main-content" tabIndex={-1} aria-label={t('Canvas')} className="relative order-1 flex min-h-[58vh] min-w-0 flex-1 flex-col bg-[var(--studio-surface)] max-lg:min-h-0 lg:order-none lg:min-h-0">
           <h1 className="sr-only">{t('Rhinestone Studio')}</h1>
