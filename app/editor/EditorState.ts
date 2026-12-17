@@ -276,7 +276,23 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       return { ...state, selectedStoneIds: action.ids };
     
     case 'CONVERT_TO_EDITABLE': {
-      if (!state.template) return state;
+      // With no template (an empty design) the Pen starts a blank editable one; doing nothing here dropped every stone drawn.
+      if (!state.template) {
+        if (state.editableTemplate.isEditable) return state;
+        return {
+          ...state,
+          editableTemplate: {
+            isEditable: true,
+            stones: [],
+            originalTemplate: null,
+            sourceGenerator: inferEditableSourceGenerator(state),
+          },
+          history: {
+            past: [...state.history.past, { stones: state.editableTemplate.stones, selectedIds: new Set(state.selectedStoneIds) }],
+            future: [],
+          },
+        };
+      }
       
       // Save current state to history before converting
       const historyEntry: HistoryEntry = {
