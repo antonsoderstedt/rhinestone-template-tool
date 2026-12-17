@@ -174,7 +174,9 @@ export default function EditorCanvas({
     if (!id) return null;
     if (id === 'working') return boundsOfStones(state.editableTemplate.isEditable ? state.editableTemplate.stones : state.template?.stones ?? []);
     const part = state.parts.find((candidate) => candidate.id === id);
-    return part ? boundsOfStones(partsStones([part])) : null;
+    if (!part) return null;
+    // A grouped part is picked with its group: one box round all of them.
+    return boundsOfStones(partsStones(state.parts.filter((candidate) => candidate.id === part.id || (part.groupId !== undefined && candidate.groupId === part.groupId))));
   }, [state.selectedObjectId, state.parts, state.template, state.editableTemplate]);
 
   const selectedStones = useMemo(

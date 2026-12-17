@@ -18,6 +18,12 @@ export interface DesignPart {
   offsetY: number;
   /** A locked part cannot be moved, turned, flipped, aligned, spread, taken back to edit or removed until it is unlocked. */
   locked?: boolean;
+  /** A hidden part stays in the design and in the layer list but is not drawn, snapped to, exported or counted. */
+  hidden?: boolean;
+  /** Parts with the same group id move, lock, hide and are removed together. */
+  groupId?: string;
+  /** The name of the group, kept on every member. */
+  groupName?: string;
   /** The part's stones as they were when it was added (before the offset). */
   stones: Stone[];
 }
@@ -56,8 +62,28 @@ export function placedPartStones(part: DesignPart): Stone[] {
   }));
 }
 
+/** The stones that are in the design: hidden parts are left out. */
 export function partsStones(parts: readonly DesignPart[]): Stone[] {
-  return parts.flatMap(placedPartStones);
+  return parts.filter((part) => part.hidden !== true).flatMap(placedPartStones);
+}
+
+/** The ids of the part and everything grouped with it (just the part when it is not in a group). */
+export function groupMemberIds(parts: readonly DesignPart[], id: string): string[] {
+  const part = parts.find((candidate) => candidate.id === id);
+  if (!part) return [];
+  if (!part.groupId) return [part.id];
+  return parts.filter((candidate) => candidate.groupId === part.groupId).map((candidate) => candidate.id);
+}
+
+let groupCounter = 0;
+export function nextGroupId(parts: readonly DesignPart[]): string {
+  const used = new Set(parts.map((part) => part.groupId));
+  let id: string;
+  do {
+    groupCounter += 1;
+    id = `group-${groupCounter}`;
+  } while (used.has(id));
+  return id;
 }
 
 /** The whole design: the piece being worked on (`working`, already in place) with every part added. */

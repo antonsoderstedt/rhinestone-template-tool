@@ -291,6 +291,11 @@ export interface SavedPart {
   name: string;
   offsetX: number;
   offsetY: number;
+  /** Layer state: a locked part is not moved, a hidden one is not drawn or exported, parts with one group id belong together. */
+  locked?: boolean;
+  hidden?: boolean;
+  groupId?: string;
+  groupName?: string;
   stones: SavedStone[];
 }
 
@@ -937,6 +942,9 @@ export function parseRhinestoneProject(json: string): RhinestoneProjectFile {
         name: part.name,
         offsetX: requireFiniteNumber(part, 'offsetX', ctx),
         offsetY: requireFiniteNumber(part, 'offsetY', ctx),
+        ...(part.locked === true ? { locked: true } : {}),
+        ...(part.hidden === true ? { hidden: true } : {}),
+        ...(typeof part.groupId === 'string' && part.groupId.length > 0 ? { groupId: part.groupId, ...(typeof part.groupName === 'string' ? { groupName: part.groupName } : {}) } : {}),
         stones: part.stones.map((stone: unknown, k: number) => validateSavedStone(stone, k)),
       };
     });

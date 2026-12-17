@@ -1,0 +1,190 @@
+'use client';
+
+import { useState } from 'react';
+import { ChevronDown, ChevronRight, ChevronUp, Eye, EyeOff, Group, Lock, LockOpen, Ungroup } from 'lucide-react';
+import type { EditorAction, EditorState } from './EditorState';
+import type { DesignPart } from './designParts';
+import { useT } from '../lib/i18n';
+
+/** What one row of the list stands for: a single part, or a group of parts that move together. */
+interface Layer {
+  key: string;
+  groupId: string | null;
+  members: DesignPart[];
+}
+
+/** The parts as layers, top of the list = drawn last. Members of one group sit together (grouping keeps them next to each other). */
+export function layersOf(parts: readonly DesignPart[]): Layer[] {
+  const layers: Layer[] = [];
+  for (const part of parts) {
+    const last = layers[layers.length - 1];
+    if (part.groupId && last?.groupId === part.groupId) last.members.push(part);
+    else layers.push({ key: part.groupId ?? part.id, groupId: part.groupId ?? null, members: [part] });
+  }
+  return layers.reverse();
+}
+
+const iconButton = 'rounded-md p-1 text-[var(--studio-ink-muted)] hover:bg-[var(--studio-hover-overlay)] hover:text-[var(--studio-ink)] focus:outline-none focus:ring-2 focus:ring-violet-400 disabled:cursor-not-allowed disabled:opacity-40';
+
+/** A name that is shown as text and turns into a field on double click (Enter or leaving it keeps the name). */
+function LayerName({ name, label, onRename, muted }: { name: string; label: string; onRename: (name: string) => void; muted?: boolean }) {
+  const [editing, setEditing] = useState(false);
+  if (editing) {
+    return (
+      <input
+        autoFocus
+        type="text"
+        defaultValue={name}
+        aria-label={label}
+        onFocus={(event) => event.currentTarget.select()}
+        onBlur={(event) => {
+          const next = event.currentTarget.value.trim();
+          if (next && next !== name) onRename(next);
+          setEditing(false);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') event.currentTarget.blur();
+          if (event.key === 'Escape') setEditing(false);
+          event.stopPropagation();
+        }}
+        className="min-w-0 flex-1 rounded border border-violet-400/60 bg-[var(--studio-well)] px-1.5 py-0.5 text-sm text-[var(--studio-ink)]"
+      />
+    );
+  }
+  return (
+    <span onDoubleClick={() => setEditing(true)} className={`min-w-0 flex-1 truncate text-sm ${muted ? 'text-[var(--studio-ink-muted)] line-through' : 'text-[var(--studio-ink)]'}`}>
+      {name}
+    </span>
+  );
+}
+
+/**
+ * The layers of the design, as in Cricut: one row per part or group, with its name (double click to rename), an eye, a lock and
+ * Up/Down. Click a row to pick it on the canvas (and the other way round); Shift or Cmd/Ctrl-click marks several rows to
+ * group them. A hidden layer is left out of the canvas and the export; a locked one cannot be moved or removed.
+ */
+export default function LayersPanel({ state, dispatch }: { state: EditorState; dispatch: React.Dispatch<EditorAction> }) {
+  const t = useT();
+  const [marked, setMarked] = useState<ReadonlySet<string>>(new Set());
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  const layers = layersOf(state.parts);
+  const workingHas = (state.editableTemplate.isEditable ? state.editableTemplate.stones.length : state.template?.stones.length ?? 0) > 0;
+  if (layers.length === 0) return null;
+
+  const pickedPart = state.parts.find((part) => part.id === state.selectedObjectId);
+  const isPicked = (layer: Layer) => layer.members.some((part) => part.id === state.selectedObjectId);
+  // The rows marked for grouping: the ones with Shift/Cmd held, plus the one picked on the canvas.
+  const markedKeys = new Set(marked);
+  if (pickedPart) markedKeys.add(pickedPart.groupId ?? pickedPart.id);
+  const markedIds = layers.filter((layer) => markedKeys.has(layer.key)).flatMap((layer) => layer.members.map((part) => part.id));
+  const markedLayers = layers.filter((layer) => markedKeys.has(layer.key));
+  const canGroup = markedLayers.length >= 2 && markedLayers.every((layer) => layer.members.every((part) => part.locked !== true));
+  const groupToUndo = markedLayers.length === 1 && markedLayers[0]!.groupId !== null ? markedLayers[0]! : null;
+
+  const pick = (layer: Layer, event: React.MouseEvent) => {
+    if (event.shiftKey || event.metaKey || event.ctrlKey) {
+      // Marking only adds to or takes from the marked rows (the picked one counts as marked); the pick stays where it was.
+      const next = new Set(markedKeys);
+      if (next.has(layer.key) && layer.key !== (pickedPart?.groupId ?? pickedPart?.id)) next.delete(layer.key);
+      else next.add(layer.key);
+      setMarked(next);
+      return;
+    }
+    setMarked(new Set());
+    dispatch({ type: 'SET_SELECTED_OBJECT', id: layer.members[0]!.id });
+    dispatch({ type: 'SET_SELECTED_STONES', ids: new Set() });
+  };
+
+  const renderControls = (layer: Layer, label: string) => {
+    const first = layer.members[0]!;
+    const hidden = layer.members.every((part) => part.hidden === true);
+    const locked = layer.members.some((part) => part.locked === true);
+    return (
+      <>
+        <button type="button" className={iconButton} aria-pressed={hidden} aria-label={hidden ? `${t('Show')} ${label}` : `${t('Hide')} ${label}`} title={hidden ? t('Hidden: not drawn and not exported. Click to show.') : t('Hide: leaves it out of the canvas and the export without deleting it.')} onClick={() => dispatch({ type: 'UPDATE_PART', id: first.id, updates: { hidden: !hidden } })}>
+          {hidden ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
+        </button>
+        <button type="button" className={iconButton} aria-pressed={locked} aria-label={locked ? `${t('Unlock')} ${label}` : `${t('Lock')} ${label}`} title={locked ? t('Locked: it cannot be moved or changed. Click to unlock.') : t('Lock this layer so it cannot be moved or changed by mistake.')} onClick={() => dispatch({ type: 'UPDATE_PART', id: first.id, updates: { locked: !locked } })}>
+          {locked ? <Lock className="h-4 w-4" aria-hidden="true" /> : <LockOpen className="h-4 w-4" aria-hidden="true" />}
+        </button>
+        <button type="button" className={iconButton} aria-label={`${t('Move up')} ${label}`} title={t('Move up in the list')} disabled={layers[0] === layer} onClick={() => dispatch({ type: 'MOVE_LAYER', id: first.id, direction: 'up' })}>
+          <ChevronUp className="h-4 w-4" aria-hidden="true" />
+        </button>
+        <button type="button" className={iconButton} aria-label={`${t('Move down')} ${label}`} title={t('Move down in the list')} disabled={layers[layers.length - 1] === layer} onClick={() => dispatch({ type: 'MOVE_LAYER', id: first.id, direction: 'down' })}>
+          <ChevronDown className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </>
+    );
+  };
+
+  const rowClass = (active: boolean, marked: boolean) => `flex items-center gap-1 rounded-md border px-1.5 py-1 ${active ? 'border-violet-400/70 bg-violet-500/15' : marked ? 'border-violet-400/40 bg-violet-500/10' : 'border-transparent hover:bg-[var(--studio-hover-overlay)]'}`;
+
+  return (
+    <section aria-label={t('Layers')} data-testid="layers-panel" className="rounded-md border border-[var(--studio-border)] bg-[var(--studio-surface)] p-3">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--studio-ink-muted)]">{t('Layers')}</h3>
+        <div className="flex gap-1">
+          <button type="button" className={`${iconButton} inline-flex items-center gap-1 px-2 text-xs`} disabled={!canGroup} onClick={() => { dispatch({ type: 'GROUP_PARTS', ids: markedIds, name: t('Group') }); setMarked(new Set()); }} title={t('Group the marked layers so they move together. Mark more with Shift or Cmd/Ctrl-click.')}>
+            <Group className="h-4 w-4" aria-hidden="true" />
+            {t('Group')}
+          </button>
+          <button type="button" className={`${iconButton} inline-flex items-center gap-1 px-2 text-xs`} disabled={!groupToUndo} onClick={() => groupToUndo && dispatch({ type: 'UNGROUP_PARTS', id: groupToUndo.members[0]!.id })} title={t('Split the picked group into separate layers.')}>
+            <Ungroup className="h-4 w-4" aria-hidden="true" />
+            {t('Ungroup')}
+          </button>
+        </div>
+      </div>
+      <ul className="flex flex-col gap-0.5">
+        {workingHas && (
+          <li>
+            <div className={rowClass(state.selectedObjectId === 'working', false)} data-testid="layer-working">
+              <button type="button" className="min-w-0 flex-1 truncate text-left text-sm text-[var(--studio-ink)]" onClick={() => { dispatch({ type: 'SET_SELECTED_OBJECT', id: 'working' }); dispatch({ type: 'SET_SELECTED_STONES', ids: new Set() }); }}>
+                {t('Current piece')}
+              </button>
+            </div>
+          </li>
+        )}
+        {layers.map((layer) => {
+          const active = isPicked(layer);
+          const marksThis = markedKeys.has(layer.key);
+          if (!layer.groupId) {
+            const part = layer.members[0]!;
+            return (
+              <li key={layer.key}>
+                <div className={rowClass(active, marksThis)} data-testid="layer-row" data-layer-id={part.id} onClick={(event) => pick(layer, event)}>
+                  <LayerName name={part.name} label={`${t('Name of')} ${part.name}`} muted={part.hidden === true} onRename={(name) => dispatch({ type: 'UPDATE_PART', id: part.id, updates: { name } })} />
+                  {renderControls(layer, part.name)}
+                </div>
+              </li>
+            );
+          }
+          const name = layer.members[0]!.groupName ?? t('Group');
+          const open = !collapsed.has(layer.key);
+          return (
+            <li key={layer.key}>
+              <div className={rowClass(active, marksThis)} data-testid="layer-group" data-layer-id={layer.members[0]!.id} onClick={(event) => pick(layer, event)}>
+                <button type="button" className={iconButton} aria-label={open ? `${t('Collapse')} ${name}` : `${t('Expand')} ${name}`} aria-expanded={open} onClick={(event) => { event.stopPropagation(); setCollapsed((current) => { const next = new Set(current); if (next.has(layer.key)) next.delete(layer.key); else next.add(layer.key); return next; }); }}>
+                  {open ? <ChevronDown className="h-4 w-4" aria-hidden="true" /> : <ChevronRight className="h-4 w-4" aria-hidden="true" />}
+                </button>
+                <LayerName name={name} label={`${t('Name of')} ${name}`} muted={layer.members.every((part) => part.hidden === true)} onRename={(next) => dispatch({ type: 'UPDATE_PART', id: layer.members[0]!.id, updates: { groupName: next } })} />
+                {renderControls(layer, name)}
+              </div>
+              {open && (
+                <ul className="ml-5 mt-0.5 flex flex-col gap-0.5 border-l border-[var(--studio-border)] pl-2">
+                  {[...layer.members].reverse().map((part) => (
+                    <li key={part.id}>
+                      <div className={rowClass(state.selectedObjectId === part.id, false)} data-testid="layer-row" data-layer-id={part.id} onClick={(event) => { event.stopPropagation(); dispatch({ type: 'SET_SELECTED_OBJECT', id: part.id }); dispatch({ type: 'SET_SELECTED_STONES', ids: new Set() }); setMarked(new Set()); }}>
+                        <LayerName name={part.name} label={`${t('Name of')} ${part.name}`} muted={part.hidden === true} onRename={(next) => dispatch({ type: 'UPDATE_PART', id: part.id, updates: { name: next } })} />
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <p className="mt-2 text-xs text-[var(--studio-ink-muted)]">{t('Click a layer to pick it on the canvas. Double click a name to rename it. Shift-click marks several layers to group.')}</p>
+    </section>
+  );
+}

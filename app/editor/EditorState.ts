@@ -1,7 +1,7 @@
 import { withStoneColour } from './stoneColours';
 import { wouldCollide, wouldMoveCauseCollision } from './collisionDetection';
 import { applyWorkspaceDefaults } from './newProjectDefaults';
-import { alignDelta, alignDeltaY, isVerticalAlign, rotateStonesBy, spreadStones, boundsOfStones, offsetBelow, partsStones, transformStones, translateStones, translateTemplate, nextPartId, type DesignPart } from './designParts';
+import { alignDelta, alignDeltaY, isVerticalAlign, rotateStonesBy, spreadStones, boundsOfStones, offsetBelow, partsStones, groupMemberIds, nextGroupId, transformStones, translateStones, translateTemplate, nextPartId, type DesignPart } from './designParts';
 import { EditorAction, EditorState, HistoryEntry } from './editorState/types';
 import { DEFAULT_EDITOR_STATE } from './editorState/defaults';
 import { inferEditableSourceGenerator, normalizeRhinestoneFontToolUpdate, normalizeSvgToolUpdate, normalizeTextToolUpdate } from './editorState/normalize';
@@ -14,6 +14,8 @@ const PARTS_HISTORY_LIMIT = 50;
 /** New parts with the old ones kept for undo. The same `key` twice in a row (typing a position) is one step. */
 /** A locked part is left exactly as it is by every action that would change its stones or place. */
 const isLockedPart = (state: EditorState, id: string) => state.parts.some((part) => part.id === id && part.locked === true);
+/** The same for a part's whole group: one locked member keeps the others where they are. */
+const isLockedGroup = (state: EditorState, id: string) => groupMemberIds(state.parts, id).some((member) => isLockedPart(state, member));
 
 function withPartsHistory(state: EditorState, parts: DesignPart[], key: string | null): EditorState {
   const { past, lastKey } = state.partsHistory;
@@ -50,7 +52,8 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
   const partsChanged = next.partsHistory.past.length !== state.partsHistory.past.length || next.partsHistory.future.length !== state.partsHistory.future.length;
   const stonesChanged = next.history.past.length !== state.history.past.length || next.history.future.length !== state.history.future.length;
   const lastUndoTarget = partsChanged && !stonesChanged ? 'parts' : stonesChanged && !partsChanged ? 'stones' : next.lastUndoTarget;
-  const selectedObjectId = action.type === 'REMOVE_PART' && next.selectedObjectId === action.id ? null : next.selectedObjectId;
+  const picked = next.selectedObjectId;
+  const selectedObjectId = picked !== null && picked !== 'working' && !next.parts.some((part) => part.id === picked) ? null : picked;
   return lastUndoTarget === next.lastUndoTarget && selectedObjectId === next.selectedObjectId ? next : { ...next, lastUndoTarget, selectedObjectId };
 }
 
@@ -142,21 +145,76 @@ function reduceEditor(state: EditorState, action: EditorAction): EditorState {
     case 'ADD_PART':
       return withPartsHistory(state, [...state.parts, action.part], null);
 
-    case 'REMOVE_PART':
-      if (isLockedPart(state, action.id)) return state;
-      return withPartsHistory(state, state.parts.filter((part) => part.id !== action.id), null);
+    case 'REMOVE_PART': {
+      // A group is removed whole, and not at all while any member is locked.
+      if (isLockedGroup(state, action.id)) return state;
+      const gone = new Set(groupMemberIds(state.parts, action.id));
+      return withPartsHistory(state, state.parts.filter((part) => !gone.has(part.id)), null);
+    }
 
     case 'UPDATE_PART': {
       const moving = action.updates.offsetX !== undefined || action.updates.offsetY !== undefined;
-      if (moving && isLockedPart(state, action.id)) return state;
-      // Locking and unlocking is one undo step of its own.
-      if (action.updates.locked !== undefined) {
-        return withPartsHistory(state, state.parts.map((part) => (part.id === action.id ? { ...part, ...action.updates } : part)), null);
+      if (moving && isLockedGroup(state, action.id)) return state;
+      // Locking, hiding and unlocking are one undo step of their own, and go for the whole group.
+      if (action.updates.locked !== undefined || action.updates.hidden !== undefined) {
+        const members = new Set(groupMemberIds(state.parts, action.id));
+        return withPartsHistory(state, state.parts.map((part) => (members.has(part.id) ? { ...part, ...action.updates } : part)), null);
       }
-      const parts = state.parts.map((part) => (part.id === action.id ? { ...part, ...action.updates } : part));
-      // Renaming is not worth an undo step; typing a position is one step, not one per key.
-      if (!moving) return { ...state, parts };
-      return withPartsHistory(state, parts, `move:${action.id}`);
+      if (action.updates.groupName !== undefined) {
+        const members = new Set(groupMemberIds(state.parts, action.id));
+        return { ...state, parts: state.parts.map((part) => (members.has(part.id) ? { ...part, groupName: action.updates.groupName } : part)) };
+      }
+      if (moving) {
+        // Moving one member of a group moves the others by the same distance.
+        const target = state.parts.find((part) => part.id === action.id);
+        if (!target) return state;
+        const dx = (action.updates.offsetX ?? target.offsetX) - target.offsetX;
+        const dy = (action.updates.offsetY ?? target.offsetY) - target.offsetY;
+        const members = new Set(groupMemberIds(state.parts, action.id));
+        const parts = state.parts.map((part) => {
+          if (part.id === action.id) return { ...part, ...action.updates };
+          return members.has(part.id) ? { ...part, offsetX: Math.round((part.offsetX + dx) * 1e4) / 1e4, offsetY: Math.round((part.offsetY + dy) * 1e4) / 1e4 } : part;
+        });
+        return withPartsHistory(state, parts, `move:${action.id}`);
+      }
+      // Renaming is not worth an undo step.
+      return { ...state, parts: state.parts.map((part) => (part.id === action.id ? { ...part, ...action.updates } : part)) };
+    }
+
+    case 'GROUP_PARTS': {
+      const ids = new Set(action.ids.flatMap((id) => groupMemberIds(state.parts, id)));
+      if (ids.size < 2) return state;
+      const groupId = nextGroupId(state.parts);
+      const top = state.parts.reduce((last, part, index) => (ids.has(part.id) ? index : last), -1);
+      const grouped = state.parts.filter((part) => ids.has(part.id)).map((part) => ({ ...part, groupId, groupName: action.name }));
+      // The members sit together, where the topmost of them was.
+      const rest = state.parts.filter((part) => !ids.has(part.id));
+      const before = state.parts.slice(0, top + 1).filter((part) => !ids.has(part.id)).length;
+      return withPartsHistory(state, [...rest.slice(0, before), ...grouped, ...rest.slice(before)], null);
+    }
+
+    case 'UNGROUP_PARTS': {
+      const members = new Set(groupMemberIds(state.parts, action.id));
+      if (members.size < 2 || isLockedGroup(state, action.id)) return state;
+      return withPartsHistory(state, state.parts.map((part) => (members.has(part.id) ? { ...part, groupId: undefined, groupName: undefined } : part)), null);
+    }
+
+    case 'MOVE_LAYER': {
+      // A layer is a part or a whole group; it changes places with the layer next to it (up = drawn later, listed higher).
+      const members = new Set(groupMemberIds(state.parts, action.id));
+      if (members.size === 0) return state;
+      const layers: DesignPart[][] = [];
+      for (const part of state.parts) {
+        const last = layers[layers.length - 1];
+        if (part.groupId && last?.[0]?.groupId === part.groupId) last.push(part);
+        else layers.push([part]);
+      }
+      const index = layers.findIndex((layer) => layer.some((part) => members.has(part.id)));
+      const to = action.direction === 'up' ? index + 1 : index - 1;
+      if (index < 0 || to < 0 || to >= layers.length) return state;
+      const swapped = [...layers];
+      [swapped[index], swapped[to]] = [swapped[to]!, swapped[index]!];
+      return withPartsHistory(state, swapped.flat(), null);
     }
 
     case 'TRANSFORM_PART':
@@ -178,6 +236,9 @@ function reduceEditor(state: EditorState, action: EditorAction): EditorState {
         id: nextPartId(state.parts),
         name: `${source.name} copy`,
         locked: false,
+        hidden: false,
+        groupId: undefined,
+        groupName: undefined,
         offsetX: below.x,
         offsetY: below.y,
         stones: source.stones.map((stone) => ({ ...stone, center: { ...stone.center } })),

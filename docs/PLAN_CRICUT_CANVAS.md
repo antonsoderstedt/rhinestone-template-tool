@@ -18,7 +18,7 @@ Combine functions (Weld, Unite, Subtract, Intersect, Exclude); a layout that loo
 1. **Objects you can touch.** The working piece becomes an object like the parts. A click on any object selects it (a box with
    its size appears); drag moves it; Delete or Backspace removes it; arrow keys nudge; Cmd/Ctrl+Z and Shift+Cmd/Ctrl+Z undo and
    redo everything, settings included. Double click edits the stones inside (today's behaviour).
-2. **Layers.** A Layers panel on the right (as Cricut): every object a row with name (double click to rename), eye, lock, order
+2. **Layers (done 2026-12-17, ADR 0088).** A Layers panel on the right (as Cricut): every object a row with name (double click to rename), eye, lock, order
    (drag), group and ungroup. Selecting a row selects the object on the canvas and the other way round.
 3. **Cricut layout.** Left toolbar (New object, Shapes, Text, Upload, Grid, Stencils, Pen), a top bar for the selected object
    (Size, Rotate, Flip, Arrange, Align, Combine), settings of a tool in a drawer on the left instead of the right panel, canvas
@@ -45,3 +45,8 @@ Combine functions (Weld, Unite, Subtract, Intersect, Exclude); a layout that loo
   either kind. Not yet: dragging the piece being made is not an undo step, marquee over several objects, nudging objects with
   the arrow keys, Escape to drop the pick.
 
+- 2026-12-17, phase 2 (done): a Layers panel in the right panel (also while Select is active): one row per kept part or group with a
+  name (double click to rename), eye (hidden layers are left out of the canvas, snapping and export), lock and Up/Down; click picks
+  the object on the canvas and the other way round; Shift or Cmd/Ctrl-click marks rows and Group makes them one layer that moves,
+  locks, hides and is removed together (Ungroup splits it); the selection box covers the whole group. Layer state is saved in the
+  project file (lock was not before). Not yet: drag to reorder rows, hide/group the piece being made, nested groups.

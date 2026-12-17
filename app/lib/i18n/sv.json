@@ -2523,5 +2523,19 @@
   "Smallest for this stone: {mm} mm": "Minsta för den här stenen: {mm} mm",
   "Gap between stones (edge to edge)": "Mellanrum mellan stenarna (kant till kant)",
   "Stone size in the file": "Stenstorlek i filen",
-  "The circles keep the size they have in the file, so this does not resize them. It is only used as the label when the file does not reveal a size. To get another stone size, make the design with Grid, Text or Stencils.": "Cirklarna behåller storleken de har i filen, så det här ändrar inte deras storlek. Det används bara som beteckning när filen inte avslöjar någon storlek. För en annan stenstorlek, gör designen med Grid, Text eller Stencils."
+  "The circles keep the size they have in the file, so this does not resize them. It is only used as the label when the file does not reveal a size. To get another stone size, make the design with Grid, Text or Stencils.": "Cirklarna behåller storleken de har i filen, så det här ändrar inte deras storlek. Det används bara som beteckning när filen inte avslöjar någon storlek. För en annan stenstorlek, gör designen med Grid, Text eller Stencils.",
+  "Current piece": "Stycket du arbetar med",
+  "Unlock": "Lås upp",
+  "Lock": "Lås",
+  "Collapse": "Fäll ihop",
+  "Expand": "Fäll ut",
+  "Name of": "Namn på",
+  "Hidden: not drawn and not exported. Click to show.": "Dold: ritas inte och exporteras inte. Klicka för att visa.",
+  "Hide: leaves it out of the canvas and the export without deleting it.": "Dölj: tar bort det från ytan och exporten utan att radera det.",
+  "Lock this layer so it cannot be moved or changed by mistake.": "Lås lagret så att det inte kan flyttas eller ändras av misstag.",
+  "Move up in the list": "Flytta upp i listan",
+  "Move down in the list": "Flytta ner i listan",
+  "Group the marked layers so they move together. Mark more with Shift or Cmd/Ctrl-click.": "Gruppera de markerade lagren så att de flyttas tillsammans. Markera fler med Shift eller Cmd/Ctrl-klick.",
+  "Split the picked group into separate layers.": "Dela upp den valda gruppen i separata lager.",
+  "Click a layer to pick it on the canvas. Double click a name to rename it. Shift-click marks several layers to group.": "Klicka på ett lager för att välja det på ytan. Dubbelklicka på ett namn för att byta namn. Shift-klick markerar flera lager att gruppera."
 }
