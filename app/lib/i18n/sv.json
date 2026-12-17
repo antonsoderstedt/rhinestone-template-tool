@@ -2546,5 +2546,10 @@
   "Flip top to bottom": "Spegla uppifrån och ner",
   "Bring forward": "Flytta framåt",
   "Send backward": "Flytta bakåt",
-  "Delete (Undo brings it back)": "Radera (Ångra tar tillbaka det)"
+  "Delete (Undo brings it back)": "Radera (Ångra tar tillbaka det)",
+  "W": "B",
+  "H": "H",
+  "Rotate": "Rotera",
+  "Drag to change the size": "Dra för att ändra storleken",
+  "Drag to turn (15° steps, hold Alt to turn freely)": "Dra för att rotera (15° i taget, håll Alt för fri rotation)"
 }

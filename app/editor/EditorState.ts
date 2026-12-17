@@ -1,7 +1,8 @@
 import { withStoneColour } from './stoneColours';
+import { getMinimumEdgeSpacingMm } from '@/src/lib/rhinestone-engine/profiles/materialProfiles';
 import { wouldCollide, wouldMoveCauseCollision } from './collisionDetection';
 import { applyWorkspaceDefaults } from './newProjectDefaults';
-import { alignDelta, alignDeltaY, isVerticalAlign, rotateStonesBy, spreadStones, boundsOfStones, offsetBelow, partsStones, groupMemberIds, nextGroupId, transformStones, translateStones, translateTemplate, nextPartId, type DesignPart } from './designParts';
+import { alignDelta, alignDeltaY, isVerticalAlign, rotateStonesBy, spreadStones, boundsOfStones, offsetBelow, partsStones, groupMemberIds, nextGroupId, transformAbout, minScaleFactor, MAX_OBJECT_SCALE, transformStones, translateStones, translateTemplate, nextPartId, type DesignPart } from './designParts';
 import { EditorAction, EditorState, HistoryEntry } from './editorState/types';
 import { DEFAULT_EDITOR_STATE } from './editorState/defaults';
 import { inferEditableSourceGenerator, normalizeRhinestoneFontToolUpdate, normalizeSvgToolUpdate, normalizeTextToolUpdate } from './editorState/normalize';
@@ -179,6 +180,27 @@ function reduceEditor(state: EditorState, action: EditorAction): EditorState {
       }
       // Renaming is not worth an undo step.
       return { ...state, parts: state.parts.map((part) => (part.id === action.id ? { ...part, ...action.updates } : part)) };
+    }
+
+    case 'TRANSFORM_OBJECT': {
+      if (isLockedGroup(state, action.id)) return state;
+      const memberIds = new Set(groupMemberIds(state.parts, action.id));
+      const members = state.parts.filter((part) => memberIds.has(part.id));
+      const inWorld = members.flatMap((part) => part.stones.map((stone) => ({ ...stone, center: { x: stone.center.x + part.offsetX, y: stone.center.y + part.offsetY } })));
+      const bounds = boundsOfStones(inWorld);
+      if (!bounds) return state;
+      const centre = { x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2 };
+      const requested = Number.isFinite(action.scale) ? action.scale! : 1;
+      // Never so small that two holes end up closer than the material allows, and never absurdly large.
+      const scale = Math.min(MAX_OBJECT_SCALE, Math.max(requested < 1 ? minScaleFactor(inWorld, getMinimumEdgeSpacingMm()) : 1, requested));
+      const degrees = Number.isFinite(action.degrees) ? action.degrees! : 0;
+      if (scale === 1 && degrees % 360 === 0) return state;
+      const parts = state.parts.map((part) => {
+        if (!memberIds.has(part.id)) return part;
+        const moved = transformAbout(part.stones.map((stone) => ({ ...stone, center: { x: stone.center.x + part.offsetX, y: stone.center.y + part.offsetY } })), centre, { scale, degrees });
+        return { ...part, stones: part.stones.map((stone, i) => ({ ...stone, center: { x: Math.round((moved[i]!.center.x - part.offsetX) * 1e4) / 1e4, y: Math.round((moved[i]!.center.y - part.offsetY) * 1e4) / 1e4 } })) };
+      });
+      return withPartsHistory(state, parts, null);
     }
 
     case 'GROUP_PARTS': {

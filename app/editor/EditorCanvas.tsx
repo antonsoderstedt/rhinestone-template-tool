@@ -5,7 +5,8 @@ import { isNudgeKey, nudgeMoves } from './nudge';
 import { visibleStonesForView } from './visibleStones';
 import { applyDesignColour, gemShades, stoneColourOf } from './stoneColours';
 import { describeDesignForScreenReader } from './editorUi';
-import { PART_SNAP_MM, boundsOfStones, nextPartId, partsStones, snapOffset } from './designParts';
+import { MAX_OBJECT_SCALE, PART_SNAP_MM, boundsOfStones, groupMemberIds, minScaleFactor, nextPartId, partsStones, snapOffset, transformAbout } from './designParts';
+import { getMinimumEdgeSpacingMm } from '@/src/lib/rhinestone-engine/profiles/materialProfiles';
 import { useRef, useMemo, useState, useEffect, useCallback } from 'react';
 import { getRecommendedCenterDistance, getStoneSizeProfile } from '@/src/lib/rhinestone-engine/index';
 import { EditorAction, EditorState, EditableStone, ManualDrawMode } from './EditorState';
@@ -141,13 +142,22 @@ export default function EditorCanvas({
   // Alignment guides shown while dragging a single stone
   const [snapGuides, setSnapGuides] = useState<SnapGuideLine[]>([]);
 
+  // While a size or turn handle is dragged the object is drawn as it will be; the change is one step when the handle is let go.
+  const [objectPreview, setObjectPreview] = useState<{ ids: ReadonlySet<string>; centre: { x: number; y: number }; scale: number; degrees: number } | null>(null);
+
   // Determine which stones to render
   const stones = useMemo(() => {
     const working = state.editableTemplate.isEditable ? state.editableTemplate.stones : state.template?.stones || [];
     // Parts kept with "Add to design" are drawn with the rest; they are changed from the parts list, not on the canvas.
-    const all = state.parts.length > 0 ? [...working, ...partsStones(state.parts)] : working;
+    let kept = state.parts.length > 0 ? partsStones(state.parts) : [];
+    if (objectPreview) {
+      const moving = kept.filter((stone) => objectPreview.ids.has(String(stone.metadata?.partId)));
+      const moved = new Map(transformAbout(moving, objectPreview.centre, { scale: objectPreview.scale, degrees: objectPreview.degrees }).map((stone) => [stone.id, stone]));
+      kept = kept.map((stone) => moved.get(stone.id) ?? stone);
+    }
+    const all = state.parts.length > 0 ? [...working, ...kept] : working;
     return state.designStoneColour ? applyDesignColour(all, state.designStoneColour) : all;
-  }, [state.template, state.editableTemplate, state.parts, state.designStoneColour]);
+  }, [state.template, state.editableTemplate, state.parts, state.designStoneColour, objectPreview]);
   // Once any stone has a colour the canvas shows the colours, so the design reads like the real thing.
   const showStoneColours = useMemo(() => stones.some((stone) => stoneColourOf(stone) !== null), [stones]);
   // The preview (plan 1.1) shows the finished pressing: shiny stones, no grid, on the colour of the flock.
@@ -176,8 +186,10 @@ export default function EditorCanvas({
     const part = state.parts.find((candidate) => candidate.id === id);
     if (!part) return null;
     // A grouped part is picked with its group: one box round all of them.
-    return boundsOfStones(partsStones(state.parts.filter((candidate) => candidate.id === part.id || (part.groupId !== undefined && candidate.groupId === part.groupId))));
-  }, [state.selectedObjectId, state.parts, state.template, state.editableTemplate]);
+    const members = new Set(groupMemberIds(state.parts, part.id));
+    const own = partsStones(state.parts.filter((candidate) => members.has(candidate.id)));
+    return boundsOfStones(objectPreview ? transformAbout(own, objectPreview.centre, { scale: objectPreview.scale, degrees: objectPreview.degrees }) : own);
+  }, [state.selectedObjectId, state.parts, state.template, state.editableTemplate, objectPreview]);
 
   const selectedStones = useMemo(
     () => stones.filter((stone) => state.selectedStoneIds.has(stone.id)),
@@ -340,6 +352,11 @@ export default function EditorCanvas({
     () => (viewportSize ? expandViewBoxToAspect(baseViewBox, viewportSize.width / viewportSize.height) : baseViewBox),
     [baseViewBox, viewportSize],
   );
+
+  // Handle size in mm for about 12 px on screen, whatever the zoom.
+  const handleMm = viewportSize && viewportSize.width > 0 ? (12 * viewBox.width) / viewportSize.width : 3;
+  const pickedPart = state.selectedObjectId && state.selectedObjectId !== 'working' ? state.parts.find((part) => part.id === state.selectedObjectId) : undefined;
+  const canHandle = pickedPart !== undefined && pickedPart.hidden !== true && !groupMemberIds(state.parts, pickedPart.id).some((id) => state.parts.find((part) => part.id === id)?.locked);
 
   // A big design is drawn only where it can be seen (plus a margin), so zooming in on a few thousand stones stays smooth.
   // Selected stones are always kept, and the stones themselves are all still there: this only decides what is drawn.
@@ -880,6 +897,50 @@ export default function EditorCanvas({
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', end);
       window.removeEventListener('pointercancel', end);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+  };
+
+  /** Drag a corner to scale the picked object (about its middle) or the round handle to turn it; Alt turns freely instead of in 15° steps. */
+  const startHandleDrag = (e: React.PointerEvent<SVGElement>, kind: 'scale' | 'rotate') => {
+    if (e.button !== 0 || !pickedPart) return;
+    const svg = svgRef.current;
+    const transform = getCanvasTransform();
+    if (!svg || !transform) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const ids = new Set(groupMemberIds(state.parts, pickedPart.id));
+    const own = partsStones(state.parts.filter((part) => ids.has(part.id)));
+    const bounds = boundsOfStones(own);
+    if (!bounds) return;
+    const centre = { x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2 };
+    const start = screenToMm(e.clientX, e.clientY, svg, transform);
+    const startDistance = Math.hypot(start.x - centre.x, start.y - centre.y) || 1;
+    const startAngle = Math.atan2(start.y - centre.y, start.x - centre.x);
+    const floor = minScaleFactor(own, getMinimumEdgeSpacingMm());
+    let latest = { scale: 1, degrees: 0 };
+    const move = (event: PointerEvent) => {
+      const current = getCanvasTransform();
+      if (!current) return;
+      const point = screenToMm(event.clientX, event.clientY, svg, current);
+      if (kind === 'scale') {
+        const factor = Math.hypot(point.x - centre.x, point.y - centre.y) / startDistance;
+        latest = { scale: Math.min(MAX_OBJECT_SCALE, Math.max(floor, factor)), degrees: 0 };
+      } else {
+        let degrees = ((Math.atan2(point.y - centre.y, point.x - centre.x) - startAngle) * 180) / Math.PI;
+        if (!event.altKey) degrees = Math.round(degrees / 15) * 15;
+        latest = { scale: 1, degrees };
+      }
+      setObjectPreview({ ids, centre, ...latest });
+    };
+    const end = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+      setObjectPreview(null);
+      if (latest.scale !== 1 || latest.degrees % 360 !== 0) dispatch({ type: 'TRANSFORM_OBJECT', id: pickedPart.id, scale: latest.scale, degrees: latest.degrees });
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', end);
@@ -1626,6 +1687,20 @@ export default function EditorCanvas({
             <g pointerEvents="none" data-testid="object-selection">
               <rect x={selectionBox.minX - 1.5} y={selectionBox.minY - 1.5} width={selectionBox.maxX - selectionBox.minX + 3} height={selectionBox.maxY - selectionBox.minY + 3} fill="none" stroke="#7c4dff" strokeWidth="0.3" strokeDasharray="1.2 0.8" />
               <text x={selectionBox.minX - 1.5} y={selectionBox.maxY + 5} fontSize="3" fill="#7c4dff">{`${(selectionBox.maxX - selectionBox.minX).toFixed(1)} × ${(selectionBox.maxY - selectionBox.minY).toFixed(1)} mm`}</text>
+            </g>
+          )}
+
+          {selectionBox && !preview && canHandle && (
+            <g data-testid="object-handles">
+              {([[selectionBox.minX - 1.5, selectionBox.minY - 1.5], [selectionBox.maxX + 1.5, selectionBox.minY - 1.5], [selectionBox.minX - 1.5, selectionBox.maxY + 1.5], [selectionBox.maxX + 1.5, selectionBox.maxY + 1.5]] as const).map(([x, y], index) => (
+                <rect key={index} data-testid="scale-handle" x={x - handleMm / 2} y={y - handleMm / 2} width={handleMm} height={handleMm} fill="#ffffff" stroke="#7c4dff" strokeWidth={handleMm / 10} style={{ cursor: index === 0 || index === 3 ? 'nwse-resize' : 'nesw-resize', touchAction: 'none' }} onPointerDown={(event) => startHandleDrag(event, 'scale')}>
+                  <title>{t('Drag to change the size')}</title>
+                </rect>
+              ))}
+              <line x1={(selectionBox.minX + selectionBox.maxX) / 2} y1={selectionBox.minY - 1.5} x2={(selectionBox.minX + selectionBox.maxX) / 2} y2={selectionBox.minY - 1.5 - handleMm * 1.6} stroke="#7c4dff" strokeWidth={handleMm / 10} pointerEvents="none" />
+              <circle data-testid="rotate-handle" cx={(selectionBox.minX + selectionBox.maxX) / 2} cy={selectionBox.minY - 1.5 - handleMm * 1.6} r={handleMm / 2} fill="#ffffff" stroke="#7c4dff" strokeWidth={handleMm / 10} style={{ cursor: 'grab', touchAction: 'none' }} onPointerDown={(event) => startHandleDrag(event, 'rotate')}>
+                <title>{t('Drag to turn (15° steps, hold Alt to turn freely)')}</title>
+              </circle>
             </g>
           )}
 

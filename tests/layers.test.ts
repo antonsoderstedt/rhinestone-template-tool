@@ -80,3 +80,50 @@ describe('layers', () => {
     expect(state.selectedObjectId).toBeNull();
   });
 });
+
+describe('scale and turn an object', () => {
+  const grid = (id: string, x0: number): DesignPart => ({
+    id,
+    name: id,
+    offsetX: 0,
+    offsetY: 0,
+    stones: [0, 1, 2].flatMap((c) => [0, 1].map((r) => ({ id: `${id}-${c}${r}`, center: { x: x0 + c * 6, y: r * 6 }, holeDiameterMm: 3, stoneSize: 'SS10' }) as never)),
+  });
+  const width = (state: EditorState, id: string) => {
+    const xs = state.parts.find((p) => p.id === id)!.stones.map((s) => s.center.x);
+    return Math.max(...xs) - Math.min(...xs);
+  };
+
+  it('scales up about the middle and keeps the stone size', () => {
+    let state = run({ type: 'ADD_PART', part: grid('a', 0) });
+    state = editorReducer(state, { type: 'TRANSFORM_OBJECT', id: 'a', scale: 2 });
+    expect(width(state, 'a')).toBe(24);
+    expect(state.parts[0]!.stones.every((s) => s.holeDiameterMm === 3)).toBe(true);
+  });
+
+  it('will not shrink below the minimum gap between holes', () => {
+    let state = run({ type: 'ADD_PART', part: grid('a', 0) });
+    state = editorReducer(state, { type: 'TRANSFORM_OBJECT', id: 'a', scale: 0.3 });
+    // Stones are 6 mm apart with 3 mm holes: the gap is 3 mm, the material needs less, so it may shrink, but never to overlap.
+    const stones = state.parts[0]!.stones;
+    for (const a of stones) for (const b of stones) if (a !== b) expect(Math.hypot(a.center.x - b.center.x, a.center.y - b.center.y)).toBeGreaterThan(3);
+  });
+
+  it('turns by degrees, and a group turns about its common middle', () => {
+    let state = run({ type: 'ADD_PART', part: grid('a', 0) }, { type: 'ADD_PART', part: grid('b', 40) }, { type: 'GROUP_PARTS', ids: ['a', 'b'], name: 'G' });
+    const before = state.parts.map((p) => p.stones.map((s) => ({ ...s.center })));
+    state = editorReducer(state, { type: 'TRANSFORM_OBJECT', id: 'a', degrees: 90 });
+    const after = state.parts.map((p) => p.stones.map((s) => s.center));
+    expect(after).not.toEqual(before);
+    // Both parts moved: the group turned as one.
+    expect(after[1]![0]).not.toEqual(before[1]![0]);
+    // A turn and a turn back is where it started.
+    state = editorReducer(state, { type: 'TRANSFORM_OBJECT', id: 'a', degrees: -90 });
+    expect(state.parts[0]!.stones[0]!.center.x).toBeCloseTo(before[0]![0]!.x, 3);
+  });
+
+  it('a locked object does not change', () => {
+    const state = run({ type: 'ADD_PART', part: grid('a', 0) }, { type: 'UPDATE_PART', id: 'a', updates: { locked: true } });
+    expect(editorReducer(state, { type: 'TRANSFORM_OBJECT', id: 'a', scale: 2 })).toBe(state);
+  });
+});

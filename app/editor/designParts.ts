@@ -244,3 +244,42 @@ export function snapOffset(own: Bounds, others: readonly Bounds[], thresholdMm: 
   return { x: best(xs(own), others.flatMap(xs)), y: best(ys(own), others.flatMap(ys)) };
 }
 export const PART_SNAP_MM = 2;
+
+export const MIN_OBJECT_SCALE = 0.25;
+export const MAX_OBJECT_SCALE = 8;
+
+/** Points scaled and turned (degrees, clockwise on screen) about `centre`. Stones keep their size; only their places change. */
+export function transformAbout<T extends { center: { x: number; y: number } }>(stones: readonly T[], centre: Point2, change: { scale?: number; degrees?: number }): T[] {
+  const scale = change.scale ?? 1;
+  const angle = ((change.degrees ?? 0) * Math.PI) / 180;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  return stones.map((stone) => {
+    const dx = (stone.center.x - centre.x) * scale;
+    const dy = (stone.center.y - centre.y) * scale;
+    return { ...stone, center: { x: round(centre.x + dx * cos - dy * sin), y: round(centre.y + dx * sin + dy * cos) } };
+  });
+}
+
+/**
+ * The smallest factor an object can be scaled to (about any point) before two holes come closer than `minGapMm` edge to edge.
+ * Never below `MIN_OBJECT_SCALE`; 1 when the stones are already at the limit, so it cannot shrink at all.
+ */
+export function minScaleFactor(stones: readonly Stone[], minGapMm: number): number {
+  const sorted = [...stones].sort((a, b) => a.center.x - b.center.x);
+  let need = MIN_OBJECT_SCALE;
+  const reach = sorted.reduce((m, stone) => Math.max(m, stone.holeDiameterMm), 0) + minGapMm;
+  for (let i = 0; i < sorted.length; i++) {
+    const a = sorted[i]!;
+    for (let j = i + 1; j < sorted.length; j++) {
+      const b = sorted[j]!;
+      const dx = b.center.x - a.center.x;
+      if (dx * need > reach) break; // too far apart to matter at any factor above `need`
+      const dist = Math.hypot(dx, b.center.y - a.center.y);
+      if (dist === 0) return 1;
+      const required = (a.holeDiameterMm + b.holeDiameterMm) / 2 + minGapMm;
+      need = Math.max(need, required / dist);
+    }
+  }
+  return Math.min(1, need);
+}

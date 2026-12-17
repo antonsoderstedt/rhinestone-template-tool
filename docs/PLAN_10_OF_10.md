@@ -242,3 +242,4 @@ Add one line per finished item: `YYYY-MM-DD  item  PR #  what was verified (brow
 - 2026-12-17: Import: the box shows the stone size found in the file (mm and SS) and the note under the size list says plainly that it does not resize the circles.
 - 2026-12-17: Layers panel (phase 2 of the Cricut-like canvas): rename, hide, lock, order, group/ungroup; saved in the project file. ADR 0088.
 - 2026-12-17: Bar for the picked object above the canvas (phase 3 of the Cricut-like canvas): size, centre, rotate, flip, arrange, duplicate, lock, hide, delete.
+- 2026-12-17: Size and turn handles plus W/H/Rotate fields for the picked object (phase 4 of the Cricut-like canvas); the minimum stone gap is kept.

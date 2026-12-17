@@ -23,7 +23,7 @@ Combine functions (Weld, Unite, Subtract, Intersect, Exclude); a layout that loo
 3. **Cricut layout (first part done 2026-12-17: the bar for the picked object).** Left toolbar (New object, Shapes, Text, Upload, Grid, Stencils, Pen), a top bar for the selected object
    (Size, Rotate, Flip, Arrange, Align, Combine), settings of a tool in a drawer on the left instead of the right panel, canvas
    in the middle. Labels in the same words Cricut uses (Swedish too).
-4. **Resize and rotate by handles.** Corner handles scale the object (stone spacing follows, minimum distance kept), a rotate
+4. **Resize and rotate by handles (done 2026-12-17 for kept parts and groups).** Corner handles scale the object (stone spacing follows, minimum distance kept), a rotate
    handle turns it, W and H fields in the top bar with a lock for the proportions.
 5. **Combine.** Weld, Unite, Subtract, Intersect and Exclude on shape outlines (shapes, text and imported outlines), *before* they
    are filled with stones. Needs a polygon boolean routine in the engine (pure, mm, deterministic) and tests first.
@@ -55,3 +55,9 @@ Combine functions (Weld, Unite, Subtract, Intersect, Exclude); a layout that loo
   forward / send backward, duplicate, lock, hide and delete (Undo brings it back). A group is ordered, locked, hidden and deleted
   as one; rotate, flip and centre need a single part. The piece being made gets centre and delete. Not yet: W/H and rotation
   fields (phase 4), Combine (phase 5), tool settings in a drawer on the left, the full Cricut wording pass.
+- 2026-12-17, phase 4 (done for kept parts and groups): the picked object has four corner handles (drag = scale about its middle,
+  drawn live, one undo step on release) and a round handle above it (turn in 15 degree steps, Alt = free). The bar above the canvas
+  has W, H (each keeps the proportions) and Rotate fields that apply on Enter. Scaling moves the stone *places*, never the stone
+  size, and shrinking stops where two holes would be closer than the material's minimum gap (`minScaleFactor`, floor 25 %, top 800 %).
+  A group scales and turns about its common middle. Not yet: the piece still being made has no handles (its size is set in the
+  tool's own settings until phase 6), edge handles and independent width/height.
