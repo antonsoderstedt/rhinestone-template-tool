@@ -13,16 +13,16 @@ const withTemplate = (): EditorState => ({
 });
 
 describe('DesignPartsPanel', () => {
-  it('offers Add to design once there is something on the canvas, and explains it the first time', () => {
+  it('offers Add to canvas once there is something on the canvas, and explains it the first time', () => {
     const html = render(withTemplate());
-    expect(html).toContain('Add to design');
+    expect(html).toContain('Add to canvas');
     expect(html).toContain('a name and a number');
     expect(html).not.toContain('Parts of this design');
   });
 
   it('offers nothing on an empty canvas or with the select tool', () => {
-    expect(render({ ...structuredClone(DEFAULT_EDITOR_STATE), activeTool: 'text' })).not.toContain('Add to design');
-    expect(render({ ...withTemplate(), activeTool: 'select' })).not.toContain('Add to design');
+    expect(render({ ...structuredClone(DEFAULT_EDITOR_STATE), activeTool: 'text' })).not.toContain('Add to canvas');
+    expect(render({ ...withTemplate(), activeTool: 'select' })).not.toContain('Add to canvas');
   });
 
   it('shows the controls only for the picked object, and a hint when none is picked', () => {

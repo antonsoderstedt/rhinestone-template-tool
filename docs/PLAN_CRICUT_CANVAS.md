@@ -79,3 +79,5 @@ Combine functions (Weld, Unite, Subtract, Intersect, Exclude); a layout that loo
 - 2026-12-17, phase 3 (second part, done): the panel no longer repeats Align/Rotate/Flip/Duplicate/Move/Turn/Spread for every layer; one
   "Selected object" section shows them for the picked object only (the list of layers is the Layers panel). Still to do from the
   layout review: the Cricut wording pass, and the tool settings in a drawer on the left.
+- 2026-12-17, phase 3 (wording): "Add to design" is "Add to canvas", "Turn by" is "Rotate by" in the Selected object panel, and Combine
+  offers Weld but not Unite (same result here; the engine still has both). Left: the tool settings in a drawer on the left.
