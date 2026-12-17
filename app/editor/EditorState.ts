@@ -43,8 +43,38 @@ function withAutoName(state: EditorState, text: string): EditorState {
   return name === state.projectName ? state : { ...state, projectName: name };
 }
 
+/** Wraps the reducer to note which history (stones or parts) a change was recorded in, for one Undo key. */
 export function editorReducer(state: EditorState, action: EditorAction): EditorState {
+  const next = reduceEditor(state, action);
+  if (next === state) return next;
+  const partsChanged = next.partsHistory.past.length !== state.partsHistory.past.length || next.partsHistory.future.length !== state.partsHistory.future.length;
+  const stonesChanged = next.history.past.length !== state.history.past.length || next.history.future.length !== state.history.future.length;
+  const lastUndoTarget = partsChanged && !stonesChanged ? 'parts' : stonesChanged && !partsChanged ? 'stones' : next.lastUndoTarget;
+  const selectedObjectId = action.type === 'REMOVE_PART' && next.selectedObjectId === action.id ? null : next.selectedObjectId;
+  return lastUndoTarget === next.lastUndoTarget && selectedObjectId === next.selectedObjectId ? next : { ...next, lastUndoTarget, selectedObjectId };
+}
+
+function reduceEditor(state: EditorState, action: EditorAction): EditorState {
   switch (action.type) {
+    case 'UNDO_ANY': {
+      const stones = state.history.past.length > 0;
+      const parts = state.partsHistory.past.length > 0;
+      if (!stones && !parts) return state;
+      const useParts = parts && (!stones || state.lastUndoTarget === 'parts');
+      return editorReducer(state, { type: useParts ? 'UNDO_PARTS' : 'UNDO' });
+    }
+
+    case 'REDO_ANY': {
+      const stones = state.history.future.length > 0;
+      const parts = state.partsHistory.future.length > 0;
+      if (!stones && !parts) return state;
+      const useParts = parts && (!stones || state.lastUndoTarget === 'parts');
+      return editorReducer(state, { type: useParts ? 'REDO_PARTS' : 'REDO' });
+    }
+
+    case 'SET_SELECTED_OBJECT':
+      return state.selectedObjectId === action.id ? state : { ...state, selectedObjectId: action.id };
+
     case 'SET_ACTIVE_TOOL':
       return { ...state, activeTool: action.tool };
     

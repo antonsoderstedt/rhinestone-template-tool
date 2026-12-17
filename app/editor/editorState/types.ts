@@ -298,6 +298,10 @@ export interface EditorState {
   designStoneColour: string | null;
   /** Undo and redo for changes to the parts (adding, moving, turning, removing). */
   partsHistory: { past: DesignPart[][]; future: DesignPart[][]; lastKey: string | null };
+  /** The object (a kept part's id, or 'working' for the piece being made) picked on the canvas; Delete removes it. */
+  selectedObjectId: string | null;
+  /** Which history the last change went to, so one Undo key undoes the most recent change of either kind. */
+  lastUndoTarget: 'stones' | 'parts';
   
   // Canvas
   canvas: CanvasState;
@@ -345,6 +349,10 @@ export type EditorAction =
   | { type: 'SET_DESIGN_STONE_COLOUR'; colour: string | null }
   | { type: 'SET_STONES_COLOUR'; ids: string[]; colour: string | null }
   | { type: 'END_PARTS_STEP' }
+  | { type: 'SET_SELECTED_OBJECT'; id: string | null }
+  /** One Undo / Redo for both histories: the most recent change, whether to stones or to the parts. */
+  | { type: 'UNDO_ANY' }
+  | { type: 'REDO_ANY' }
   | { type: 'UNDO_PARTS' }
   | { type: 'REDO_PARTS' }
   | { type: 'UPDATE_CANVAS'; updates: Partial<CanvasState> }

@@ -1,0 +1,47 @@
+# Plan: a canvas that works like Cricut Design Space
+
+Owner request (2026-12-17): objects that can be moved with the mouse and deleted; not locked to the right-hand panel; pick a
+shape, adjust it, add another object and move them around; undo everywhere; layers that can be named and grouped; the
+Combine functions (Weld, Unite, Subtract, Intersect, Exclude); a layout that looks like Cricut so people know where things are.
+
+## Where we are (verified in the code, 2026-12-17)
+
+- A design is one *working piece* (the live generator of the active tool) plus frozen *parts* (ADR 0022).
+- Parts can be dragged by their stones (with snapping), renamed, turned, mirrored, duplicated, aligned and removed from a list that
+  is hidden while the Select tool is active. Undo for parts is separate (`UNDO_PARTS`), the stone edits have their own history.
+- The working piece cannot be dragged as a whole. A click on its stones in the Select tool converts it to editable and selects
+  single stones; Delete removes stones, not the object.
+- No layer panel, no groups, no box of handles to resize or rotate, no top toolbar. Tool settings fill the right panel.
+
+## Phases (each one is shipped on its own, in this order, because they touch the same canvas code)
+
+1. **Objects you can touch.** The working piece becomes an object like the parts. A click on any object selects it (a box with
+   its size appears); drag moves it; Delete or Backspace removes it; arrow keys nudge; Cmd/Ctrl+Z and Shift+Cmd/Ctrl+Z undo and
+   redo everything, settings included. Double click edits the stones inside (today's behaviour).
+2. **Layers.** A Layers panel on the right (as Cricut): every object a row with name (double click to rename), eye, lock, order
+   (drag), group and ungroup. Selecting a row selects the object on the canvas and the other way round.
+3. **Cricut layout.** Left toolbar (New object, Shapes, Text, Upload, Grid, Stencils, Pen), a top bar for the selected object
+   (Size, Rotate, Flip, Arrange, Align, Combine), settings of a tool in a drawer on the left instead of the right panel, canvas
+   in the middle. Labels in the same words Cricut uses (Swedish too).
+4. **Resize and rotate by handles.** Corner handles scale the object (stone spacing follows, minimum distance kept), a rotate
+   handle turns it, W and H fields in the top bar with a lock for the proportions.
+5. **Combine.** Weld, Unite, Subtract, Intersect and Exclude on shape outlines (shapes, text and imported outlines), *before* they
+   are filled with stones. Needs a polygon boolean routine in the engine (pure, mm, deterministic) and tests first.
+6. **Live objects.** An object keeps its generator (text, shape, grid) so it can be edited again after it is placed, instead of
+   being frozen. Replaces the "frozen part" limit in ADR 0022.
+
+## Rules
+
+- Engine code stays pure; collision rules are never switched off when objects are moved or scaled.
+- Every phase: verify in the running app, tests, plan ticked, ADR updated, deployed.
+- Phase 1 first, because it fixes what is blocking the owner today (cannot move or delete).
+
+## Log
+
+- 2026-12-17, phase 1 (first part, done): the piece being made can be dragged whole with the mouse in every tool but the Pen (in
+  Select while it is still generated; double click makes the stones editable); a click on any object picks it and shows a dashed
+  box with its size; Delete/Backspace removes the picked object when no single stones are picked (the piece being made is kept
+  as a part and removed, so Undo brings it back); one Undo/Redo (keys and the top bar) steps through the most recent change of
+  either kind. Not yet: dragging the piece being made is not an undo step, marquee over several objects, nudging objects with
+  the arrow keys, Escape to drop the pick.
+
