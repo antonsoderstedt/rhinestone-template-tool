@@ -210,16 +210,20 @@ function reduceEditor(state: EditorState, action: EditorAction): EditorState {
         ...(state.editableTemplate.isEditable ? state.editableTemplate.stones : state.template?.stones ?? []),
         ...partsStones(state.parts.filter((part) => !memberIds.has(part.id))),
       ];
-      const tooClose = (mine: readonly { center: { x: number; y: number }; holeDiameterMm: number }[]) => {
-        let count = 0;
+      // The tightest edge-to-edge gap between the moved stones and `others`. A transform may not leave it below the material's
+      // minimum unless it was already that tight and is not made tighter (an existing violation may be improved, never worsened).
+      const worstGap = (mine: readonly { center: { x: number; y: number }; holeDiameterMm: number }[], against: readonly { center: { x: number; y: number }; holeDiameterMm: number }[]) => {
+        let worst = Infinity;
         for (const a of mine) {
-          for (const b of others) {
+          for (const b of against) {
             const reach = (a.holeDiameterMm + b.holeDiameterMm) / 2 + minGap;
-            if (Math.abs(a.center.x - b.center.x) < reach && Math.abs(a.center.y - b.center.y) < reach && Math.hypot(a.center.x - b.center.x, a.center.y - b.center.y) < reach - 1e-9) count += 1;
+            if (Math.abs(a.center.x - b.center.x) >= reach || Math.abs(a.center.y - b.center.y) >= reach) continue;
+            worst = Math.min(worst, Math.hypot(a.center.x - b.center.x, a.center.y - b.center.y) - (a.holeDiameterMm + b.holeDiameterMm) / 2);
           }
         }
-        return count;
+        return worst;
       };
+      const makesWorse = (before: number, afterGap: number) => afterGap < minGap - 1e-9 && afterGap < before - 1e-9;
       const parts = state.parts.map((part) => {
         if (!memberIds.has(part.id)) return part;
         if (part.outline) {
@@ -231,26 +235,19 @@ function reduceEditor(state: EditorState, action: EditorAction): EditorState {
         return { ...part, stones: part.stones.map((stone, i) => ({ ...stone, center: { x: Math.round((moved[i]!.center.x - part.offsetX) * 1e4) / 1e4, y: Math.round((moved[i]!.center.y - part.offsetY) * 1e4) / 1e4 } })) };
       });
       const after = parts.filter((part) => memberIds.has(part.id)).flatMap((part) => part.stones.map((stone) => ({ ...stone, center: { x: stone.center.x + part.offsetX, y: stone.center.y + part.offsetY } })));
-      if (others.length > 0 && tooClose(after) > tooClose(inWorld)) return state;
+      if (others.length > 0 && makesWorse(worstGap(inWorld, others), worstGap(after, others))) return state;
       // Members of a group are scaled or turned one by one (shapes are refilled), so two members must not end up closer to each
       // other than the material allows either.
       if (members.length > 1) {
         const worldOf = (list: readonly DesignPart[]) => list.map((part) => part.stones.map((stone) => ({ ...stone, center: { x: stone.center.x + part.offsetX, y: stone.center.y + part.offsetY } })));
         const betweenMembers = (groups: ReturnType<typeof worldOf>) => {
-          let count = 0;
+          let worst = Infinity;
           for (let i = 0; i < groups.length; i++) {
-            for (let j = i + 1; j < groups.length; j++) {
-              for (const a of groups[i]!) {
-                for (const b of groups[j]!) {
-                  const reach = (a.holeDiameterMm + b.holeDiameterMm) / 2 + minGap;
-                  if (Math.abs(a.center.x - b.center.x) < reach && Math.abs(a.center.y - b.center.y) < reach && Math.hypot(a.center.x - b.center.x, a.center.y - b.center.y) < reach - 1e-9) count += 1;
-                }
-              }
-            }
+            for (let j = i + 1; j < groups.length; j++) worst = Math.min(worst, worstGap(groups[i]!, groups[j]!));
           }
-          return count;
+          return worst;
         };
-        if (betweenMembers(worldOf(parts.filter((part) => memberIds.has(part.id)))) > betweenMembers(worldOf(members))) return state;
+        if (makesWorse(betweenMembers(worldOf(members)), betweenMembers(worldOf(parts.filter((part) => memberIds.has(part.id)))))) return state;
       }
       return withPartsHistory(state, parts, null);
     }
