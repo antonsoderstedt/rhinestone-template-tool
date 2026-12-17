@@ -1,5 +1,6 @@
 'use client';
 
+import { estimateStoneSizeId } from '@/src/lib/rhinestone-engine/templateImport/templateImport';
 import { createImportedTemplate } from '@/src/lib/rhinestone-engine/index';
 import StoneProfileControl from '../controls/StoneProfileControl';
 import DesignCollectionPicker from '../controls/DesignCollectionPicker';
@@ -104,7 +105,17 @@ export function TemplateImportToolProperties({ state, dispatch }: ToolProperties
       {templateImportTool.uploadedSvgText && !templateImportTool.pendingSvgText && (
         <div role="status" className="space-y-1 rounded-xl border border-success-500/30 bg-success-50 px-3 py-3 text-xs text-success-600">
           <p className="font-medium">{templateImportTool.importSummary ?? t('Imported')}: {templateImportTool.svgFileName ?? 'template.svg'}</p>
-          {templateImportTool.detectedDiameters.length > 0 && <p>{t('Diameters')}: {templateImportTool.detectedDiameters.join(', ')} mm</p>}
+          {templateImportTool.detectedDiameters.length > 0 && (
+            <p>
+              {t('Stone size in the file')}:{' '}
+              {templateImportTool.detectedDiameters
+                .map((mm) => {
+                  const size = estimateStoneSizeId(mm);
+                  return size ? `${mm} mm (${size})` : `${mm} mm`;
+                })
+                .join(', ')}
+            </p>
+          )}
           {templateImportTool.warnings.map((warning) => <p key={warning} className="text-warning-600">{warning}</p>)}
         </div>
       )}
@@ -119,7 +130,7 @@ export function TemplateImportToolProperties({ state, dispatch }: ToolProperties
         })}
       />
       <p className="-mt-2 text-xs text-ink-muted">
-        {t('Fallback label only. Imported circle diameter remains unchanged.')}
+        {t('The circles keep the size they have in the file, so this does not resize them. It is only used as the label when the file does not reveal a size. To get another stone size, make the design with Grid, Text or Stencils.')}
       </p>
 
       {templateImportTool.importError && (
