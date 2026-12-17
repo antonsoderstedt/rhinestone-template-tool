@@ -1067,3 +1067,12 @@ The two inner frame rows are drawn by `steppedSquareRows`: each corner has one s
 ### All-over bandana paisley (2026-12-14)
 
 Layout `paisleyfield`: the tile `PAISLEY_TILE` (794 units wide; paisleys `paisleyrich` at five positions and rotations, rings at nine) is repeated from the top left over the area, with one extra tile of margin, and only stones inside the area are kept. Tile width = max(`sizeMm`, 12 spacings). `paisleyrich`: an outer line offset 0.13 of the motif size from the body (one row), the body and an inner teardrop as strokes (two rows when `filled`). Deterministic; no two stones closer than the minimum centre distance.
+
+## Combine (`combine/`, ADR 0089)
+
+`combineOutlines(operation, shapes)` combines closed outlines (rings in mm, even-odd) with `weld`, `unite` (same result), `subtract`
+(first minus the rest), `intersect` or `exclude` (XOR), shapes in layer order. Clipper at 0.001 mm; rings come back rounded and in a
+fixed order (biggest first, then position, each starting at its lowest-left point), so the output is deterministic.
+`fillOutline(outline, { stoneSize, spacingMm? })` fills an outline with stones at the outline's own coordinates using the standard
+fill (offset grid, edge inset half a hole). `basicShapeOutline` makes the six starter shapes; `transformOutline` scales, turns and
+flips outlines. Stones are never combined, only refilled, so the minimum-gap rules hold by construction.

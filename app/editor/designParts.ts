@@ -8,7 +8,8 @@
  * Pure functions on plain data. Lengths in millimetres.
  */
 
-import type { RhinestoneTemplate, Stone } from '@/src/lib/rhinestone-engine/index';
+import type { RhinestoneTemplate, Stone, StoneSizeId } from '@/src/lib/rhinestone-engine/index';
+import type { Outline } from '@/src/lib/rhinestone-engine/combine/outlineBoolean';
 
 export interface DesignPart {
   id: string;
@@ -24,6 +25,13 @@ export interface DesignPart {
   groupId?: string;
   /** The name of the group, kept on every member. */
   groupName?: string;
+  /**
+   * The outline the stones were filled into (before the offset), for shapes and the results of Combine. A part with an outline
+   * can be combined with others, and is refilled when it is resized or turned. Parts made from a tool have none.
+   */
+  outline?: Outline;
+  /** How an outline is filled with stones. */
+  fill?: { stoneSize: StoneSizeId; spacingMm?: number };
   /** The part's stones as they were when it was added (before the offset). */
   stones: Stone[];
 }

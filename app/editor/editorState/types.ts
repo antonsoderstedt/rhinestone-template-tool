@@ -1,5 +1,6 @@
 import type { AllOverPattern, AllOverStyle, AreaShape, InteriorPattern, PatternDensity } from '@/src/lib/rhinestone-engine/index';
 import { RhinestoneTemplate, StoneSizeId, DensityPreset, TemplateFillMode, TemplateCoverageMode, FillPattern, FillPlacementPattern, RadialPlacementSettings, ContourCoverageSettings, TextAlign as OutlineTextAlign, Stone, type GeneratorId } from '@/src/lib/rhinestone-engine/index';
+import type { BasicShape, CombineOperation } from '@/src/lib/rhinestone-engine/combine/outlineBoolean';
 import type { WorkspaceSettings } from '../../lib/workspaceSettings';
 import { type PartAlign, type DesignPart, type PartTransform } from '../designParts';
 
@@ -339,6 +340,10 @@ export type EditorAction =
   /** Puts the parts (and anything already grouped with them) in one group. */
   | { type: 'GROUP_PARTS'; ids: string[]; name: string }
   | { type: 'UNGROUP_PARTS'; id: string }
+  /** A basic shape as a new part (an outline filled with stones), placed below what is already there. */
+  | { type: 'ADD_SHAPE'; shape: BasicShape; widthMm: number; heightMm: number; stoneSize: StoneSizeId; name: string }
+  /** Combines the outlines of the parts (bottom layer first) into one part, filled again with stones. */
+  | { type: 'COMBINE_PARTS'; ids: string[]; operation: CombineOperation; name: string }
   /** Scales (stones spread or draw together, keeping their size and the minimum gap) and/or turns an object, a group about its common middle. */
   | { type: 'TRANSFORM_OBJECT'; id: string; scale?: number; degrees?: number }
   /** Moves a layer (a part or a whole group) one place up or down the list. */

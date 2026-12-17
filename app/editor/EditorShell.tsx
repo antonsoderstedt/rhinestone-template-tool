@@ -773,6 +773,7 @@ export default function EditorShell() {
         offsetY: part.offsetY,
         ...(part.locked ? { locked: true } : {}),
         ...(part.hidden ? { hidden: true } : {}),
+        ...(part.outline ? { outline: part.outline, fill: part.fill } : {}),
         ...(part.groupId ? { groupId: part.groupId, groupName: part.groupName } : {}),
         stones: part.stones.map((stone) => ({ id: stone.id, center: { x: stone.x, y: stone.y }, stoneSize: stone.stoneSize, holeDiameterMm: stone.holeDiameterMm })),
       })),

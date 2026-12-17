@@ -134,3 +134,63 @@ describe('scale and turn an object', () => {
     expect(editorReducer(state, { type: 'TRANSFORM_OBJECT', id: 'a', scale: 2 })).toBe(state);
   });
 });
+
+describe('shapes and Combine', () => {
+  const shapes = (): EditorAction[] => [
+    { type: 'ADD_SHAPE', shape: 'rectangle', widthMm: 40, heightMm: 40, stoneSize: 'SS10', name: 'A' },
+    { type: 'ADD_SHAPE', shape: 'circle', widthMm: 40, heightMm: 40, stoneSize: 'SS10', name: 'B' },
+  ];
+
+  it('adds shapes as parts with an outline and stones, picks the new one, and places them apart', () => {
+    const state = run(...shapes());
+    expect(state.parts).toHaveLength(2);
+    expect(state.parts.every((p) => p.outline && p.stones.length > 10)).toBe(true);
+    expect(state.selectedObjectId).toBe(state.parts[1]!.id);
+    expect(state.parts[1]!.offsetY).toBeGreaterThan(state.parts[0]!.offsetY);
+  });
+
+  it('Unite makes one part from two overlapping shapes, Undo gives them back', () => {
+    let state = run(...shapes());
+    state = editorReducer(state, { type: 'UPDATE_PART', id: state.parts[1]!.id, updates: { offsetX: 20, offsetY: state.parts[0]!.offsetY + 20 } });
+    const [a, b] = state.parts.map((p) => p.id);
+    const separate = state.parts[0]!.stones.length + state.parts[1]!.stones.length;
+    state = editorReducer(state, { type: 'COMBINE_PARTS', ids: [a!, b!], operation: 'unite', name: 'Combined' });
+    expect(state.parts).toHaveLength(1);
+    expect(state.parts[0]!.name).toBe('Combined');
+    expect(state.parts[0]!.outline!.length).toBe(1);
+    // The overlap is filled once, so there are fewer stones than the two shapes had together.
+    expect(state.parts[0]!.stones.length).toBeLessThan(separate);
+    state = editorReducer(state, { type: 'UNDO_ANY' });
+    expect(state.parts).toHaveLength(2);
+  });
+
+  it('Subtract leaves a hole with no stones in it', () => {
+    let state = run({ type: 'ADD_SHAPE', shape: 'rectangle', widthMm: 60, heightMm: 60, stoneSize: 'SS10', name: 'A' }, { type: 'ADD_SHAPE', shape: 'circle', widthMm: 20, heightMm: 20, stoneSize: 'SS10', name: 'B' });
+    const [a, b] = state.parts;
+    state = editorReducer(state, { type: 'UPDATE_PART', id: b!.id, updates: { offsetX: a!.offsetX + 20, offsetY: a!.offsetY + 20 } });
+    state = editorReducer(state, { type: 'COMBINE_PARTS', ids: [a!.id, b!.id], operation: 'subtract', name: 'Ring' });
+    const part = state.parts[0]!;
+    expect(part.outline!.length).toBe(2);
+    const cx = a!.offsetX + 30;
+    const cy = a!.offsetY + 30;
+    expect(part.stones.some((s) => Math.hypot(s.center.x + part.offsetX - cx, s.center.y + part.offsetY - cy) < 8)).toBe(false);
+  });
+
+  it('Intersect of shapes that do not touch changes nothing', () => {
+    const state = run(...shapes());
+    expect(editorReducer(state, { type: 'COMBINE_PARTS', ids: state.parts.map((p) => p.id), operation: 'intersect', name: 'X' })).toBe(state);
+  });
+
+  it('only shapes can be combined, and a resized shape is filled again at its new size', () => {
+    let state = run(...shapes(), { type: 'ADD_PART', part: part('c', 100) });
+    expect(editorReducer(state, { type: 'COMBINE_PARTS', ids: ['c', state.parts[0]!.id], operation: 'unite', name: 'X' })).toBe(state);
+    // Growing it into its neighbour is refused; on its own it grows.
+    expect(editorReducer(state, { type: 'TRANSFORM_OBJECT', id: state.parts[0]!.id, scale: 1.5 })).toBe(state);
+    state = run(shapes()[0]!);
+    const before = state.parts[0]!.stones.length;
+    state = editorReducer(state, { type: 'TRANSFORM_OBJECT', id: state.parts[0]!.id, scale: 1.5 });
+    expect(state.parts[0]!.stones.length).toBeGreaterThan(before * 1.5);
+    const box = state.parts[0]!.outline!.flat();
+    expect(Math.max(...box.map((p) => p.x)) - Math.min(...box.map((p) => p.x))).toBeCloseTo(60, 1);
+  });
+});

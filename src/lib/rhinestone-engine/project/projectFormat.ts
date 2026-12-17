@@ -296,7 +296,28 @@ export interface SavedPart {
   hidden?: boolean;
   groupId?: string;
   groupName?: string;
+  /** The outline of a shape (closed rings in mm, before the offset) and how it is filled; present for shapes and combined shapes. */
+  outline?: { x: number; y: number }[][];
+  fill?: { stoneSize: StoneSizeId; spacingMm?: number };
   stones: SavedStone[];
+}
+
+function validateSavedOutline(part: Record<string, unknown>, ctx: string): Pick<SavedPart, 'outline' | 'fill'> {
+  if (part.outline === undefined) return {};
+  if (!Array.isArray(part.outline)) throw new Error(`[Project] ${ctx}.outline must be an array`);
+  const outline = part.outline.map((ring: unknown, r: number) => {
+    if (!Array.isArray(ring)) throw new Error(`[Project] ${ctx}.outline[${r}] must be an array`);
+    return ring.map((point: unknown, k: number) => {
+      const p = asRecord(point, `${ctx}.outline[${r}][${k}]`);
+      return { x: requireFiniteNumber(p, 'x', `${ctx}.outline[${r}][${k}]`), y: requireFiniteNumber(p, 'y', `${ctx}.outline[${r}][${k}]`) };
+    });
+  });
+  const raw = part.fill;
+  if (raw === undefined || raw === null || typeof raw !== 'object') return { outline };
+  const fill = raw as Record<string, unknown>;
+  const stoneSize = fill.stoneSize;
+  if (typeof stoneSize !== 'string' || !['SS6', 'SS8', 'SS10', 'SS12', 'SS16', 'SS20'].includes(stoneSize)) return { outline };
+  return { outline, fill: { stoneSize: stoneSize as StoneSizeId, ...(typeof fill.spacingMm === 'number' && Number.isFinite(fill.spacingMm) ? { spacingMm: fill.spacingMm } : {}) } };
 }
 
 export interface RhinestoneProjectFile {
@@ -945,6 +966,7 @@ export function parseRhinestoneProject(json: string): RhinestoneProjectFile {
         ...(part.locked === true ? { locked: true } : {}),
         ...(part.hidden === true ? { hidden: true } : {}),
         ...(typeof part.groupId === 'string' && part.groupId.length > 0 ? { groupId: part.groupId, ...(typeof part.groupName === 'string' ? { groupName: part.groupName } : {}) } : {}),
+        ...validateSavedOutline(part, ctx),
         stones: part.stones.map((stone: unknown, k: number) => validateSavedStone(stone, k)),
       };
     });
