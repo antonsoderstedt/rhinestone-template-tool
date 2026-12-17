@@ -344,6 +344,18 @@ describe('Project format — text source of a shape (untrusted input)', () => {
     expect(parsed.parts![0]!.source).toEqual({ tool: 'text', origin, settings: { text: 'HI', stoneSize: 'SS10', fontSizeMm: 30 } });
   });
 
+  it('keeps edge size, contour and radial settings and drops invalid enum values', () => {
+    const contourSettings = { rowCount: 2, rowSpacingMm: 3, direction: 'inward' };
+    const radialSettings = { ringSpacingMm: 4, centerOffsetXmm: 0, centerOffsetYmm: 0, includeCenterStone: true };
+    const parsed = parseRhinestoneProject(base({
+      tool: 'text', origin,
+      settings: { text: 'HI', stoneSize: 'SS10', edgeStoneSize: 'SS6', contourSettings, radialSettings, mode: 'bogus', align: 'bogus', coverageMode: 'bogus', placementPattern: 'radial' },
+    }));
+    expect(parsed.parts![0]!.source!.settings).toEqual({ text: 'HI', stoneSize: 'SS10', edgeStoneSize: 'SS6', contourSettings, radialSettings, placementPattern: 'radial' });
+    const nullEdge = parseRhinestoneProject(base({ tool: 'text', origin, settings: { text: 'HI', stoneSize: 'SS10', edgeStoneSize: null, contourSettings: { rowCount: 'x' } } }));
+    expect(nullEdge.parts![0]!.source!.settings).toEqual({ text: 'HI', stoneSize: 'SS10', edgeStoneSize: null });
+  });
+
   it('drops a source whose text is not a string or whose stone size is unknown', () => {
     expect(parseRhinestoneProject(base({ tool: 'text', origin, settings: { text: 42, stoneSize: 'SS10' } })).parts![0]!.source).toBeUndefined();
     expect(parseRhinestoneProject(base({ tool: 'text', origin, settings: { text: 'HI', stoneSize: 'SS99' } })).parts![0]!.source).toBeUndefined();

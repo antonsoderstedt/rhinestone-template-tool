@@ -305,14 +305,22 @@ export interface SavedPart {
 }
 
 const STONE_SIZE_IDS = ['SS6', 'SS8', 'SS10', 'SS12', 'SS16', 'SS20'];
-/** The Text tool settings that are kept for "Edit text", each with the kind of value it must be; anything else is dropped. */
-const TEXT_SOURCE_SETTINGS: Record<string, 'string' | 'number' | 'numberOrEmpty' | 'boolean'> = {
-  mode: 'string', outlineTextStyle: 'string', text: 'string', stoneSize: 'string', fontId: 'string', align: 'string',
-  fontSizeMm: 'numberOrEmpty', letterSpacingMm: 'numberOrEmpty', lineSpacingMm: 'numberOrEmpty', curveAmount: 'number',
-  letterSpacingColumns: 'number', lineSpacingRows: 'number', targetWidthMm: 'numberOrEmpty', targetHeightMm: 'numberOrEmpty',
-  customSpacingMm: 'numberOrEmpty', preserveAspectRatio: 'boolean', signSymbolAbove: 'boolean', coverageMode: 'string',
-  fillMode: 'string', fillPattern: 'string', placementPattern: 'string', densityPreset: 'string',
+/** Text tool settings kept for "Edit text": strings with their allowed values, and plain numbers/booleans. Anything else is dropped. */
+const TEXT_SOURCE_ENUMS: Record<string, readonly string[]> = {
+  mode: ['outline', 'dot-matrix'],
+  outlineTextStyle: ['outline', 'filled-typography'],
+  stoneSize: STONE_SIZE_IDS,
+  align: ['left', 'center', 'right'],
+  coverageMode: ['outline', 'fill', 'outline-fill', 'contour'],
+  fillMode: ['outline', 'fill', 'outline-fill'],
+  fillPattern: ['grid', 'offset-grid'],
+  placementPattern: ['default', 'hexagonal', 'radial'],
+  densityPreset: ['safe', 'standard', 'dense', 'loose', 'airy', 'custom'],
 };
+const TEXT_SOURCE_STRINGS = ['text', 'fontId'];
+const TEXT_SOURCE_NUMBERS = ['curveAmount', 'letterSpacingColumns', 'lineSpacingRows'];
+const TEXT_SOURCE_NUMBERS_OR_EMPTY = ['fontSizeMm', 'letterSpacingMm', 'lineSpacingMm', 'targetWidthMm', 'targetHeightMm', 'customSpacingMm'];
+const TEXT_SOURCE_BOOLEANS = ['preserveAspectRatio', 'signSymbolAbove'];
 
 /** Only text settings of the right kinds survive; a source without a text and a stone size is dropped (project files are untrusted). */
 function validateSavedSource(part: Record<string, unknown>): Pick<SavedPart, 'source'> {
@@ -323,14 +331,27 @@ function validateSavedSource(part: Record<string, unknown>): Pick<SavedPart, 'so
   if (source.tool !== 'text' || source.settings === null || typeof source.settings !== 'object' || !origin || typeof origin.x !== 'number' || typeof origin.y !== 'number' || !Number.isFinite(origin.x) || !Number.isFinite(origin.y)) return {};
   const given = source.settings as Record<string, unknown>;
   const settings: Record<string, unknown> = {};
-  for (const [key, kind] of Object.entries(TEXT_SOURCE_SETTINGS)) {
+  for (const [key, allowed] of Object.entries(TEXT_SOURCE_ENUMS)) {
     const value = given[key];
-    if (kind === 'string' && typeof value === 'string') settings[key] = value;
-    else if (kind === 'number' && typeof value === 'number' && Number.isFinite(value)) settings[key] = value;
-    else if (kind === 'numberOrEmpty' && ((typeof value === 'number' && Number.isFinite(value)) || value === '')) settings[key] = value;
-    else if (kind === 'boolean' && typeof value === 'boolean') settings[key] = value;
+    if (typeof value === 'string' && allowed.includes(value)) settings[key] = value;
   }
-  if (typeof settings.text !== 'string' || typeof settings.stoneSize !== 'string' || !STONE_SIZE_IDS.includes(settings.stoneSize)) return {};
+  for (const key of TEXT_SOURCE_STRINGS) if (typeof given[key] === 'string') settings[key] = given[key];
+  for (const key of TEXT_SOURCE_NUMBERS) if (typeof given[key] === 'number' && Number.isFinite(given[key])) settings[key] = given[key];
+  for (const key of TEXT_SOURCE_NUMBERS_OR_EMPTY) if ((typeof given[key] === 'number' && Number.isFinite(given[key])) || given[key] === '') settings[key] = given[key];
+  for (const key of TEXT_SOURCE_BOOLEANS) if (typeof given[key] === 'boolean') settings[key] = given[key];
+  // Two-size letters: the smaller stone along the edge, or null for one size.
+  if (given.edgeStoneSize === null || (typeof given.edgeStoneSize === 'string' && STONE_SIZE_IDS.includes(given.edgeStoneSize))) settings.edgeStoneSize = given.edgeStoneSize;
+  // The structured settings use the same parsers as generator state; a malformed one is simply left out.
+  for (const [key, parse] of [['contourSettings', parseContourSettings], ['radialSettings', parseRadialSettings]] as const) {
+    if (given[key] === undefined) continue;
+    try {
+      const parsed = parse(given[key], 'source.settings');
+      if (parsed) settings[key] = parsed;
+    } catch {
+      /* left out */
+    }
+  }
+  if (typeof settings.text !== 'string' || typeof settings.stoneSize !== 'string') return {};
   return { source: { tool: 'text', settings, origin: { x: origin.x, y: origin.y } } };
 }
 
