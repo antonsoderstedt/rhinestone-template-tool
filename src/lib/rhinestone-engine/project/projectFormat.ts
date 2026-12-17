@@ -322,16 +322,6 @@ const TEXT_SOURCE_NUMBERS = ['curveAmount', 'letterSpacingColumns', 'lineSpacing
 const TEXT_SOURCE_NUMBERS_OR_EMPTY = ['fontSizeMm', 'letterSpacingMm', 'lineSpacingMm', 'targetWidthMm', 'targetHeightMm', 'customSpacingMm'];
 const TEXT_SOURCE_BOOLEANS = ['preserveAspectRatio', 'signSymbolAbove'];
 
-/** Ranges the Text tool allows; a radial spacing of 0 would never end and a huge row count would allocate without bound. */
-function withinSafeRange(key: 'contourSettings' | 'radialSettings', parsed: ContourCoverageSettings | RadialPlacementSettings): boolean {
-  if (key === 'contourSettings') {
-    const c = parsed as ContourCoverageSettings;
-    return Number.isInteger(c.rowCount) && c.rowCount >= 1 && c.rowCount <= 12 && c.rowSpacingMm >= 0.5 && c.rowSpacingMm <= 50;
-  }
-  const r = parsed as RadialPlacementSettings;
-  return r.ringSpacingMm >= 0.5 && r.ringSpacingMm <= 100 && Math.abs(r.centerOffsetXmm) <= 1000 && Math.abs(r.centerOffsetYmm) <= 1000;
-}
-
 /** Only text settings of the right kinds survive; a source without a text and a stone size is dropped (project files are untrusted). */
 function validateSavedSource(part: Record<string, unknown>): Pick<SavedPart, 'source'> {
   const raw = part.source;
@@ -356,7 +346,7 @@ function validateSavedSource(part: Record<string, unknown>): Pick<SavedPart, 'so
     if (given[key] === undefined) continue;
     try {
       const parsed = parse(given[key], 'source.settings');
-      if (parsed && withinSafeRange(key, parsed)) settings[key] = parsed;
+      if (parsed) settings[key] = parsed;
     } catch {
       /* left out */
     }
@@ -506,20 +496,29 @@ function parseContourSettings(value: unknown, ctx: string): ContourCoverageSetti
   if (direction !== 'inward' && direction !== 'outward' && direction !== 'centered') {
     throw new Error(`[Project] ${ctx}.contourSettings.direction must be inward, outward, or centered.`);
   }
-  return {
-    rowCount: requireFiniteNumber(settings, 'rowCount', `${ctx}.contourSettings`),
-    rowSpacingMm: requireFiniteNumber(settings, 'rowSpacingMm', `${ctx}.contourSettings`),
-    direction,
-  };
+  const rowCount = requireFiniteNumber(settings, 'rowCount', `${ctx}.contourSettings`);
+  const rowSpacingMm = requireFiniteNumber(settings, 'rowSpacingMm', `${ctx}.contourSettings`);
+  // The Text tool allows 1-12 rows and 0.5-20 mm; a huge row count would allocate without bound.
+  if (!Number.isInteger(rowCount) || rowCount < 1 || rowCount > 12 || rowSpacingMm < 0.5 || rowSpacingMm > 50) {
+    throw new Error(`[Project] ${ctx}.contourSettings must have 1-12 rows and a row spacing of 0.5-50 mm.`);
+  }
+  return { rowCount, rowSpacingMm, direction };
 }
 
 function parseRadialSettings(value: unknown, ctx: string): RadialPlacementSettings | undefined {
   if (value === undefined) return undefined;
   const settings = asRecord(value, `${ctx}.radialSettings`);
+  const ringSpacingMm = requireFiniteNumber(settings, 'ringSpacingMm', `${ctx}.radialSettings`);
+  const centerOffsetXmm = requireFiniteNumber(settings, 'centerOffsetXmm', `${ctx}.radialSettings`);
+  const centerOffsetYmm = requireFiniteNumber(settings, 'centerOffsetYmm', `${ctx}.radialSettings`);
+  // A ring spacing of 0 would make the ring loop never end; the Text tool allows 0.5-20 mm.
+  if (ringSpacingMm < 0.5 || ringSpacingMm > 100 || Math.abs(centerOffsetXmm) > 1000 || Math.abs(centerOffsetYmm) > 1000) {
+    throw new Error(`[Project] ${ctx}.radialSettings must have a ring spacing of 0.5-100 mm and a centre within 1000 mm.`);
+  }
   return {
-    ringSpacingMm: requireFiniteNumber(settings, 'ringSpacingMm', `${ctx}.radialSettings`),
-    centerOffsetXmm: requireFiniteNumber(settings, 'centerOffsetXmm', `${ctx}.radialSettings`),
-    centerOffsetYmm: requireFiniteNumber(settings, 'centerOffsetYmm', `${ctx}.radialSettings`),
+    ringSpacingMm,
+    centerOffsetXmm,
+    centerOffsetYmm,
     includeCenterStone: requireBoolean(settings, 'includeCenterStone', `${ctx}.radialSettings`),
   };
 }

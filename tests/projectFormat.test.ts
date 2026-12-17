@@ -372,3 +372,22 @@ describe('Project format — text source of a shape (untrusted input)', () => {
     expect(parseRhinestoneProject(base({ tool: 'text', origin: { x: 'a', y: 1 }, settings: { text: 'HI', stoneSize: 'SS10' } })).parts![0]!.source).toBeUndefined();
   });
 });
+
+describe('Project format — safe ranges for generator settings', () => {
+  const project = (extra: Record<string, unknown>) =>
+    JSON.stringify({
+      schemaVersion: 1, savedAt: '2026-07-30T12:00:00.000Z', projectName: 'P',
+      generatorState: {
+        generatorId: 'outline-text', text: 'HI', stoneSize: 'SS10', fontId: LEGACY_OUTLINE_FONT_ID, fontSizeMm: 25, targetWidthMm: null, targetHeightMm: null,
+        preserveAspectRatio: true, align: 'left', letterSpacingMm: 2, lineSpacingMm: 8, fillMode: 'outline', fillPattern: 'offset-grid',
+        densityPreset: 'standard', customSpacingMm: 4, includeGuideBox: true, includeLabels: false, paddingMm: 5, ...extra,
+      },
+    });
+  it('refuses a radial ring spacing of 0 and a huge contour row count at the top level too', () => {
+    expect(() => parseRhinestoneProject(project({ radialSettings: { ringSpacingMm: 0, centerOffsetXmm: 0, centerOffsetYmm: 0, includeCenterStone: true } }))).toThrow(/ring spacing/);
+    expect(() => parseRhinestoneProject(project({ contourSettings: { rowCount: 1e9, rowSpacingMm: 3, direction: 'inward' } }))).toThrow(/rows/);
+  });
+  it('accepts the values the tool offers', () => {
+    expect(() => parseRhinestoneProject(project({ radialSettings: { ringSpacingMm: 20, centerOffsetXmm: 0, centerOffsetYmm: 0, includeCenterStone: false }, contourSettings: { rowCount: 12, rowSpacingMm: 20, direction: 'inward' } }))).not.toThrow();
+  });
+});
