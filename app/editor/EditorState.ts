@@ -195,6 +195,23 @@ function reduceEditor(state: EditorState, action: EditorAction): EditorState {
       const scale = Math.min(MAX_OBJECT_SCALE, Math.max(requested < 1 ? minScaleFactor(inWorld, getMinimumEdgeSpacingMm()) : 1, requested));
       const degrees = Number.isFinite(action.degrees) ? action.degrees! : 0;
       if (scale === 1 && degrees % 360 === 0) return state;
+      // The moved object must not end up closer to the rest of the design (the piece being made, other parts) than the material allows.
+      const minGap = getMinimumEdgeSpacingMm();
+      const others = [
+        ...(state.editableTemplate.isEditable ? state.editableTemplate.stones : state.template?.stones ?? []),
+        ...partsStones(state.parts.filter((part) => !memberIds.has(part.id))),
+      ];
+      const tooClose = (mine: readonly { center: { x: number; y: number }; holeDiameterMm: number }[]) => {
+        let count = 0;
+        for (const a of mine) {
+          for (const b of others) {
+            const reach = (a.holeDiameterMm + b.holeDiameterMm) / 2 + minGap;
+            if (Math.abs(a.center.x - b.center.x) < reach && Math.abs(a.center.y - b.center.y) < reach && Math.hypot(a.center.x - b.center.x, a.center.y - b.center.y) < reach - 1e-9) count += 1;
+          }
+        }
+        return count;
+      };
+      if (others.length > 0 && tooClose(transformAbout(inWorld, centre, { scale, degrees })) > tooClose(inWorld)) return state;
       const parts = state.parts.map((part) => {
         if (!memberIds.has(part.id)) return part;
         const moved = transformAbout(part.stones.map((stone) => ({ ...stone, center: { x: stone.center.x + part.offsetX, y: stone.center.y + part.offsetY } })), centre, { scale, degrees });

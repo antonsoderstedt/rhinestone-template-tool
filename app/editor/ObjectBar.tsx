@@ -66,6 +66,12 @@ export default function ObjectBar({ state, dispatch }: { state: EditorState; dis
   const name = working ? t('Current piece') : grouped ? part!.groupName ?? t('Group') : part!.name;
   const width = bounds ? bounds.maxX - bounds.minX : 0;
   const height = bounds ? bounds.maxY - bounds.minY : 0;
+  // Stone sizes do not change when an object is scaled, only the distances between the centres: the part of the size that
+  // does not scale is the bounds minus the span of the centres, so a typed size is turned into a factor for the span alone.
+  const centres = part ? state.parts.filter((candidate) => members.includes(candidate.id)).flatMap((candidate) => candidate.stones.map((stone) => ({ x: stone.center.x + candidate.offsetX, y: stone.center.y + candidate.offsetY }))) : [];
+  const spanX = centres.length ? Math.max(...centres.map((c) => c.x)) - Math.min(...centres.map((c) => c.x)) : 0;
+  const spanY = centres.length ? Math.max(...centres.map((c) => c.y)) - Math.min(...centres.map((c) => c.y)) : 0;
+  const factorFor = (target: number, total: number, span: number) => (span > 0 ? (target - (total - span)) / span : null);
   const size = bounds ? `${width.toFixed(1)} × ${height.toFixed(1)} mm` : '';
   const single = part !== null && !grouped && !locked;
 
@@ -90,8 +96,8 @@ export default function ObjectBar({ state, dispatch }: { state: EditorState; dis
       <span className="mr-1 max-w-[10rem] shrink-0 truncate text-xs font-semibold text-[var(--studio-ink)]" title={name}>{name}</span>
       {part && !locked && bounds ? (
         <>
-          <CommitField label={t('W')} unit="mm" value={width.toFixed(1)} onCommit={(next) => next > 0 && dispatch({ type: 'TRANSFORM_OBJECT', id: part.id, scale: next / width })} />
-          <CommitField label={t('H')} unit="mm" value={height.toFixed(1)} onCommit={(next) => next > 0 && dispatch({ type: 'TRANSFORM_OBJECT', id: part.id, scale: next / height })} />
+          <CommitField label={t('W')} unit="mm" value={width.toFixed(1)} onCommit={(next) => { const factor = factorFor(next, width, spanX); if (factor !== null && factor > 0) dispatch({ type: 'TRANSFORM_OBJECT', id: part.id, scale: factor }); }} />
+          <CommitField label={t('H')} unit="mm" value={height.toFixed(1)} onCommit={(next) => { const factor = factorFor(next, height, spanY); if (factor !== null && factor > 0) dispatch({ type: 'TRANSFORM_OBJECT', id: part.id, scale: factor }); }} />
           <CommitField label={t('Rotate')} unit="°" value="0" onCommit={(next) => dispatch({ type: 'TRANSFORM_OBJECT', id: part.id, degrees: next })} />
           <span className="sr-only" data-testid="object-bar-size">{size}</span>
         </>
