@@ -271,4 +271,16 @@ describe('editing a text shape again', () => {
     expect(resized.parts[0]!.source).toBeUndefined();
     expect(editorReducer(resized, { type: 'EDIT_PART_SOURCE', id })).toBe(resized);
   });
+
+  it('turning or spreading a shape keeps its outline and stones in step and drops the source', () => {
+    const state = withSource();
+    const id = state.parts[0]!.id;
+    const turned = editorReducer(state, { type: 'TURN_PART_BY', id, degrees: 90 });
+    expect(turned.parts[0]!.source).toBeUndefined();
+    const box = (outline: { x: number; y: number }[][]) => ({ w: Math.max(...outline.flat().map((p) => p.x)) - Math.min(...outline.flat().map((p) => p.x)), h: Math.max(...outline.flat().map((p) => p.y)) - Math.min(...outline.flat().map((p) => p.y)) });
+    expect(box(turned.parts[0]!.outline!).w).toBeCloseTo(box(state.parts[0]!.outline!).h, 1);
+    const spread = editorReducer(state, { type: 'SPREAD_PART', id, factor: 1.5 });
+    expect(spread.parts[0]!.source).toBeUndefined();
+    expect(box(spread.parts[0]!.outline!).w).toBeCloseTo(box(state.parts[0]!.outline!).w * 1.5, 1);
+  });
 });

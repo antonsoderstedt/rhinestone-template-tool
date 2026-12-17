@@ -321,3 +321,32 @@ describe('Project format — serializeRhinestoneProject', () => {
     expect(() => parseRhinestoneProject(state({ interiorPattern: 'zigzag' }))).toThrow(/interiorPattern/);
   });
 });
+
+describe('Project format — text source of a shape (untrusted input)', () => {
+  const base = (source: unknown) =>
+    JSON.stringify({
+      schemaVersion: 1,
+      savedAt: '2026-07-30T12:00:00.000Z',
+      projectName: 'P',
+      generatorState: { generatorId: 'manual-editor', stones: [], stoneSize: 'SS10', includeGuideBox: true, includeLabels: false, paddingMm: 5 },
+      parts: [{
+        id: 'part-1', name: 'Hi', offsetX: 0, offsetY: 0,
+        outline: [[{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }]],
+        fill: { stoneSize: 'SS10' },
+        source,
+        stones: [],
+      }],
+    });
+  const origin = { x: 1, y: 2 };
+
+  it('keeps well-formed text settings and drops values of the wrong kind', () => {
+    const parsed = parseRhinestoneProject(base({ tool: 'text', origin, settings: { text: 'HI', stoneSize: 'SS10', fontSizeMm: 30, align: 7, curveAmount: 'x', evil: { a: 1 } } }));
+    expect(parsed.parts![0]!.source).toEqual({ tool: 'text', origin, settings: { text: 'HI', stoneSize: 'SS10', fontSizeMm: 30 } });
+  });
+
+  it('drops a source whose text is not a string or whose stone size is unknown', () => {
+    expect(parseRhinestoneProject(base({ tool: 'text', origin, settings: { text: 42, stoneSize: 'SS10' } })).parts![0]!.source).toBeUndefined();
+    expect(parseRhinestoneProject(base({ tool: 'text', origin, settings: { text: 'HI', stoneSize: 'SS99' } })).parts![0]!.source).toBeUndefined();
+    expect(parseRhinestoneProject(base({ tool: 'text', origin: { x: 'a', y: 1 }, settings: { text: 'HI', stoneSize: 'SS10' } })).parts![0]!.source).toBeUndefined();
+  });
+});
