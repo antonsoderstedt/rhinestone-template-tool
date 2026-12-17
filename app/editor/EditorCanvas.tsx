@@ -1,7 +1,7 @@
 'use client';
 
 import type { PlacedShape } from '@/src/lib/rhinestone-engine/index';
-import { isNudgeKey, nudgeMoves } from './nudge';
+import { isNudgeKey, nudgeMoves, nudgeStep } from './nudge';
 import { visibleStonesForView } from './visibleStones';
 import { applyDesignColour, gemShades, stoneColourOf } from './stoneColours';
 import { describeDesignForScreenReader } from './editorUi';
@@ -1251,6 +1251,28 @@ export default function EditorCanvas({
         }
       }
 
+      // Arrow keys with no stones picked: nudge the picked object (a group moves together), the same steps. A locked one stays.
+      if (isNudgeKey(e.key) && state.selectedStoneIds.size === 0 && state.selectedObjectId !== null && !e.metaKey && !e.ctrlKey) {
+        const step = nudgeStep({ shift: e.shiftKey, alt: e.altKey });
+        const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
+        const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
+        const round = (value: number) => Math.round(value * 1e4) / 1e4;
+        if (state.selectedObjectId === 'working') {
+          e.preventDefault();
+          dispatch({ type: 'SET_WORKING_OFFSET', x: round(state.workingOffset.x + dx), y: round(state.workingOffset.y + dy) });
+        } else {
+          const picked = state.parts.find((part) => part.id === state.selectedObjectId);
+          if (picked) {
+            e.preventDefault();
+            const moving = picked.groupId ? state.parts.filter((part) => part.groupId === picked.groupId) : [picked];
+            if (!moving.some((part) => part.locked)) {
+              for (const part of moving) dispatch({ type: 'UPDATE_PART', id: part.id, updates: { offsetX: round(part.offsetX + dx), offsetY: round(part.offsetY + dy) } });
+            }
+          }
+        }
+        return;
+      }
+
       // Delete/Backspace: delete selected stones
       if ((e.key === 'Delete' || e.key === 'Backspace') && state.selectedStoneIds.size > 0) {
         e.preventDefault();
@@ -1290,6 +1312,12 @@ export default function EditorCanvas({
         dispatch({ type: 'SET_SELECTED_STONES', ids: new Set() });
       }
       
+      // Escape with no stones picked: let go of the picked object.
+      if (e.key === 'Escape' && state.selectedStoneIds.size === 0 && state.selectedObjectId !== null) {
+        e.preventDefault();
+        dispatch({ type: 'SET_SELECTED_OBJECT', id: null });
+      }
+
       // Cmd/Ctrl+D: duplicate
       if ((e.metaKey || e.ctrlKey) && e.key === 'd' && state.selectedStoneIds.size > 0) {
         e.preventDefault();
@@ -1333,7 +1361,7 @@ export default function EditorCanvas({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [boxSelection, state.selectedStoneIds, state.selectedObjectId, state.parts, state.template, state.editableTemplate.isEditable, state.editableTemplate.stones, dispatch]);
+  }, [boxSelection, state.selectedStoneIds, state.selectedObjectId, state.parts, state.workingOffset.x, state.workingOffset.y, state.template, state.editableTemplate.isEditable, state.editableTemplate.stones, dispatch]);
 
   // Mouse wheel zoom
   useEffect(() => {

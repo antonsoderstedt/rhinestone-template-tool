@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { ChevronsLeft, ChevronsRight } from 'lucide-react';
 import { DEFAULT_EDITOR_STATE, type EditorAction } from '../EditorState';
 import type { EditorState } from '../EditorState';
 import EditorPropertiesPanel from '../EditorPropertiesPanel';
@@ -141,11 +142,24 @@ export function StudioToolDrawer({
   artworkInfo: ArtworkInfo | null;
 }) {
   const t = useT();
+  const [collapsed, setCollapsed] = useState(false);
   // Select has no settings of its own, so the drawer stays closed and the canvas keeps the room.
   if (state.activeTool === 'select') return null;
+  if (collapsed) {
+    return (
+      <aside aria-label={t('Tool settings')} className="order-1 hidden min-h-0 shrink-0 border-[var(--studio-border)] bg-[var(--studio-surface)] lg:order-none lg:flex lg:h-full lg:w-9 lg:flex-col lg:items-center lg:border-r lg:py-2">
+        <button type="button" onClick={() => setCollapsed(false)} aria-label={t('Open tool settings')} title={t('Open tool settings')} className="rounded-md p-1.5 text-[var(--studio-ink-muted)] hover:bg-[var(--studio-hover-overlay)] hover:text-[var(--studio-ink)]">
+          <ChevronsRight className="h-4 w-4" />
+        </button>
+      </aside>
+    );
+  }
   return (
-    <aside aria-label={t('Tool settings')} className="order-1 hidden min-h-0 shrink-0 overflow-hidden border-[var(--studio-border)] lg:order-none lg:flex lg:h-full lg:w-[280px] lg:border-r">
+    <aside aria-label={t('Tool settings')} className="relative order-1 hidden min-h-0 shrink-0 overflow-hidden border-[var(--studio-border)] lg:order-none lg:flex lg:h-full lg:w-[280px] lg:border-r">
       <EditorPropertiesPanel state={state} dispatch={dispatch} mode="tool" outlineFontStatus={outlineFontStatus} artworkInfo={artworkInfo} />
+      <button type="button" onClick={() => setCollapsed(true)} aria-label={t('Close tool settings')} title={t('Close tool settings')} className="absolute right-1.5 top-1.5 z-10 rounded-md p-1.5 text-[var(--studio-ink-muted)] hover:bg-[var(--studio-hover-overlay)] hover:text-[var(--studio-ink)]">
+        <ChevronsLeft className="h-4 w-4" />
+      </button>
     </aside>
   );
 }
