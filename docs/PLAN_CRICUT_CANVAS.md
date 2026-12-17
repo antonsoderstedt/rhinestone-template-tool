@@ -20,7 +20,7 @@ Combine functions (Weld, Unite, Subtract, Intersect, Exclude); a layout that loo
    redo everything, settings included. Double click edits the stones inside (today's behaviour).
 2. **Layers (done 2026-12-17, ADR 0088).** A Layers panel on the right (as Cricut): every object a row with name (double click to rename), eye, lock, order
    (drag), group and ungroup. Selecting a row selects the object on the canvas and the other way round.
-3. **Cricut layout.** Left toolbar (New object, Shapes, Text, Upload, Grid, Stencils, Pen), a top bar for the selected object
+3. **Cricut layout (first part done 2026-12-17: the bar for the picked object).** Left toolbar (New object, Shapes, Text, Upload, Grid, Stencils, Pen), a top bar for the selected object
    (Size, Rotate, Flip, Arrange, Align, Combine), settings of a tool in a drawer on the left instead of the right panel, canvas
    in the middle. Labels in the same words Cricut uses (Swedish too).
 4. **Resize and rotate by handles.** Corner handles scale the object (stone spacing follows, minimum distance kept), a rotate
@@ -50,3 +50,8 @@ Combine functions (Weld, Unite, Subtract, Intersect, Exclude); a layout that loo
   the object on the canvas and the other way round; Shift or Cmd/Ctrl-click marks rows and Group makes them one layer that moves,
   locks, hides and is removed together (Ungroup splits it); the selection box covers the whole group. Layer state is saved in the
   project file (lock was not before). Not yet: drag to reorder rows, hide/group the piece being made, nested groups.
+- 2026-12-17, phase 3 (first part, done): the left tool rail and the right panel already existed, so the missing piece was the bar
+  for the picked object: above the canvas, with its name and size, centre (both ways), rotate a quarter turn, flip, bring
+  forward / send backward, duplicate, lock, hide and delete (Undo brings it back). A group is ordered, locked, hidden and deleted
+  as one; rotate, flip and centre need a single part. The piece being made gets centre and delete. Not yet: W/H and rotation
+  fields (phase 4), Combine (phase 5), tool settings in a drawer on the left, the full Cricut wording pass.

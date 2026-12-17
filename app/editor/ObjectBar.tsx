@@ -1,0 +1,110 @@
+'use client';
+
+import { AlignHorizontalJustifyCenter, AlignVerticalJustifyCenter, ChevronDown, ChevronUp, Copy, Eye, FlipHorizontal2, FlipVertical2, Lock, LockOpen, RotateCw, Trash2 } from 'lucide-react';
+import type { EditorAction, EditorState } from './EditorState';
+import { boundsOfStones, groupMemberIds, nextPartId, partsStones } from './designParts';
+import { useT } from '../lib/i18n';
+
+const button = 'inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[var(--studio-ink-secondary)] hover:bg-[var(--studio-hover-overlay)] hover:text-[var(--studio-ink)] focus:outline-none focus:ring-2 focus:ring-violet-400 disabled:cursor-not-allowed disabled:opacity-40';
+
+function Divider() {
+  return <span aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-[var(--studio-border)]" />;
+}
+
+/**
+ * The bar for the picked object, as in Cricut: its name and size, then Align, Rotate, Flip, Arrange, Duplicate, Lock, Hide and
+ * Delete. Shown only while an object is picked. A group is moved, ordered, locked, hidden and deleted as one; turning,
+ * flipping and aligning work on a single part (a group would turn each member on its own middle).
+ */
+export default function ObjectBar({ state, dispatch }: { state: EditorState; dispatch: React.Dispatch<EditorAction> }) {
+  const t = useT();
+  const id = state.selectedObjectId;
+  if (!id) return null;
+
+  const working = id === 'working';
+  const part = working ? null : state.parts.find((candidate) => candidate.id === id) ?? null;
+  if (!working && !part) return null;
+  const members = part ? groupMemberIds(state.parts, part.id) : [];
+  const grouped = members.length > 1;
+  const locked = part ? state.parts.filter((candidate) => members.includes(candidate.id)).some((candidate) => candidate.locked) : false;
+  const bounds = working
+    ? boundsOfStones(state.editableTemplate.isEditable ? state.editableTemplate.stones : state.template?.stones ?? [])
+    : boundsOfStones(partsStones(state.parts.filter((candidate) => members.includes(candidate.id))));
+  const name = working ? t('Current piece') : grouped ? part!.groupName ?? t('Group') : part!.name;
+  const size = bounds ? `${(bounds.maxX - bounds.minX).toFixed(1)} × ${(bounds.maxY - bounds.minY).toFixed(1)} mm` : '';
+  const single = part !== null && !grouped && !locked;
+
+  const remove = () => {
+    if (part) {
+      dispatch({ type: 'REMOVE_PART', id: part.id });
+      return;
+    }
+    // The piece being made is kept as a part first and removed, so Undo brings it back (same as the Delete key).
+    const stones = state.editableTemplate.isEditable ? state.editableTemplate.stones : state.template?.stones ?? [];
+    if (stones.length === 0) return;
+    const partId = nextPartId(state.parts);
+    dispatch({ type: 'ADD_PART', part: { id: partId, name: 'Deleted', offsetX: 0, offsetY: 0, stones: stones.map((stone) => ({ ...stone, metadata: undefined })) as never } });
+    dispatch({ type: 'REMOVE_PART', id: partId });
+    if (state.editableTemplate.isEditable) dispatch({ type: 'DISCARD_EDITABLE_CHANGES' });
+    dispatch({ type: 'SET_TEMPLATE', template: null });
+    dispatch({ type: 'SET_SELECTED_OBJECT', id: null });
+  };
+
+  return (
+    <div role="toolbar" aria-label={t('Selected object')} data-testid="object-bar" className="flex shrink-0 items-center gap-0.5 overflow-x-auto border-b border-[var(--studio-border)] bg-[var(--studio-surface)] px-2 py-1">
+      <span className="mr-1 max-w-[10rem] shrink-0 truncate text-xs font-semibold text-[var(--studio-ink)]" title={name}>{name}</span>
+      <span className="mr-1 shrink-0 text-xs text-[var(--studio-ink-muted)]" data-testid="object-bar-size">{size}</span>
+      <Divider />
+      {working ? (
+        <>
+          <button type="button" className={button} title={t('Centre this piece')} aria-label={t('Centre this piece')} onClick={() => dispatch({ type: 'ALIGN_WORKING', align: 'center' })}>
+            <AlignHorizontalJustifyCenter className="h-4 w-4" aria-hidden="true" />
+          </button>
+          <button type="button" className={button} title={t('Centre this piece vertically')} aria-label={t('Centre this piece vertically')} onClick={() => dispatch({ type: 'ALIGN_WORKING', align: 'middle' })}>
+            <AlignVerticalJustifyCenter className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </>
+      ) : (
+        <>
+          <button type="button" className={button} disabled={!single} title={t('Centre horizontally')} aria-label={t('Centre horizontally')} onClick={() => dispatch({ type: 'ALIGN_PART', id: part!.id, align: 'center' })}>
+            <AlignHorizontalJustifyCenter className="h-4 w-4" aria-hidden="true" />
+          </button>
+          <button type="button" className={button} disabled={!single} title={t('Centre vertically')} aria-label={t('Centre vertically')} onClick={() => dispatch({ type: 'ALIGN_PART', id: part!.id, align: 'middle' })}>
+            <AlignVerticalJustifyCenter className="h-4 w-4" aria-hidden="true" />
+          </button>
+          <Divider />
+          <button type="button" className={button} disabled={!single} title={t('Rotate a quarter turn')} aria-label={t('Rotate a quarter turn')} onClick={() => dispatch({ type: 'TRANSFORM_PART', id: part!.id, op: 'rotate-cw' })}>
+            <RotateCw className="h-4 w-4" aria-hidden="true" />
+          </button>
+          <button type="button" className={button} disabled={!single} title={t('Flip left to right')} aria-label={t('Flip left to right')} onClick={() => dispatch({ type: 'TRANSFORM_PART', id: part!.id, op: 'flip-horizontal' })}>
+            <FlipHorizontal2 className="h-4 w-4" aria-hidden="true" />
+          </button>
+          <button type="button" className={button} disabled={!single} title={t('Flip top to bottom')} aria-label={t('Flip top to bottom')} onClick={() => dispatch({ type: 'TRANSFORM_PART', id: part!.id, op: 'flip-vertical' })}>
+            <FlipVertical2 className="h-4 w-4" aria-hidden="true" />
+          </button>
+          <Divider />
+          <button type="button" className={button} title={t('Bring forward')} aria-label={t('Bring forward')} onClick={() => dispatch({ type: 'MOVE_LAYER', id: part!.id, direction: 'up' })}>
+            <ChevronUp className="h-4 w-4" aria-hidden="true" />
+          </button>
+          <button type="button" className={button} title={t('Send backward')} aria-label={t('Send backward')} onClick={() => dispatch({ type: 'MOVE_LAYER', id: part!.id, direction: 'down' })}>
+            <ChevronDown className="h-4 w-4" aria-hidden="true" />
+          </button>
+          <button type="button" className={button} title={t('Duplicate')} aria-label={t('Duplicate')} onClick={() => dispatch({ type: 'DUPLICATE_PART', id: part!.id })}>
+            <Copy className="h-4 w-4" aria-hidden="true" />
+          </button>
+          <Divider />
+          <button type="button" className={button} aria-pressed={locked} title={locked ? t('Locked: it cannot be moved or changed. Click to unlock.') : t('Lock this layer so it cannot be moved or changed by mistake.')} aria-label={locked ? t('Unlock') : t('Lock')} onClick={() => dispatch({ type: 'UPDATE_PART', id: part!.id, updates: { locked: !locked } })}>
+            {locked ? <Lock className="h-4 w-4" aria-hidden="true" /> : <LockOpen className="h-4 w-4" aria-hidden="true" />}
+          </button>
+          <button type="button" className={button} title={t('Hide: leaves it out of the canvas and the export without deleting it.')} aria-label={t('Hide')} onClick={() => { dispatch({ type: 'UPDATE_PART', id: part!.id, updates: { hidden: true } }); dispatch({ type: 'SET_SELECTED_OBJECT', id: null }); }}>
+            <Eye className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </>
+      )}
+      <Divider />
+      <button type="button" className={button} disabled={locked} title={t('Delete (Undo brings it back)')} aria-label={t('Delete')} onClick={remove}>
+        <Trash2 className="h-4 w-4" aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
