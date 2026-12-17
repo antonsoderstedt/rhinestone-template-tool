@@ -304,13 +304,34 @@ export interface SavedPart {
   stones: SavedStone[];
 }
 
+const STONE_SIZE_IDS = ['SS6', 'SS8', 'SS10', 'SS12', 'SS16', 'SS20'];
+/** The Text tool settings that are kept for "Edit text", each with the kind of value it must be; anything else is dropped. */
+const TEXT_SOURCE_SETTINGS: Record<string, 'string' | 'number' | 'numberOrEmpty' | 'boolean'> = {
+  mode: 'string', outlineTextStyle: 'string', text: 'string', stoneSize: 'string', fontId: 'string', align: 'string',
+  fontSizeMm: 'numberOrEmpty', letterSpacingMm: 'numberOrEmpty', lineSpacingMm: 'numberOrEmpty', curveAmount: 'number',
+  letterSpacingColumns: 'number', lineSpacingRows: 'number', targetWidthMm: 'numberOrEmpty', targetHeightMm: 'numberOrEmpty',
+  customSpacingMm: 'numberOrEmpty', preserveAspectRatio: 'boolean', signSymbolAbove: 'boolean', coverageMode: 'string',
+  fillMode: 'string', fillPattern: 'string', placementPattern: 'string', densityPreset: 'string',
+};
+
+/** Only text settings of the right kinds survive; a source without a text and a stone size is dropped (project files are untrusted). */
 function validateSavedSource(part: Record<string, unknown>): Pick<SavedPart, 'source'> {
   const raw = part.source;
   if (raw === null || typeof raw !== 'object') return {};
   const source = raw as Record<string, unknown>;
   const origin = source.origin as Record<string, unknown> | undefined;
   if (source.tool !== 'text' || source.settings === null || typeof source.settings !== 'object' || !origin || typeof origin.x !== 'number' || typeof origin.y !== 'number' || !Number.isFinite(origin.x) || !Number.isFinite(origin.y)) return {};
-  return { source: { tool: 'text', settings: source.settings as Record<string, unknown>, origin: { x: origin.x, y: origin.y } } };
+  const given = source.settings as Record<string, unknown>;
+  const settings: Record<string, unknown> = {};
+  for (const [key, kind] of Object.entries(TEXT_SOURCE_SETTINGS)) {
+    const value = given[key];
+    if (kind === 'string' && typeof value === 'string') settings[key] = value;
+    else if (kind === 'number' && typeof value === 'number' && Number.isFinite(value)) settings[key] = value;
+    else if (kind === 'numberOrEmpty' && ((typeof value === 'number' && Number.isFinite(value)) || value === '')) settings[key] = value;
+    else if (kind === 'boolean' && typeof value === 'boolean') settings[key] = value;
+  }
+  if (typeof settings.text !== 'string' || typeof settings.stoneSize !== 'string' || !STONE_SIZE_IDS.includes(settings.stoneSize)) return {};
+  return { source: { tool: 'text', settings, origin: { x: origin.x, y: origin.y } } };
 }
 
 function validateSavedOutline(part: Record<string, unknown>, ctx: string): Pick<SavedPart, 'outline' | 'fill' | 'source'> {

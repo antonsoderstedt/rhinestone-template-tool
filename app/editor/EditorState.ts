@@ -27,6 +27,13 @@ function refilled(part: DesignPart, outline: NonNullable<DesignPart['outline']>)
   return { ...part, outline, stones, source: undefined };
 }
 
+/** A shape turned or scaled about the middle of its outline and filled again; a part without an outline is left to the caller. */
+function changedOutline(part: DesignPart, change: { scale?: number; degrees?: number }): DesignPart {
+  const box = part.outline ? outlineBounds(part.outline) : null;
+  if (!part.outline || !box) return part;
+  return refilled(part, transformOutline(part.outline, { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 }, change));
+}
+
 function withPartsHistory(state: EditorState, parts: DesignPart[], key: string | null): EditorState {
   const { past, lastKey } = state.partsHistory;
   const merge = key !== null && key === lastKey;
@@ -414,7 +421,7 @@ function reduceEditor(state: EditorState, action: EditorAction): EditorState {
       if (!Number.isFinite(action.degrees) || action.degrees % 360 === 0) return state;
       return withPartsHistory(
         state,
-        state.parts.map((part) => (part.id === action.id ? { ...part, stones: rotateStonesBy(part.stones, action.degrees) } : part)),
+        state.parts.map((part) => (part.id !== action.id ? part : part.outline ? changedOutline(part, { degrees: action.degrees }) : { ...part, stones: rotateStonesBy(part.stones, action.degrees) })),
         null,
       );
 
@@ -423,7 +430,7 @@ function reduceEditor(state: EditorState, action: EditorAction): EditorState {
       if (!Number.isFinite(action.factor) || action.factor <= 1) return state;
       return withPartsHistory(
         state,
-        state.parts.map((part) => (part.id === action.id ? { ...part, stones: spreadStones(part.stones, action.factor) } : part)),
+        state.parts.map((part) => (part.id !== action.id ? part : part.outline ? changedOutline(part, { scale: action.factor }) : { ...part, stones: spreadStones(part.stones, action.factor) })),
         null,
       );
 
