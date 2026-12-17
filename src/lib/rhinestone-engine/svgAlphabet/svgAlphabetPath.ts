@@ -10,7 +10,7 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import type { ImportedStone } from '../templateImport/templateImport';
 import { importRhinestoneTemplate } from '../templateImport/templateImport';
 import type { SvgAlphabetCharacterClass, SvgAlphabetCombinedSource, SvgAlphabetDefinition } from './svgAlphabetRegistry';
@@ -18,7 +18,8 @@ import type { StoneSizeId } from '../types/index';
 
 function getLibraryRoots(): string[] {
   const roots = [
-    process.env.RHINESTONE_FONT_LIBRARY_DIR,
+    // One folder, or several separated by ':' (';' on Windows), tried in order.
+    ...(process.env.RHINESTONE_FONT_LIBRARY_DIR ?? '').split(delimiter),
     join(homedir(), 'Desktop', 'LETTER UTVALDA'),
     join(/* turbopackIgnore: true */ process.cwd(), 'public', 'fonts', 'rhinestone-library'),
   ];

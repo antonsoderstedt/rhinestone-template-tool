@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 
 /**
  * The vendor letter/font library (`LETTER UTVALDA`, `FONT GENERATED CHATGPT`) is large, licensed material that is
@@ -10,7 +10,7 @@ import { join } from 'node:path';
  * instead of failing; on a machine that has the library they run as before.
  */
 const LIBRARY_ROOTS = [
-  process.env.RHINESTONE_FONT_LIBRARY_DIR,
+  ...(process.env.RHINESTONE_FONT_LIBRARY_DIR ?? '').split(delimiter),
   join(homedir(), 'Desktop', 'LETTER UTVALDA'),
   join(process.cwd(), 'public', 'fonts', 'rhinestone-library'),
 ];

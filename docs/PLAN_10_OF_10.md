@@ -237,3 +237,4 @@ Add one line per finished item: `YYYY-MM-DD  item  PR #  what was verified (brow
 - 2026-12-16: Stencils: "Extra card height" (mm, default 0) for more room above and below the letters; test added.
 - 2026-12-17: Spacing: a mm field for the distance between stone centres is always shown (typing switches to Custom); a value below the stone's minimum is held at the minimum with a note instead of an empty design; test added.
 - 2026-12-17: Spacing: the mm field now takes the gap from stone edge to stone edge (holes), not centre to centre; stored values are unchanged.
+- 2026-12-17: SVG alphabets (Bride etc.) gave 0 stones when RHINESTONE_FONT_LIBRARY_DIR listed more than one folder: the SVG alphabet loaders read the line as one path. Both now split it like the font loader; test added.
