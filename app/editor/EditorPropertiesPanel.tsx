@@ -59,7 +59,7 @@ export default function EditorPropertiesPanel({ state, dispatch, mode, outlineFo
             <PanelSection title={t('Select tool')} description={t('Click, shift-click, or drag a box on the canvas to select stones.')}>
               <p className="text-xs text-[var(--studio-ink-muted)]">{t('Switch to the Inspect tab to fine-tune selection position, alignment, and export options.')}</p>
             </PanelSection>
-            <LayersPanel state={state} dispatch={dispatch} />
+            <LayersPanel state={state} dispatch={dispatch} artworkInfo={artworkInfo} />
             {state.parts.length > 0 && <DesignPartsPanel state={state} dispatch={dispatch} />}
           </>
         ) : (
@@ -84,7 +84,7 @@ export default function EditorPropertiesPanel({ state, dispatch, mode, outlineFo
               {sourceTool === 'grid' && <GridToolProperties state={state} dispatch={dispatch} />}
               {sourceTool === 'manual' && <ManualToolProperties state={state} dispatch={dispatch} />}
             </PanelSection>
-            <LayersPanel state={state} dispatch={dispatch} />
+            <LayersPanel state={state} dispatch={dispatch} artworkInfo={artworkInfo} />
             <DesignPartsPanel state={state} dispatch={dispatch} />
           </>
         )}

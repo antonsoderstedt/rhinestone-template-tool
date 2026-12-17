@@ -175,3 +175,17 @@ export function basicShapeOutline(shape: BasicShape, widthMm: number, heightMm: 
   }
   return canonical([unit.map((p) => ({ x: round3(x + p.x * widthMm), y: round3(y + p.y * heightMm) }))]);
 }
+
+/** The outline of imported artwork: each shape's closed polylines (holes by even-odd), all shapes united. Open lines are left out. */
+export function outlineOfShapes(shapes: readonly { polylines: readonly { points: readonly OutlinePoint[]; closed?: boolean }[] }[]): Outline {
+  const outlines = shapes
+    .map((shape) => shape.polylines.filter((polyline) => polyline.closed !== false && polyline.points.length >= 3).map((polyline) => polyline.points.map((p) => ({ x: p.x, y: p.y }))))
+    .filter((rings) => rings.length > 0);
+  return combineOutlines('unite', outlines);
+}
+
+/** The outline moved so that its top-left corner is at (0, 0). */
+export function outlineAtOrigin(outline: Outline): Outline {
+  const box = outlineBounds(outline);
+  return box ? translateOutline(outline, -box.minX, -box.minY) : outline;
+}

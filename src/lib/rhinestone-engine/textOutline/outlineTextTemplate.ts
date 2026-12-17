@@ -306,6 +306,24 @@ function layoutLegacyVectorTextPolylines(options: NormalizedOutlineTextTemplateO
   return allPolylines.filter((pl) => pl.points.length >= 2);
 }
 
+/** The polylines where the text sits on the canvas: scaled to the target size, then bent by the curve. */
+function finalizeOutlinePolylines(options: NormalizedOutlineTextTemplateOptions, polylines: Polyline[]): Polyline[] {
+  let finalPolylines = polylines;
+  if (options.targetWidthMm !== undefined || options.targetHeightMm !== undefined) {
+    finalPolylines = scalePolylinesToFit(polylines, {
+      targetWidthMm: options.targetWidthMm,
+      targetHeightMm: options.targetHeightMm,
+      preserveAspectRatio: options.preserveAspectRatio ?? true,
+      originXmm: 10,
+      originYmm: 10,
+    });
+  }
+  if (typeof options.curveAmount === 'number' && isFinite(options.curveAmount)) {
+    finalPolylines = warpPolylinesOnArc(finalPolylines, { curveAmount: options.curveAmount });
+  }
+  return finalPolylines;
+}
+
 function createOutlineTemplateFromPolylines(
   options: NormalizedOutlineTextTemplateOptions,
   validPolylines: Polyline[],
@@ -343,19 +361,7 @@ function createOutlineTemplateFromPolylines(
     );
   }
 
-  let finalPolylines = validPolylines;
-  if (targetWidthMm !== undefined || targetHeightMm !== undefined) {
-    finalPolylines = scalePolylinesToFit(validPolylines, {
-      targetWidthMm,
-      targetHeightMm,
-      preserveAspectRatio,
-      originXmm: 10,
-      originYmm: 10,
-    });
-  }
-  if (typeof options.curveAmount === 'number' && isFinite(options.curveAmount)) {
-    finalPolylines = warpPolylinesOnArc(finalPolylines, { curveAmount: options.curveAmount });
-  }
+  const finalPolylines = finalizeOutlinePolylines(options, validPolylines);
 
   const metadata: Record<string, string | number | boolean> = {
     generatedBy: 'createOutlineTextTemplate',
@@ -628,4 +634,30 @@ export async function createOutlineTextTemplateAsync(
     fontDisplayName: fontDefinition.displayName,
     fontLicense: fontDefinition.license,
   });
+}
+
+/**
+ * The closed outlines of the letters, where the text sits on the canvas (same layout, size and curve as
+ * `createOutlineTextTemplateAsync`), for Combine. Only fonts with real letter shapes have outlines: the built-in stroke font is
+ * made of lines, so it gives an empty list.
+ */
+export async function createOutlineTextOutlinesAsync(options: CreateOutlineTextTemplateOptions): Promise<{ x: number; y: number }[][]> {
+  const normalized = normalizeOutlineOptions(options);
+  validateOutlineOptions(normalized);
+  const fontDefinition = getOutlineFontDefinition(normalized.fontId);
+  if (fontDefinition.isLegacy) return [];
+  const loadedFont = await loadOutlineFont(normalized.fontId, { allowMissingExtendedCharacters: true });
+  if (!loadedFont.font) return [];
+  if (findUnsupportedCharacters(loadedFont.font, normalized.text).length > 0) return [];
+  const polylines = layoutTextToOpenTypePolylines({
+    text: normalized.text,
+    font: loadedFont.font,
+    fontSizeMm: normalized.fontSizeMm ?? 25,
+    align: normalized.align ?? 'left',
+    letterSpacingMm: normalized.letterSpacingMm ?? 2,
+    lineSpacingMm: normalized.lineSpacingMm ?? 8,
+  });
+  return finalizeOutlinePolylines(normalized, polylines)
+    .filter((polyline) => polyline.closed !== false && polyline.points.length >= 3)
+    .map((polyline) => polyline.points.map((point) => ({ x: point.x, y: point.y })));
 }

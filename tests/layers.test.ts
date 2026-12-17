@@ -228,3 +228,18 @@ describe('shapes and Combine', () => {
     });
   });
 });
+
+describe('outlines from tools as parts', () => {
+  it('ADD_OUTLINE adds a filled part at the origin of its own place, picks it, and keeps the spacing', () => {
+    const ring = [{ x: 50, y: 50 }, { x: 90, y: 50 }, { x: 90, y: 80 }, { x: 50, y: 80 }];
+    const state = run({ type: 'ADD_OUTLINE', outline: [ring], name: 'Logo', stoneSize: 'SS10', spacingMm: 5 });
+    const part = state.parts[0]!;
+    expect(part.name).toBe('Logo');
+    expect(part.outline![0]![0]).toEqual({ x: 0, y: 0 });
+    expect(part.fill).toEqual({ stoneSize: 'SS10', spacingMm: 5 });
+    expect(part.stones.length).toBeGreaterThan(10);
+    expect(state.selectedObjectId).toBe(part.id);
+    // An empty outline adds nothing.
+    expect(editorReducer(state, { type: 'ADD_OUTLINE', outline: [], name: 'x', stoneSize: 'SS10' })).toBe(state);
+  });
+});

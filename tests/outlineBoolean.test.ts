@@ -87,3 +87,27 @@ describe('fillOutline', () => {
     expect(fillOutline([], { stoneSize: 'SS10' })).toEqual([]);
   });
 });
+
+import { outlineAtOrigin, outlineOfShapes } from '../src/lib/rhinestone-engine/combine/outlineBoolean';
+import { createOutlineTextOutlinesAsync, LEGACY_OUTLINE_FONT_ID } from '../src/lib/rhinestone-engine/index';
+
+describe('outlines from tools', () => {
+  it('the artwork outline unites the shapes, keeps holes and leaves open lines out', () => {
+    const ring = (x: number, s: number, y = 0) => ({ closed: true, points: [{ x, y }, { x: x + s, y }, { x: x + s, y: y + s }, { x, y: y + s }] });
+    const outline = outlineOfShapes([
+      { polylines: [ring(0, 20), ring(5, 10, 5)] }, // a square with a hole
+      { polylines: [ring(15, 10)] }, // overlaps the first
+      { polylines: [{ closed: false, points: [{ x: 0, y: 0 }, { x: 5, y: 5 }, { x: 9, y: 1 }] }] },
+    ]);
+    expect(outlineArea(outline)).toBeGreaterThan(300);
+    expect(outline.length).toBe(2); // the outer ring and the hole
+  });
+
+  it('moves an outline to the origin', () => {
+    expect(outlineBounds(outlineAtOrigin(square(30, 40, 10)))).toEqual({ minX: 0, minY: 0, maxX: 10, maxY: 10 });
+  });
+
+  it('the built-in stroke font has no letter shapes, so no outlines', async () => {
+    expect(await createOutlineTextOutlinesAsync({ id: 't', name: 't', text: 'ABC', stoneSize: 'SS10', fontId: LEGACY_OUTLINE_FONT_ID })).toEqual([]);
+  });
+});

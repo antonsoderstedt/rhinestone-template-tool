@@ -296,7 +296,7 @@ export { loadOutlineFont, findUnsupportedCharacters, clearOutlineFontCacheForTes
 export type { FontInspection, FontIssue, FontIssueCode } from './textOutline/fontInspection';
 export { inspectFontBytes, repairFontBytes } from './textOutline/fontInspection';
 export type { OutlineTextAlign, OutlineTextStyle, CreateOutlineTextTemplateOptions } from './textOutline/outlineTextTemplate';
-export { createOutlineTextTemplate, createOutlineTextTemplateAsync } from './textOutline/outlineTextTemplate';
+export { createOutlineTextTemplate, createOutlineTextTemplateAsync, createOutlineTextOutlinesAsync } from './textOutline/outlineTextTemplate';
 export type { OpenTypeTextLayoutOptions } from './textOutline/openTypeGeometry';
 export { layoutTextToOpenTypePolylines } from './textOutline/openTypeGeometry';
 

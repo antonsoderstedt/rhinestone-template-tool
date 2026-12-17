@@ -27,7 +27,7 @@ Combine functions (Weld, Unite, Subtract, Intersect, Exclude); a layout that loo
    handle turns it, W and H fields in the top bar with a lock for the proportions.
 5. **Combine (first version done 2026-12-17, ADR 0089, shapes only).** Weld, Unite, Subtract, Intersect and Exclude on shape outlines (shapes, text and imported outlines), *before* they
    are filled with stones. Needs a polygon boolean routine in the engine (pure, mm, deterministic) and tests first.
-6. **Live objects.** An object keeps its generator (text, shape, grid) so it can be edited again after it is placed, instead of
+6. **Live objects (first part done 2026-12-17: Text and Artwork can become shapes).** An object keeps its generator (text, shape, grid) so it can be edited again after it is placed, instead of
    being frozen. Replaces the "frozen part" limit in ADR 0022.
 
 ## Rules
@@ -68,3 +68,7 @@ Combine functions (Weld, Unite, Subtract, Intersect, Exclude); a layout that loo
   its outline and refills it. Outlines are saved in the project. Not yet: outlines from Text, Artwork and Import (needs the
   generators to hand over their outlines, phase 6), the piece being made cannot be combined, shape size is fixed at 40 mm when
   added (resize with the handles or the W/H fields).
+- 2026-12-17, phase 6 (first part, done): "Text as shape" and "Artwork as shape" in the Layers panel turn what the Text and Artwork
+  tools show into a shape (outline + fill) that can be moved, resized, combined and layered like the others (ADR 0089 update). The
+  original tool piece stays as it is. Not yet: the shape does not stay linked to the tool (to change the text again, add it again),
+  fonts made of lines have no outline, picture uploads and imported templates, the piece being made cannot be combined directly.

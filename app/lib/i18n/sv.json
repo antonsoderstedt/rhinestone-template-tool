@@ -2563,5 +2563,12 @@
   "Combined": "Kombinerad",
   "Add shape": "Lägg till form",
   "Combine the marked shapes into one. Mark two or more shapes with Shift or Cmd/Ctrl-click. Subtract cuts the shapes above out of the lowest one.": "Kombinera de markerade formerna till en. Markera två eller fler former med Shift eller Cmd/Ctrl-klick. Subtrahera klipper bort formerna ovanför ur den understa.",
-  "Add a shape to start, then add another and combine them.": "Lägg till en form för att börja, lägg sedan till en till och kombinera dem."
+  "Add a shape to start, then add another and combine them.": "Lägg till en form för att börja, lägg sedan till en till och kombinera dem.",
+  "Text as shape": "Text som form",
+  "Artwork as shape": "Konstverk som form",
+  "Make the text of the Text tool into a shape that can be combined with other shapes.": "Gör texten i Text-verktyget till en form som kan kombineras med andra former.",
+  "Make the artwork of the Artwork tool into a shape that can be combined with other shapes.": "Gör konstverket i Artwork-verktyget till en form som kan kombineras med andra former.",
+  "This font has no letter shapes to combine. Choose a font with filled letters.": "Det här typsnittet har inga bokstavsformer att kombinera. Välj ett typsnitt med fyllda bokstäver.",
+  "The text could not be made into a shape.": "Texten kunde inte göras till en form.",
+  "This artwork has no closed shapes to combine.": "Det här konstverket har inga slutna former att kombinera."
 }
