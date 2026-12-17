@@ -13,7 +13,7 @@ interface CanvasRulersProps {
 export function CanvasRulers({ viewBox, tickStepMm: rulerTickStepMm, labelStepMm: rulerLabelStepMm }: CanvasRulersProps) {
   return (
     <>
-            <div className="flex items-center justify-center border-b border-r border-[var(--studio-border)] bg-[var(--studio-well)] text-[10px] font-semibold leading-none text-[var(--studio-ink-subtle)]" style={{ gridColumn: 1, gridRow: 1 }}>mm</div>
+            <div className="flex items-center justify-center border-b border-r border-[var(--studio-border)] bg-[var(--studio-well)] text-xs font-semibold leading-none text-[var(--studio-ink-subtle)]" style={{ gridColumn: 1, gridRow: 1 }}>mm</div>
             <div
               className="relative overflow-hidden border-b border-[var(--studio-border)] bg-[var(--studio-well)]"
               style={{ gridColumn: 2, gridRow: 1 }}
