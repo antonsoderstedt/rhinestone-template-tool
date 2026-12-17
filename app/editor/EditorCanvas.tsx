@@ -5,7 +5,7 @@ import { isNudgeKey, nudgeMoves } from './nudge';
 import { visibleStonesForView } from './visibleStones';
 import { applyDesignColour, gemShades, stoneColourOf } from './stoneColours';
 import { describeDesignForScreenReader } from './editorUi';
-import { PART_SNAP_MM, boundsOfStones, partsStones, snapOffset } from './designParts';
+import { PART_SNAP_MM, boundsOfStones, nextPartId, partsStones, snapOffset } from './designParts';
 import { useRef, useMemo, useState, useEffect, useCallback } from 'react';
 import { getRecommendedCenterDistance, getStoneSizeProfile } from '@/src/lib/rhinestone-engine/index';
 import { EditorAction, EditorState, EditableStone, ManualDrawMode } from './EditorState';
@@ -167,6 +167,15 @@ export default function EditorCanvas({
     }
     return state.template?.cutShapes ?? [];
   }, [state.template, state.editableTemplate]);
+
+  // The box round the picked object (a kept part, or the piece being made).
+  const selectionBox = useMemo(() => {
+    const id = state.selectedObjectId;
+    if (!id) return null;
+    if (id === 'working') return boundsOfStones(state.editableTemplate.isEditable ? state.editableTemplate.stones : state.template?.stones ?? []);
+    const part = state.parts.find((candidate) => candidate.id === id);
+    return part ? boundsOfStones(partsStones([part])) : null;
+  }, [state.selectedObjectId, state.parts, state.template, state.editableTemplate]);
 
   const selectedStones = useMemo(
     () => stones.filter((stone) => state.selectedStoneIds.has(stone.id)),
@@ -837,6 +846,44 @@ export default function EditorCanvas({
 
   // Handle mouse down on stone (for dragging)
   // Dragging a kept part: it moves by the pointer's travel, rounded to 0.1 mm; one drag is one undo step.
+  // The piece being made is an object too: a drag moves all of it (by its offset), as a kept part is moved.
+  const startWorkingDrag = (e: React.PointerEvent<SVGCircleElement>) => {
+    if (panning || e.button === 1 || e.button === 2) return;
+    const svg = svgRef.current;
+    const transform = getCanvasTransform();
+    const workingNow = state.editableTemplate.isEditable ? state.editableTemplate.stones : state.template?.stones ?? [];
+    if (!svg || !transform || workingNow.length === 0) return;
+    e.stopPropagation();
+    dispatch({ type: 'SET_SELECTED_OBJECT', id: 'working' });
+    dispatch({ type: 'SET_SELECTED_STONES', ids: new Set() });
+    const start = screenToMm(e.clientX, e.clientY, svg, transform);
+    const { x: offsetX, y: offsetY } = state.workingOffset;
+    const ownBounds = boundsOfStones(workingNow);
+    const otherBounds = state.parts.map((candidate) => boundsOfStones(partsStones([candidate]))).filter((bounds): bounds is NonNullable<typeof bounds> => bounds !== null);
+    const move = (event: PointerEvent) => {
+      const current = getCanvasTransform();
+      if (!current) return;
+      const point = screenToMm(event.clientX, event.clientY, svg, current);
+      let nextX = offsetX + point.x - start.x;
+      let nextY = offsetY + point.y - start.y;
+      if (!event.altKey && ownBounds) {
+        const moved = { minX: ownBounds.minX + nextX - offsetX, maxX: ownBounds.maxX + nextX - offsetX, minY: ownBounds.minY + nextY - offsetY, maxY: ownBounds.maxY + nextY - offsetY };
+        const snap = snapOffset(moved, otherBounds, PART_SNAP_MM);
+        nextX += snap.x;
+        nextY += snap.y;
+      }
+      dispatch({ type: 'SET_WORKING_OFFSET', x: Math.round(nextX * 10) / 10, y: Math.round(nextY * 10) / 10 });
+    };
+    const end = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+  };
+
   const startPartDrag = (e: React.PointerEvent<SVGCircleElement>, partId: string) => {
     if (panning || e.button === 1 || e.button === 2) return;
     const svg = svgRef.current;
@@ -844,6 +891,8 @@ export default function EditorCanvas({
     const part = state.parts.find((candidate) => candidate.id === partId);
     if (!svg || !transform || !part) return;
     e.stopPropagation();
+    dispatch({ type: 'SET_SELECTED_OBJECT', id: partId });
+    dispatch({ type: 'SET_SELECTED_STONES', ids: new Set() });
     const start = screenToMm(e.clientX, e.clientY, svg, transform);
     const { offsetX, offsetY } = part;
     // Where the part is now and where everything else is, to snap against while dragging.
@@ -1098,6 +1147,7 @@ export default function EditorCanvas({
     const clickedStone = stones.find((stone) =>
       isPointNearStone(startPos.x, startPos.y, stone.center.x, stone.center.y, stone.holeDiameterMm / 2),
     );
+    if (!clickedStone && e.button === 0 && !panning && state.selectedObjectId !== null) dispatch({ type: 'SET_SELECTED_OBJECT', id: null });
 
     if (!shouldStartBoxSelection({
       activeTool: state.activeTool,
@@ -1142,6 +1192,23 @@ export default function EditorCanvas({
       if ((e.key === 'Delete' || e.key === 'Backspace') && state.selectedStoneIds.size > 0) {
         e.preventDefault();
         dispatch({ type: 'DELETE_STONES', stoneIds: Array.from(state.selectedStoneIds) });
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && state.selectedObjectId !== null) {
+        // With no stones picked, Delete removes the picked object. The piece being made is kept as a part first and removed, so Undo brings it back.
+        e.preventDefault();
+        const id = state.selectedObjectId;
+        if (id === 'working') {
+          const working = state.editableTemplate.isEditable ? state.editableTemplate.stones : state.template?.stones ?? [];
+          if (working.length > 0) {
+            const partId = nextPartId(state.parts);
+            dispatch({ type: 'ADD_PART', part: { id: partId, name: 'Deleted', offsetX: 0, offsetY: 0, stones: working.map((stone) => ({ ...stone, metadata: undefined })) as never } });
+            dispatch({ type: 'REMOVE_PART', id: partId });
+            if (state.editableTemplate.isEditable) dispatch({ type: 'DISCARD_EDITABLE_CHANGES' });
+            dispatch({ type: 'SET_TEMPLATE', template: null });
+          }
+        } else {
+          dispatch({ type: 'REMOVE_PART', id });
+        }
+        dispatch({ type: 'SET_SELECTED_OBJECT', id: null });
       }
       
       // Escape: cancel box selection before clearing selection
@@ -1191,19 +1258,19 @@ export default function EditorCanvas({
       // Cmd/Ctrl+Z: undo
       if ((e.metaKey || e.ctrlKey) && e.key === 'z' && !e.shiftKey) {
         e.preventDefault();
-        dispatch({ type: 'UNDO' });
+        dispatch({ type: 'UNDO_ANY' });
       }
       
       // Cmd/Ctrl+Shift+Z or Cmd/Ctrl+Y: redo
       if (((e.metaKey || e.ctrlKey) && e.key === 'z' && e.shiftKey) || ((e.metaKey || e.ctrlKey) && e.key === 'y')) {
         e.preventDefault();
-        dispatch({ type: 'REDO' });
+        dispatch({ type: 'REDO_ANY' });
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [boxSelection, state.selectedStoneIds, state.editableTemplate.isEditable, state.editableTemplate.stones, dispatch]);
+  }, [boxSelection, state.selectedStoneIds, state.selectedObjectId, state.parts, state.template, state.editableTemplate.isEditable, state.editableTemplate.stones, dispatch]);
 
   // Mouse wheel zoom
   useEffect(() => {
@@ -1540,13 +1607,25 @@ export default function EditorCanvas({
                   strokeDasharray={isPendingErase ? '1.2 1.2' : undefined}
                   pointerEvents={isPartStone && state.activeTool === 'manual' ? 'none' : undefined}
                   className={isPartStone ? 'cursor-move' : state.activeTool === 'select' ? 'cursor-pointer transition' : ''}
-                  onPointerDown={(e) => (isPartStone ? startPartDrag(e, stone.metadata!.partId as string) : handleStoneMouseDown(e, stone.id))}
+                  onPointerDown={(e) => (isPartStone
+                    ? startPartDrag(e, stone.metadata!.partId as string)
+                    : state.activeTool !== 'manual' && (state.activeTool !== 'select' || !state.editableTemplate.isEditable)
+                      ? startWorkingDrag(e)
+                      : handleStoneMouseDown(e, stone.id))}
+                  onDoubleClick={() => { if (!isPartStone && !state.editableTemplate.isEditable && state.activeTool !== 'manual') dispatch({ type: 'CONVERT_TO_EDITABLE' }); }}
                   onPointerEnter={() => state.activeTool === 'select' && setHoveredStoneId(stone.id)}
                   onPointerLeave={() => setHoveredStoneId((current) => (current === stone.id ? null : current))}
                 />
               </g>
             );
           })}
+
+          {selectionBox && !preview && (
+            <g pointerEvents="none" data-testid="object-selection">
+              <rect x={selectionBox.minX - 1.5} y={selectionBox.minY - 1.5} width={selectionBox.maxX - selectionBox.minX + 3} height={selectionBox.maxY - selectionBox.minY + 3} fill="none" stroke="#7c4dff" strokeWidth="0.3" strokeDasharray="1.2 0.8" />
+              <text x={selectionBox.minX - 1.5} y={selectionBox.maxY + 5} fontSize="3" fill="#7c4dff">{`${(selectionBox.maxX - selectionBox.minX).toFixed(1)} × ${(selectionBox.maxY - selectionBox.minY).toFixed(1)} mm`}</text>
+            </g>
+          )}
 
           {preview && <path d={sparkPath(drawnStones)} fill="rgba(255,255,255,0.8)" pointerEvents="none" data-testid="preview-sparks" />}
 

@@ -252,6 +252,8 @@ export const DEFAULT_EDITOR_STATE: EditorState = {
   workingOffset: { x: 0, y: 0 },
   designStoneColour: null,
   partsHistory: { past: [], future: [], lastKey: null },
+  selectedObjectId: null,
+  lastUndoTarget: 'stones',
   template: null,
   editableTemplate: { ...DEFAULT_EDITABLE_TEMPLATE_STATE },
   canvas: { ...DEFAULT_CANVAS_STATE },

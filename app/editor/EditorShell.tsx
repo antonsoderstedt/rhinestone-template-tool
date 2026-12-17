@@ -1514,8 +1514,8 @@ export default function EditorShell() {
       <KeyboardShortcutsHost studio="rhinestone" />
       <EditorTopbar
         projectName={state.projectName}
-        canUndo={state.history.past.length > 0}
-        canRedo={state.history.future.length > 0}
+        canUndo={state.history.past.length > 0 || state.partsHistory.past.length > 0}
+        canRedo={state.history.future.length > 0 || state.partsHistory.future.length > 0}
         canExport={Boolean(effectiveTemplate)}
         canPreviewGarment={Boolean(effectiveTemplate) && (effectiveTemplate?.stones.length ?? 0) > 0}
         exportReady={exportReady}
