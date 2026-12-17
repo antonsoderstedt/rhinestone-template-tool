@@ -1,6 +1,6 @@
 import { withStoneColour } from './stoneColours';
 import { getMinimumEdgeSpacingMm } from '@/src/lib/rhinestone-engine/profiles/materialProfiles';
-import { basicShapeOutline, combineOutlines, outlineBounds, translateOutline, transformOutline } from '@/src/lib/rhinestone-engine/combine/outlineBoolean';
+import { basicShapeOutline, outlineAtOrigin, combineOutlines, outlineBounds, translateOutline, transformOutline } from '@/src/lib/rhinestone-engine/combine/outlineBoolean';
 import { fillOutline } from '@/src/lib/rhinestone-engine/combine/fillOutline';
 import { wouldCollide, wouldMoveCauseCollision } from './collisionDetection';
 import { applyWorkspaceDefaults } from './newProjectDefaults';
@@ -261,6 +261,16 @@ function reduceEditor(state: EditorState, action: EditorAction): EditorState {
       const working = state.editableTemplate.isEditable ? state.editableTemplate.stones : state.template?.stones ?? [];
       const below = offsetBelow([...working, ...partsStones(state.parts)], 0, 0);
       const part: DesignPart = { id: nextPartId(state.parts), name: action.name, offsetX: below.x, offsetY: below.y, outline, fill: { stoneSize: action.stoneSize }, stones };
+      return { ...withPartsHistory(state, [...state.parts, part], null), selectedObjectId: part.id };
+    }
+
+    case 'ADD_OUTLINE': {
+      const outline = outlineAtOrigin(action.outline);
+      const stones = fillOutline(outline, { stoneSize: action.stoneSize, spacingMm: action.spacingMm });
+      if (outline.length === 0 || stones.length === 0) return state;
+      const working = state.editableTemplate.isEditable ? state.editableTemplate.stones : state.template?.stones ?? [];
+      const below = offsetBelow([...working, ...partsStones(state.parts)], 0, 0);
+      const part: DesignPart = { id: nextPartId(state.parts), name: action.name, offsetX: below.x, offsetY: below.y, outline, fill: { stoneSize: action.stoneSize, ...(action.spacingMm !== undefined ? { spacingMm: action.spacingMm } : {}) }, stones };
       return { ...withPartsHistory(state, [...state.parts, part], null), selectedObjectId: part.id };
     }
 

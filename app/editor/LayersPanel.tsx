@@ -7,6 +7,10 @@ import type { DesignPart } from './designParts';
 import { BASIC_SHAPES, COMBINE_OPERATIONS, type BasicShape, type CombineOperation } from '@/src/lib/rhinestone-engine/combine/outlineBoolean';
 import type { StoneSizeId } from '@/src/lib/rhinestone-engine/index';
 import { useT } from '../lib/i18n';
+import type { ArtworkInfo } from './artworkCore';
+import { createOutlineTextOutlinesAsync } from '@/src/lib/rhinestone-engine/index';
+import { clampCustomSpacing } from '@/src/lib/rhinestone-engine/index';
+import { outlineOfShapes } from '@/src/lib/rhinestone-engine/combine/outlineBoolean';
 
 /** What one row of the list stands for: a single part, or a group of parts that move together. */
 interface Layer {
@@ -68,13 +72,14 @@ function LayerName({ name, label, onRename, muted }: { name: string; label: stri
  * Up/Down. Click a row to pick it on the canvas (and the other way round); Shift or Cmd/Ctrl-click marks several rows to
  * group them. A hidden layer is left out of the canvas and the export; a locked one cannot be moved or removed.
  */
-export default function LayersPanel({ state, dispatch }: { state: EditorState; dispatch: React.Dispatch<EditorAction> }) {
+export default function LayersPanel({ state, dispatch, artworkInfo = null }: { state: EditorState; dispatch: React.Dispatch<EditorAction>; artworkInfo?: ArtworkInfo | null }) {
   const t = useT();
   const [marked, setMarked] = useState<ReadonlySet<string>>(new Set());
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [shape, setShape] = useState<BasicShape>('circle');
   const [stoneSize, setStoneSize] = useState<StoneSizeId>('SS10');
   const [operation, setOperation] = useState<CombineOperation>('unite');
+  const [bridgeNote, setBridgeNote] = useState<string | null>(null);
   const layers = layersOf(state.parts);
   const workingHas = (state.editableTemplate.isEditable ? state.editableTemplate.stones.length : state.template?.stones.length ?? 0) > 0;
   const pickedPart = state.parts.find((part) => part.id === state.selectedObjectId);
@@ -167,6 +172,46 @@ export default function LayersPanel({ state, dispatch }: { state: EditorState; d
           {t('Combine')}
         </button>
       </div>
+      <div className="mb-2 flex flex-wrap items-center gap-1.5" data-testid="outline-sources">
+        <button type="button" className={`${iconButton} border border-[var(--studio-border)] px-2 text-xs`} disabled={state.textTool.text.trim() === ''} title={t('Make the text of the Text tool into a shape that can be combined with other shapes.')} onClick={async () => {
+          const tool = state.textTool;
+          setBridgeNote(null);
+          try {
+            const outline = await createOutlineTextOutlinesAsync({
+              id: 'text-shape',
+              name: 'Text',
+              text: tool.text,
+              stoneSize: tool.stoneSize,
+              fontId: tool.fontId,
+              fontSizeMm: typeof tool.fontSizeMm === 'number' ? tool.fontSizeMm : 25,
+              align: tool.align,
+              letterSpacingMm: typeof tool.letterSpacingMm === 'number' ? tool.letterSpacingMm : 0,
+              lineSpacingMm: typeof tool.lineSpacingMm === 'number' ? tool.lineSpacingMm : 10,
+              curveAmount: tool.curveAmount,
+              targetWidthMm: typeof tool.targetWidthMm === 'number' ? tool.targetWidthMm : undefined,
+              targetHeightMm: typeof tool.targetHeightMm === 'number' ? tool.targetHeightMm : undefined,
+              preserveAspectRatio: tool.preserveAspectRatio,
+            });
+            if (outline.length === 0) setBridgeNote(t('This font has no letter shapes to combine. Choose a font with filled letters.'));
+            else dispatch({ type: 'ADD_OUTLINE', outline, name: tool.text.split('\n')[0]!.trim().slice(0, 24) || t('Text'), stoneSize: tool.stoneSize, spacingMm: clampCustomSpacing(tool.stoneSize, typeof tool.customSpacingMm === 'number' ? tool.customSpacingMm : undefined) });
+          } catch {
+            setBridgeNote(t('The text could not be made into a shape.'));
+          }
+        }}>
+          {t('Text as shape')}
+        </button>
+        <button type="button" className={`${iconButton} border border-[var(--studio-border)] px-2 text-xs`} disabled={!artworkInfo || artworkInfo.source.length === 0} title={t('Make the artwork of the Artwork tool into a shape that can be combined with other shapes.')} onClick={() => {
+          const outline = outlineOfShapes(artworkInfo?.source ?? []);
+          if (outline.length === 0) setBridgeNote(t('This artwork has no closed shapes to combine.'));
+          else {
+            setBridgeNote(null);
+            dispatch({ type: 'ADD_OUTLINE', outline, name: state.svgTool.svgFileName?.replace(/\.[a-z0-9]+$/i, '') || t('Artwork'), stoneSize: state.svgTool.stoneSize, spacingMm: clampCustomSpacing(state.svgTool.stoneSize, typeof state.svgTool.customSpacingMm === 'number' ? state.svgTool.customSpacingMm : undefined) });
+          }
+        }}>
+          {t('Artwork as shape')}
+        </button>
+      </div>
+      {bridgeNote && <p className="mb-2 text-xs text-amber-300" role="status">{bridgeNote}</p>}
       {layers.length === 0 && !workingHas && <p className="text-xs text-[var(--studio-ink-muted)]">{t('Add a shape to start, then add another and combine them.')}</p>}
       <ul className="flex flex-col gap-0.5">
         {workingHas && (
