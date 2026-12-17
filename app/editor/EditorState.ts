@@ -1,8 +1,10 @@
 import { withStoneColour } from './stoneColours';
 import { getMinimumEdgeSpacingMm } from '@/src/lib/rhinestone-engine/profiles/materialProfiles';
+import { basicShapeOutline, combineOutlines, outlineBounds, translateOutline, transformOutline } from '@/src/lib/rhinestone-engine/combine/outlineBoolean';
+import { fillOutline } from '@/src/lib/rhinestone-engine/combine/fillOutline';
 import { wouldCollide, wouldMoveCauseCollision } from './collisionDetection';
 import { applyWorkspaceDefaults } from './newProjectDefaults';
-import { alignDelta, alignDeltaY, isVerticalAlign, rotateStonesBy, spreadStones, boundsOfStones, offsetBelow, partsStones, groupMemberIds, nextGroupId, transformAbout, minScaleFactor, MAX_OBJECT_SCALE, transformStones, translateStones, translateTemplate, nextPartId, type DesignPart } from './designParts';
+import { alignDelta, alignDeltaY, isVerticalAlign, rotateStonesBy, spreadStones, boundsOfStones, offsetBelow, partsStones, groupMemberIds, nextGroupId, transformAbout, minScaleFactor, MAX_OBJECT_SCALE, MIN_OBJECT_SCALE, transformStones, translateStones, translateTemplate, nextPartId, type DesignPart } from './designParts';
 import { EditorAction, EditorState, HistoryEntry } from './editorState/types';
 import { DEFAULT_EDITOR_STATE } from './editorState/defaults';
 import { inferEditableSourceGenerator, normalizeRhinestoneFontToolUpdate, normalizeSvgToolUpdate, normalizeTextToolUpdate } from './editorState/normalize';
@@ -17,6 +19,12 @@ const PARTS_HISTORY_LIMIT = 50;
 const isLockedPart = (state: EditorState, id: string) => state.parts.some((part) => part.id === id && part.locked === true);
 /** The same for a part's whole group: one locked member keeps the others where they are. */
 const isLockedGroup = (state: EditorState, id: string) => groupMemberIds(state.parts, id).some((member) => isLockedPart(state, member));
+
+/** The part with its outline changed (in the part's own coordinates) and its stones filled again to match. */
+function refilled(part: DesignPart, outline: NonNullable<DesignPart['outline']>): DesignPart {
+  const stones = fillOutline(outline, { stoneSize: part.fill?.stoneSize ?? part.stones[0]?.stoneSize ?? 'SS10', spacingMm: part.fill?.spacingMm });
+  return { ...part, outline, stones };
+}
 
 function withPartsHistory(state: EditorState, parts: DesignPart[], key: string | null): EditorState {
   const { past, lastKey } = state.partsHistory;
@@ -192,7 +200,8 @@ function reduceEditor(state: EditorState, action: EditorAction): EditorState {
       const centre = { x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2 };
       const requested = Number.isFinite(action.scale) ? action.scale! : 1;
       // Never so small that two holes end up closer than the material allows, and never absurdly large.
-      const scale = Math.min(MAX_OBJECT_SCALE, Math.max(requested < 1 ? minScaleFactor(inWorld, getMinimumEdgeSpacingMm()) : 1, requested));
+      const floor = members.some((part) => !part.outline) && requested < 1 ? minScaleFactor(inWorld, getMinimumEdgeSpacingMm()) : MIN_OBJECT_SCALE;
+      const scale = Math.min(MAX_OBJECT_SCALE, Math.max(floor, requested));
       const degrees = Number.isFinite(action.degrees) ? action.degrees! : 0;
       if (scale === 1 && degrees % 360 === 0) return state;
       // The moved object must not end up closer to the rest of the design (the piece being made, other parts) than the material allows.
@@ -211,13 +220,47 @@ function reduceEditor(state: EditorState, action: EditorAction): EditorState {
         }
         return count;
       };
-      if (others.length > 0 && tooClose(transformAbout(inWorld, centre, { scale, degrees })) > tooClose(inWorld)) return state;
       const parts = state.parts.map((part) => {
         if (!memberIds.has(part.id)) return part;
+        if (part.outline) {
+          // A shape is resized or turned as an outline and filled again, so it keeps its stone spacing.
+          const world = translateOutline(part.outline, part.offsetX, part.offsetY);
+          return refilled(part, translateOutline(transformOutline(world, centre, { scale, degrees }), -part.offsetX, -part.offsetY));
+        }
         const moved = transformAbout(part.stones.map((stone) => ({ ...stone, center: { x: stone.center.x + part.offsetX, y: stone.center.y + part.offsetY } })), centre, { scale, degrees });
         return { ...part, stones: part.stones.map((stone, i) => ({ ...stone, center: { x: Math.round((moved[i]!.center.x - part.offsetX) * 1e4) / 1e4, y: Math.round((moved[i]!.center.y - part.offsetY) * 1e4) / 1e4 } })) };
       });
+      const after = parts.filter((part) => memberIds.has(part.id)).flatMap((part) => part.stones.map((stone) => ({ ...stone, center: { x: stone.center.x + part.offsetX, y: stone.center.y + part.offsetY } })));
+      if (others.length > 0 && tooClose(after) > tooClose(inWorld)) return state;
       return withPartsHistory(state, parts, null);
+    }
+
+    case 'ADD_SHAPE': {
+      const width = Math.max(1, Math.min(500, action.widthMm));
+      const height = Math.max(1, Math.min(500, action.heightMm));
+      const outline = basicShapeOutline(action.shape, width, height, 0, 0);
+      const stones = fillOutline(outline, { stoneSize: action.stoneSize });
+      if (stones.length === 0) return state;
+      const working = state.editableTemplate.isEditable ? state.editableTemplate.stones : state.template?.stones ?? [];
+      const below = offsetBelow([...working, ...partsStones(state.parts)], 0, 0);
+      const part: DesignPart = { id: nextPartId(state.parts), name: action.name, offsetX: below.x, offsetY: below.y, outline, fill: { stoneSize: action.stoneSize }, stones };
+      return { ...withPartsHistory(state, [...state.parts, part], null), selectedObjectId: part.id };
+    }
+
+    case 'COMBINE_PARTS': {
+      const wanted = new Set(action.ids.flatMap((id) => groupMemberIds(state.parts, id)));
+      const members = state.parts.filter((part) => wanted.has(part.id));
+      // Only shapes (parts with an outline) can be combined, and nothing locked.
+      if (members.length < 2 || members.some((part) => !part.outline || part.locked)) return state;
+      const outline = combineOutlines(action.operation, members.map((part) => translateOutline(part.outline!, part.offsetX, part.offsetY)));
+      const fill = members[0]!.fill ?? { stoneSize: members[0]!.stones[0]?.stoneSize ?? 'SS10' };
+      const stones = fillOutline(outline, { stoneSize: fill.stoneSize, spacingMm: fill.spacingMm });
+      if (outline.length === 0 || stones.length === 0) return state; // nothing is left (for example Intersect of shapes that do not touch)
+      const combined: DesignPart = { id: nextPartId(state.parts), name: action.name, offsetX: 0, offsetY: 0, outline, fill, stones };
+      const top = state.parts.reduce((last, part, index) => (wanted.has(part.id) ? index : last), -1);
+      const before = state.parts.slice(0, top + 1).filter((part) => !wanted.has(part.id)).length;
+      const rest = state.parts.filter((part) => !wanted.has(part.id));
+      return { ...withPartsHistory(state, [...rest.slice(0, before), combined, ...rest.slice(before)], null), selectedObjectId: combined.id };
     }
 
     case 'GROUP_PARTS': {
@@ -260,7 +303,16 @@ function reduceEditor(state: EditorState, action: EditorAction): EditorState {
       if (isLockedPart(state, action.id)) return state;
       return withPartsHistory(
         state,
-        state.parts.map((part) => (part.id === action.id ? { ...part, stones: transformStones(part.stones, action.op) } : part)),
+        state.parts.map((part) => {
+          if (part.id !== action.id) return part;
+          if (!part.outline) return { ...part, stones: transformStones(part.stones, action.op) };
+          // A shape is turned or flipped as an outline and filled again.
+          const box = outlineBounds(part.outline);
+          if (!box) return part;
+          const centre = { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 };
+          const change = action.op === 'rotate-cw' ? { degrees: 90 } : action.op === 'rotate-ccw' ? { degrees: -90 } : { flip: action.op === 'flip-horizontal' ? ('horizontal' as const) : ('vertical' as const) };
+          return refilled(part, transformOutline(part.outline, centre, change));
+        }),
         null,
       );
 

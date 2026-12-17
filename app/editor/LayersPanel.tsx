@@ -1,9 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import { ChevronDown, ChevronRight, ChevronUp, Eye, EyeOff, Group, Lock, LockOpen, Ungroup } from 'lucide-react';
+import { Combine, ChevronDown, ChevronRight, ChevronUp, Eye, EyeOff, Group, Lock, LockOpen, Ungroup } from 'lucide-react';
 import type { EditorAction, EditorState } from './EditorState';
 import type { DesignPart } from './designParts';
+import { BASIC_SHAPES, COMBINE_OPERATIONS, type BasicShape, type CombineOperation } from '@/src/lib/rhinestone-engine/combine/outlineBoolean';
+import type { StoneSizeId } from '@/src/lib/rhinestone-engine/index';
 import { useT } from '../lib/i18n';
 
 /** What one row of the list stands for: a single part, or a group of parts that move together. */
@@ -23,6 +25,9 @@ export function layersOf(parts: readonly DesignPart[]): Layer[] {
   }
   return layers.reverse();
 }
+
+const SHAPE_LABELS: Record<BasicShape, string> = { rectangle: 'Square', circle: 'Circle', triangle: 'Triangle', hexagon: 'Hexagon', star: 'Star', heart: 'Heart' };
+const OPERATION_LABELS: Record<CombineOperation, string> = { weld: 'Weld', unite: 'Unite', subtract: 'Subtract', intersect: 'Intersect', exclude: 'Exclude' };
 
 const iconButton = 'rounded-md p-1 text-[var(--studio-ink-muted)] hover:bg-[var(--studio-hover-overlay)] hover:text-[var(--studio-ink)] focus:outline-none focus:ring-2 focus:ring-violet-400 disabled:cursor-not-allowed disabled:opacity-40';
 
@@ -67,10 +72,11 @@ export default function LayersPanel({ state, dispatch }: { state: EditorState; d
   const t = useT();
   const [marked, setMarked] = useState<ReadonlySet<string>>(new Set());
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  const [shape, setShape] = useState<BasicShape>('circle');
+  const [stoneSize, setStoneSize] = useState<StoneSizeId>('SS10');
+  const [operation, setOperation] = useState<CombineOperation>('unite');
   const layers = layersOf(state.parts);
   const workingHas = (state.editableTemplate.isEditable ? state.editableTemplate.stones.length : state.template?.stones.length ?? 0) > 0;
-  if (layers.length === 0) return null;
-
   const pickedPart = state.parts.find((part) => part.id === state.selectedObjectId);
   const isPicked = (layer: Layer) => layer.members.some((part) => part.id === state.selectedObjectId);
   // The rows marked for grouping: the ones with Shift/Cmd held, plus the one picked on the canvas.
@@ -79,6 +85,7 @@ export default function LayersPanel({ state, dispatch }: { state: EditorState; d
   const markedIds = layers.filter((layer) => markedKeys.has(layer.key)).flatMap((layer) => layer.members.map((part) => part.id));
   const markedLayers = layers.filter((layer) => markedKeys.has(layer.key));
   const canGroup = markedLayers.length >= 2 && markedLayers.every((layer) => layer.members.every((part) => part.locked !== true));
+  const canCombine = markedLayers.length >= 2 && markedLayers.every((layer) => layer.members.every((part) => part.outline !== undefined && part.locked !== true));
   const groupToUndo = markedLayers.length === 1 && markedLayers[0]!.groupId !== null ? markedLayers[0]! : null;
 
   const pick = (layer: Layer, event: React.MouseEvent) => {
@@ -134,6 +141,33 @@ export default function LayersPanel({ state, dispatch }: { state: EditorState; d
           </button>
         </div>
       </div>
+      <div className="mb-2 flex flex-wrap items-center gap-1.5" data-testid="shape-tools">
+        <select aria-label={t('Shape')} value={shape} onChange={(event) => setShape(event.target.value as BasicShape)} className="rounded-md border border-[var(--studio-border)] bg-[var(--studio-well)] px-1.5 py-1 text-xs text-[var(--studio-ink)]">
+          {BASIC_SHAPES.map((value) => (
+            <option key={value} value={value}>{SHAPE_LABELS[value] ? t(SHAPE_LABELS[value]) : value}</option>
+          ))}
+        </select>
+        <select aria-label={t('Stone size')} value={stoneSize} onChange={(event) => setStoneSize(event.target.value as StoneSizeId)} className="rounded-md border border-[var(--studio-border)] bg-[var(--studio-well)] px-1.5 py-1 text-xs text-[var(--studio-ink)]">
+          {(['SS6', 'SS8', 'SS10', 'SS12', 'SS16', 'SS20'] as const).map((value) => (
+            <option key={value} value={value}>{value}</option>
+          ))}
+        </select>
+        <button type="button" className={`${iconButton} border border-violet-400/40 px-2 text-xs`} onClick={() => dispatch({ type: 'ADD_SHAPE', shape, widthMm: 40, heightMm: 40, stoneSize, name: t(SHAPE_LABELS[shape]) })}>
+          {t('Add shape')}
+        </button>
+      </div>
+      <div className="mb-2 flex flex-wrap items-center gap-1.5" data-testid="combine-tools">
+        <select aria-label={t('Combine')} value={operation} onChange={(event) => setOperation(event.target.value as CombineOperation)} className="rounded-md border border-[var(--studio-border)] bg-[var(--studio-well)] px-1.5 py-1 text-xs text-[var(--studio-ink)]">
+          {COMBINE_OPERATIONS.map((value) => (
+            <option key={value} value={value}>{t(OPERATION_LABELS[value])}</option>
+          ))}
+        </select>
+        <button type="button" className={`${iconButton} inline-flex items-center gap-1 border border-[var(--studio-border)] px-2 text-xs`} disabled={!canCombine} title={t('Combine the marked shapes into one. Mark two or more shapes with Shift or Cmd/Ctrl-click. Subtract cuts the shapes above out of the lowest one.')} onClick={() => { dispatch({ type: 'COMBINE_PARTS', ids: markedIds, operation, name: t('Combined') }); setMarked(new Set()); }}>
+          <Combine className="h-4 w-4" aria-hidden="true" />
+          {t('Combine')}
+        </button>
+      </div>
+      {layers.length === 0 && !workingHas && <p className="text-xs text-[var(--studio-ink-muted)]">{t('Add a shape to start, then add another and combine them.')}</p>}
       <ul className="flex flex-col gap-0.5">
         {workingHas && (
           <li>

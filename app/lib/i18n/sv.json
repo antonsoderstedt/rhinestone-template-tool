@@ -2551,5 +2551,17 @@
   "H": "H",
   "Rotate": "Rotera",
   "Drag to change the size": "Dra för att ändra storleken",
-  "Drag to turn (15° steps, hold Alt to turn freely)": "Dra för att rotera (15° i taget, håll Alt för fri rotation)"
+  "Drag to turn (15° steps, hold Alt to turn freely)": "Dra för att rotera (15° i taget, håll Alt för fri rotation)",
+  "Triangle": "Triangel",
+  "Hexagon": "Sexhörning",
+  "Weld": "Svetsa",
+  "Unite": "Förena",
+  "Subtract": "Subtrahera",
+  "Intersect": "Skär",
+  "Exclude": "Exkludera",
+  "Combine": "Kombinera",
+  "Combined": "Kombinerad",
+  "Add shape": "Lägg till form",
+  "Combine the marked shapes into one. Mark two or more shapes with Shift or Cmd/Ctrl-click. Subtract cuts the shapes above out of the lowest one.": "Kombinera de markerade formerna till en. Markera två eller fler former med Shift eller Cmd/Ctrl-klick. Subtrahera klipper bort formerna ovanför ur den understa.",
+  "Add a shape to start, then add another and combine them.": "Lägg till en form för att börja, lägg sedan till en till och kombinera dem."
 }

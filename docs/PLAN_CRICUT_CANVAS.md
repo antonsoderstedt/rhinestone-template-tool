@@ -25,7 +25,7 @@ Combine functions (Weld, Unite, Subtract, Intersect, Exclude); a layout that loo
    in the middle. Labels in the same words Cricut uses (Swedish too).
 4. **Resize and rotate by handles (done 2026-12-17 for kept parts and groups).** Corner handles scale the object (stone spacing follows, minimum distance kept), a rotate
    handle turns it, W and H fields in the top bar with a lock for the proportions.
-5. **Combine.** Weld, Unite, Subtract, Intersect and Exclude on shape outlines (shapes, text and imported outlines), *before* they
+5. **Combine (first version done 2026-12-17, ADR 0089, shapes only).** Weld, Unite, Subtract, Intersect and Exclude on shape outlines (shapes, text and imported outlines), *before* they
    are filled with stones. Needs a polygon boolean routine in the engine (pure, mm, deterministic) and tests first.
 6. **Live objects.** An object keeps its generator (text, shape, grid) so it can be edited again after it is placed, instead of
    being frozen. Replaces the "frozen part" limit in ADR 0022.
@@ -61,3 +61,10 @@ Combine functions (Weld, Unite, Subtract, Intersect, Exclude); a layout that loo
   size, and shrinking stops where two holes would be closer than the material's minimum gap (`minScaleFactor`, floor 25 %, top 800 %).
   A group scales and turns about its common middle. Not yet: the piece still being made has no handles (its size is set in the
   tool's own settings until phase 6), edge handles and independent width/height.
+- 2026-12-17, phase 5 (first version, done): engine `combine/outlineBoolean.ts` (Clipper, deterministic, rounded to 0.001 mm,
+  tests first) and `combine/fillOutline.ts`; shapes (square, circle, triangle, hexagon, star, heart) are added from the Layers
+  panel as parts with an outline; mark two or more shapes (Shift/Cmd-click) and Combine with Weld, Unite, Subtract, Intersect or
+  Exclude; the result is a new shape filled again with stones (nothing is thinned out by hand). Resizing/turning a shape moves
+  its outline and refills it. Outlines are saved in the project. Not yet: outlines from Text, Artwork and Import (needs the
+  generators to hand over their outlines, phase 6), the piece being made cannot be combined, shape size is fixed at 40 mm when
+  added (resize with the handles or the W/H fields).
