@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_EDITOR_STATE, editorReducer, type EditorAction, type EditorState } from '../app/editor/EditorState';
 import { composeDesign, type DesignPart } from '../app/editor/designParts';
 import { layersOf } from '../app/editor/LayersPanel';
+import { getMinimumEdgeSpacingMm } from '../src/lib/rhinestone-engine/profiles/materialProfiles';
 
 const part = (id: string, x = 0): DesignPart => ({
   id,
@@ -106,7 +107,7 @@ describe('scale and turn an object', () => {
     state = editorReducer(state, { type: 'TRANSFORM_OBJECT', id: 'a', scale: 0.3 });
     // Stones are 6 mm apart with 3 mm holes: the gap is 3 mm, the material needs less, so it may shrink, but never to overlap.
     const stones = state.parts[0]!.stones;
-    for (const a of stones) for (const b of stones) if (a !== b) expect(Math.hypot(a.center.x - b.center.x, a.center.y - b.center.y)).toBeGreaterThan(3);
+    for (const a of stones) for (const b of stones) if (a !== b) expect(Math.hypot(a.center.x - b.center.x, a.center.y - b.center.y)).toBeGreaterThanOrEqual((a.holeDiameterMm + b.holeDiameterMm) / 2 + getMinimumEdgeSpacingMm() - 1e-6);
   });
 
   it('turns by degrees, and a group turns about its common middle', () => {
@@ -120,6 +121,12 @@ describe('scale and turn an object', () => {
     // A turn and a turn back is where it started.
     state = editorReducer(state, { type: 'TRANSFORM_OBJECT', id: 'a', degrees: -90 });
     expect(state.parts[0]!.stones[0]!.center.x).toBeCloseTo(before[0]![0]!.x, 3);
+  });
+
+  it('is refused when it would put the object too close to another part', () => {
+    const state = run({ type: 'ADD_PART', part: grid('a', 0) }, { type: 'ADD_PART', part: grid('b', 18) });
+    // Scaling a to 2x about its middle puts its right-hand stones (x = 18) on b's.
+    expect(editorReducer(state, { type: 'TRANSFORM_OBJECT', id: 'a', scale: 2 })).toBe(state);
   });
 
   it('a locked object does not change', () => {
