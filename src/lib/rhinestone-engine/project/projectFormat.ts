@@ -322,6 +322,16 @@ const TEXT_SOURCE_NUMBERS = ['curveAmount', 'letterSpacingColumns', 'lineSpacing
 const TEXT_SOURCE_NUMBERS_OR_EMPTY = ['fontSizeMm', 'letterSpacingMm', 'lineSpacingMm', 'targetWidthMm', 'targetHeightMm', 'customSpacingMm'];
 const TEXT_SOURCE_BOOLEANS = ['preserveAspectRatio', 'signSymbolAbove'];
 
+/** Ranges the Text tool allows; a radial spacing of 0 would never end and a huge row count would allocate without bound. */
+function withinSafeRange(key: 'contourSettings' | 'radialSettings', parsed: ContourCoverageSettings | RadialPlacementSettings): boolean {
+  if (key === 'contourSettings') {
+    const c = parsed as ContourCoverageSettings;
+    return Number.isInteger(c.rowCount) && c.rowCount >= 1 && c.rowCount <= 12 && c.rowSpacingMm >= 0.5 && c.rowSpacingMm <= 50;
+  }
+  const r = parsed as RadialPlacementSettings;
+  return r.ringSpacingMm >= 0.5 && r.ringSpacingMm <= 100 && Math.abs(r.centerOffsetXmm) <= 1000 && Math.abs(r.centerOffsetYmm) <= 1000;
+}
+
 /** Only text settings of the right kinds survive; a source without a text and a stone size is dropped (project files are untrusted). */
 function validateSavedSource(part: Record<string, unknown>): Pick<SavedPart, 'source'> {
   const raw = part.source;
@@ -346,7 +356,7 @@ function validateSavedSource(part: Record<string, unknown>): Pick<SavedPart, 'so
     if (given[key] === undefined) continue;
     try {
       const parsed = parse(given[key], 'source.settings');
-      if (parsed) settings[key] = parsed;
+      if (parsed && withinSafeRange(key, parsed)) settings[key] = parsed;
     } catch {
       /* left out */
     }
