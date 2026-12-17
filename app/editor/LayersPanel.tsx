@@ -81,6 +81,9 @@ export default function LayersPanel({ state, dispatch, artworkInfo = null }: { s
   const [stoneSize, setStoneSize] = useState<StoneSizeId>('SS10');
   const [operation, setOperation] = useState<CombineOperation>('unite');
   const [bridgeNote, setBridgeNote] = useState<string | null>(null);
+  // Dragging a row: which layer is held, and which one it is over (a line shows where it will land).
+  const [dragging, setDragging] = useState<string | null>(null);
+  const [dropOn, setDropOn] = useState<string | null>(null);
   const layers = layersOf(state.parts);
   const workingHas = (state.editableTemplate.isEditable ? state.editableTemplate.stones.length : state.template?.stones.length ?? 0) > 0;
   const pickedPart = state.parts.find((part) => part.id === state.selectedObjectId);
@@ -130,7 +133,31 @@ export default function LayersPanel({ state, dispatch, artworkInfo = null }: { s
     );
   };
 
-  const rowClass = (active: boolean, marked: boolean) => `flex items-center gap-1 rounded-md border px-1.5 py-1 ${active ? 'border-violet-400/70 bg-violet-500/15' : marked ? 'border-violet-400/40 bg-violet-500/10' : 'border-transparent hover:bg-[var(--studio-hover-overlay)]'}`;
+  const dragProps = (layer: Layer) => ({
+    draggable: true,
+    onDragStart: (event: React.DragEvent) => {
+      setDragging(layer.members[0]!.id);
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', layer.members[0]!.id);
+    },
+    onDragOver: (event: React.DragEvent) => {
+      if (dragging === null) return;
+      event.preventDefault();
+      setDropOn(layer.key);
+    },
+    onDrop: (event: React.DragEvent) => {
+      event.preventDefault();
+      if (dragging !== null) dispatch({ type: 'MOVE_LAYER_TO', id: dragging, targetId: layer.members[0]!.id });
+      setDragging(null);
+      setDropOn(null);
+    },
+    onDragEnd: () => {
+      setDragging(null);
+      setDropOn(null);
+    },
+  });
+
+  const rowClass = (active: boolean, marked: boolean, over = false) => `flex items-center gap-1 rounded-md border px-1.5 py-1 ${over ? 'ring-2 ring-violet-400' : ''} ${active ? 'border-violet-400/70 bg-violet-500/15' : marked ? 'border-violet-400/40 bg-violet-500/10' : 'border-transparent hover:bg-[var(--studio-hover-overlay)]'}`;
 
   return (
     <section aria-label={t('Layers')} data-testid="layers-panel" className="rounded-md border border-[var(--studio-border)] bg-[var(--studio-surface)] p-3">
@@ -231,7 +258,7 @@ export default function LayersPanel({ state, dispatch, artworkInfo = null }: { s
             const part = layer.members[0]!;
             return (
               <li key={layer.key}>
-                <div className={rowClass(active, marksThis)} data-testid="layer-row" data-layer-id={part.id} onClick={(event) => pick(layer, event)}>
+                <div className={rowClass(active, marksThis, dropOn === layer.key && dragging !== part.id)} data-testid="layer-row" data-layer-id={part.id} onClick={(event) => pick(layer, event)} {...dragProps(layer)}>
                   <LayerName name={part.name} label={`${t('Name of')} ${part.name}`} muted={part.hidden === true} onRename={(name) => dispatch({ type: 'UPDATE_PART', id: part.id, updates: { name } })} />
                   {renderControls(layer, part.name)}
                 </div>
@@ -242,7 +269,7 @@ export default function LayersPanel({ state, dispatch, artworkInfo = null }: { s
           const open = !collapsed.has(layer.key);
           return (
             <li key={layer.key}>
-              <div className={rowClass(active, marksThis)} data-testid="layer-group" data-layer-id={layer.members[0]!.id} onClick={(event) => pick(layer, event)}>
+              <div className={rowClass(active, marksThis, dropOn === layer.key && dragging !== layer.members[0]!.id)} data-testid="layer-group" data-layer-id={layer.members[0]!.id} onClick={(event) => pick(layer, event)} {...dragProps(layer)}>
                 <button type="button" className={iconButton} aria-label={open ? `${t('Collapse')} ${name}` : `${t('Expand')} ${name}`} aria-expanded={open} onClick={(event) => { event.stopPropagation(); setCollapsed((current) => { const next = new Set(current); if (next.has(layer.key)) next.delete(layer.key); else next.add(layer.key); return next; }); }}>
                   {open ? <ChevronDown className="h-4 w-4" aria-hidden="true" /> : <ChevronRight className="h-4 w-4" aria-hidden="true" />}
                 </button>
@@ -264,7 +291,7 @@ export default function LayersPanel({ state, dispatch, artworkInfo = null }: { s
           );
         })}
       </ul>
-      <p className="mt-2 text-xs text-[var(--studio-ink-muted)]">{t('Click a layer to pick it on the canvas. Double click a name to rename it. Shift-click marks several layers to group.')}</p>
+      <p className="mt-2 text-xs text-[var(--studio-ink-muted)]">{t('Click a layer to pick it on the canvas. Double click a name to rename it. Shift-click marks several layers to group. Drag a row to change the order.')}</p>
     </section>
   );
 }

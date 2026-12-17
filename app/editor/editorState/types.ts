@@ -352,6 +352,8 @@ export type EditorAction =
   | { type: 'TRANSFORM_OBJECT'; id: string; scale?: number; degrees?: number }
   /** Moves a layer (a part or a whole group) one place up or down the list. */
   | { type: 'MOVE_LAYER'; id: string; direction: 'up' | 'down' }
+  /** Drops a layer (a part or a whole group) on another layer's place; the layers in between shift one step. */
+  | { type: 'MOVE_LAYER_TO'; id: string; targetId: string }
   | { type: 'SET_WORKING_OFFSET'; x: number; y: number }
   | { type: 'SET_PARTS'; parts: DesignPart[]; workingOffset: { x: number; y: number } }
   | { type: 'TRANSFORM_PART'; id: string; op: PartTransform }

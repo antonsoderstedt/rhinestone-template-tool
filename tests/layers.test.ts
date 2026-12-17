@@ -76,6 +76,15 @@ describe('layers', () => {
     expect(editorReducer(state, { type: 'MOVE_LAYER', id: 'a', direction: 'up' })).toBe(state);
   });
 
+  it('a layer dropped on another takes its place, a group as one', () => {
+    let state = run(...three(), { type: 'GROUP_PARTS', ids: ['a', 'b'], name: 'Pair' });
+    // List top to bottom: c, [a b]. Drop the group on c: it ends on top.
+    state = editorReducer(state, { type: 'MOVE_LAYER_TO', id: 'a', targetId: 'c' });
+    expect(state.parts.map((p) => p.id)).toEqual(['c', 'a', 'b']);
+    expect(editorReducer(state, { type: 'MOVE_LAYER_TO', id: 'a', targetId: 'b' })).toBe(state);
+    expect(editorReducer(state, { type: 'MOVE_LAYER_TO', id: 'nope', targetId: 'c' })).toBe(state);
+  });
+
   it('picking a part that is grouped is forgotten when the group is removed', () => {
     const state = run(...three(), { type: 'GROUP_PARTS', ids: ['a', 'b'], name: 'Pair' }, { type: 'SET_SELECTED_OBJECT', id: 'b' }, { type: 'REMOVE_PART', id: 'a' });
     expect(state.selectedObjectId).toBeNull();

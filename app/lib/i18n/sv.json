@@ -2582,5 +2582,6 @@
   "Show rulers in millimetres along the canvas": "Visa linjaler i millimeter längs ytan",
   "Toggle rulers": "Visa eller dölj linjaler",
   "Open tool settings": "Öppna verktygsinställningar",
-  "Close tool settings": "Stäng verktygsinställningar"
+  "Close tool settings": "Stäng verktygsinställningar",
+  "Click a layer to pick it on the canvas. Double click a name to rename it. Shift-click marks several layers to group. Drag a row to change the order.": "Klicka på ett lager för att välja det på ytan. Dubbelklicka på ett namn för att byta namn. Shift-klick markerar flera lager att gruppera. Dra en rad för att ändra ordningen."
 }
