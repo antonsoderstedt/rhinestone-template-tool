@@ -31,6 +31,7 @@ export function layersOf(parts: readonly DesignPart[]): Layer[] {
 }
 
 const SHAPE_LABELS: Record<BasicShape, string> = { rectangle: 'Square', circle: 'Circle', triangle: 'Triangle', hexagon: 'Hexagon', star: 'Star', heart: 'Heart' };
+/** Weld and Unite give the same result here, so only Weld is offered (as in Cricut); the engine still knows both. */
 const OPERATION_LABELS: Record<CombineOperation, string> = { weld: 'Weld', unite: 'Unite', subtract: 'Subtract', intersect: 'Intersect', exclude: 'Exclude' };
 
 const iconButton = 'rounded-md p-1 text-[var(--studio-ink-muted)] hover:bg-[var(--studio-hover-overlay)] hover:text-[var(--studio-ink)] focus:outline-none focus:ring-2 focus:ring-violet-400 disabled:cursor-not-allowed disabled:opacity-40';
@@ -163,7 +164,7 @@ export default function LayersPanel({ state, dispatch, artworkInfo = null }: { s
       </div>
       <div className="mb-2 flex flex-wrap items-center gap-1.5" data-testid="combine-tools">
         <select aria-label={t('Combine')} value={operation} onChange={(event) => setOperation(event.target.value as CombineOperation)} className="rounded-md border border-[var(--studio-border)] bg-[var(--studio-well)] px-1.5 py-1 text-xs text-[var(--studio-ink)]">
-          {COMBINE_OPERATIONS.map((value) => (
+          {COMBINE_OPERATIONS.filter((value) => value !== 'unite').map((value) => (
             <option key={value} value={value}>{t(OPERATION_LABELS[value])}</option>
           ))}
         </select>

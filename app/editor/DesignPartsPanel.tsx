@@ -19,9 +19,9 @@ function PartExtras({ partId, partName, canEdit, locked, dispatch }: { partId: s
     <div className="space-y-2 rounded-md border border-dashed border-[var(--studio-border)] p-2">
       <div className="flex items-end gap-2">
         <div className="min-w-0 flex-1">
-          <NumericInput label={t('Turn by')} value={degrees} unit="°" step={1} min={-360} max={360} onChange={setDegrees} />
+          <NumericInput label={t('Rotate by')} value={degrees} unit="°" step={1} min={-360} max={360} onChange={setDegrees} />
         </div>
-        <button type="button" disabled={!turn} aria-label={`Turn ${partName} by this angle`} onClick={() => typeof degrees === 'number' && dispatch({ type: 'TURN_PART_BY', id: partId, degrees })} className="rounded-md border border-[var(--studio-border)] px-2.5 py-2 text-xs font-medium hover:bg-[var(--studio-hover-overlay)] focus:outline-none focus:ring-2 focus:ring-violet-400 disabled:cursor-not-allowed disabled:opacity-40">{t('Turn')}</button>
+        <button type="button" disabled={!turn} aria-label={`Rotate ${partName} by this angle`} onClick={() => typeof degrees === 'number' && dispatch({ type: 'TURN_PART_BY', id: partId, degrees })} className="rounded-md border border-[var(--studio-border)] px-2.5 py-2 text-xs font-medium hover:bg-[var(--studio-hover-overlay)] focus:outline-none focus:ring-2 focus:ring-violet-400 disabled:cursor-not-allowed disabled:opacity-40">{t('Rotate')}</button>
       </div>
       <div className="flex items-end gap-2">
         <div className="min-w-0 flex-1">
@@ -239,7 +239,7 @@ export default function DesignPartsPanel({ state, dispatch }: { state: EditorSta
           className="inline-flex items-center justify-center gap-2 rounded-md border border-violet-400/50 bg-violet-500/15 px-3 py-2 text-sm font-medium text-[var(--studio-ink)] hover:bg-violet-500/25 focus:outline-none focus:ring-2 focus:ring-violet-400"
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
-          {t('Add to design')}
+          {t('Add to canvas')}
         </button>
       )}
       {canAdd && state.parts.length === 0 && (
