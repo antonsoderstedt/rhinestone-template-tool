@@ -232,7 +232,7 @@ export const DEFAULT_CANVAS_STATE: CanvasState = {
   preview: false,
   flockColour: '#141414',
   gridSizeMm: 10,
-  showRulers: false,
+  showRulers: true,
 };
 
 export const DEFAULT_EDITOR_STATE: EditorState = {

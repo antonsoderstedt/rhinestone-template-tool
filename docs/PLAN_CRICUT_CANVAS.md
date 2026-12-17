@@ -84,3 +84,5 @@ Combine functions (Weld, Unite, Subtract, Intersect, Exclude); a layout that loo
 - 2026-12-17, phase 3 (layout, done): on a wide screen the settings of the active tool are in a drawer on the left of the canvas
   ("Tool settings", 280 px, closed for Select); the right column keeps Layers and Selected object (Inspect is unchanged). On a phone
   everything is still in the one bottom panel. Still open: collapsing the drawer by hand.
+- 2026-12-17, phase 3 (rulers): the rulers along the canvas (mm, adapt to zoom) are on by default, with a Ruler button in the canvas
+  toolbar and "mm" in the corner. They already existed but were off and hidden in the Manual tool. Designs that saved them off stay off.
