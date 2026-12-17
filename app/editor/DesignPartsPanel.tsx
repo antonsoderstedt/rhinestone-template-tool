@@ -105,12 +105,15 @@ export default function DesignPartsPanel({ state, dispatch }: { state: EditorSta
     dispatch({ type: 'SET_WORKING_OFFSET', x: next.x, y: next.y });
   };
 
+  // One set of controls, for the object that is picked (as in Cricut), not one per layer: the list of layers is the Layers panel.
+  const pickedParts = state.parts.filter((part) => part.id === state.selectedObjectId);
+
   return (
     <div className="flex flex-col gap-3" data-testid="design-parts">
       {state.parts.length > 0 && (
-        <section aria-label={t('Parts of this design')} className="rounded-md border border-[var(--studio-border)] bg-[var(--studio-surface)] p-3">
+        <section aria-label={t('Selected object')} className="rounded-md border border-[var(--studio-border)] bg-[var(--studio-surface)] p-3">
           <div className="mb-2 flex items-center justify-between gap-2">
-            <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--studio-ink-muted)]">{t('Parts of this design')}</h3>
+            <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--studio-ink-muted)]">{t('Selected object')}</h3>
             <div className="flex gap-1">
               <IconButton label={t('Undo change to parts')} disabled={state.partsHistory.past.length === 0} onClick={() => dispatch({ type: 'UNDO_PARTS' })}>
                 <Undo2 className="h-4 w-4" aria-hidden="true" />
@@ -120,8 +123,9 @@ export default function DesignPartsPanel({ state, dispatch }: { state: EditorSta
               </IconButton>
             </div>
           </div>
+          {pickedParts.length === 0 && <p className="text-xs text-[var(--studio-ink-muted)]">{t('Pick an object on the canvas or in Layers to change it.')}</p>}
           <ul className="flex flex-col gap-3">
-            {state.parts.map((part) => (
+            {pickedParts.map((part) => (
               <li key={part.id} className="flex flex-col gap-1.5 border-b border-[var(--studio-border)] pb-3 last:border-0 last:pb-0">
                 <div className="flex items-center gap-2">
                   <input
