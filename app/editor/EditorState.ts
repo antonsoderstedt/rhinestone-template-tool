@@ -348,6 +348,25 @@ function reduceEditor(state: EditorState, action: EditorAction): EditorState {
       return withPartsHistory(state, swapped.flat(), null);
     }
 
+    case 'MOVE_LAYER_TO': {
+      const from = new Set(groupMemberIds(state.parts, action.id));
+      const onto = new Set(groupMemberIds(state.parts, action.targetId));
+      if (from.size === 0 || onto.size === 0) return state;
+      const layers: DesignPart[][] = [];
+      for (const part of state.parts) {
+        const last = layers[layers.length - 1];
+        if (part.groupId && last?.[0]?.groupId === part.groupId) last.push(part);
+        else layers.push([part]);
+      }
+      const fromIndex = layers.findIndex((layer) => layer.some((part) => from.has(part.id)));
+      const toIndex = layers.findIndex((layer) => layer.some((part) => onto.has(part.id)));
+      if (fromIndex < 0 || toIndex < 0 || fromIndex === toIndex) return state;
+      const next = [...layers];
+      const [moved] = next.splice(fromIndex, 1);
+      next.splice(toIndex, 0, moved!);
+      return withPartsHistory(state, next.flat(), null);
+    }
+
     case 'TRANSFORM_PART':
       if (isLockedPart(state, action.id)) return state;
       return withPartsHistory(

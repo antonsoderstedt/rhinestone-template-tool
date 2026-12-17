@@ -88,3 +88,5 @@ Combine functions (Weld, Unite, Subtract, Intersect, Exclude); a layout that loo
   toolbar and "mm" in the corner. They already existed but were off and hidden in the Manual tool. Designs that saved them off stay off.
 - 2026-12-17, phase 3 (keys, collapse): with an object picked (and no stones), the arrow keys move it (0.5 mm, Shift 5, Alt 0.1; a group
   moves together, a locked one stays) and Escape lets go of it. The tool settings drawer on the left can be folded to a thin strip and opened again.
+- 2026-12-17, phase 2 (drag to reorder): a row in Layers can be dragged onto another row and takes its place (a group moves as one; action
+  MOVE_LAYER_TO, one Undo). The up/down buttons stay for keyboard use.
