@@ -86,3 +86,5 @@ Combine functions (Weld, Unite, Subtract, Intersect, Exclude); a layout that loo
   everything is still in the one bottom panel. Still open: collapsing the drawer by hand.
 - 2026-12-17, phase 3 (rulers): the rulers along the canvas (mm, adapt to zoom) are on by default, with a Ruler button in the canvas
   toolbar and "mm" in the corner. They already existed but were off and hidden in the Manual tool. Designs that saved them off stay off.
+- 2026-12-17, phase 3 (keys, collapse): with an object picked (and no stones), the arrow keys move it (0.5 mm, Shift 5, Alt 0.1; a group
+  moves together, a locked one stays) and Escape lets go of it. The tool settings drawer on the left can be folded to a thin strip and opened again.
