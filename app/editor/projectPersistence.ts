@@ -34,6 +34,9 @@ function toSavedPart(part: EditorState['parts'][number]) {
     name: part.name,
     offsetX: part.offsetX,
     offsetY: part.offsetY,
+    ...(part.locked ? { locked: true } : {}),
+    ...(part.hidden ? { hidden: true } : {}),
+    ...(part.groupId ? { groupId: part.groupId, ...(part.groupName ? { groupName: part.groupName } : {}) } : {}),
     stones: part.stones.map((stone) => ({ id: stone.id, x: stone.center.x, y: stone.center.y, stoneSize: stone.stoneSize, holeDiameterMm: stone.holeDiameterMm })),
   };
 }

@@ -335,7 +335,12 @@ export type EditorAction =
   | { type: 'SET_TEMPLATE'; template: RhinestoneTemplate | null }
   | { type: 'ADD_PART'; part: DesignPart }
   | { type: 'REMOVE_PART'; id: string }
-  | { type: 'UPDATE_PART'; id: string; updates: Partial<Pick<DesignPart, 'name' | 'offsetX' | 'offsetY' | 'locked'>> }
+  | { type: 'UPDATE_PART'; id: string; updates: Partial<Pick<DesignPart, 'name' | 'offsetX' | 'offsetY' | 'locked' | 'hidden' | 'groupName'>> }
+  /** Puts the parts (and anything already grouped with them) in one group. */
+  | { type: 'GROUP_PARTS'; ids: string[]; name: string }
+  | { type: 'UNGROUP_PARTS'; id: string }
+  /** Moves a layer (a part or a whole group) one place up or down the list. */
+  | { type: 'MOVE_LAYER'; id: string; direction: 'up' | 'down' }
   | { type: 'SET_WORKING_OFFSET'; x: number; y: number }
   | { type: 'SET_PARTS'; parts: DesignPart[]; workingOffset: { x: number; y: number } }
   | { type: 'TRANSFORM_PART'; id: string; op: PartTransform }
