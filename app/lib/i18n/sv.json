@@ -318,7 +318,6 @@
   "Export unavailable because the design is empty.": "Export är inte möjlig eftersom designen är tom.",
   "Exported SVGs use real circle elements sized in mm. The stone sizes shown are starting values, not measurements — always cut a test sheet before production.": "Exporterade SVG:er använder riktiga cirkelelement med storlek i mm. Stenstorlekarna som visas är startvärden, inte mätningar — klipp alltid ett testark före produktion.",
   "Fade": "Toning",
-  "Fallback label only. Imported circle diameter remains unchanged.": "Bara en reservetikett. Importerade cirklars diameter ändras inte.",
   "Families": "Familjer",
   "Favorited": "Favoriter",
   "Favorites first": "Favoriter först",
@@ -2522,5 +2521,7 @@
   "Extra card height": "Extra korthöjd",
   "Makes every card taller, half above and half below the letters.": "Gör varje kort högre, hälften ovanför och hälften nedanför bokstäverna.",
   "Smallest for this stone: {mm} mm": "Minsta för den här stenen: {mm} mm",
-  "Gap between stones (edge to edge)": "Mellanrum mellan stenarna (kant till kant)"
+  "Gap between stones (edge to edge)": "Mellanrum mellan stenarna (kant till kant)",
+  "Stone size in the file": "Stenstorlek i filen",
+  "The circles keep the size they have in the file, so this does not resize them. It is only used as the label when the file does not reveal a size. To get another stone size, make the design with Grid, Text or Stencils.": "Cirklarna behåller storleken de har i filen, så det här ändrar inte deras storlek. Det används bara som beteckning när filen inte avslöjar någon storlek. För en annan stenstorlek, gör designen med Grid, Text eller Stencils."
 }
