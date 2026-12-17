@@ -1,6 +1,6 @@
 'use client';
 
-import { Expand, Eye, Gem, Grid2X2, Grid3x3, Hand, Minus, Plus, Scan } from 'lucide-react';
+import { Expand, Eye, Gem, Grid2X2, Grid3x3, Hand, Minus, Plus, Ruler, Scan } from 'lucide-react';
 import { useT } from '../../lib/i18n';
 import { IconButton } from '../ui';
 
@@ -15,6 +15,8 @@ interface CanvasToolbarProps {
   onToggleRealisticStones: () => void;
   showGrid: boolean;
   onToggleGrid: () => void;
+  showRulers: boolean;
+  onToggleRulers: () => void;
   showStoneCells: boolean;
   onToggleStoneCells: () => void;
   preview: boolean;
@@ -22,7 +24,7 @@ interface CanvasToolbarProps {
 }
 
 /** The zoom, hand, shiny-stones and grid buttons in the corner of the canvas. */
-export function CanvasToolbar({ onZoomIn, onZoomOut, onZoomReset, onFitToScreen, panMode, onTogglePanMode, realisticStones, onToggleRealisticStones, showGrid, onToggleGrid, showStoneCells, onToggleStoneCells, preview, onTogglePreview }: CanvasToolbarProps) {
+export function CanvasToolbar({ onZoomIn, onZoomOut, onZoomReset, onFitToScreen, panMode, onTogglePanMode, realisticStones, onToggleRealisticStones, showGrid, onToggleGrid, showRulers, onToggleRulers, showStoneCells, onToggleStoneCells, preview, onTogglePreview }: CanvasToolbarProps) {
   const t = useT();
   return (
     <div className="absolute right-4 top-4 z-10 flex gap-1 rounded-md border border-[var(--studio-border)] bg-[var(--studio-well)]/90 p-1 shadow-md backdrop-blur-sm lg:flex-col lg:p-1.5">
@@ -73,6 +75,15 @@ export function CanvasToolbar({ onZoomIn, onZoomOut, onZoomReset, onFitToScreen,
         aria-label={t('Toggle grid')}
       >
         <Grid2X2 className="h-4 w-4" />
+      </IconButton>
+      <IconButton
+        onClick={onToggleRulers}
+        intent={showRulers ? 'active' : 'default'}
+        title={showRulers ? t('Hide the rulers') : t('Show rulers in millimetres along the canvas')}
+        aria-label={t('Toggle rulers')}
+        aria-pressed={showRulers}
+      >
+        <Ruler className="h-4 w-4" />
       </IconButton>
       <IconButton
         onClick={onToggleStoneCells}

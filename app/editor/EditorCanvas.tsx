@@ -1462,6 +1462,8 @@ export default function EditorCanvas({
         onToggleRealisticStones={() => dispatch({ type: 'UPDATE_CANVAS', updates: { realisticStones: !state.canvas.realisticStones } })}
         showGrid={state.canvas.showGrid}
         onToggleGrid={toggleGrid}
+        showRulers={state.canvas.showRulers}
+        onToggleRulers={() => dispatch({ type: 'UPDATE_CANVAS', updates: { showRulers: !state.canvas.showRulers } })}
         showStoneCells={state.canvas.showStoneCells}
         onToggleStoneCells={() => dispatch({ type: 'UPDATE_CANVAS', updates: { showStoneCells: !state.canvas.showStoneCells } })}
         preview={state.canvas.preview}

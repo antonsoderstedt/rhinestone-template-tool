@@ -2577,5 +2577,8 @@
   "Pick an object on the canvas or in Layers to change it.": "Markera ett objekt på ytan eller i Lager för att ändra det.",
   "Rotate by": "Rotera med",
   "Add to canvas": "Lägg till på ytan",
-  "Tool settings": "Verktygsinställningar"
+  "Tool settings": "Verktygsinställningar",
+  "Hide the rulers": "Dölj linjalerna",
+  "Show rulers in millimetres along the canvas": "Visa linjaler i millimeter längs ytan",
+  "Toggle rulers": "Visa eller dölj linjaler"
 }
