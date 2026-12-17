@@ -2570,5 +2570,8 @@
   "Make the artwork of the Artwork tool into a shape that can be combined with other shapes.": "Gör konstverket i Artwork-verktyget till en form som kan kombineras med andra former.",
   "This font has no letter shapes to combine. Choose a font with filled letters.": "Det här typsnittet har inga bokstavsformer att kombinera. Välj ett typsnitt med fyllda bokstäver.",
   "The text could not be made into a shape.": "Texten kunde inte göras till en form.",
-  "This artwork has no closed shapes to combine.": "Det här konstverket har inga slutna former att kombinera."
+  "This artwork has no closed shapes to combine.": "Det här konstverket har inga slutna former att kombinera.",
+  "Edit text": "Ändra texten",
+  "Finish or discard the stone edits first.": "Avsluta eller kasta stenändringarna först.",
+  "Take this shape back to the Text tool to change the text.": "Ta tillbaka formen till Text-verktyget för att ändra texten."
 }

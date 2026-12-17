@@ -243,3 +243,32 @@ describe('outlines from tools as parts', () => {
     expect(editorReducer(state, { type: 'ADD_OUTLINE', outline: [], name: 'x', stoneSize: 'SS10' })).toBe(state);
   });
 });
+
+describe('editing a text shape again', () => {
+  const ring = [{ x: 50, y: 50 }, { x: 90, y: 50 }, { x: 90, y: 80 }, { x: 50, y: 80 }];
+  const withSource = () =>
+    run({ type: 'ADD_OUTLINE', outline: [ring], name: 'Hi', stoneSize: 'SS10', source: { tool: 'text', settings: { text: 'HI', fontSizeMm: 30 }, origin: { x: 50, y: 50 } } });
+
+  it('takes the shape back to the Text tool with its settings, in the same place, and Undo puts it back', () => {
+    let state = withSource();
+    const part = state.parts[0]!;
+    state = editorReducer(state, { type: 'EDIT_PART_SOURCE', id: part.id });
+    expect(state.parts).toHaveLength(0);
+    expect(state.activeTool).toBe('text');
+    expect(state.textTool.text).toBe('HI');
+    expect(state.textTool.fontSizeMm).toBe(30);
+    expect(state.workingOffset).toEqual({ x: part.offsetX - 50, y: part.offsetY - 50 });
+    expect(state.selectedObjectId).toBe('working');
+    state = editorReducer(state, { type: 'UNDO_PARTS' });
+    expect(state.parts).toHaveLength(1);
+  });
+
+  it('is not offered for a shape that was resized, nor for a locked one', () => {
+    const state = withSource();
+    const id = state.parts[0]!.id;
+    expect(editorReducer(editorReducer(state, { type: 'UPDATE_PART', id, updates: { locked: true } }), { type: 'EDIT_PART_SOURCE', id }).parts).toHaveLength(1);
+    const resized = editorReducer(state, { type: 'TRANSFORM_OBJECT', id, scale: 1.5 });
+    expect(resized.parts[0]!.source).toBeUndefined();
+    expect(editorReducer(resized, { type: 'EDIT_PART_SOURCE', id })).toBe(resized);
+  });
+});

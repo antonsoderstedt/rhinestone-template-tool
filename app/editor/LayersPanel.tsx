@@ -10,7 +10,7 @@ import { useT } from '../lib/i18n';
 import type { ArtworkInfo } from './artworkCore';
 import { createOutlineTextOutlinesAsync } from '@/src/lib/rhinestone-engine/index';
 import { clampCustomSpacing } from '@/src/lib/rhinestone-engine/index';
-import { outlineOfShapes } from '@/src/lib/rhinestone-engine/combine/outlineBoolean';
+import { outlineBounds, outlineOfShapes } from '@/src/lib/rhinestone-engine/combine/outlineBoolean';
 
 /** What one row of the list stands for: a single part, or a group of parts that move together. */
 interface Layer {
@@ -193,7 +193,7 @@ export default function LayersPanel({ state, dispatch, artworkInfo = null }: { s
               preserveAspectRatio: tool.preserveAspectRatio,
             });
             if (outline.length === 0) setBridgeNote(t('This font has no letter shapes to combine. Choose a font with filled letters.'));
-            else dispatch({ type: 'ADD_OUTLINE', outline, name: tool.text.split('\n')[0]!.trim().slice(0, 24) || t('Text'), stoneSize: tool.stoneSize, spacingMm: clampCustomSpacing(tool.stoneSize, typeof tool.customSpacingMm === 'number' ? tool.customSpacingMm : undefined) });
+            else dispatch({ type: 'ADD_OUTLINE', outline, name: tool.text.split('\n')[0]!.trim().slice(0, 24) || t('Text'), stoneSize: tool.stoneSize, spacingMm: clampCustomSpacing(tool.stoneSize, typeof tool.customSpacingMm === 'number' ? tool.customSpacingMm : undefined), source: { tool: 'text', settings: JSON.parse(JSON.stringify(tool)) as Record<string, unknown>, origin: { x: outlineBounds(outline)?.minX ?? 0, y: outlineBounds(outline)?.minY ?? 0 } } });
           } catch {
             setBridgeNote(t('The text could not be made into a shape.'));
           }

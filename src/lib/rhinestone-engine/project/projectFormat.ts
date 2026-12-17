@@ -299,10 +299,21 @@ export interface SavedPart {
   /** The outline of a shape (closed rings in mm, before the offset) and how it is filled; present for shapes and combined shapes. */
   outline?: { x: number; y: number }[][];
   fill?: { stoneSize: StoneSizeId; spacingMm?: number };
+  /** Where a shape came from (the Text tool and its settings), so it can be edited again. */
+  source?: { tool: 'text'; settings: Record<string, unknown>; origin: { x: number; y: number } };
   stones: SavedStone[];
 }
 
-function validateSavedOutline(part: Record<string, unknown>, ctx: string): Pick<SavedPart, 'outline' | 'fill'> {
+function validateSavedSource(part: Record<string, unknown>): Pick<SavedPart, 'source'> {
+  const raw = part.source;
+  if (raw === null || typeof raw !== 'object') return {};
+  const source = raw as Record<string, unknown>;
+  const origin = source.origin as Record<string, unknown> | undefined;
+  if (source.tool !== 'text' || source.settings === null || typeof source.settings !== 'object' || !origin || typeof origin.x !== 'number' || typeof origin.y !== 'number' || !Number.isFinite(origin.x) || !Number.isFinite(origin.y)) return {};
+  return { source: { tool: 'text', settings: source.settings as Record<string, unknown>, origin: { x: origin.x, y: origin.y } } };
+}
+
+function validateSavedOutline(part: Record<string, unknown>, ctx: string): Pick<SavedPart, 'outline' | 'fill' | 'source'> {
   if (part.outline === undefined) return {};
   if (!Array.isArray(part.outline)) throw new Error(`[Project] ${ctx}.outline must be an array`);
   const outline = part.outline.map((ring: unknown, r: number) => {
@@ -313,11 +324,11 @@ function validateSavedOutline(part: Record<string, unknown>, ctx: string): Pick<
     });
   });
   const raw = part.fill;
-  if (raw === undefined || raw === null || typeof raw !== 'object') return { outline };
+  if (raw === undefined || raw === null || typeof raw !== 'object') return { outline, ...validateSavedSource(part) };
   const fill = raw as Record<string, unknown>;
   const stoneSize = fill.stoneSize;
-  if (typeof stoneSize !== 'string' || !['SS6', 'SS8', 'SS10', 'SS12', 'SS16', 'SS20'].includes(stoneSize)) return { outline };
-  return { outline, fill: { stoneSize: stoneSize as StoneSizeId, ...(typeof fill.spacingMm === 'number' && Number.isFinite(fill.spacingMm) ? { spacingMm: fill.spacingMm } : {}) } };
+  if (typeof stoneSize !== 'string' || !['SS6', 'SS8', 'SS10', 'SS12', 'SS16', 'SS20'].includes(stoneSize)) return { outline, ...validateSavedSource(part) };
+  return { outline, fill: { stoneSize: stoneSize as StoneSizeId, ...(typeof fill.spacingMm === 'number' && Number.isFinite(fill.spacingMm) ? { spacingMm: fill.spacingMm } : {}) }, ...validateSavedSource(part) };
 }
 
 export interface RhinestoneProjectFile {
