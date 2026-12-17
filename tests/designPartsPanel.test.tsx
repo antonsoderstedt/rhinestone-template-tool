@@ -25,11 +25,23 @@ describe('DesignPartsPanel', () => {
     expect(render({ ...withTemplate(), activeTool: 'select' })).not.toContain('Add to design');
   });
 
-  it('lists the parts with name, stone count, offsets and remove, and the position of the piece being worked on', () => {
+  it('shows the controls only for the picked object, and a hint when none is picked', () => {
     const state = withTemplate();
+    state.parts = [{ id: 'part-1', name: 'Anna', offsetX: 0, offsetY: 0, stones: [{ id: 'a', center: { x: 1, y: 1 }, stoneSize: 'SS10', holeDiameterMm: 3.4 }] }, { id: 'part-2', name: 'Bo', offsetX: 0, offsetY: 0, stones: [{ id: 'b', center: { x: 1, y: 1 }, stoneSize: 'SS10', holeDiameterMm: 3.4 }] }];
+    state.selectedObjectId = 'part-2';
+    const html = render(state);
+    expect(html).toContain('aria-label="Duplicate Bo"');
+    expect(html).not.toContain('aria-label="Duplicate Anna"');
+    state.selectedObjectId = 'working';
+    expect(render(state)).toContain('Pick an object on the canvas or in Layers');
+  });
+
+  it('shows the picked part with name, stone count, offsets and remove, and the position of the piece being worked on', () => {
+    const state = withTemplate();
+    state.selectedObjectId = 'part-1';
     state.parts = [{ id: 'part-1', name: 'Anna', offsetX: 0, offsetY: 0, stones: [{ id: 'a', center: { x: 1, y: 1 }, stoneSize: 'SS10', holeDiameterMm: 3.4 }] }];
     const html = render(state);
-    expect(html).toContain('Parts of this design');
+    expect(html).toContain('Selected object');
     expect(html).toContain('value="Anna"');
     expect(html).toContain('1 stones');
     expect(html).toContain('aria-label="Remove Anna"');

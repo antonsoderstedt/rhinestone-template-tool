@@ -76,3 +76,6 @@ Combine functions (Weld, Unite, Subtract, Intersect, Exclude); a layout that loo
   in the bar above the canvas takes it back to the Text tool in the same place (one undo step) to change the text. Dropped when
   the shape is resized or turned. Not done: Artwork shapes, a permanent link that updates the shape as the tool changes (the
   shape stays frozen once added; this is the smaller, safer step towards replacing ADR 0022's frozen parts).
+- 2026-12-17, phase 3 (second part, done): the panel no longer repeats Align/Rotate/Flip/Duplicate/Move/Turn/Spread for every layer; one
+  "Selected object" section shows them for the picked object only (the list of layers is the Layers panel). Still to do from the
+  layout review: the Cricut wording pass, and the tool settings in a drawer on the left.
