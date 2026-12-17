@@ -123,7 +123,7 @@ describe('scale and turn an object', () => {
   });
 
   it('a locked object does not change', () => {
-    let state = run({ type: 'ADD_PART', part: grid('a', 0) }, { type: 'UPDATE_PART', id: 'a', updates: { locked: true } });
+    const state = run({ type: 'ADD_PART', part: grid('a', 0) }, { type: 'UPDATE_PART', id: 'a', updates: { locked: true } });
     expect(editorReducer(state, { type: 'TRANSFORM_OBJECT', id: 'a', scale: 2 })).toBe(state);
   });
 });
