@@ -232,6 +232,26 @@ function reduceEditor(state: EditorState, action: EditorAction): EditorState {
       });
       const after = parts.filter((part) => memberIds.has(part.id)).flatMap((part) => part.stones.map((stone) => ({ ...stone, center: { x: stone.center.x + part.offsetX, y: stone.center.y + part.offsetY } })));
       if (others.length > 0 && tooClose(after) > tooClose(inWorld)) return state;
+      // Members of a group are scaled or turned one by one (shapes are refilled), so two members must not end up closer to each
+      // other than the material allows either.
+      if (members.length > 1) {
+        const worldOf = (list: readonly DesignPart[]) => list.map((part) => part.stones.map((stone) => ({ ...stone, center: { x: stone.center.x + part.offsetX, y: stone.center.y + part.offsetY } })));
+        const betweenMembers = (groups: ReturnType<typeof worldOf>) => {
+          let count = 0;
+          for (let i = 0; i < groups.length; i++) {
+            for (let j = i + 1; j < groups.length; j++) {
+              for (const a of groups[i]!) {
+                for (const b of groups[j]!) {
+                  const reach = (a.holeDiameterMm + b.holeDiameterMm) / 2 + minGap;
+                  if (Math.abs(a.center.x - b.center.x) < reach && Math.abs(a.center.y - b.center.y) < reach && Math.hypot(a.center.x - b.center.x, a.center.y - b.center.y) < reach - 1e-9) count += 1;
+                }
+              }
+            }
+          }
+          return count;
+        };
+        if (betweenMembers(worldOf(parts.filter((part) => memberIds.has(part.id)))) > betweenMembers(worldOf(members))) return state;
+      }
       return withPartsHistory(state, parts, null);
     }
 

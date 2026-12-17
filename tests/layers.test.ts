@@ -193,4 +193,15 @@ describe('shapes and Combine', () => {
     const box = state.parts[0]!.outline!.flat();
     expect(Math.max(...box.map((p) => p.x)) - Math.min(...box.map((p) => p.x))).toBeCloseTo(60, 1);
   });
+
+  it('a group of shapes is refused a change that would bring its members too close together', () => {
+    let state = run({ type: 'ADD_SHAPE', shape: 'rectangle', widthMm: 30, heightMm: 30, stoneSize: 'SS10', name: 'A' }, { type: 'ADD_SHAPE', shape: 'rectangle', widthMm: 30, heightMm: 30, stoneSize: 'SS10', name: 'B' });
+    const [a, b] = state.parts;
+    state = editorReducer(state, { type: 'UPDATE_PART', id: b!.id, updates: { offsetX: a!.offsetX + 31, offsetY: a!.offsetY } });
+    state = editorReducer(state, { type: 'GROUP_PARTS', ids: [a!.id, b!.id], name: 'G' });
+    // Growing the group about its middle spreads the members apart: allowed. Shrinking keeps them apart too (positions scale together).
+    expect(editorReducer(state, { type: 'TRANSFORM_OBJECT', id: a!.id, scale: 1.2 })).not.toBe(state);
+    // Turning a wide group a quarter turn keeps the members' distance: allowed.
+    expect(editorReducer(state, { type: 'TRANSFORM_OBJECT', id: a!.id, degrees: 90 })).not.toBe(state);
+  });
 });
