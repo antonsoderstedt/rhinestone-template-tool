@@ -140,7 +140,7 @@ function edit(c: Choice, i: number, regions: Region[], targets: Landmark[][], pa
   return { ...c, dots: list, roles: tags, after, grade, layout: (c.layout ? c.layout + '+' : '') + mode };
 }
 
-export type Rating = { key: string; balance: number; reference: number; beat: number; error: number; removed: number; cost: number };
+export type Rating = { lanes?: number[]; run?: number; key: string; balance: number; reference: number; beat: number; error: number; removed: number; cost: number };
 export function rankDrawings(base: Choice[], others: Map<string, Choice[]>, regions: Region[], targets: Landmark[][], skip: boolean[], pair: Pair, design: Design) {
   const originals = base.flatMap(c => c.dots);
   const loss = distribution(regions.flatMap(r => probes(r.part, pair.small.pitchMm)));

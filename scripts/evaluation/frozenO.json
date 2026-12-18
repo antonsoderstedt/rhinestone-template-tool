@@ -1,0 +1,121 @@
+{
+  "version": "O1",
+  "base": "2932e01",
+  "previous": "45ee131264b1fd776d346240016e358f6a418e82804b5d83b8d2c91c7d06f74a",
+  "additional": [
+    {
+      "id": "O101",
+      "group": "Kurvor och tomrum",
+      "name": "Dubbel våg",
+      "width": 188,
+      "physical": false,
+      "sha": "50431ce5e41ce49a0e8d7fc9bb0d4034ae4f19b7fb1e6e34c7291133519ca5c7",
+      "gaps": [
+        [
+          "Mellan banden",
+          86,
+          59,
+          "clear"
+        ]
+      ]
+    },
+    {
+      "id": "O102",
+      "group": "Kurvor och tomrum",
+      "name": "Spiral",
+      "width": 170,
+      "physical": false,
+      "sha": "ba803698fdcf1598b2fdccc769481708aabb63ff33a9360fb3d014fe54d16a3b",
+      "gaps": [
+        [
+          "Innersta varvet",
+          85,
+          94,
+          "clear"
+        ]
+      ]
+    },
+    {
+      "id": "O103",
+      "group": "Kurvor och tomrum",
+      "name": "Grenverk",
+      "width": 178,
+      "physical": false,
+      "sha": "7dcfd4613107abc29187337cd8925cef478a9e915945768174e78f589f9e7af3",
+      "gaps": [
+        [
+          "Vänster kil",
+          64,
+          70,
+          "clear"
+        ],
+        [
+          "Höger kil",
+          112,
+          63,
+          "clear"
+        ]
+      ]
+    },
+    {
+      "id": "O104",
+      "group": "Kurvor och tomrum",
+      "name": "Oval ram",
+      "width": 168,
+      "physical": false,
+      "sha": "b0409e336678c4cae06d00aeddeb1539c07d99556e2821a29a300532fde1a2c1",
+      "gaps": [
+        [
+          "Öga",
+          84,
+          57,
+          "clear"
+        ],
+        [
+          "Luft ovanför",
+          84,
+          25,
+          "clear"
+        ]
+      ]
+    },
+    {
+      "id": "O105",
+      "group": "Kurvor och tomrum",
+      "name": "Skriftögla",
+      "width": 180,
+      "physical": false,
+      "sha": "11ddb25ff12cec7e930c4592a67838f6f062598b301bed59d81fb2965ca3925f",
+      "gaps": [
+        [
+          "Ögla",
+          68,
+          35,
+          "clear"
+        ]
+      ]
+    },
+    {
+      "id": "O106",
+      "group": "Kurvor och tomrum",
+      "name": "Fjäderbågar",
+      "width": 185,
+      "physical": false,
+      "sha": "88c6517c6974c71449197da3f2a3f01c8bc3ef70ffa5a954204071c670032da5",
+      "gaps": [
+        [
+          "Övre kanal",
+          111,
+          13,
+          "clear"
+        ],
+        [
+          "Nedre kanal",
+          119,
+          39,
+          "clear"
+        ]
+      ]
+    }
+  ]
+}

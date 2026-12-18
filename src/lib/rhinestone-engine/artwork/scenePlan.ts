@@ -282,5 +282,5 @@ export function planScene(masks: Mask[], regions: Region[], pair: Pair, targets:
     const conflict = selected.some((c, i) => c !== choices[i] && c.dots.some(p => near(p).some(q => owner.get(q) !== i && !fits(p, q, pair.gap + .00001))));
     return (conflict ? choices : selected).map((c, i) => ({ ...c, roles: c.dots.map(roles[i]!) }));
   }
-  return { spaces: back.spaces, arrange, prefer };
+  return { spaces: back.spaces, clearance: back.clearance, arrange, prefer };
 }

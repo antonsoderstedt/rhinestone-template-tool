@@ -1,3 +1,4 @@
+import { planRows } from './rowPlan';
 import { rankDrawings, type Rating } from './portfolio';
 import type { RhinestoneTemplate, Stone, StoneSizeId } from '../types/index';
 import type { ArtworkLayers } from './layers';
@@ -28,6 +29,7 @@ export interface SizeJob {
   character?: boolean;
   scene?: boolean;
   portfolio?: boolean;
+  rowPlan?: boolean;
   small: StoneSizeId;
   large: StoneSizeId;
   profile?: string;
@@ -426,8 +428,10 @@ function propose(job: SizeJob, extra: number) {
     for (const [key, draft] of Object.entries({required,...alternatives})) {
       if (draft && draft !== auto) others.set(key,drafts.get(draft.signature)!);
     }
-    const result=rankDrawings(drafts.get(auto.signature)!,others,regions,targets,
-      regions.map((_,i)=>!!copies[i]||copies.some(c=>c?.j===i)),pair,job.design??'balanced');
+    const skip = regions.map((_,i)=>!!copies[i]||copies.some(c=>c?.j===i));
+    const previous = rankDrawings(drafts.get(auto.signature)!,others,regions,targets,skip,pair,job.design??'balanced');
+    const result = job.rowPlan ? planRows(previous.proposals.get(previous.ranking[0]!.key)!,
+      regions,targets,skip,pair,job.design??'balanced',scene.clearance) : previous;
     for (const [key, choices] of result.proposals) {
       proposals[key] = key === 'base' ? auto : assemble({
         choices, dots: choices.flatMap(c=>c.dots), key: 'portfolio/'+key

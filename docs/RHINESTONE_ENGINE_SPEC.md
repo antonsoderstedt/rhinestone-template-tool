@@ -1230,3 +1230,10 @@ physical aspect ratio and report the interpreted mask for review.
 - Compare visible mass with sampled paint independently of absolute scale. Compare local spacing and continuity with fixed library medians for the original density class. Keep raw reference designs outside the repository.
 - Reject unsupported omissions and cuts through a continuing row. Check local grades, landmark protections, repeats, cross-part separation and complete template validation. Recheck the selected geometry after proof rounding.
 - Expose the cost breakdown and alternatives for inspection. Keep the F blind test separate. Report the same 46 M jobs and eight local studies with distinct columns for visual proxies and export outcomes.
+
+## Auto O row planning (ADR 0103)
+
+- Plan stroke offsets or mask depth levels before fitting each row. Smooth source tangents, use separate arc lengths, check chords and seams, and prefer straight-through continuation at branch points.
+- Respect protected channels and holes when assigning both regular and more open margins. Keep original landmarks and size constraints under review. Fall back to fitting uninterrupted portions of the planned row or to N.
+- Compare complete layouts against three fixed library profiles using the proportion of long connected paths and successive edge layers. Keep the underlying template coordinates local.
+- Provide the original N baseline in the same style, return to Solid, expose alternate layouts and row counts, and verify all selected physical layers after rounding. Keep the optional rollout, manual locks and blind review separate.

@@ -48,7 +48,7 @@ export function measure(art: Art, pts: Disk[], padding = rules.padding) {
   }
   return { score: either ? 100 * both / either : 0, spill: total ? 100 * outside / total : null };
 }
-export async function run(j: Job, i: number, mode: 'auto' | 'small' | 'large' = 'auto', guided = false, compose = false, balanceRows = false, structure = false, design?: Recipe['design'], character = false, scene = false, portfolio = false) {
+export async function run(j: Job, i: number, mode: 'auto' | 'small' | 'large' = 'auto', guided = false, compose = false, balanceRows = false, structure = false, design?: Recipe['design'], character = false, scene = false, portfolio = false, rowPlan = false) {
   const recipe: Recipe = { ...(design ? { design } : {}), name: j.name, source: j.source, width: j.width, pair: ['SS6', 'SS10'], mode, profile: rules.profile };
   const source = await decode(j);
   const art = await sizeLayers(source, guided);
@@ -72,7 +72,7 @@ export async function run(j: Job, i: number, mode: 'auto' | 'small' | 'large' = 
       const resolved = await generateAndResolveTemplate({ sourceTool: 'svg', generateTemplate: () => before.template });
       return autoProject(recipe, resolved.template?.stones ?? [], 'legacy');
     }
-    const plan = await compareSizes({ guided, compose, balanceRows, structure, design, character, scene, portfolio, artwork: art, small: 'SS6', large: 'SS10', profile: recipe.profile });
+    const plan = await compareSizes({ guided, compose, balanceRows, structure, design, character, scene, portfolio, rowPlan, artwork: art, small: 'SS6', large: 'SS10', profile: recipe.profile });
     drafts = plan.ranking.map(r=>{
       const list=plan.proposals[r.key]!.template.stones;
       return {...r,pts:list.map(s=>[s.center.x,s.center.y,spec(s.stoneSize).visible,colourOf(s)] as Disk),roles:list.map(s=>s.metadata?.compositionRole)};

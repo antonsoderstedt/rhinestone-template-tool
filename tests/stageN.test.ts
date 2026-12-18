@@ -56,7 +56,7 @@ it('keeps M reproducible, ranks unique validated drawings and retains locks, col
 it('compares against the original M for the selected style while leaving Solid alone', async () => {
   const { compute } = await import('../app/editor/auto/compute');
   const recipe = { source, name: 'N', width: 95, profile: opts.profile, mode: 'auto' as const, pair: ['SS6', 'SS10'] as ['SS6', 'SS10'], design: 'balanced' as const };
-  const n = await compute(recipe), m = await compute({ ...recipe, comparison: 'M' });
+  const n = await compute({ ...recipe, comparison: 'N' }), m = await compute({ ...recipe, comparison: 'M' });
   expect(m.ranking).toEqual([]);
   expect(n.choices.base!.stones).toEqual(m.choices.auto!.stones);
   expect(n.choices.auto!.stones).toEqual(n.choices[n.ranking![0]!.key]!.stones);

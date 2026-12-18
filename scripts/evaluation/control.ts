@@ -5,7 +5,7 @@ import { autoProject, type Recipe } from '@/src/lib/rhinestone-engine/project/au
 import { proof, verifyProof } from '@/src/lib/rhinestone-engine/exportQa/autoProof';
 import { rules } from './protocol';
 
-export function negative(guided = false, compose = false, balanceRows = false, structure = false, design?: Recipe['design'], character = false, scene = false, portfolio = false) {
+export function negative(guided = false, compose = false, balanceRows = false, structure = false, design?: Recipe['design'], character = false, scene = false, portfolio = false, rowPlan = false) {
   const rows: { name: string; blocked: boolean; reason: string }[] = [];
   function check(name: string, expected: RegExp, fn: () => void) {
     try { fn(); rows.push({ name, blocked: false, reason: 'Inget stopp' }); }
@@ -13,7 +13,7 @@ export function negative(guided = false, compose = false, balanceRows = false, s
   }
   for (const [i, width] of [2.7, 3, 3.3].entries()) {
     const source = '<svg><circle r="1.5"/></svg>';
-    const job = { guided, compose, balanceRows, structure, design, character, scene, portfolio, artwork: buildArtworkLayers(importSvgArtwork(source).shapes, { widthMm: width }), small: 'SS6', large: 'SS10', profile: rules.profile } as const;
+    const job = { guided, compose, balanceRows, structure, design, character, scene, portfolio, rowPlan, artwork: buildArtworkLayers(importSvgArtwork(source).shapes, { widthMm: width }), small: 'SS6', large: 'SS10', profile: rules.profile } as const;
     const recipe: Recipe = { name: 'N' + i, source, width, pair: ['SS6', 'SS10'], mode: 'auto', profile: rules.profile };
     const plan = planSizes(job);
     if (plan.auto?.template.stones.length !== 1) throw Error('Control has to support one stone');
