@@ -147,7 +147,7 @@ function course(loop: ContourLoop, axis: Axis | undefined, target: number, min: 
 type Plan = { name: string; dots: Dot[] };
 // Pull the first interior row towards exposed pockets between the
 // perimeter and the core. Matched halves share one displacement.
-function blend(dots: Dot[], strip: Point[], axis?: Axis) {
+export function blend(dots: Dot[], strip: Point[], axis?: Axis) {
   const basis = axis && frame(axis);
   const near = neighbours(dots);
   const index = new Map(dots.map((p, i) => [p, i]));

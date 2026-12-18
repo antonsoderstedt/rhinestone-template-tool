@@ -1311,3 +1311,13 @@ For each eligible fill, try the requested gap and offsets of ±0.18 mm. Fit the 
 Score every candidate, including T, against the same physical target. Measure the distance between visible edges using both stone radii. Include absolute local spacing error, projected row cell area relative to painted area, rhythm, six-stone participation, coverage and worst distance. Keep only a strict improvement. Preserve stock sizes, masks, openings, tip and notch proximity, symmetry fraction and isolation limits. Reject coverage loss above 0.055 or worst normalised distance growth above 0.38 at the common pitch. Restore original profile specifications for downstream checks. Check neighbours and final hole clearance as in T.
 
 Limit search to unlocked fills with 24–2,100 stones and up to 1,800,000 mask cells. Preserve the scene exclusions for copies and repeats. Keep T if no candidate qualifies. The gap is a target, not a guarantee of uniform distances. The 50 mm screen ruler affects display scale only. Show nominal stone diameters in the physical preview and retain calibrated hole diameters for export.
+
+## Phase V – fitted rows
+
+The fitted mode chains a separate refinement after U under the same mask, stock, scene and size limits. Use the same visual gap. Keep the existing default. Leave all earlier modes unchanged.
+
+For an eligible contour, try transverse rows at two phases in the local symmetry frame. Split spans where the field or a rim exclusion prevents placement. Choose an integer number of intervals respecting the minimum centre distance. Distribute positive residual across the row and both ends. Centre short runs. Preserve mirror pairs and check each candidate with the existing collision and mask rules.
+
+Use the closest proven U stone near each tip as an anchor. Where the next rim stone is missing, sample the inward depth at 48 angles one pitch away to connect narrow arms. Build the two sides around those anchors. Try pulling interior stones towards exposed probes. A separate bounded repair can add a missing stone with three nearby supports and space on both mirrored sides.
+
+Compare candidates at a common physical pitch. Include sampled coverage error in addition to U's score. Require the same size set, valid clearance and protected openings, retained symmetry fraction and no additional isolated stones. Bound additional nearest-gap deviation to 0.02 mm, coverage loss to 0.015 and worst normalised distance to the smaller of U's inherited limit and max(1.25, previous worst + 0.12). Keep the original solution on failure. Accepted layouts use fitted-span, fitted-tips, fitted-pockets or fitted-repair.

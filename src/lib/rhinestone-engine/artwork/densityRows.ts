@@ -1,3 +1,4 @@
+import { fittedLayouts } from './fittedRows';
 import { dist, type Part } from './partMap';
 import { type Pair, type Dot, type Spec, counts, probes, assess } from './sizeQuality';
 import { neighbours, rhythm } from './guidedRows';
@@ -68,7 +69,7 @@ function* layouts(part: Part, shape: ShapeAnalysis, core: Spec, rim: Spec, gap: 
   }
 }
 
-export function densityPlanner(pair: Pair, target: number) {
+export function densityPlanner(pair: Pair, target: number, fitted = false) {
   if (!Number.isFinite(target) || target < 1 || target > 4) throw Error('Invalid visual gap');
   const cache = new Map<Part, Map<string, Trial[]>>();
   const shapes = new Map<Part, ShapeAnalysis | undefined>();
@@ -85,7 +86,7 @@ export function densityPlanner(pair: Pair, target: number) {
     const key = core.id + '/' + rim.id;
     if (!cache.has(part)) cache.set(part, new Map());
     const trials = cache.get(part)!;
-    if (!trials.has(key)) trials.set(key, [...layouts(part, shape, core, rim, target)]);
+    if (!fitted && !trials.has(key)) trials.set(key, [...layouts(part, shape, core, rim, target)]);
     const samples = probes(part, pair.small.pitchMm);
     const small = spaced(pair.small, target), large = spaced(pair.large, target);
     // Compare every trial at the same requested physical pitch, including T.
@@ -111,12 +112,14 @@ export function densityPlanner(pair: Pair, target: number) {
       // A square row cell occupies one pitch squared. Compare the footprint
       // in mm² with the painted area, allowing for different sizes in a band.
       const area = dots.reduce((s, p) => s + p.size.pitchMm ** 2, 0);
-      return air.deviation + .65 * Math.abs(area / part.peak.area - 1) +
+      return (fitted ? 3 * grade.error : 0) + air.deviation + .65 * Math.abs(area / part.peak.area - 1) +
         1.5 * rhythm(dots) + .25 * (1 - flowingRows(dots).fraction) +
         2 * (1 - grade.coverage) + .24 * grade.worst;
     }
     let winner = base, best = cost(baseline, reference);
-    for (const trial of trials.get(key)!) {
+    const candidates = fitted ? fittedLayouts(part, shape, spaced(core, target), spaced(rim, target), baseline, samples) : trials.get(key)!;
+    const initialError = fitted ? visualSpacing(baseline, target).deviation : 0;
+    for (const trial of candidates) {
       const after = counts(trial.dots, pair);
       if (!!after.small !== !!base.after.small || !!after.large !== !!base.after.large) continue;
       const dots = normalise(trial.dots);
@@ -125,10 +128,12 @@ export function densityPlanner(pair: Pair, target: number) {
       if (grade.reason || grade.minGap === null || grade.minGap < pair.gap ||
           grade.coverage < reference.coverage - .055 || grade.worst > reference.worst + .38) continue;
       if (isolatedCount(dots) > isolated || symmetry(dots) < mirrored) continue;
+      if (fitted && (visualSpacing(dots, target).deviation > initialError + .02 ||
+          grade.worst > Math.max(1.25, reference.worst + .12) || grade.coverage < reference.coverage - .015)) continue;
       const score = cost(dots, grade);
       if (score >= best - .0001) continue;
       const original = dots.map(p => ({ ...p, size: p.size.id === small.id ? pair.small : pair.large }));
-      winner = { ...base, dots: original, layout: 'density-' + trial.kind, after,
+      winner = { ...base, dots: original, layout: (fitted ? 'fitted-' : 'density-') + trial.kind, after,
         grade: assess(part, pair, samples, original), roles: original.map(p => p.fixed ? 'primary' : 'fill') };
       best = score;
     }

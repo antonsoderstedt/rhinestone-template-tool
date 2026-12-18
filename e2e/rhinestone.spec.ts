@@ -397,7 +397,7 @@ test('uploaded artwork switches from P to Q and back with one size', async ({ pa
   expect(errors).toEqual([]);
 });
 
-test('uploaded artwork switches from Q to R to S to T to U and back with one size', async ({ page }) => {
+test('uploaded artwork switches from Q to R to S to T to U to V and back with one size', async ({ page }) => {
   test.setTimeout(120000);
   const errors = watchErrors(page);
   await page.goto('/rhinestone/');
@@ -437,6 +437,11 @@ test('uploaded artwork switches from Q to R to S to T to U and back with one siz
   expect((await preview.boundingBox())!.width).toBeGreaterThan(width);
   await page.keyboard.press('Escape');
   await expect(count).toHaveText(airy);
+  await rows.selectOption('fitted');
+  await expect(page.getByTestId('fitted-result')).toContainText(/^V /, { timeout: 30000 });
+  await expect(spacing).toHaveValue('2.4');
+  await rows.selectOption('density');
+  await expect(count).toHaveText(airy, { timeout: 30000 });
   await spacing.selectOption('1.4');
   await expect(count).not.toHaveText(airy, { timeout: 30000 });
   await rows.selectOption('flowing');

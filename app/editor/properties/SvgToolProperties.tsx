@@ -40,6 +40,8 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
   const inventory = autoInventory(svgTool);
   const counts: Record<string, number> = {};
   if (auto && state.template) for (const stone of state.template.stones) counts[stone.stoneSize] = (counts[stone.stoneSize] ?? 0) + 1;
+  const fittedLayout = svgTool.autoRows === 'fitted' && state.template?.stones.find(
+    s => String(s.metadata?.layout).startsWith('fitted-'))?.metadata?.layout;
   const densityApplied = svgTool.autoRows === 'density' && state.template?.stones.some(
     s => String(s.metadata?.layout).startsWith('density-'));
   const flowLayout = svgTool.autoRows === 'flowing' && state.template?.stones.find(
@@ -300,6 +302,7 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
                 {!authored && <option value="continuous">{t('S · Continuous rows')}</option>}
                 {!authored && <option value="flowing">{t('T · Adaptive curves')}</option>}
                 {!authored && <option value="density">{t('U · Visual density')}</option>}
+                {!authored && <option value="fitted">{t('V · Fitted rows')}</option>}
                 {heart && <>
                   <option value="heartV" disabled={!single}>{t('P · V rows and arcs')}</option>
                   <option value="heart3" disabled={!single}>{t('P · Three outlines')}</option>
@@ -307,7 +310,7 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
                 </>}
               </select>
             </label>}
-            {svgTool.autoRows === 'density' && <>
+            {(svgTool.autoRows === 'density' || svgTool.autoRows === 'fitted') && <>
               <label className="block text-xs text-ink-secondary">{t('Target gap between visible stones')}
                 <select aria-label={t('Target gap between visible stones')} className="mt-1 w-full rounded-lg border border-border bg-surface p-2 text-sm text-ink"
                   value={svgTool.visualGap ?? defaultVisualGap}
@@ -317,9 +320,14 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
               </label>
               <p className="text-xs text-ink-secondary">{t('Applies to fills. Hole size and minimum clearance stay fixed.')}</p>
               {state.template && !artworkInfo?.pending && !artworkInfo?.error &&
-                <p className="text-xs text-ink-secondary" data-testid="density-result">
+                (svgTool.autoRows === 'fitted' ? <p className="text-xs text-ink-secondary" data-testid="fitted-result">
+                  {!fittedLayout ? t('V kept the placement from U.') :
+                    fittedLayout === 'fitted-span' ? t('V fitted rows between edges.') :
+                    fittedLayout === 'fitted-tips' ? t('V anchored narrow tips.') :
+                    fittedLayout === 'fitted-repair' ? t('V filled gaps between stones.') : t('V evened out local gaps.')}
+                </p> : <p className="text-xs text-ink-secondary" data-testid="density-result">
                   {densityApplied ? t('U adjusted row spacing. Actual gaps may vary.') : t('U kept the placement from T.')}
-                </p>}
+                </p>)}
             </>}
             {state.template && !artworkInfo?.pending && !artworkInfo?.error &&
               <PhysicalStonePreview stones={state.template.stones} />}

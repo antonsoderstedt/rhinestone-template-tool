@@ -1044,3 +1044,10 @@ These must hold across all phases:
 - [x] Switch T to U, adjust the screen ruler and the visual gap, then switch back in Chromium. Screen calibration leaves the stone count unchanged.
 - [x] Compare 40 balanced uploads at 100 mm and six gallery cases. Check 202 SVG circle sets against resolved coordinates, selected stock and the 0.508 mm minimum edge gap. Review visible diameters and print scale in the comparison.
 - [ ] Check the 50 mm line on a physical screen and paper, calibrate the material, cut and transfer. Review pointed designs, especially the crown and star, before considering a default change.
+
+## Phase V – fitted rows
+
+- [x] Fit equal steps within legal spans and centre a single stone on a short span. Check reduced spacing error on the crown while retaining all three upper tips, both stock options and hole clearance.
+- [x] Preserve the requested gap across project reload. Check comparison and editor agreement, fallback on a small fill and switching U to V and back in Chromium.
+- [x] Hold out 50 distinct symbol paths with fixed sizes, formats and scoring. Include unavailable results in the denominator. Compare area, U and V in 46 separate development cases. Check 260 valid SVG circle sets for coordinates, diameters and clearance.
+- [ ] Investigate missing outputs on multi-path artwork. Repeat with new customer illustrations, external blind reviewers, calibrated cutting and transfer before changing the default.
