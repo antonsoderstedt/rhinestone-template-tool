@@ -878,6 +878,7 @@ export default function EditorCanvas({
     e.stopPropagation();
     dispatch({ type: 'SET_SELECTED_OBJECT', id: 'working' });
     dispatch({ type: 'SET_SELECTED_STONES', ids: new Set() });
+    dispatch({ type: 'END_PARTS_STEP' });
     const start = screenToMm(e.clientX, e.clientY, svg, transform);
     const { x: offsetX, y: offsetY } = state.workingOffset;
     const ownBounds = boundsOfStones(workingNow);
@@ -894,12 +895,13 @@ export default function EditorCanvas({
         nextX += snap.x;
         nextY += snap.y;
       }
-      dispatch({ type: 'SET_WORKING_OFFSET', x: Math.round(nextX * 10) / 10, y: Math.round(nextY * 10) / 10 });
+      dispatch({ type: 'MOVE_WORKING', x: Math.round(nextX * 10) / 10, y: Math.round(nextY * 10) / 10, key: 'move-working' });
     };
     const end = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', end);
       window.removeEventListener('pointercancel', end);
+      dispatch({ type: 'END_PARTS_STEP' });
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', end);
@@ -1347,7 +1349,7 @@ export default function EditorCanvas({
         const round = (value: number) => Math.round(value * 1e4) / 1e4;
         if (state.selectedObjectId === 'working') {
           e.preventDefault();
-          dispatch({ type: 'SET_WORKING_OFFSET', x: round(state.workingOffset.x + dx), y: round(state.workingOffset.y + dy) });
+          dispatch({ type: 'MOVE_WORKING', x: round(state.workingOffset.x + dx), y: round(state.workingOffset.y + dy) });
         } else {
           const picked = state.parts.find((part) => part.id === state.selectedObjectId);
           if (picked) {

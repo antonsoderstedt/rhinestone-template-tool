@@ -251,7 +251,7 @@ export const DEFAULT_EDITOR_STATE: EditorState = {
   parts: [],
   workingOffset: { x: 0, y: 0 },
   designStoneColour: null,
-  partsHistory: { past: [], future: [], lastKey: null },
+  partsHistory: { past: [], workingPast: [], future: [], workingFuture: [], lastKey: null },
   selectedObjectId: null,
   markedLayers: [],
   lastUndoTarget: 'stones',

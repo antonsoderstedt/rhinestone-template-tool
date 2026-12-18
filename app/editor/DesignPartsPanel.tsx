@@ -226,8 +226,8 @@ export default function DesignPartsPanel({ state, dispatch }: { state: EditorSta
             </div>
           </div>
           <div className="grid grid-cols-2 gap-2">
-            <NumericInput label={t('Move right')} value={state.workingOffset.x} unit="mm" step={0.5} onChange={(value) => typeof value === 'number' && dispatch({ type: 'SET_WORKING_OFFSET', x: value, y: state.workingOffset.y })} />
-            <NumericInput label={t('Move down')} value={state.workingOffset.y} unit="mm" step={0.5} onChange={(value) => typeof value === 'number' && dispatch({ type: 'SET_WORKING_OFFSET', x: state.workingOffset.x, y: value })} />
+            <NumericInput label={t('Move right')} value={state.workingOffset.x} unit="mm" step={0.5} onChange={(value) => typeof value === 'number' && dispatch({ type: 'MOVE_WORKING', x: value, y: state.workingOffset.y, key: 'working-pos' })} />
+            <NumericInput label={t('Move down')} value={state.workingOffset.y} unit="mm" step={0.5} onChange={(value) => typeof value === 'number' && dispatch({ type: 'MOVE_WORKING', x: state.workingOffset.x, y: value, key: 'working-pos' })} />
           </div>
         </section>
       )}

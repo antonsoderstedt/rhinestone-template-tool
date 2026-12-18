@@ -321,3 +321,21 @@ describe('layers marked together', () => {
     expect(state.markedLayers).toEqual([]);
   });
 });
+
+describe('moving the piece being made', () => {
+  it('a move of the working piece is one Undo step, and Redo puts it back', () => {
+    let state = run({ type: 'MOVE_WORKING', x: 5, y: 1, key: 'm' }, { type: 'MOVE_WORKING', x: 9, y: 2, key: 'm' });
+    expect(state.workingOffset).toEqual({ x: 9, y: 2 });
+    state = editorReducer(state, { type: 'UNDO_ANY' });
+    expect(state.workingOffset).toEqual({ x: 0, y: 0 });
+    state = editorReducer(state, { type: 'REDO_ANY' });
+    expect(state.workingOffset).toEqual({ x: 9, y: 2 });
+  });
+
+  it('undoing a kept part also puts the piece being made back where it stood', () => {
+    let state = run({ type: 'ADD_PART', part: part('a') }, { type: 'SET_WORKING_OFFSET', x: 0, y: 30 });
+    state = editorReducer(state, { type: 'UNDO_ANY' });
+    expect(state.parts).toHaveLength(0);
+    expect(state.workingOffset).toEqual({ x: 0, y: 0 });
+  });
+});

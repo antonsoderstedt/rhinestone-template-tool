@@ -298,7 +298,7 @@ export interface EditorState {
   /** One colour for every stone that has none of its own; null = no colour (the plain purple). */
   designStoneColour: string | null;
   /** Undo and redo for changes to the parts (adding, moving, turning, removing). */
-  partsHistory: { past: DesignPart[][]; future: DesignPart[][]; lastKey: string | null };
+  partsHistory: { past: DesignPart[][]; workingPast: { x: number; y: number }[]; future: DesignPart[][]; workingFuture: { x: number; y: number }[]; lastKey: string | null };
   /** The object (a kept part's id, or 'working' for the piece being made) picked on the canvas; Delete removes it. */
   selectedObjectId: string | null;
   /** Layers marked together (a drag box on the canvas, or Shift-click in Layers), by layer key: the part id, or the group id. */
@@ -357,6 +357,7 @@ export type EditorAction =
   /** Drops a layer (a part or a whole group) on another layer's place; the layers in between shift one step. */
   | { type: 'MOVE_LAYER_TO'; id: string; targetId: string }
   | { type: 'SET_WORKING_OFFSET'; x: number; y: number }
+  | { type: 'MOVE_WORKING'; x: number; y: number; key?: string }
   | { type: 'SET_PARTS'; parts: DesignPart[]; workingOffset: { x: number; y: number } }
   | { type: 'TRANSFORM_PART'; id: string; op: PartTransform }
   | { type: 'DUPLICATE_PART'; id: string }
