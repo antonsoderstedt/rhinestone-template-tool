@@ -103,3 +103,7 @@ Combine functions (Weld, Unite, Subtract, Intersect, Exclude); a layout that loo
   Side handles stretch width or height alone from the opposite side (TRANSFORM_OBJECT `scaleX`/`scaleY`/`about`; squeezing never brings
   stones closer than the material allows), and the W/H fields have a proportions lock. The rulers follow the mm/in switch. Holding an arrow
   key is one Undo step, each tap its own. The tool settings drawer stays shut or open the way it was left (`rt-drawer-collapsed`).
+- 2026-12-18, phase 3/5/6 (groups of groups, edit artwork, piece as shape): grouping groups keeps the inner groups and Ungroup peels one level
+  (ADR 0088 addendum). "Artwork as shape" keeps the Artwork tool's SVG or picture so "Edit artwork" takes it back to the tool (ADR 0089 addendum).
+  "Piece as shape" turns the piece being made (an imported template, grid, dots) into a combinable shape (`outlineOfStones`). Old unused
+  translation keys removed. Still open: a full live link between shapes and tools (dropped when a shape is resized or turned).

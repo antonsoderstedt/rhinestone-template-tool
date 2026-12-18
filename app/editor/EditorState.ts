@@ -363,10 +363,12 @@ function reduceEditor(state: EditorState, action: EditorAction): EditorState {
       const part = state.parts.find((candidate) => candidate.id === action.id);
       if (!part?.source || part.locked || state.editableTemplate.isEditable) return state;
       const next = withPartsHistory(state, state.parts.filter((candidate) => candidate.id !== part.id), null);
+      const toolState = part.source.tool === 'svg'
+        ? { activeTool: 'svg' as const, svgTool: { ...state.svgTool, ...(part.source.settings as Partial<EditorState['svgTool']>) } }
+        : { activeTool: 'text' as const, textTool: { ...state.textTool, ...(part.source.settings as Partial<EditorState['textTool']>) } };
       return {
         ...next,
-        activeTool: 'text',
-        textTool: { ...state.textTool, ...(part.source.settings as Partial<EditorState['textTool']>) },
+        ...toolState,
         // The tool draws its piece at its own origin; this puts it where the shape was.
         workingOffset: { x: Math.round((part.offsetX - part.source.origin.x) * 1e4) / 1e4, y: Math.round((part.offsetY - part.source.origin.y) * 1e4) / 1e4 },
         selectedObjectId: 'working',
@@ -394,7 +396,7 @@ function reduceEditor(state: EditorState, action: EditorAction): EditorState {
       if (ids.size < 2) return state;
       const groupId = nextGroupId(state.parts);
       const top = state.parts.reduce((last, part, index) => (ids.has(part.id) ? index : last), -1);
-      const grouped = state.parts.filter((part) => ids.has(part.id)).map((part) => ({ ...part, groupId, groupName: action.name }));
+      const grouped = state.parts.filter((part) => ids.has(part.id)).map((part) => ({ ...part, groupId, groupName: action.name, ...(part.groupId ? { innerGroups: [{ id: part.groupId, ...(part.groupName ? { name: part.groupName } : {}) }, ...(part.innerGroups ?? [])] } : {}) }));
       // The members sit together, where the topmost of them was.
       const rest = state.parts.filter((part) => !ids.has(part.id));
       const before = state.parts.slice(0, top + 1).filter((part) => !ids.has(part.id)).length;
@@ -404,7 +406,12 @@ function reduceEditor(state: EditorState, action: EditorAction): EditorState {
     case 'UNGROUP_PARTS': {
       const members = new Set(groupMemberIds(state.parts, action.id));
       if (members.size < 2 || isLockedGroup(state, action.id)) return state;
-      return withPartsHistory(state, state.parts.map((part) => (members.has(part.id) ? { ...part, groupId: undefined, groupName: undefined } : part)), null);
+      // One level comes off: a part that was in a group before goes back to it.
+      return withPartsHistory(state, state.parts.map((part) => {
+        if (!members.has(part.id)) return part;
+        const [inner, ...rest] = part.innerGroups ?? [];
+        return { ...part, groupId: inner?.id, groupName: inner?.name, innerGroups: rest.length > 0 ? rest : undefined };
+      }), null);
     }
 
     case 'MOVE_LAYER': {
@@ -475,6 +482,7 @@ function reduceEditor(state: EditorState, action: EditorAction): EditorState {
         hidden: false,
         groupId: undefined,
         groupName: undefined,
+        innerGroups: undefined,
         offsetX: below.x,
         offsetY: below.y,
         stones: source.stones.map((stone) => ({ ...stone, center: { ...stone.center } })),

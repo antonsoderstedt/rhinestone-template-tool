@@ -36,6 +36,17 @@ coordinates). "Edit text" (`EDIT_PART_SOURCE`) removes the shape (one undo step)
 working offset so the live text lands where the shape was. This is deliberately not a full "live object": the shape is still frozen
 once added, the link is dropped when it is resized or turned, and Artwork is not covered (its file would double the project size).
 
+## Addendum 2026-12-18
+
+- Artwork can be taken back as well: "Artwork as shape" keeps `source: { tool: 'svg', … }` with the Artwork tool's settings including the SVG
+  text (at most 5 MB) or the picture (a `data:image/…;base64` URL of at most 12 MB). "Edit artwork" loads them into the Artwork tool as
+  "Edit text" does for text. Pictures were already traced into shapes by the Artwork tool, so they combine like SVG artwork.
+- `outlineOfStones(stones)` makes a shape of any piece of stones (an imported template, a grid, dots): a 12-sided disc round each stone
+  with radius 0.55 × the median distance to the nearest neighbour, united, with enclosed gaps under three stone spaces closed. The Layers
+  panel's "Piece as shape" adds it as a part, filled again, so the stones are not where they were. Pure and deterministic (tests first).
+- The piece being made is combined by first becoming a part ("Piece as shape" for stone pieces; Text/Artwork as shape for their own).
+
 ## Not decided here
 
-Imported SVG templates and picture uploads; keeping a tool's own layout for combined text; Weld-with-a-bridge for letters; combining the piece still being made; per-ring (compound path) editing.
+Keeping a tool's own layout for combined text; Weld-with-a-bridge for letters; per-ring (compound path) editing; a full live link between
+a shape and its tool (the link is still dropped when a shape is resized or turned).

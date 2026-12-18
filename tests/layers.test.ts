@@ -272,6 +272,17 @@ describe('editing a text shape again', () => {
     expect(state.parts).toHaveLength(1);
   });
 
+  it('takes an artwork shape back to the Artwork tool with its SVG', () => {
+    const state = run({ type: 'ADD_OUTLINE', outline: [ring], name: 'Star', stoneSize: 'SS10', source: { tool: 'svg', settings: { uploadedSvgText: '<svg/>', svgFileName: 'star.svg', assetKind: 'svg', stoneSize: 'SS10', targetWidthMm: 40 }, origin: { x: 10, y: 20 } } });
+    const part = state.parts[0]!;
+    const back = editorReducer(state, { type: 'EDIT_PART_SOURCE', id: part.id });
+    expect(back.parts).toHaveLength(0);
+    expect(back.activeTool).toBe('svg');
+    expect(back.svgTool.uploadedSvgText).toBe('<svg/>');
+    expect(back.svgTool.targetWidthMm).toBe(40);
+    expect(back.workingOffset).toEqual({ x: part.offsetX - 10, y: part.offsetY - 20 });
+  });
+
   it('is not offered for a shape that was resized, nor for a locked one', () => {
     const state = withSource();
     const id = state.parts[0]!.id;
@@ -386,5 +397,35 @@ describe('width and height one at a time', () => {
   it('refuses to squeeze one direction so far that stones touch', () => {
     const state = row();
     expect(editorReducer(state, { type: 'TRANSFORM_OBJECT', id: 'r', scaleX: 0.5 })).toBe(state);
+  });
+});
+
+describe('a group of groups', () => {
+  const grouped = () => {
+    let state = run(...three(), { type: 'ADD_PART', part: part('d', 60) }, { type: 'GROUP_PARTS', ids: ['a', 'b'], name: 'Inner' });
+    state = editorReducer(state, { type: 'GROUP_PARTS', ids: ['a', 'c'], name: 'Outer' });
+    return state;
+  };
+
+  it('keeps the inner group, and Ungroup takes one level off at a time', () => {
+    let state = grouped();
+    expect(new Set(state.parts.filter((p) => p.id !== 'd').map((p) => p.groupName))).toEqual(new Set(['Outer']));
+    expect(layersOf(state.parts)).toHaveLength(2); // the whole group and d
+    state = editorReducer(state, { type: 'UNGROUP_PARTS', id: 'a' });
+    const byId = Object.fromEntries(state.parts.map((p) => [p.id, p.groupName]));
+    expect(byId).toEqual({ a: 'Inner', b: 'Inner', c: undefined, d: undefined });
+    state = editorReducer(state, { type: 'UNGROUP_PARTS', id: 'a' });
+    expect(state.parts.every((p) => p.groupId === undefined)).toBe(true);
+  });
+
+  it('a new group never reuses the id of an inner one, and Undo puts the nesting back', () => {
+    let state = grouped();
+    const used = new Set(state.parts.flatMap((p) => [p.groupId, ...(p.innerGroups ?? []).map((g) => g.id)]));
+    state = editorReducer(state, { type: 'GROUP_PARTS', ids: ['a', 'd'], name: 'Top' });
+    const top = state.parts.find((p) => p.id === 'd')!.groupId!;
+    expect(used.has(top)).toBe(false);
+    state = editorReducer(state, { type: 'UNDO_ANY' });
+    expect(state.parts.find((p) => p.id === 'd')!.groupId).toBeUndefined();
+    expect(state.parts.find((p) => p.id === 'a')!.innerGroups).toHaveLength(1);
   });
 });

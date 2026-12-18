@@ -147,8 +147,8 @@ export default function ObjectBar({ state, dispatch }: { state: EditorState; dis
             <Copy className="h-4 w-4" aria-hidden="true" />
           </button>
           {part!.source && (
-            <button type="button" className={button} disabled={locked || state.editableTemplate.isEditable} title={state.editableTemplate.isEditable ? t('Finish or discard the stone edits first.') : t('Take this shape back to the Text tool to change the text.')} onClick={() => dispatch({ type: 'EDIT_PART_SOURCE', id: part!.id })}>
-              {t('Edit text')}
+            <button type="button" className={button} disabled={locked || state.editableTemplate.isEditable} title={state.editableTemplate.isEditable ? t('Finish or discard the stone edits first.') : (part!.source.tool === 'svg' ? t('Take this shape back to the Artwork tool to change the artwork.') : t('Take this shape back to the Text tool to change the text.'))} onClick={() => dispatch({ type: 'EDIT_PART_SOURCE', id: part!.id })}>
+              {part!.source.tool === 'svg' ? t('Edit artwork') : t('Edit text')}
             </button>
           )}
           <Divider />

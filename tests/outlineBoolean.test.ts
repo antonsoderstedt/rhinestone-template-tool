@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { basicShapeOutline, combineOutlines, outlineArea, outlineBounds, transformOutline, type Outline } from '../src/lib/rhinestone-engine/combine/outlineBoolean';
+import { basicShapeOutline, combineOutlines, outlineArea, outlineBounds, outlineOfStones, transformOutline, type Outline } from '../src/lib/rhinestone-engine/combine/outlineBoolean';
 
 const square = (x: number, y: number, size: number): Outline => basicShapeOutline('rectangle', size, size, x, y);
 
@@ -109,5 +109,26 @@ describe('outlines from tools', () => {
 
   it('the built-in stroke font has no letter shapes, so no outlines', async () => {
     expect(await createOutlineTextOutlinesAsync({ id: 't', name: 't', text: 'ABC', stoneSize: 'SS10', fontId: LEGACY_OUTLINE_FONT_ID })).toEqual([]);
+  });
+});
+
+describe('outlineOfStones', () => {
+  const stone = (x: number, y: number) => ({ center: { x, y }, holeDiameterMm: 3 });
+  const block = Array.from({ length: 5 }, (_, i) => Array.from({ length: 4 }, (_, j) => stone(i * 4, j * 4))).flat();
+
+  it('makes one shape of a block of stones, covering every stone', () => {
+    const outline = outlineOfStones(block);
+    expect(outline).toHaveLength(1);
+    const box = outlineBounds(outline)!;
+    expect(box.minX).toBeLessThan(0);
+    expect(box.maxX).toBeGreaterThan(16);
+    expect(outlineArea(outline)).toBeGreaterThan(16 * 12);
+  });
+
+  it('keeps two far-apart groups as two shapes, and gives the same answer every time', () => {
+    const apart = [...block, ...block.map((s) => stone(s.center.x + 100, s.center.y))];
+    expect(outlineOfStones(apart)).toHaveLength(2);
+    expect(outlineOfStones(apart)).toEqual(outlineOfStones([...apart].reverse()));
+    expect(outlineOfStones([])).toEqual([]);
   });
 });
