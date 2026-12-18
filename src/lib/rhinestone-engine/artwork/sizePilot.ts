@@ -1,0 +1,221 @@
+import type { RhinestoneTemplate, Stone, StoneSizeId } from '../types/index';
+import type { ArtworkLayers } from './layers';
+import { buildRegionField, sampleField } from './regionField';
+import { analyseParts, type Part } from './partMap';
+import { isometry } from './complexLayout';
+import { sizeCandidates, type SizeChoice } from './sizeCandidates';
+import { counts, assess, probes, spec, fits, type Dot, type Pair } from './sizeQuality';
+import { getMinimumEdgeSpacingMm } from '../profiles/materialProfiles';
+import { minimumHoleGap } from '../quality/artworkQuality';
+import { createRhinestoneTemplate } from '../template/createTemplate';
+
+export interface SizeJob {
+  artwork: ArtworkLayers;
+  small: StoneSizeId;
+  large: StoneSizeId;
+  profile?: string;
+  /** Freeze entire supplied visible components. Their original layer colours identify them. */
+  locks?: readonly Stone[];
+}
+
+export function recolourLocked(template: RhinestoneTemplate, colours: Record<string, string>): RhinestoneTemplate {
+  return {
+    ...template, stones: template.stones.map(s => {
+      const original = String(s.metadata?.layerColour ?? s.metadata?.fill ?? s.metadata?.stroke);
+      return { ...s, center: { ...s.center }, metadata: { ...s.metadata, ...(colours[original] ? { stoneColour: colours[original], ...(s.metadata?.fill ? { fill: colours[original] } : {}) } : {}) } };
+    })
+  };
+}
+
+type Region = { colour: string; part: Part; options: SizeChoice[] };
+type State = { choices: SizeChoice[]; dots: Dot[]; worst: number; error: number; key: string; mask: number };
+function rank(a: State, b: State) {
+  return a.worst - b.worst || a.error - b.error || Number(a.mask === 3) - Number(b.mask === 3) || a.dots.length - b.dots.length ||
+    (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+}
+
+// A boundary decision sees both neighbours. Explore both size assignments
+// in the beam. A lock is always considered before any unlocked component.
+function join(state: State, region: Region, choice: SizeChoice, pair: Pair, transform?: ReturnType<typeof isometry>) {
+  const { part } = region;
+  let dots = choice.dots;
+  let changed = false;
+  if (transform) {
+    dots = dots.map(d => ({ ...d, ...transform(d) }));
+    changed = true;
+  }
+  if (dots.some(p => state.dots.some(q => !fits(p, q, pair.gap)))) {
+    if (transform || choice.method === 'locked') return;
+    const safe: Dot[] = [];
+    for (const p of dots) {
+      if (state.dots.some(q => !fits(p, q, pair.gap))) {
+        if (p.fixed) return;
+        changed = true;
+      } else safe.push(p);
+    }
+    dots = safe;
+  }
+  const grade = changed ? assess(part, pair, probes(part, pair.small.pitchMm), dots) : choice.grade;
+  if (grade.reason) return;
+  const after = counts(dots, pair);
+  if ((choice.after.small && !after.small) || (choice.after.large && !after.large)) return;
+  const mask = state.mask | (after.small ? 1 : 0) | (after.large ? 2 : 0);
+  return {
+    choices: [...state.choices, { ...choice, dots, grade, after }], dots: [...state.dots, ...dots], mask,
+    worst: Math.max(state.worst, Math.max(0, grade.worst - 1)), error: state.error + grade.error * part.peak.area,
+    key: state.key + '/' + choice.method
+  };
+}
+
+function assemble(state: State, regions: Region[], pair: Pair, profile?: string) {
+  let focus = { x: 0, y: 0 }, bad = -1;
+  const stones: Stone[] = [];
+  const selections = state.choices.map((choice, i) => {
+    const { part, colour } = regions[i]!;
+    if (choice.grade.worst > bad) { bad = choice.grade.worst; focus = choice.grade.focus; }
+    choice.dots.forEach((p, k) => stones.push({
+      id: p.lockId ?? part.id + '-' + k, center: { x: p.x, y: p.y }, stoneSize: p.size.id, holeDiameterMm: p.size.holeDiameterMm,
+      metadata: { layerColour: colour, stoneColour: colour, partId: part.id, locked: p.fixed, placement: choice.method },
+    }));
+    return { id: part.id, method: choice.method, counts: choice.after, grade: choice.grade };
+  });
+  stones.sort((a, b) => a.center.y - b.center.y || a.center.x - b.center.x);
+  if (new Set(stones.map(s => s.id)).size !== stones.length) throw new Error('Locked stone ID collides with generated geometry.');
+  if (minimumHoleGap(stones) < pair.gap - 1e-8) throw new Error('Unresolved mixed-size spacing');
+  const template = createRhinestoneTemplate({
+    id: 'size-pilot', name: 'Size comparison', stones, metadata: {
+      generatedBy: 'planSizes', pilotStatus: 'sizes', stoneSize: pair.large.id, edgeStoneSize: pair.small.id,
+      materialProfileId: profile ?? 'magic-flock-cricut-maker',
+    }
+  });
+  return { template, selections, focus, worst: bad, counts: counts(state.dots, pair), signature: state.key };
+}
+
+// Detect aligned runs by their ink boxes, without assuming that arbitrary
+// SVG shapes are letters. Never group accents, locks, different colours or
+// distant parts. A ring pair or one isolated component has no style cost.
+function alignedRuns(regions: Region[], pitch: number) {
+  const runs: number[][] = [];
+  const boxes = regions.map(({ part: { field: f } }) => ({
+    left: f.originX + 3 * f.cell, right: f.originX + (f.cols - 3) * f.cell,
+    bottom: f.originY + (f.rows - 3) * f.cell, height: (f.rows - 6) * f.cell,
+  }));
+  let run: number[] = [];
+  for (const [i, region] of regions.entries()) {
+    const b = boxes[i]!, prev = run.at(-1), a = prev === undefined ? undefined : boxes[prev];
+    if (region.part.role !== 'fill' || b.height < 6 * pitch || region.options[0]?.method === 'locked') continue;
+    if (!a || region.colour !== regions[prev!]!.colour || Math.abs(a.right - b.left) > 2 * pitch ||
+      Math.abs(a.bottom - b.bottom) > .25 * Math.min(a.height, b.height) ||
+      Math.max(a.height, b.height) > 1.8 * Math.min(a.height, b.height)) {
+      run = [];
+      runs.push(run);
+    }
+    run.push(i);
+  }
+  return runs.filter(indices => indices.length >= 3);
+}
+
+export function planSizes(job: SizeJob) {
+  const pair = { small: spec(job.small, job.profile), large: spec(job.large, job.profile), gap: getMinimumEdgeSpacingMm(job.profile) };
+  const { small, large } = pair;
+  if (!(small.holeDiameterMm < large.holeDiameterMm)) throw new Error('Choose two increasing sizes.');
+  const locks = job.locks ?? [];
+  if (locks.some(s => ![s.center.x, s.center.y, s.holeDiameterMm].every(Number.isFinite) ||
+    ![small, large].some(k => k.id === s.stoneSize && k.holeDiameterMm === s.holeDiameterMm)) ||
+    new Set(locks.map(s => s.id)).size !== locks.length || minimumHoleGap(locks) < pair.gap - 1e-8) throw new Error('Conflicting or unavailable locked stones.');
+  const regions: Region[] = [], warnings = [...job.artwork.warnings];
+  const assigned = new Set<string>();
+  const active = job.artwork.layers.filter(l => l.role === 'stones');
+  if (job.artwork.grid.cols * job.artwork.grid.rows * active.length > 6000000) throw new Error('Size comparison exceeds the analysis budget.');
+  // Reserve half of the bridge on either side of every visible shared
+  // boundary before placing edge anchors. The source ownership never changes.
+  const painted = active.map(l => ({ layer: l, field: buildRegionField(l.mask) }));
+  for (const { layer, field } of painted) {
+    let layout = field;
+    if (painted.length > 1) {
+      const data = layer.mask.data.slice();
+      const reserve = pair.gap / 2 + field.cell;
+      for (const neighbour of painted) {
+        if (neighbour.layer === layer) continue;
+        for (let i = 0; i < data.length; i++)if (data[i] && neighbour.field.sdf[i]! > -reserve) data[i] = 0;
+      }
+      layout = buildRegionField({ ...layer.mask, data });
+    }
+    const parts = analyseParts({
+      field: layout, shapes: job.artwork.placedShapes ?? [],
+      pitch: small.pitchMm, hole: small.holeDiameterMm, minimum: small.minCentreDistanceMm
+    });
+    if (!parts.length && layer.areaMm2 > 0) throw new Error('Too many parts for bounded size comparison.');
+    for (const part of parts) {
+      const fixed = locks.filter(s => s.metadata?.layerColour === layer.colour && sampleField(part.field, s.center.x, s.center.y) > 0);
+      if (!fixed.length && part.peak.area < small.visible ** 2 * .18) {
+        warnings.push('Sub-stone detail at ' + part.peak.x.toFixed(2) + ', ' + part.peak.y.toFixed(2) + ' mm needs review.');
+        continue;
+      }
+      fixed.forEach(s => assigned.add(s.id));
+      regions.push({ colour: layer.colour, part, options: sizeCandidates(part, pair, fixed) });
+    }
+  }
+  if (assigned.size !== locks.length) throw new Error('A locked stone is outside its original visible layer.');
+  regions.sort((a, b) => Number(b.options[0]?.method === 'locked') - Number(a.options[0]?.method === 'locked') ||
+    a.part.field.originX - b.part.field.originX || a.part.field.originY - b.part.field.originY ||
+    a.part.peak.x - b.part.peak.x || a.part.peak.y - b.part.peak.y);
+  // Identity uses spatial order, independent of the order in which locks are solved.
+  const spatial = regions.slice().sort((a, b) => a.part.peak.x - b.part.peak.x || a.part.peak.y - b.part.peak.y);
+  spatial.forEach((r, i) => { r.part.id = 'd' + i; });
+  const conflicts: string[] = [];
+  let beam: State[] = [{ choices: [], dots: [], worst: 0, error: 0, key: '', mask: 0 }];
+  for (const [i, r] of regions.entries()) {
+    const next: State[] = [];
+    const copy = regions.slice(0, i).findIndex(a => a.colour === r.colour && a.options[0]?.method !== 'locked' &&
+      r.options[0]?.method !== 'locked' && isometry(a.part, r.part));
+    const transform = copy >= 0 ? isometry(regions[copy]!.part, r.part) : undefined;
+    for (const state of beam) {
+      for (const option of transform ? [state.choices[copy]!] : r.options) {
+        if (option.reason) continue;
+        const joined = join(state, r, option, pair, transform);
+        if (joined) next.push(joined);
+        else conflicts.push(r.part.id + ':' + option.method + ':boundary-or-copy');
+      }
+    }
+    // Retain distinct one-size and mixed prefixes, including both mandatory
+    // and optional possibilities. A failed trial never mutates its parent.
+    beam = [1, 2, 3].flatMap(mask => next.filter(s => s.mask === mask).sort(rank).slice(0, 4));
+    // Keep coherent same-method proposals available for side by side
+    // inspection even when the per-part winner is a different combination.
+    for (const method of ['core', 'detail'] as const) {
+      const uniform = next.filter(s => s.choices.every((c, j) => c.method === method ||
+        !regions[j]!.options.some(o => o.method === method && !o.reason))).sort(rank)[0];
+      if (uniform && !beam.includes(uniform)) beam.push(uniform);
+    }
+  }
+  const states = beam.filter(s => s.dots.length).sort(rank);
+  const build = (s?: State) => s ? assemble(s, regions, pair, job.profile) : undefined;
+  const groups = alignedRuns(regions, small.pitchMm);
+  const runs = groups.map(group => group.map(i => regions[i]!.part.id));
+  // Treat a change in edge treatment within a run as one local style
+  // violation. A serious coverage defect can still outweigh it. Preserve
+  // the original geometric choice separately for visual comparison.
+  const ranked = groups.length ? states.map(s => {
+    const switches = groups.reduce((sum, group) => sum + group.filter((i, j) =>
+      j > 0 && s.choices[i]!.method !== s.choices[group[j - 1]!]!.method).length, 0);
+    return switches ? { ...s, worst: Math.max(s.worst, 1), error: s.error + switches * small.pitchMm ** 2 } : s;
+  }).sort(rank) : states;
+  const auto = build(ranked[0]), required = build(ranked.find(s => s.mask === 3));
+  const parts = regions.map(({ part, colour, options }) => ({
+    id: part.id, colour, role: part.role, holes: part.holes,
+    options: options.map(({ dots, ...record }) => ({ ...record, count: dots.length }))
+  }));
+  const most = (method: string) => states.filter(s => s.mask === 3 && s.choices.some(c => c.method === method))
+    .sort((a, b) => b.choices.filter(c => c.method === method).length - a.choices.filter(c => c.method === method).length || rank(a, b))[0];
+  const alternatives = {
+    small: build(states.find(s => s.mask === 1)), large: build(states.find(s => s.mask === 2)),
+    local: groups.length ? build(states.find(s => s.mask === 3)) : undefined,
+    core: build(most('core')),
+    detail: build(most('detail'))
+  };
+  return {
+    auto, required, alternatives, parts, runs, warnings, conflicts: [...new Set(conflicts)],
+    reason: !auto ? 'no-valid-candidate' : !required ? 'no-valid-mix' : undefined
+  };
+}

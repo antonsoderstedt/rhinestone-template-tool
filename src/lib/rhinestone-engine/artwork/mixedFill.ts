@@ -47,6 +47,8 @@ export interface MixedFillOptions {
   exactSpacing?: boolean;
   /** How many clean rows of small stones follow the outline before the large stones start. Default 2: a band of small stones round a honeycomb of large ones. */
   edgeRows?: number;
+  /** Stage D only. Keep connected large arcs for comparison before rejecting a mix. */
+  trial?: 'arcs';
 }
 
 export interface SizedStone extends PlacedStone {
@@ -139,6 +141,7 @@ function roomForSmallStones(field: RegionField, large: readonly PlacedStone[], d
 export const MAX_LOOSE_SMALL_PER_LARGE = 0.73;
 
 export interface MixedSolidResult {
+  trace?: { largeBefore:number; largeAfter:number; smallBefore:number; smallAfter:number };
   stones: SizedStone[];
   /** True when the two sizes would look uneven on this shape and only small stones were used. */
   fellBackToSmall: boolean;
@@ -153,6 +156,7 @@ export function layoutMixedSolidDetailed(field: RegionField, options: MixedFillO
 
   // 1. Large stones where there is room for a cluster of them: the first row is one minimum distance inside the small rows along the edge, as if the small stones lay along it.
   const insetInner = inner.holeDiameterMm / 2;
+  let largeBefore=0;
   const largeFor = (rowCount: number): PlacedStone[] => {
     const firstInnerDepth = edge.holeDiameterMm / 2 + (rowCount - 1) * edge.pitchMm + minCentreDistanceBetweenMm;
     const innerField = shrinkField(field, firstInnerDepth - insetInner);
@@ -171,6 +175,10 @@ export function layoutMixedSolidDetailed(field: RegionField, options: MixedFillO
       insetMm: insetInner,
       ...(options.exactSpacing ? { spread: 1 } : {}),
     });
+    if(options.trial==='arcs'){
+      largeBefore=relaxed.length;
+      return dropSmallClusters(relaxed,inner.pitchMm,4,innerField,0);
+    }
     return dropSmallClusters(dropStrays(relaxed, inner.pitchMm, MIN_LARGE_NEIGHBOURS), inner.pitchMm, MIN_LARGE_CLUSTER, innerField, inner.pitchMm * MIN_CORE_DEPTH_PITCHES);
   };
   // Two rows of small stones look best, but on a narrow shape they would leave hardly any room for large ones: then one row.
@@ -216,6 +224,11 @@ export function layoutMixedSolidDetailed(field: RegionField, options: MixedFillO
     .filter((p) => !large.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < minCentreDistanceBetweenMm - 1e-6));
   const small = [...edgeRow, ...fill].filter((p) => !large.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < minCentreDistanceBetweenMm - 1e-6));
 
+  if(options.trial==='arcs')return {
+    stones:[...small.map((p):SizedStone=>({...p,size:'edge'})),...large.map((p):SizedStone=>({...p,size:'inner'}))],
+    trace:{largeBefore,largeAfter:large.length,smallBefore:edgeRow.length+fill.length,smallAfter:small.length},
+    fellBackToSmall:false,
+  };
   if (large.length > 0 && fill.length > large.length * MAX_LOOSE_SMALL_PER_LARGE) {
     // Uneven: an ordinary solid fill with the small stone instead.
     const rows = layoutRows(field, {

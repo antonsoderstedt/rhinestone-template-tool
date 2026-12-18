@@ -1124,3 +1124,28 @@ checks and the editor spacing pass. Inspect the final per-component report in co
    again after assembly and after editor spacing.
 
 The score is an experimental geometric preference. It does not imply a calibrated template.
+
+## Optional size comparison (ADR 0092)
+
+Use `sizeLayers` and `compareSizes` in the comparison adapter. Pass the resulting
+visible layers to the pure `planSizes` engine with two increasing sizes and one
+material profile. Raster input is decoded RGBA. Flag isolated source pixels before
+alpha-weighted resampling to at most 1200 pixels on the long side. Use the same
+physical aspect ratio and report the interpreted mask for review.
+
+1. Reserve half the material bridge plus one grid cell along visible colour boundaries.
+   Validate supplied locks before solving. Solve frozen components first and keep
+   source layer identity separate from output colour. Validate exact copies on target.
+2. Compare each single size, the small rim with a large core and the fine-detail
+   alternative. Sample at a common resolution. Measure distance relative to each
+   candidate stone's pitch and normalise by 0.75. Penalise uncovered samples and
+   visible spill. Check centre ownership, free opening cores, band ends and hole gaps.
+3. Try at most six local changes and stop after two stale rounds. Keep the previous
+   valid positions unless a trial strictly improves the score. Never move a fixed row.
+4. Keep up to four prefixes per size combination plus consistent core and detail
+   strategies. Rank by worst excess, aggregate error, setup count, stone count and
+   stable method key. A method switch on an aligned run contributes one unit of
+   local excess and a pitch-squared penalty. Keep the geometric mix for comparison.
+5. Recheck actual sizes, identity, geometry, clearance and editor validation. No
+   implicit fallback from mandatory to optional. A missing result means no solution
+   was found within this search. Surface calibration and export issues separately.

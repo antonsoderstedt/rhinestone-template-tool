@@ -15,7 +15,7 @@ export type ComplexResult = { stones: ComplexStone[]; parts: Summary[]; fallback
 
 // An equal bounding box is insufficient. Verify isometry on every source
 // subpath (including counters), then validate the copy in the visible mask.
-function isometry(a: Part, b: Part) {
+export function isometry(a: Part, b: Part) {
   if (a.sources.length !== 1 || b.sources.length !== 1 || a.holes.length !== b.holes.length) return;
   const s = a.sources[0]!, t = b.sources[0]!;
   if (s === t || s.fill !== t.fill || s.stroke !== t.stroke || s.strokeWidthMm !== t.strokeWidthMm ||

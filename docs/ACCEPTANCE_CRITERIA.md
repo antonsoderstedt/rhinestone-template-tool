@@ -874,3 +874,13 @@ These must hold across all phases:
 - [x] No final spacing adjustments or new export issue codes on the comparison jobs. Minimum edge gap at least 0.508 mm.
 - [ ] Review skipped positions on crossings and lettering before enabling automatic use. In particular T12 has lower area coverage than Solid.
 - [ ] Physical sample and calibration before production.
+
+## Size comparison (ADR 0092)
+
+- [x] Compare SS6/SS10, SS6/SS16 and SS10/SS16 for 14 inputs. Inspect visible stones, holes and source masks on both backgrounds.
+- [x] T07 and T08 have actual mixed SS6/SS10 options and distinct policies for optional and mandatory sizes. Report local counts, repairs, rejection reasons and final geometry.
+- [x] Keep T01 at 33 SS10 per circle. A mandatory pair on the tiny single accent has no answer. Reject conflicting locks and changed allowed sizes (T15).
+- [x] T14 is stable under visible layer enumeration reversal. Preserve a whole component through replanning and check recolouring, JSON replay and digital mat reassembly.
+- [x] Check ÅÄÖ with five marks. Keep the island and opening on noisy transparent 1200, 1201 and 2400 px raster inputs. Warn before trusting fine features.
+- [ ] Review the visible weights of aligned letters, sparse size mixes, raster sensitivity, line gaps and all critical features against independent annotations.
+- [ ] Check the actual material after export, cutting, brushing, lifting and alignment. Keep the editor default until review.
