@@ -5,7 +5,8 @@ import { isNudgeKey, nudgeMoves, nudgeStep } from './nudge';
 import { visibleStonesForView } from './visibleStones';
 import { applyDesignColour, gemShades, stoneColourOf } from './stoneColours';
 import { describeDesignForScreenReader } from './editorUi';
-import { MAX_OBJECT_SCALE, PART_SNAP_MM, boundsOfStones, groupMemberIds, minScaleFactor, nextPartId, partsStones, snapOffset, transformAbout } from './designParts';
+import { suggestName } from './DesignPartsPanel';
+import { MAX_OBJECT_SCALE, MIN_OBJECT_SCALE, PART_SNAP_MM, boundsOfStones, groupMemberIds, minScaleFactor, nextPartId, partsStones, snapOffset, transformAbout } from './designParts';
 import { getMinimumEdgeSpacingMm } from '@/src/lib/rhinestone-engine/profiles/materialProfiles';
 import { useRef, useMemo, useState, useEffect, useCallback } from 'react';
 import { getRecommendedCenterDistance, getStoneSizeProfile } from '@/src/lib/rhinestone-engine/index';
@@ -143,7 +144,7 @@ export default function EditorCanvas({
   const [snapGuides, setSnapGuides] = useState<SnapGuideLine[]>([]);
 
   // While a size or turn handle is dragged the object is drawn as it will be; the change is one step when the handle is let go.
-  const [objectPreview, setObjectPreview] = useState<{ ids: ReadonlySet<string>; centre: { x: number; y: number }; scale: number; degrees: number } | null>(null);
+  const [objectPreview, setObjectPreview] = useState<{ ids: ReadonlySet<string>; working?: boolean; centre: { x: number; y: number }; scale: number; scaleX?: number; scaleY?: number; degrees: number } | null>(null);
 
   // Determine which stones to render
   const stones = useMemo(() => {
@@ -152,10 +153,11 @@ export default function EditorCanvas({
     let kept = state.parts.length > 0 ? partsStones(state.parts) : [];
     if (objectPreview) {
       const moving = kept.filter((stone) => objectPreview.ids.has(String(stone.metadata?.partId)));
-      const moved = new Map(transformAbout(moving, objectPreview.centre, { scale: objectPreview.scale, degrees: objectPreview.degrees }).map((stone) => [stone.id, stone]));
+      const moved = new Map(transformAbout(moving, objectPreview.centre, objectPreview).map((stone) => [stone.id, stone]));
       kept = kept.map((stone) => moved.get(stone.id) ?? stone);
     }
-    const all = state.parts.length > 0 ? [...working, ...kept] : working;
+    const shownWorking = objectPreview?.working ? transformAbout(working, objectPreview.centre, objectPreview) : working;
+    const all = state.parts.length > 0 ? [...shownWorking, ...kept] : shownWorking;
     return state.designStoneColour ? applyDesignColour(all, state.designStoneColour) : all;
   }, [state.template, state.editableTemplate, state.parts, state.designStoneColour, objectPreview]);
   // Once any stone has a colour the canvas shows the colours, so the design reads like the real thing.
@@ -182,13 +184,16 @@ export default function EditorCanvas({
   const selectionBox = useMemo(() => {
     const id = state.selectedObjectId;
     if (!id) return null;
-    if (id === 'working') return boundsOfStones(state.editableTemplate.isEditable ? state.editableTemplate.stones : state.template?.stones ?? []);
+    if (id === 'working') {
+      const own = state.editableTemplate.isEditable ? state.editableTemplate.stones : state.template?.stones ?? [];
+      return boundsOfStones(objectPreview?.working ? transformAbout(own, objectPreview.centre, objectPreview) : own);
+    }
     const part = state.parts.find((candidate) => candidate.id === id);
     if (!part) return null;
     // A grouped part is picked with its group: one box round all of them.
     const members = new Set(groupMemberIds(state.parts, part.id));
     const own = partsStones(state.parts.filter((candidate) => members.has(candidate.id)));
-    return boundsOfStones(objectPreview ? transformAbout(own, objectPreview.centre, { scale: objectPreview.scale, degrees: objectPreview.degrees }) : own);
+    return boundsOfStones(objectPreview ? transformAbout(own, objectPreview.centre, objectPreview) : own);
   }, [state.selectedObjectId, state.parts, state.template, state.editableTemplate, objectPreview]);
 
   // A dashed box round each layer marked together (drag box, or Shift-click in Layers).
@@ -359,7 +364,8 @@ export default function EditorCanvas({
   // Handle size in mm for about 12 px on screen, whatever the zoom.
   const handleMm = viewportSize && viewportSize.width > 0 ? (12 * viewBox.width) / viewportSize.width : 3;
   const pickedPart = state.selectedObjectId && state.selectedObjectId !== 'working' ? state.parts.find((part) => part.id === state.selectedObjectId) : undefined;
-  const canHandle = pickedPart !== undefined && pickedPart.hidden !== true && !groupMemberIds(state.parts, pickedPart.id).some((id) => state.parts.find((part) => part.id === id)?.locked);
+  const pickedWorking = state.selectedObjectId === 'working' && (state.editableTemplate.isEditable ? state.editableTemplate.stones.length : state.template?.stones.length ?? 0) > 0;
+  const canHandle = pickedWorking || (pickedPart !== undefined && pickedPart.hidden !== true && !groupMemberIds(state.parts, pickedPart.id).some((id) => state.parts.find((part) => part.id === id)?.locked));
 
   // A big design is drawn only where it can be seen (plus a margin), so zooming in on a few thousand stones stays smooth.
   // Selected stones are always kept, and the stones themselves are all still there: this only decides what is drawn.
@@ -909,15 +915,15 @@ export default function EditorCanvas({
   };
 
   /** Drag a corner to scale the picked object (about its middle) or the round handle to turn it; Alt turns freely instead of in 15° steps. */
-  const startHandleDrag = (e: React.PointerEvent<SVGElement>, kind: 'scale' | 'rotate') => {
-    if (e.button !== 0 || !pickedPart) return;
+  const startHandleDrag = (e: React.PointerEvent<SVGElement>, kind: 'scale' | 'rotate' | 'left' | 'right' | 'top' | 'bottom') => {
+    if (e.button !== 0 || (!pickedPart && !pickedWorking)) return;
     const svg = svgRef.current;
     const transform = getCanvasTransform();
     if (!svg || !transform) return;
     e.stopPropagation();
     e.preventDefault();
-    const ids = new Set(groupMemberIds(state.parts, pickedPart.id));
-    const own = partsStones(state.parts.filter((part) => ids.has(part.id)));
+    const ids = new Set(pickedPart ? groupMemberIds(state.parts, pickedPart.id) : []);
+    const own = pickedPart ? partsStones(state.parts.filter((part) => ids.has(part.id))) : state.editableTemplate.isEditable ? state.editableTemplate.stones : state.template?.stones ?? [];
     const bounds = boundsOfStones(own);
     if (!bounds) return;
     const centre = { x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2 };
@@ -925,12 +931,20 @@ export default function EditorCanvas({
     const startDistance = Math.hypot(start.x - centre.x, start.y - centre.y) || 1;
     const startAngle = Math.atan2(start.y - centre.y, start.x - centre.x);
     const floor = minScaleFactor(own, getMinimumEdgeSpacingMm());
-    let latest = { scale: 1, degrees: 0 };
+    // A side handle stretches that direction only, from the opposite side.
+    const edge = kind === 'left' || kind === 'right' || kind === 'top' || kind === 'bottom' ? kind : null;
+    const anchor = edge === 'right' ? { x: bounds.minX, y: centre.y } : edge === 'left' ? { x: bounds.maxX, y: centre.y } : edge === 'bottom' ? { x: centre.x, y: bounds.minY } : { x: centre.x, y: bounds.maxY };
+    let latest: { scale: number; scaleX?: number; scaleY?: number; degrees: number } = { scale: 1, degrees: 0 };
     const move = (event: PointerEvent) => {
       const current = getCanvasTransform();
       if (!current) return;
       const point = screenToMm(event.clientX, event.clientY, svg, current);
-      if (kind === 'scale') {
+      if (edge) {
+        const horizontal = edge === 'left' || edge === 'right';
+        const along = horizontal ? (point.x - anchor.x) / (start.x - anchor.x || 1) : (point.y - anchor.y) / (start.y - anchor.y || 1);
+        const factor = Math.min(MAX_OBJECT_SCALE, Math.max(MIN_OBJECT_SCALE, along));
+        latest = horizontal ? { scale: 1, scaleX: factor, degrees: 0 } : { scale: 1, scaleY: factor, degrees: 0 };
+      } else if (kind === 'scale') {
         const factor = Math.hypot(point.x - centre.x, point.y - centre.y) / startDistance;
         latest = { scale: Math.min(MAX_OBJECT_SCALE, Math.max(floor, factor)), degrees: 0 };
       } else {
@@ -938,14 +952,18 @@ export default function EditorCanvas({
         if (!event.altKey) degrees = Math.round(degrees / 15) * 15;
         latest = { scale: 1, degrees };
       }
-      setObjectPreview({ ids, centre, ...latest });
+      setObjectPreview({ ids, working: !pickedPart, centre: edge ? anchor : centre, ...latest });
     };
     const end = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', end);
       window.removeEventListener('pointercancel', end);
       setObjectPreview(null);
-      if (latest.scale !== 1 || latest.degrees % 360 !== 0) dispatch({ type: 'TRANSFORM_OBJECT', id: pickedPart.id, scale: latest.scale, degrees: latest.degrees });
+      if (latest.scale === 1 && latest.scaleX === undefined && latest.scaleY === undefined && latest.degrees % 360 === 0) return;
+      const about = edge ? anchor : undefined;
+      // The piece being made is kept as a part first (the tool carries on below it), then it is resized or turned: one Undo step.
+      if (!pickedPart) dispatch({ type: 'KEEP_WORKING', name: suggestName(state), ...latest, about });
+      else dispatch({ type: 'TRANSFORM_OBJECT', id: pickedPart.id, ...latest, about });
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', end);
@@ -1337,7 +1355,9 @@ export default function EditorCanvas({
       if (isNudgeKey(e.key) && state.selectedStoneIds.size === 0 && markedPartIds.length > 0 && !e.metaKey && !e.ctrlKey) {
         const step = nudgeStep({ shift: e.shiftKey, alt: e.altKey });
         e.preventDefault();
-        dispatch({ type: 'MOVE_PARTS', ids: markedPartIds, dx: e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0, dy: e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0 });
+        // A tap is a step of its own; holding the key down (repeats) is one step, however far it goes.
+        if (!e.repeat) dispatch({ type: 'END_PARTS_STEP' });
+        dispatch({ type: 'MOVE_PARTS', ids: markedPartIds, dx: e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0, dy: e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0, key: 'nudge' });
         return;
       }
 
@@ -1349,13 +1369,15 @@ export default function EditorCanvas({
         const round = (value: number) => Math.round(value * 1e4) / 1e4;
         if (state.selectedObjectId === 'working') {
           e.preventDefault();
-          dispatch({ type: 'MOVE_WORKING', x: round(state.workingOffset.x + dx), y: round(state.workingOffset.y + dy) });
+          if (!e.repeat) dispatch({ type: 'END_PARTS_STEP' });
+          dispatch({ type: 'MOVE_WORKING', x: round(state.workingOffset.x + dx), y: round(state.workingOffset.y + dy), key: 'nudge' });
         } else {
           const picked = state.parts.find((part) => part.id === state.selectedObjectId);
           if (picked) {
             e.preventDefault();
             const moving = picked.groupId ? state.parts.filter((part) => part.groupId === picked.groupId) : [picked];
             if (!moving.some((part) => part.locked)) {
+              if (!e.repeat) dispatch({ type: 'END_PARTS_STEP' });
               for (const part of moving) dispatch({ type: 'UPDATE_PART', id: part.id, updates: { offsetX: round(part.offsetX + dx), offsetY: round(part.offsetY + dy) } });
             }
           }
@@ -1830,6 +1852,11 @@ export default function EditorCanvas({
               {([[selectionBox.minX - 1.5, selectionBox.minY - 1.5], [selectionBox.maxX + 1.5, selectionBox.minY - 1.5], [selectionBox.minX - 1.5, selectionBox.maxY + 1.5], [selectionBox.maxX + 1.5, selectionBox.maxY + 1.5]] as const).map(([x, y], index) => (
                 <rect key={index} data-testid="scale-handle" x={x - handleMm / 2} y={y - handleMm / 2} width={handleMm} height={handleMm} fill="#ffffff" stroke="#7c4dff" strokeWidth={handleMm / 10} style={{ cursor: index === 0 || index === 3 ? 'nwse-resize' : 'nesw-resize', touchAction: 'none' }} onPointerDown={(event) => startHandleDrag(event, 'scale')}>
                   <title>{t('Drag to change the size')}</title>
+                </rect>
+              ))}
+              {([['top', (selectionBox.minX + selectionBox.maxX) / 2, selectionBox.minY - 1.5, 'ns-resize'], ['left', selectionBox.minX - 1.5, (selectionBox.minY + selectionBox.maxY) / 2, 'ew-resize'], ['right', selectionBox.maxX + 1.5, (selectionBox.minY + selectionBox.maxY) / 2, 'ew-resize'], ['bottom', (selectionBox.minX + selectionBox.maxX) / 2, selectionBox.maxY + 1.5, 'ns-resize']] as const).map(([side, x, y, cursor]) => (
+                <rect key={side} data-testid={`edge-handle-${side}`} x={x - handleMm / 2} y={y - handleMm / 2} width={handleMm} height={handleMm} fill="#ffffff" stroke="#7c4dff" strokeWidth={handleMm / 10} style={{ cursor, touchAction: 'none' }} onPointerDown={(event) => startHandleDrag(event, side)}>
+                  <title>{side === 'bottom' || side === 'top' ? t('Drag to change the height') : t('Drag to change the width')}</title>
                 </rect>
               ))}
               <line x1={(selectionBox.minX + selectionBox.maxX) / 2} y1={selectionBox.minY - 1.5} x2={(selectionBox.minX + selectionBox.maxX) / 2} y2={selectionBox.minY - 1.5 - handleMm * 1.6} stroke="#7c4dff" strokeWidth={handleMm / 10} pointerEvents="none" />

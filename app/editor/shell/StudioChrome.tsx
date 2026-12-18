@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { ChevronsLeft, ChevronsRight } from 'lucide-react';
 import { DEFAULT_EDITOR_STATE, type EditorAction } from '../EditorState';
 import type { EditorState } from '../EditorState';
@@ -130,6 +130,24 @@ export function StudioContextPanel({
 
 // ─── Tool settings drawer (left of the canvas, desktop) ─────────────────────
 
+const DRAWER_COLLAPSED_KEY = 'rt-drawer-collapsed';
+const drawerListeners = new Set<() => void>();
+let drawerFallback = false;
+const subscribeDrawer = (notify: () => void) => {
+  drawerListeners.add(notify);
+  return () => {
+    drawerListeners.delete(notify);
+  };
+};
+const readDrawerCollapsed = (): boolean => {
+  try {
+    const stored = window.localStorage.getItem(DRAWER_COLLAPSED_KEY);
+    return stored === null ? drawerFallback : stored === '1';
+  } catch {
+    return drawerFallback;
+  }
+};
+
 export function StudioToolDrawer({
   state,
   dispatch,
@@ -142,7 +160,17 @@ export function StudioToolDrawer({
   artworkInfo: ArtworkInfo | null;
 }) {
   const t = useT();
-  const [collapsed, setCollapsed] = useState(false);
+  // Kept in this browser, so the settings drawer stays shut (or open) the way the person left it. The first render is the server's.
+  const collapsed = useSyncExternalStore(subscribeDrawer, () => readDrawerCollapsed(), () => false);
+  const setCollapsed = (next: boolean) => {
+    try {
+      window.localStorage.setItem(DRAWER_COLLAPSED_KEY, next ? '1' : '0');
+    } catch {
+      // storage disabled: the drawer is remembered until the page is closed
+      drawerFallback = next;
+    }
+    drawerListeners.forEach((notify) => notify());
+  };
   // Select has no settings of its own, so the drawer stays closed and the canvas keeps the room.
   if (state.activeTool === 'select') return null;
   if (collapsed) {

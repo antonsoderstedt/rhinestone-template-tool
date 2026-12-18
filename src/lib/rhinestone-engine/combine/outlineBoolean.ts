@@ -126,15 +126,16 @@ export function translateOutline(outline: Outline, dx: number, dy: number): Outl
 }
 
 /** Scaled and turned (degrees, clockwise on screen) about `centre`. */
-export function transformOutline(outline: Outline, centre: OutlinePoint, change: { scale?: number; degrees?: number; flip?: 'horizontal' | 'vertical' }): Outline {
-  const scale = change.scale ?? 1;
+export function transformOutline(outline: Outline, centre: OutlinePoint, change: { scale?: number; scaleX?: number; scaleY?: number; degrees?: number; flip?: 'horizontal' | 'vertical' }): Outline {
+  const scaleX = (change.scale ?? 1) * (change.scaleX ?? 1);
+  const scaleY = (change.scale ?? 1) * (change.scaleY ?? 1);
   const angle = ((change.degrees ?? 0) * Math.PI) / 180;
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
   return outline.map((ring) =>
     ring.map((p) => {
-      let dx = (p.x - centre.x) * scale;
-      let dy = (p.y - centre.y) * scale;
+      let dx = (p.x - centre.x) * scaleX;
+      let dy = (p.y - centre.y) * scaleY;
       if (change.flip === 'horizontal') dx = -dx;
       if (change.flip === 'vertical') dy = -dy;
       return { x: round3(centre.x + dx * cos - dy * sin), y: round3(centre.y + dx * sin + dy * cos) };
