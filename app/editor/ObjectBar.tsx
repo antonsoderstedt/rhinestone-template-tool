@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { AlignHorizontalJustifyCenter, AlignVerticalJustifyCenter, ChevronDown, ChevronUp, Copy, Eye, FlipHorizontal2, FlipVertical2, Lock, LockOpen, RotateCw, Trash2 } from 'lucide-react';
+import { AlignHorizontalJustifyCenter, AlignVerticalJustifyCenter, ChevronDown, ChevronUp, Copy, Eye, FlipHorizontal2, FlipVertical2, Link2, Link2Off, Lock, LockOpen, RotateCw, Trash2 } from 'lucide-react';
 import type { EditorAction, EditorState } from './EditorState';
 import { boundsOfStones, groupMemberIds, nextPartId, partsStones } from './designParts';
 import { useT } from '../lib/i18n';
@@ -51,6 +51,7 @@ function Divider() {
  */
 export default function ObjectBar({ state, dispatch }: { state: EditorState; dispatch: React.Dispatch<EditorAction> }) {
   const t = useT();
+  const [lockRatio, setLockRatio] = useState(true);
   const id = state.selectedObjectId;
   if (!id) return null;
 
@@ -96,8 +97,11 @@ export default function ObjectBar({ state, dispatch }: { state: EditorState; dis
       <span className="mr-1 max-w-[10rem] shrink-0 truncate text-xs font-semibold text-[var(--studio-ink)]" title={name}>{name}</span>
       {part && !locked && bounds ? (
         <>
-          <CommitField label={t('W')} unit="mm" value={width.toFixed(1)} onCommit={(next) => { const factor = factorFor(next, width, spanX); if (factor !== null && factor > 0) dispatch({ type: 'TRANSFORM_OBJECT', id: part.id, scale: factor }); }} />
-          <CommitField label={t('H')} unit="mm" value={height.toFixed(1)} onCommit={(next) => { const factor = factorFor(next, height, spanY); if (factor !== null && factor > 0) dispatch({ type: 'TRANSFORM_OBJECT', id: part.id, scale: factor }); }} />
+          <CommitField label={t('W')} unit="mm" value={width.toFixed(1)} onCommit={(next) => { const factor = factorFor(next, width, spanX); if (factor !== null && factor > 0) dispatch({ type: 'TRANSFORM_OBJECT', id: part.id, ...(lockRatio ? { scale: factor } : { scaleX: factor }) }); }} />
+          <button type="button" className={button} aria-pressed={lockRatio} title={lockRatio ? t('Width and height change together (click to change them one at a time)') : t('Width and height change one at a time (click to keep the proportions)')} aria-label={t('Keep proportions')} onClick={() => setLockRatio(!lockRatio)}>
+            {lockRatio ? <Link2 className="h-4 w-4" aria-hidden="true" /> : <Link2Off className="h-4 w-4" aria-hidden="true" />}
+          </button>
+          <CommitField label={t('H')} unit="mm" value={height.toFixed(1)} onCommit={(next) => { const factor = factorFor(next, height, spanY); if (factor !== null && factor > 0) dispatch({ type: 'TRANSFORM_OBJECT', id: part.id, ...(lockRatio ? { scale: factor } : { scaleY: factor }) }); }} />
           <CommitField label={t('Rotate')} unit="°" value="0" onCommit={(next) => dispatch({ type: 'TRANSFORM_OBJECT', id: part.id, degrees: next })} />
           <span className="sr-only" data-testid="object-bar-size">{size}</span>
         </>

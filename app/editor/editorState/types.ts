@@ -351,7 +351,8 @@ export type EditorAction =
   /** Combines the outlines of the parts (bottom layer first) into one part, filled again with stones. */
   | { type: 'COMBINE_PARTS'; ids: string[]; operation: CombineOperation; name: string }
   /** Scales (stones spread or draw together, keeping their size and the minimum gap) and/or turns an object, a group about its common middle. */
-  | { type: 'TRANSFORM_OBJECT'; id: string; scale?: number; degrees?: number }
+  /** `scaleX`/`scaleY` stretch one direction only (not together with `degrees`); `about` is the fixed point, the middle if left out. */
+  | { type: 'TRANSFORM_OBJECT'; id: string; scale?: number; scaleX?: number; scaleY?: number; degrees?: number; about?: { x: number; y: number } }
   /** Moves a layer (a part or a whole group) one place up or down the list. */
   | { type: 'MOVE_LAYER'; id: string; direction: 'up' | 'down' }
   /** Drops a layer (a part or a whole group) on another layer's place; the layers in between shift one step. */
@@ -359,6 +360,8 @@ export type EditorAction =
   | { type: 'SET_WORKING_OFFSET'; x: number; y: number }
   | { type: 'MOVE_WORKING'; x: number; y: number; key?: string }
   | { type: 'SET_PARTS'; parts: DesignPart[]; workingOffset: { x: number; y: number } }
+  /** Keeps the piece being made as a part, resized and/or turned, as one Undo step. */
+  | { type: 'KEEP_WORKING'; name: string; scale?: number; scaleX?: number; scaleY?: number; degrees?: number; about?: { x: number; y: number } }
   | { type: 'TRANSFORM_PART'; id: string; op: PartTransform }
   | { type: 'DUPLICATE_PART'; id: string }
   | { type: 'ALIGN_PART'; id: string; align: PartAlign }

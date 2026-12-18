@@ -263,16 +263,32 @@ export const MIN_OBJECT_SCALE = 0.25;
 export const MAX_OBJECT_SCALE = 8;
 
 /** Points scaled and turned (degrees, clockwise on screen) about `centre`. Stones keep their size; only their places change. */
-export function transformAbout<T extends { center: { x: number; y: number } }>(stones: readonly T[], centre: Point2, change: { scale?: number; degrees?: number }): T[] {
-  const scale = change.scale ?? 1;
+export function transformAbout<T extends { center: { x: number; y: number } }>(stones: readonly T[], centre: Point2, change: { scale?: number; scaleX?: number; scaleY?: number; degrees?: number }): T[] {
+  const scaleX = (change.scale ?? 1) * (change.scaleX ?? 1);
+  const scaleY = (change.scale ?? 1) * (change.scaleY ?? 1);
   const angle = ((change.degrees ?? 0) * Math.PI) / 180;
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
   return stones.map((stone) => {
-    const dx = (stone.center.x - centre.x) * scale;
-    const dy = (stone.center.y - centre.y) * scale;
+    const dx = (stone.center.x - centre.x) * scaleX;
+    const dy = (stone.center.y - centre.y) * scaleY;
     return { ...stone, center: { x: round(centre.x + dx * cos - dy * sin), y: round(centre.y + dx * sin + dy * cos) } };
   });
+}
+
+/** The tightest edge-to-edge gap between any two of the stones (Infinity for fewer than two). */
+export function tightestGap(stones: readonly Stone[]): number {
+  const sorted = [...stones].sort((a, b) => a.center.x - b.center.x);
+  const reach = sorted.reduce((m, stone) => Math.max(m, stone.holeDiameterMm), 0) * 2;
+  let worst = Infinity;
+  for (let i = 0; i < sorted.length; i++) {
+    for (let j = i + 1; j < sorted.length; j++) {
+      const dx = sorted[j]!.center.x - sorted[i]!.center.x;
+      if (dx > reach) break;
+      worst = Math.min(worst, Math.hypot(dx, sorted[j]!.center.y - sorted[i]!.center.y) - (sorted[i]!.holeDiameterMm + sorted[j]!.holeDiameterMm) / 2);
+    }
+  }
+  return worst;
 }
 
 /**

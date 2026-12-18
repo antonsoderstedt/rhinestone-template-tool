@@ -44,7 +44,7 @@ function PartExtras({ partId, partName, canEdit, locked, dispatch }: { partId: s
   );
 }
 
-function suggestName(state: EditorState): string {
+export function suggestName(state: EditorState): string {
   const firstLine = (text: string) => text.split('\n')[0]!.trim().slice(0, 24);
   switch (state.activeTool) {
     case 'text': return firstLine(state.textTool.text) || 'Text';
