@@ -18,6 +18,8 @@ const SPREAD = 1.1;
 const SNAP_WEIGHT = 0.5;
 
 export interface RelaxOptions {
+  /** Keep every contour and band anchor fixed in the component pilot. */
+  lockBoundary?: boolean;
   /** The centre-to-centre distance the fill aims for (mm). */
   pitchMm: number;
   /** Hard floor: no two stones closer than this (mm). */
@@ -287,7 +289,7 @@ export function relaxFill(field: RegionField, placed: readonly PlacedStone[], op
   const allowed = makeAllowed(field, options);
   // the edge rows stay put, except in parts too narrow for two rows: there the rows from the two sides would run into each other, so
   // those stones are moved like the fill, into one row down the middle
-  let fixed = pts.map((p) => p.kind !== 'fill' && !allowed.thin(p.x, p.y));
+  let fixed = pts.map((p) => p.kind !== 'fill' && (options.lockBoundary || !allowed.thin(p.x, p.y)));
   const lastRow = pts.reduce((m, p) => Math.max(m, p.row), 0);
   push(field, pts, fixed, options, allowed, rounds);
   // holes that remain get a stone, then everything settles again; a stone left too close to another is dropped

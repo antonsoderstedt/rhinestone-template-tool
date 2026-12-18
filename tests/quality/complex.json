@@ -1,0 +1,65 @@
+[
+  {
+    "id": "T09",
+    "file": "tests/fixtures/placement/T09.svg",
+    "widthMm": 150,
+    "main": "SS10",
+    "sha256": "de6de58265ce17869d8a618c6a03d353381b6cf8cc38642da3861e75111eb94a",
+    "baseline": "61602a07cd47e9ec6b6fa633a515ab4f8230f5253a88b9b2b47bf59cd1378c30",
+    "originalWarnings": []
+  },
+  {
+    "id": "T09-cut",
+    "file": "tests/fixtures/placement/T09-cut.svg",
+    "widthMm": 150,
+    "main": "SS10",
+    "sha256": "d90655649cfd9538ec87e6c51f7580d88d99027dd4a64a07f0f74a9a7db5ee5c",
+    "baseline": "b4f8a4322dfa21140f9b6a67b59beaf43d15a7c7dc31ac672987919c61ed8a36",
+    "originalWarnings": []
+  },
+  {
+    "id": "T10",
+    "file": "tests/fixtures/placement/T10.svg",
+    "widthMm": 112,
+    "main": "SS10",
+    "sha256": "86f236033f0fe51d3cb800b2ab66e9ac6cbc4dc37751a8cf11c1fb58f8c31ff0",
+    "baseline": "65a52c6dd74d3ddf58b8ade62f189047a325560872649bc9316fb8fa32d12f59",
+    "originalWarnings": []
+  },
+  {
+    "id": "T11",
+    "file": "tests/fixtures/placement/T11.svg",
+    "widthMm": 102,
+    "main": "SS10",
+    "sha256": "98a3ce1d294c155f10ec9c663806f401aded57f3481f93b0b9c63699e1f31d10",
+    "baseline": "730188327cba95373c860043dff00746580e0980c00ef3007ae37650bb8c3f2b",
+    "originalWarnings": []
+  },
+  {
+    "id": "T12",
+    "file": "tests/fixtures/placement/T12.svg",
+    "widthMm": 106,
+    "main": "SS10",
+    "sha256": "0d1da5ea442ced1ae9ba349ed0b84c262efd2807ff49c24fb009154a8fe98c02",
+    "baseline": "32aea07d1b7016b30f3dceea194a76114cc9b7df17fddd3e29d09b602e28f173",
+    "originalWarnings": []
+  },
+  {
+    "id": "T13",
+    "file": "tests/fixtures/placement/T13.svg",
+    "widthMm": 185,
+    "main": "SS10",
+    "sha256": "9e09ad75423783a5b13004510f49baaaf8a45fb4dc1d8a1b79f4ab1868b1b238",
+    "baseline": "72a73e1881871e9fed2428d1deeb78b478b321ac1b724c097d7f1986b1dea4a9",
+    "originalWarnings": []
+  },
+  {
+    "id": "T13-extra",
+    "file": "tests/fixtures/placement/T13-extra.svg",
+    "widthMm": 280,
+    "main": "SS10",
+    "sha256": "3827338255265bd4633788e2a8166035ff831248a278fdc5b1048ac1f76ea111",
+    "baseline": "c5cf418a28991a8bc3e51dcc361f19d14c6408e3a782234ca868036dc8a9b42e",
+    "originalWarnings": []
+  }
+]

@@ -1100,3 +1100,27 @@ absent sizes and sizes removed during spacing. A mandatory mix must retain both 
 Pre-placed SVG imports have separate checks for local class paint, inheritance, round subpaths
 and polygons, transformed ellipse axes, invalid input and duplicates. Limit the source to
 12 million characters, 50,000 stones and 128 group levels. Never execute embedded styles.
+
+## Component placement, stage C (ADR 0091)
+
+Use the complex pilot only through an explicit comparison option. Keep the original SVG
+polylines and layer transforms. Analyse each visible mask in millimetres. Keep all physical
+checks and the editor spacing pass. Inspect the final per-component report in compare:placement.
+
+1. Extract connected regions and interior voids. Record a free disk per hole. Trace a thinned
+   skeleton with terminal and junction points, measure both normal distances, local turns
+   and width minima. Reject inputs above 3 million cells, 128 parts or 6 million cropped cells
+   from this pilot and fall back to Solid.
+2. On eligible bands, measure cross sections at intervals up to 0.45 pitch. Use up to three
+   lanes with a hard capacity bound and a transition penalty of 2.1 per lane. Smooth offsets,
+   preserve the main row, trim side runs, and test real chords after 0.001 mm rounding.
+   Prefer explicit anchors on thin source strokes. Keep rejected positions in the report.
+3. Match exact translations, rotations and reflections within 0.002 mm on every source point
+   of corresponding paths. Check target occupancy, protected cores and all inter-part gaps.
+4. For broad parts compare Solid, contour rows, square and staggered interiors at two origins
+   and orientations. Evaluate coverage and a strip between half and one pitch inside the edge
+   row. Count consecutive misses along the 0.75-pitch offset contour. Relax only free fill on
+   shortlisted layouts. Reject changes to a locked boundary. Validate the entire candidate
+   again after assembly and after editor spacing.
+
+The score is an experimental geometric preference. It does not imply a calibrated template.

@@ -85,7 +85,7 @@ export async function generateAndResolveTemplate(
   const validation = validateRhinestoneTemplate(template, { minGapMm });
   const sizes = sizeOutcome(generatedTemplate, template);
   if (options.requireBothSizes && !sizes?.complete) throw new Error('Both requested stone sizes must survive final spacing.');
-  if (generatedTemplate.metadata?.pilotStatus === 'closed-rows') {
+  if (generatedTemplate.metadata?.pilotStatus === 'closed-rows' || generatedTemplate.metadata?.pilotStatus === 'complex') {
     const byId = new Map(template.stones.map(s => [s.id, s]));
     if (!validation.valid || template.stones.length !== generatedTemplate.stones.length ||
       generatedTemplate.stones.some(s => {

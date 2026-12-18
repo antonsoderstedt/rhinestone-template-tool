@@ -35,6 +35,7 @@ export interface ArtworkLayer {
 }
 
 export interface BuildLayersOptions {
+  robustScan?: boolean;
   /** Scale the artwork to this width (mm). */
   widthMm?: number;
   /** Scale the artwork to this height (mm). With both, the smaller scale is used unless `preserveAspectRatio` is false. */
@@ -147,7 +148,7 @@ export function buildArtworkLayers(shapes: readonly ImportedShape[], options: Bu
   for (const { shape, polylines } of placed) {
     if (shape.fill !== null && shape.fillOpacity * shape.opacity >= minOpacity) {
       scratch.data.fill(0);
-      fillLoops(scratch, polylines, shape.fillRule);
+      fillLoops(scratch, polylines, shape.fillRule, options.robustScan);
       const index = indexOf(shape.fill);
       if (painted === 0 && maskAreaMm2(scratch) >= width * scale * height * scale * 0.97) firstShapeCoversAll = shape.fill;
       painted++;

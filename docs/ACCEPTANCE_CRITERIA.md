@@ -863,3 +863,14 @@ These must hold across all phases:
 - [x] Verify classes, groups, compound paths, polygons, transformed ellipses, colour conflicts and unsafe SVG. Record external audit in ADR 0090.
 - [ ] Review the remaining 27 near-centre cases with the owner before changing any deduplication threshold.
 - [ ] Review the ring pairs and oval visually and perform physical calibration before promoting the pilot.
+
+## Complex SVG comparison (ADR 0091)
+
+- [x] Reproduce the 12 A/B jobs unchanged. Check every frozen Solid hash for 15 C comparisons.
+- [x] T05 keeps a continuous primary run and both tips. T06 has three ends and one shared node.
+- [x] The two Smooch counters stay open and are solved independently. T09 mirrors the unobstructed pair within 0.02 mm and honours the asymmetric cutout.
+- [x] T10 keeps two head rows and two filled eyes. T11 keeps three free cores and both drop tips connected to the face.
+- [x] T12 retains the two dots and one crossing source route. T13 tests four drawn A styles, diacritics, descenders and digits.
+- [x] No final spacing adjustments or new export issue codes on the comparison jobs. Minimum edge gap at least 0.508 mm.
+- [ ] Review skipped positions on crossings and lettering before enabling automatic use. In particular T12 has lower area coverage than Solid.
+- [ ] Physical sample and calibration before production.

@@ -6,7 +6,7 @@
 
 // Deep imports, not the engine's index: this file is bundled into the artwork worker, which must not pull in the fonts,
 // storage and export code the index re-exports.
-import { createArtworkTemplate, type ArtworkLook } from '@/src/lib/rhinestone-engine/artwork/artworkTemplate';
+import { createArtworkTemplate, type ArtworkLook, type ArtworkTemplateResult } from '@/src/lib/rhinestone-engine/artwork/artworkTemplate';
 import { defaultEdgeStoneSize } from '@/src/lib/rhinestone-engine/artwork/recommend';
 import type { FeasibilityReport } from '@/src/lib/rhinestone-engine/artwork/feasibility';
 import type { PlacedShape } from '@/src/lib/rhinestone-engine/artwork/layers';
@@ -86,6 +86,7 @@ export function getImportedArtwork(svgText: string): SvgImportResult {
 }
 
 export interface ArtworkGeneration {
+  analysis?:ArtworkTemplateResult['analysis'];
   template: RhinestoneTemplate;
   info: ArtworkInfo;
 }
@@ -93,7 +94,7 @@ export interface ArtworkGeneration {
 export function generateSvgArtwork(
   svgTool: SvgToolState,
   shapesOverride?: readonly ImportedShape[],
-  overrides: { pilot?: boolean; look?: ArtworkLook; analyse?: boolean; edgeStoneSize?: StoneSizeId | null } = {},
+  overrides: { pilot?: boolean|'complex'; look?: ArtworkLook; analyse?: boolean; edgeStoneSize?: StoneSizeId | null } = {},
 ): ArtworkGeneration {
   const imported = shapesOverride ? null : getImportedArtwork(svgTool.uploadedSvgText ?? '');
   const shapes = shapesOverride ?? imported!.shapes;
@@ -123,6 +124,7 @@ export function generateSvgArtwork(
 
   return {
     template: result.template,
+    ...(result.analysis?{analysis:result.analysis}:{}),
     info: {
       layers: result.layers.map((layer) => ({ colour: layer.colour, role: layer.role, reason: layer.reason, stones: layer.stones })),
       source: result.placedShapes,

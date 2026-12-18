@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="sv">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sten för sten · Komplexa motiv</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:24px 4vw 50px;max-width:1512px;color:#142530;background:#f6f5f0;font:15px/1.48 system-ui,sans-serif}
+header,.flex,nav,.cap,.tools,.group{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid #bec6c4;padding-bottom:14px}small,.tag{font:650 12px/1.5 ui-monospace,monospace;letter-spacing:1.3px;text-transform:uppercase}
+.tag{color:#006457}h1{font:500 clamp(36px,4vw,55px)/1.08 Georgia,serif;margin:20px 0 16px;letter-spacing:-1.6px}
+p{margin:0 0 12px;max-width:95ch}nav,.group{justify-content:start;gap:6px}nav{margin:6px 0 22px}
+button,select{cursor:pointer;background:#fff;color:inherit;font:inherit;font-size:14px;border:1px solid #c8d1cf;border-radius:20px;padding:7px 13px}
+button[aria-pressed=true]{background:#163743;color:#fff;border-color:#163743}
+button:hover,select:hover{border-color:#136556}button:disabled{opacity:.5;cursor:default}
+.tools{margin:0 0 12px;font-size:14px;gap:10px}
+input{accent-color:#03645c;vertical-align:middle}label{white-space:nowrap;margin-right:5px}
+h2{font-size:21px;margin:0 0 10px;letter-spacing:-.3px}
+h2 small{margin-right:12px;color:#267469}.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+article{background:white;border-radius:15px;overflow:hidden;border:1px solid #dfe4e0}.cap{padding:10px 15px;font-variant-numeric:tabular-nums;font-size:14px}
+article svg{background:#101f2a;color:#fffbee;width:100%;display:block;height:clamp(245px,27vw,455px);cursor:zoom-in;touch-action:pan-y}
+article:nth-child(2) b{color:#006457}article svg.zoom{cursor:grab;touch-action:none}
+.light svg{background:#f9fafc;color:#162636}.shape{color:#37656b}.light .shape{color:#b4d7cc}
+#note{margin:14px 0 10px;max-width:100ch}.meta{color:#4a5d64;font-size:14px}
+details{border-top:1px solid #bac9c6;padding:14px 0}summary{cursor:pointer;font-weight:650}details p{margin-top:12px}
+footer{padding-top:15px;border-top:1px solid #bac9c6}
+#hint{font-size:13px;margin:9px 0 14px}#legend{color:#ab4b24}#score{overflow:auto}table{width:100%;font-size:14px;text-align:left;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{padding:8px 10px;border-bottom:1px solid #ccd5d3;white-space:nowrap}
+#zoom{width:100px}.off{display:none}.buttonRow{display:flex;align-items:center;gap:8px}#clear{font-size:13px;padding:5px 9px}
+@media(max-width:760px){.pair{grid-template-columns:1fr;gap:9px}body{padding:18px 4vw}.cap{padding:8px 10px;font-size:13px}nav button{font-size:13px;padding:6px 9px}.tools{gap:9px}article svg{height:clamp(162px,57vw,270px)}#mode{font-size:13px}h1{margin-top:14px}.flex{gap:6px}#size{margin-bottom:10px}}
+</style>
+<header><small>Rhinestone Template Studio</small><span class="tag">Etapp C &nbsp; / &nbsp; 15 prov</span></header>
+<h1>Sten för sten</h1>
+<nav aria-label="Välj motiv" id="motifs"></nav>
+<div class="flex"><h2 id="heading"></h2><div class="group" id="size"></div></div>
+<div class="tools">
+<div class="group">
+<select id="mode" aria-label="Visningsläge"><option value="stone">Stenar</option><option value="hole">Skärhål</option><option value="parts">Motivdelar</option><option value="map">Mittlinjer och avbrott</option><option value="original">Original</option></select>
+<label><input type="checkbox" id="overlay"> Visa underlag</label>
+<label><input type="checkbox" id="light"> Ljus bakgrund</label></div>
+<div class="buttonRow"><label>Zoom <input id="zoom" type="range" min="1" max="6" step=".25" value="1"></label><output id="factor">1×</output><button id="clear">Återställ</button></div>
+</div>
+<main class="pair"></main>
+<div id="hint" class="meta">Klicka för att förstora en detalj. Dra sedan för att flytta båda vyerna samtidigt.</div>
+<p id="note"></p>
+<p id="legend"></p>
+<details><summary>Hur piloten valde placering</summary><div id="score"></div></details>
+<details><summary>Så läser du måtten</summary>
+<p>Solid är huvudgrenens placering. För de här motiven gav även etapp B samma koordinater som Solid. Båda bilderna visar resultat efter editorns slutjustering, i samma utsnitt och skala.</p>
+<p>Yttäckning anger andelen provpunkter i motivytan inom 0,75 av det avsedda centrumavståndet från en sten. Värdet beskriver hur väl stenarna når ut i motivet. Det mäter varken glans eller hur stor yta kristallerna täcker fysiskt.</p>
+<p>Minsta brygga mäts mellan hålkanterna. Gränsen i testprofilen är 0,508 mm. Visningsläget Stenar använder uppskattade diametrar, 2,0 mm för SS6 och 2,8 mm för SS10. Skärhål använder profilens faktiska hålmått.</p>
+<p>I kartläget visas pilotens analys på båda bilderna. En mittlinje visar hur formen hänger ihop. En planerad rad kan följa en annan bana. Orange ringar markerar överhoppade positioner där stenar hade krockat eller hamnat utanför formen. Små linjer kan uppstå i analysen nära hörn.</p>
+<p>Smooch och läppmotivet kommer från projektets SVG-filer. Övriga motiv är konstruerade för att pröva bestämda detaljer. Bokstäver och siffror är ritade som banor.</p></details>
+<footer class="meta">Digital jämförelse · Magic Flock och Cricut Maker · Kontrollera fysisk storlek och kalibrering före skärning.</footer>
+<script id="data" type="application/json">__PLACEMENT_DATA__</script>
+<script>
+const $=s=>document.querySelector(s),data=JSON.parse($('#data').textContent);
+const names=['Smooch','Läppmotiv','Böjt band','Y-form','Vingar','Ansiktskontur','Droppar','Slingor','Bokstäver'];
+const groups=[[3,2,4],[6,5,7],[0],[1],[8,9],[10],[11],[12],[13,14]];
+const captions=[
+'Följ huvudraden från spets till spets. I den breda böjen får den sällskap av två rader. Längst ut finns en mycket liten rest i underlaget, nära den sista stenen.',
+'Jämför de tre ändarna. I piloten möts armarna i en gemensam sten. Antalet kan vara detsamma även när placeringen ändras.',
+'Zooma in på öppningarna i de båda o:na. De har olika form och får därför egna kantrader. Växla till Motivdelar för att se bokstäverna separat.',
+'Jämför den smala förbindelsen i S och ytorna runt öppningarna i de två o:na. Piloten väljer fyllning för varje bokstav.',
+'Båda versionerna ger enbart SS6. Inga SS10 återstod efter placeringen. En ny metod för storleksblandning hör till etapp D.',
+'Jämför övergången mellan de täta raderna upptill och det smala partiet till vänster. Den centrala öppningen ska vara fri.',
+'Följ den inre kanten och titta efter glipor där de böjda raderna möter fyllningen.',
+'Båda versionerna använder enbart SS6. Den befintliga motorn valde bort en ojämn storleksblandning. Det här är ett kontrollprov.',
+'Piloten speglar en hel vinge. Jämför särskilt spetsarna och raden där övre och undre vingen möts.',
+'Den högra vingen har ett extra hål. Piloten väljer en egen placering för den och behåller den vänstra vingen.',
+'Huvudets två varv ska vara obrutna. Ögonen ska vara fyllda, speglade och tydligt skilda från huvudets kontur.',
+'Granska kryssen, leendet och de båda dropparna. Här rättar piloten också ett avrundningsfel som kunde dela bilden vid en horisontell skarv.',
+'Granskningsfall. De två fristående prickarna är avsiktliga. Vid korsningarna måste en rad ge vika. Täckningen är lägre än i Solid. Välj Mittlinjer och avbrott för att hitta de svåra ställena.',
+'Jämför ett A som linje, kontur, block och skrivstil. Granska särskilt mötena vid tvärstrecken. Kartläget visar var ett föreslaget hål inte fick plats.',
+'Kontrollera ringen över Å, de fyra prickarna över Ä och Ö samt underlängderna på g och y. Alla tecken är ritade som SVG-banor.'
+];
+const fmt=(n,d=3)=>n.toLocaleString('sv-SE',{maximumFractionDigits:d});
+const method=m=>({copy:'Exakt kopia',closed:'Slutna varv',solid:'Solid',stroke:'Linje med ankare',band:'Variabelt band',accent:'Fristående sten','below-scale':'Under en sten',contour:'Konturrader','contour-relaxed':'Kontur med utjämnad fyllning'}[m]||(m.startsWith('hex')?'Förskjutna rader':'Raka rader')+(m.endsWith('relaxed')?' med utjämning':''));
+let group=0,index=3,zoom=1,cx=.5,cy=.5,bounds,drag;
+const pairs=['solid','pilot'];
+const line=ps=>ps.map(p=>p.x+','+p.y).join(' ');
+const dot=(x,y,r,style)=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" '+style+'/>';
+const button=(name,selected,fn)=>{const b=document.createElement('button');b.textContent=name;b.setAttribute('aria-pressed',selected);b.onclick=fn;return b};
+function choose(i){index=i;zoom=1;cx=cy=.5;render()}
+function setZoom(value){
+ zoom=+value;$('#zoom').value=zoom;$('#factor').value=fmt(zoom,2)+'×';
+ const [x,y,w,h]=bounds;
+ const limit=.5/zoom;cx=Math.max(limit,Math.min(1-limit,cx));cy=Math.max(limit,Math.min(1-limit,cy));
+ document.querySelectorAll('article svg').forEach(svg=>{
+  svg.classList.toggle('zoom',zoom>1);
+  svg.setAttribute('viewBox',[x+w*(cx-limit),y+h*(cy-limit),w/zoom,h/zoom].join(' '));
+ });
+}
+function bind(svg){
+ const where=e=>new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+ svg.onpointerdown=e=>{const p=where(e);drag={p,ox:e.clientX,oy:e.clientY};svg.setPointerCapture(e.pointerId)};
+ svg.onpointermove=e=>{if(!drag||zoom===1)return;const q=where(e);cx+=(drag.p.x-q.x)/bounds[2];cy+=(drag.p.y-q.y)/bounds[3];setZoom(zoom)};
+ svg.onpointercancel=()=>drag=null;
+ svg.onpointerup=e=>{
+   if(drag&&Math.hypot(e.clientX-drag.ox,e.clientY-drag.oy)<5){
+     cx=(drag.p.x-bounds[0])/bounds[2];cy=(drag.p.y-bounds[1])/bounds[3];setZoom(zoom===1?2.75:1);
+   }
+   drag=null;
+ };
+}
+function render(){
+ const d=data[index],p=d.pilot,j=d.job,mode=$('#mode').value;
+ $('#motifs').replaceChildren(...names.map((name,i)=>button(name,i===group,()=>{group=i;choose(groups[i][0])})));
+ $('#size').replaceChildren(...(groups[group].length>1?groups[group].map(i=>button(
+   group===4?(i===8?'Spegelpar':'Med hinder'):group===8?(i===13?'Fyra A':'ÅÄÖ · fgy · 12'):data[i].job.edge?'Mix':data[i].job.main,i===index,()=>choose(i))):[]));
+ $('#heading').innerHTML='<small>'+j.id+'</small>'+names[group]+' <span class="meta"> &nbsp;'+fmt(j.widthMm)+' mm · '+(j.edge?'SS10 + SS6':j.main)+'</span>';
+ const original=p.source.map(s=>'<path class="shape" d="'+s.polylines.map(l=>'M'+line(l.points)+(l.closed?'Z':'')).join('')+'" fill="'+(s.fill?'currentColor':'none')+'" fill-rule="'+s.fillRule+'" stroke="'+(s.stroke?'currentColor':'none')+'" stroke-width="'+s.strokeWidthMm+'" stroke-linecap="round" stroke-linejoin="round"/>').join('');
+ const all=p.source.flatMap(s=>s.polylines.flatMap(l=>l.points.map(v=>v.y+s.strokeWidthMm/2)));
+ const height=Math.max(...all)+5;
+ bounds=[5,5,j.widthMm+10,height-5];
+ const tracks=p.parts.map(a=>a.paths.map(q=>'<polyline points="'+line(q)+'" fill="none" stroke="#1bb99e" stroke-width=".48"/>').join('')+
+ a.lanes.flatMap(l=>l.rejected).map(q=>dot(q.x,q.y,2.2,'fill="none" stroke="#ff782c" stroke-width=".6"')).join('')).join('');
+ const palette=$('#light').checked?['#005449','#be593a','#1a5d93','#853469','#4d4c84','#885413']:['#7debd5','#ffbf80','#a6c8ff','#f2a8d1','#c4b5fd','#ffe993'];
+ $('main').classList.toggle('light',$('#light').checked);
+ $('main').innerHTML=pairs.map((key,i)=>{
+   const t=d[key];
+   const dots=mode==='original'?'':t.points.map(([x,y,hole,size],k)=>{
+     const id=i?p.partIds[k]:null;
+     const color=mode==='parts'&&id?palette[Number(id.split('-')[1])%palette.length]:'currentColor';
+     return dot(x,y,(mode==='hole'?hole:p.diameters[size])/2,'fill="'+color+'"');
+   }).join('');
+   const label=i?(j.edge?'Etapp C · Solid används':'Etapp C'):'Dagens Solid';
+   return '<article><div class="cap"><b>'+label+'</b><strong>'+fmt(t.count)+' stenar</strong></div><svg aria-label="'+label+'" role="img">'+(mode==='original'||$('#overlay').checked?original:'')+dots+(mode==='map'?tracks:'')+'</svg><div class="cap"><span>Yttäckning '+fmt(100*t.layers[0].areaCoverage,2)+' %</span><span>Minsta brygga '+fmt(t.minGapMm)+' mm</span></div></article>';
+ }).join('');
+ document.querySelectorAll('article svg').forEach(bind);setZoom(zoom);
+ $('#note').textContent=captions[index];
+ $('#legend').textContent=mode==='map'?(p.parts.length?'Turkos visar uppmätta mittlinjer. Orange ringar visar avbrott där en placering valdes bort.':'Analysen av enskilda delar är avstängd för mix.'):(mode==='parts'?'Färgerna visar pilotens uppdelning i synliga delar.':'');
+ $('#score').innerHTML=p.parts.length?'<p>Delarna numreras efter var de först syns uppifrån. En öppning räknas här om den rymmer en fri cirkel med minst 1 mm radie i den enskilda delen. Andra delar kan ligga innanför en kontur.</p><table><thead><tr><th>Del</th><th>Metod</th><th>Stenar</th><th>Öppningar</th><th>Avbrott</th></tr></thead><tbody>'+p.parts.map((a,i)=>'<tr><td>'+(i+1)+'</td><td>'+method(a.method)+'</td><td>'+a.count+'</td><td>'+a.holes.filter(h=>h.radius>=1).length+'</td><td>'+a.lanes.reduce((v,l)=>v+l.rejected.length,0)+'</td></tr>').join('')+'</tbody></table>':'<p>Kontrollprovet använder samma motor i båda vyerna.</p>';
+}
+$('#zoom').oninput=e=>setZoom(e.target.value);$('#clear').onclick=()=>setZoom(1);
+for(const id of ['#mode','#light','#overlay'])$(id).onchange=render;
+render();
+</script></html>

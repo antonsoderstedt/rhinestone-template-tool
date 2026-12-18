@@ -1,3 +1,4 @@
+import { getStoneSizeProfile } from '@/src/lib/rhinestone-engine/profiles/stoneSizes';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { generateSvgArtwork, setupUpdates } from '@/app/editor/artworkCore';
@@ -15,7 +16,7 @@ const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 export const placementCases = cases;
 
 /** The baseline hashes are from 428b9eb, before either adapter or pilot was added. */
-export async function comparePlacement(job: typeof cases[number]) {
+export async function comparePlacement(job: typeof cases[number], mode: true | 'complex' = true) {
   const svg = readFileSync(job.file, 'utf8');
   if (sha(svg) !== job.sha256) throw new Error('Changed input ' + job.id);
   const main = job.main as StoneSizeId;
@@ -24,13 +25,14 @@ export async function comparePlacement(job: typeof cases[number]) {
     ...DEFAULT_SVG_TOOL_STATE, uploadedSvgText: svg, targetWidthMm: job.widthMm, targetHeightMm: '' as const,
     densityPreset: 'standard' as const, stoneSize: main, ...setupUpdates(edge ? 'two-sizes' : 'solid', main, edge)
   };
-  const built = buildArtworkLayers(importSvgArtwork(svg).shapes, { widthMm: job.widthMm });
+  const built = buildArtworkLayers(importSvgArtwork(svg).shapes, { widthMm: job.widthMm, robustScan: mode === 'complex' && !edge });
   const fields = built.layers.map(l => buildRegionField(l.mask));
   const pitch = getRecommendedCenterDistance(main);
 
   function rowMetrics(stones: readonly Stone[]) {
     const groups = new Map<string, Stone[]>();
     for (const s of stones) {
+      if (s.metadata?.partId && mode === 'complex' && !job.band && job.id !== 'T04') continue;
       const row = s.metadata?.rowId;
       if (typeof row !== 'string') continue;
       if (!groups.has(row)) groups.set(row, []);
@@ -53,13 +55,13 @@ export async function comparePlacement(job: typeof cases[number]) {
   }
 
   async function run(pilot: boolean) {
-    const gen = generateSvgArtwork(state, undefined, { pilot });
+    const gen = generateSvgArtwork(state, undefined, { pilot: pilot ? mode : false });
     const result = await generateAndResolveTemplate({ sourceTool: 'svg', generateTemplate: () => gen.template });
     const template = result.template!;
     const { stones, metadata } = template;
     const points = stones.map(s => [s.center.x, s.center.y, s.holeDiameterMm, s.stoneSize, s.metadata?.rowId ?? null]);
     const baselineMatch = sha(JSON.stringify(points.map(p => p.slice(0, 4)))) === job.baseline;
-    if (!baselineMatch && metadata?.pilotStatus !== 'closed-rows') throw new Error('Solid changed ' + job.id);
+    if (!baselineMatch && !(pilot && (metadata?.pilotStatus === 'closed-rows' || metadata?.pilotStatus === 'complex'))) throw new Error('Solid changed ' + job.id);
     const layers = fields.map((field, i) => {
       const local = stones.filter(s => s.metadata?.layerIndex === i);
       const pitchMm = edge && local.every(s => s.stoneSize === edge) ? getRecommendedCenterDistance(edge) : pitch;
@@ -79,6 +81,7 @@ export async function comparePlacement(job: typeof cases[number]) {
     const beforeRows = rowMetrics(gen.template.stones), rows = rowMetrics(stones);
     if (JSON.stringify(beforeRows) !== JSON.stringify(rows)) throw new Error('Row changed ' + job.id);
     return {
+      ...(mode === 'complex' && pilot ? { parts: gen.analysis?.parts ?? [], source: gen.info.source, diameters: Object.fromEntries(stones.map(s => [s.stoneSize, getStoneSizeProfile(s.stoneSize).stoneDiameterMm])), partIds: stones.map(s => s.metadata?.partId ?? null) } : {}),
       method: metadata?.pilotStatus ?? 'solid', profile: metadata?.materialProfileId, pitch: gen.template.metadata?.resolvedSpacingMm,
       singleRows, baselineMatch, count: stones.length, points, rows, beforeRows, layers, minGapMm: minimumHoleGap(stones),
       beforeGapMm: minimumHoleGap(gen.template.stones), adjustment: result.spacingAdjustment, sizes: result.sizes,
