@@ -942,3 +942,10 @@ These must hold across all phases:
 - [x] Check style persistence, read-only J, Solid and all three style switches in the editor. Verify linked zoom, in-place switching, overlay, three-style comparison and mobile width in the report.
 - [x] Verify 34 synthetic inputs and eight separate reconstructions, 12 blocked controls per style and 11 preselected physical trial packages per style.
 - [ ] Assess long curves, dense-to-open transitions, silhouette fidelity and visual preference on independent examples. Complete physical trials and browser performance checks before rollout.
+
+## Auto L development checks (ADR 0100)
+
+- [x] Verify deterministic mask-only detection, paired openings, tip recovery, locks, accent retention, required mixes and the 36 style-specific rejection checks.
+- [x] Preserve the archived K and Solid inputs and results. Keep 32 annotated test points outside the worker. Compare 40 synthetic inputs and eight separate local reconstructions. Report the Solid export stop.
+- [x] Switch between Solid and K in the editor. Verify linked landmark focus and matching K across all three styles, mobile report width, overlay and test point readouts.
+- [ ] Review the remaining rhythm losses, unfamiliar motifs and physical samples before considering any production change.

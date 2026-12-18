@@ -4,6 +4,7 @@ import { buildRegionField, sampleField } from './regionField';
 import { analyseParts, dist } from './partMap';
 import { accent, reconcile, type Region } from './sharedBoundary';
 import { matchMask, refineStructure } from './structure';
+import { findLandmarks, protectCharacter } from './character';
 import { designChoice, type Design } from './design';
 import { balance } from './balance';
 import { composeChoice } from './composition';
@@ -22,6 +23,7 @@ export interface SizeJob {
   balanceRows?: boolean;
   structure?: boolean;
   design?: Design;
+  character?: boolean;
   small: StoneSizeId;
   large: StoneSizeId;
   profile?: string;
@@ -272,6 +274,10 @@ function propose(job: SizeJob, extra: number) {
       if (transform) return { j, transform };
     }
   }) : [];
+  const targets = regions.map(({ part }) => job.character ? findLandmarks(part, small.pitchMm) : []);
+  const landmarks = targets.flatMap((marks, i) => marks.map(m => ({ ...m, part: regions[i]!.part.id, colour: regions[i]!.colour })))
+    .sort((a, b) => b.weight - a.weight).slice(0, 256);
+  const protectedChoices = new Map<Dot[], Composed>();
   const styled = new Map<Dot[], Composed>();
   function compose(state:State):State {
     const choices=state.choices.slice();
@@ -330,6 +336,17 @@ function propose(job: SizeJob, extra: number) {
         moved.some(p => other.dots.some(q => !fits(p, q, pair.gap + .00001))))) continue;
       choices[i] = next;
     }
+    if (job.character) for (const [i, choice] of choices.entries()) {
+      if (copies[i] || copies.some(c => c?.j === i) || choice.method === 'locked') continue;
+      let next = protectedChoices.get(choice.dots);
+      if (!next) {
+        next = protectCharacter(regions[i]!.part, pair, choice, targets[i]!);
+        protectedChoices.set(choice.dots, next);
+      }
+      if (next === choice || choices.some((other, j) => i !== j &&
+        next.dots.some(p => other.dots.some(q => !fits(p, q, pair.gap + .00001))))) continue;
+      choices[i] = next;
+    }
     const dots=choices.flatMap(c=>c.dots);
     return {...state,choices,dots};
   }
@@ -382,7 +399,7 @@ function propose(job: SizeJob, extra: number) {
     detail: build(most('detail'))
   };
   return {
-    auto, required, alternatives, parts, runs, warnings, conflicts: [...new Set(conflicts)],
+    auto, required, alternatives, parts, runs, landmarks, warnings, conflicts: [...new Set(conflicts)],
     reason: !auto ? 'no-valid-candidate' : !required ? 'no-valid-mix' : undefined
   };
 }

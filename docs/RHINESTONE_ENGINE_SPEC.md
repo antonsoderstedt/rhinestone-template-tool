@@ -1208,3 +1208,10 @@ physical aspect ratio and report the interpreted mask for review.
 - Refine unambiguous row continuations with bounded local movement. Reserve outlines, openings and terminal positions before testing a common staggered fill. Compare whole proposals and retain prior solutions when necessary.
 - Use nominal disk area as a style preference distinct from shape overlap. Keep requested size constraints, locks, colour separation, minimum hole gaps and final proof checks in force.
 - Preserve the style in new projects and retain support for frozen pre-K projects. Report all three styles, Solid and J against the same source. Keep private library results separate.
+
+## Auto L character (ADR 0100)
+
+- Enable character analysis after K only for current Auto requests. Keep K as a read-only comparison in the same design style. Leave Solid and earlier baselines unchanged.
+- Detect salient contour turns, small paired and individual openings, accents and sustained skeleton features in visible millimetre geometry. Expose candidate positions for linked inspection. Avoid assigning semantic object names.
+- Preserve locked regions, repeats, requested sizes, colour separation, openings and minimum spacing. Reject adverse local changes with component and whole-artwork checks. Retain all final export checks.
+- Keep annotated points out of placement. Report local distances, free space and row regularity separately from area overlap. Compare all three methods on common valid points.

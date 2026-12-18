@@ -18,10 +18,10 @@ async function decode(r: Recipe): Promise<SizeSource> {
     return { type: 'raster', widthMm, image: { widthPx: w, heightPx: h, rgba: input.getImageData(0, 0, w, h).data } };
   } finally { bitmap.close(); }
 }
-export type Result = { choices: Record<string, AutoProject>; warnings: string[]; reference: AutoProject; elapsed: number };
-export type Request = Recipe & { comparison?: 'F' | 'G' | 'H' | 'I' | 'J' };
+export type Result = { landmarks: Awaited<ReturnType<typeof compareSizes>>['landmarks']; choices: Record<string, AutoProject>; warnings: string[]; reference: AutoProject; elapsed: number };
+export type Request = Recipe & { comparison?: 'F' | 'G' | 'H' | 'I' | 'J' | 'K' };
 export async function compute({ comparison, design, ...sourceRecipe }: Request): Promise<Result> {
-  const recipe = comparison ? sourceRecipe : { ...sourceRecipe, design: design ?? 'balanced' };
+  const recipe: Recipe = comparison && comparison !== 'K' ? sourceRecipe : { ...sourceRecipe, design: design ?? 'balanced' };
   const guided = comparison !== 'F';
   const t = performance.now();
   checkRecipe(recipe);
@@ -29,9 +29,9 @@ export async function compute({ comparison, design, ...sourceRecipe }: Request):
   const source = await decode(recipe);
   const artwork = await sizeLayers(source, guided);
   const [small, large] = recipe.pair;
-  const structure = comparison === undefined || comparison === 'J';
+  const structure = comparison === undefined || comparison === 'J' || comparison === 'K';
   const result = await compareSizes({ guided, compose: guided && comparison !== 'G',
-    balanceRows: structure || comparison === 'I', structure, design: comparison ? undefined : design ?? 'balanced',
+    balanceRows: structure || comparison === 'I', structure, design: recipe.design, character: comparison === undefined,
     artwork, small, large, profile: recipe.profile });
   const holes = result.parts.flatMap(p => p.holes.filter(h => h.radius > 0).map(h => ({ ...h, part: p.id })));
   const choices: Record<string, AutoProject> = {};
@@ -45,5 +45,5 @@ export async function compute({ comparison, design, ...sourceRecipe }: Request):
   });
   const resolved = await generateAndResolveTemplate({ sourceTool: 'svg', generateTemplate: () => before.template });
   const reference = autoProject({ ...sourceRecipe, mode: 'auto' }, resolved.template?.stones ?? [], 'legacy');
-  return { choices, reference, warnings: result.warnings, elapsed: performance.now() - t };
+  return { choices, reference, landmarks: result.landmarks, warnings: result.warnings, elapsed: performance.now() - t };
 }

@@ -1,0 +1,238 @@
+{
+  "version": "L1",
+  "base": "155030d",
+  "previous": "9dc3511b5cadae8ee1384ee975c7bd0f8192baf4bcaf52185aeb56407799cd09",
+  "additional": [
+    {
+      "id": "L101",
+      "group": "Karaktärsdrag",
+      "name": "Kattmask",
+      "width": 112,
+      "physical": true,
+      "sha": "219f4fe0fa84ba74e2cbd8fc15148539bd9d6479d9debee09cac1b298fdbd98f"
+    },
+    {
+      "id": "L102",
+      "group": "Karaktärsdrag",
+      "name": "Svala",
+      "width": 144,
+      "physical": false,
+      "sha": "1c77b8499abdf4e2d26dc25d90908d36a7320438ffe7c7e88d819175d751bfcf"
+    },
+    {
+      "id": "L103",
+      "group": "Karaktärsdrag",
+      "name": "Monogram A",
+      "width": 96,
+      "physical": false,
+      "sha": "53f041a8369d3552c4a08376a115a83c34f48c37d341c9c4f16e636a31298241"
+    },
+    {
+      "id": "L104",
+      "group": "Karaktärsdrag",
+      "name": "Blixt",
+      "width": 78,
+      "physical": true,
+      "sha": "320c1ea3a1686d5ca1cbecd862c2246d0c17e2b884d7a1134618da31aac3d115"
+    },
+    {
+      "id": "L105",
+      "group": "Karaktärsdrag",
+      "name": "Nyckel",
+      "width": 138,
+      "physical": false,
+      "sha": "90efc467f1e712a37f976cdfd5d78fbb5923f6547294e2f2dfe8169e95dd28aa"
+    },
+    {
+      "id": "L106",
+      "group": "Karaktärsdrag",
+      "name": "Fjäril med ögonfläckar",
+      "width": 136,
+      "physical": false,
+      "sha": "d0a8018cef7bd16477b23ea7fcd000022c7ddf080ede98bbd9e763b6e4480d73"
+    }
+  ],
+  "checks": {
+    "L101": [
+      [
+        "Vänster öra",
+        0,
+        0
+      ],
+      [
+        "Höger öra",
+        112,
+        0
+      ],
+      [
+        "Haka",
+        56,
+        94
+      ],
+      [
+        "Vänster öga",
+        33,
+        46,
+        "clear"
+      ],
+      [
+        "Höger öga",
+        79,
+        46,
+        "clear"
+      ],
+      [
+        "Nos",
+        56,
+        66,
+        "clear"
+      ]
+    ],
+    "L102": [
+      [
+        "Vänster vinge",
+        0,
+        0
+      ],
+      [
+        "Höger vinge",
+        144,
+        15
+      ],
+      [
+        "Näbb",
+        105,
+        32
+      ],
+      [
+        "Vänster stjärtfjäder",
+        23,
+        111
+      ],
+      [
+        "Höger stjärtfjäder",
+        113,
+        110
+      ],
+      [
+        "Öga",
+        81,
+        32,
+        "clear"
+      ]
+    ],
+    "L103": [
+      [
+        "Vänster fot",
+        0,
+        98
+      ],
+      [
+        "Höger fot",
+        96,
+        98
+      ],
+      [
+        "Vänster topp",
+        37,
+        0
+      ],
+      [
+        "Höger topp",
+        59,
+        0
+      ],
+      [
+        "Öppning",
+        48,
+        45,
+        "clear"
+      ]
+    ],
+    "L104": [
+      [
+        "Övre spets",
+        78,
+        0
+      ],
+      [
+        "Nedre spets",
+        6,
+        122
+      ],
+      [
+        "Vänster knä",
+        0,
+        64
+      ],
+      [
+        "Höger knä",
+        73,
+        44
+      ]
+    ],
+    "L105": [
+      [
+        "Yttre tand",
+        138,
+        53
+      ],
+      [
+        "Inre tand",
+        102,
+        48
+      ],
+      [
+        "Skåra",
+        119,
+        45,
+        "clear"
+      ],
+      [
+        "Ring",
+        30,
+        30,
+        "clear"
+      ]
+    ],
+    "L106": [
+      [
+        "Övre vänster",
+        0,
+        0
+      ],
+      [
+        "Övre höger",
+        136,
+        0
+      ],
+      [
+        "Nedre vänster",
+        6,
+        96
+      ],
+      [
+        "Nedre höger",
+        130,
+        96
+      ],
+      [
+        "Bakkropp",
+        68,
+        90
+      ],
+      [
+        "Vänster fläck",
+        29,
+        26,
+        "clear"
+      ],
+      [
+        "Höger fläck",
+        107,
+        26,
+        "clear"
+      ]
+    ]
+  }
+}

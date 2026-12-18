@@ -20,6 +20,9 @@ article{padding:14px}.line{gap:7px}.line h2{font-size:25px}h1{font-size:clamp(32
 #styles [aria-pressed=true]{background:#145747;color:white}
 #styles{margin-bottom:10px}#styles .note{font-size:14px}#grid article h2{overflow-wrap:anywhere}
 #grid.triple article{border:1px solid #c9d4cd;padding:14px}
+#detailsL .row{margin-bottom:4px}#detailsL select{max-width:min(275px,80vw)}
+#detailsL label{max-width:100%}.readout{padding:7px 10px;background:#fff0d9;color:#7a3a12;border-radius:6px;margin-top:8px;font-weight:650}
+#detailsL [hidden]{display:none}
 </style>
 <header><b>✧ &nbsp; Stenstudion &nbsp; / &nbsp; G</b><nav><button id="nav1" class="on" onclick="show(false)">Jämför</button><button id="nav2" onclick="show(true)">Resultat</button></nav></header>
 <main>
@@ -27,6 +30,11 @@ article{padding:14px}.line{gap:7px}.line h2{font-size:25px}h1{font-size:clamp(32
 <div class="line"><div class="row"><select id="group" aria-label="Urval" onchange="pickGroup()"></select><select id="motif" aria-label="Motiv" onchange="choose(+this.value)"></select></div>
 <div class="row"><span id="position"></span><button aria-label="Föregående" onclick="step(-1)">←</button><button class="primary" onclick="step(1)">Nästa →</button></div></div>
 <section><div id="box"></div><div id="source"></div></section>
+<div id="detailsL" hidden><div class="row">
+<label>Testpunkt <select id="checkPoint" onchange="focusL('checkPoint')"></select></label>
+<label>Motorns val <select id="markPoint" onchange="focusL('markPoint')"></select></label>
+<label><input id="displayMarks" type="checkbox" onchange="draw()"> Visa alla karaktärsdrag</label></div>
+<div class="note" id="hintL"></div></div>
 <div id="styles" hidden></div>
 <div class="line"><div class="row"><button id="reset" onclick="resetZoom()">Hela motivet</button><label><input id="mono" type="checkbox" onchange="draw()"> Ljust på mörkt</label><label><input id="sizes" type="checkbox" onchange="draw()"> Visa storlekar</label><label id="extra" hidden><input id="overlay" type="checkbox" onchange="draw()"> <span id="overtext">Visa G som rosa ringar på H</span></label><button id="swap" hidden onclick="togglePrior()"></button></div><div id="key" class="note"></div></div>
 <div class="board" id="grid"></div><article hidden id="review"></article>
@@ -42,10 +50,10 @@ article{padding:14px}.line{gap:7px}.line h2{font-size:25px}h1{font-size:clamp(32
 <dialog id="zoom" onclick="this.close()"></dialog>
 <script>
 const rows=/*ROWS*/;
-const $=id=>document.getElementById(id),isK=!!rows[0].balanced,isJ=!!rows[0].j,isH=!!rows[0].h||isJ,isI=isK||!!rows[0].i;
-const keys=isK?['solid','j','balanced']:isJ?['solid','i','j']:isI?['solid','h','i']:isH?['solid','g','h']:['solid','f','g'],labels=isK?['Dagens Solid','Etapp J','K · Balanserad']:isJ?['Dagens Solid','Etapp I','Etapp J']:isI?['Dagens Solid','Etapp H','Etapp I']:isH?['Dagens Solid','Etapp G','Etapp H']:['Dagens Solid','Etapp F','Etapp G'];
+const $=id=>document.getElementById(id),isL=!!rows[0].l,isK=!!rows[0].balanced,isJ=isL||!!rows[0].j,isH=!!rows[0].h||isJ,isI=isL||isK||!!rows[0].i;
+const keys=isL?['solid','k','l']:isK?['solid','j','balanced']:isJ?['solid','i','j']:isI?['solid','h','i']:isH?['solid','g','h']:['solid','f','g'],labels=isL?['Dagens Solid','K · Balanserad','L · Balanserad']:isK?['Dagens Solid','Etapp J','K · Balanserad']:isJ?['Dagens Solid','Etapp I','Etapp J']:isI?['Dagens Solid','Etapp H','Etapp I']:isH?['Dagens Solid','Etapp G','Etapp H']:['Dagens Solid','Etapp F','Etapp G'];
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
-const limit=isK?34:isJ?28:isI?20:60,base=rows.slice(0,limit),refs=rows.slice(limit),categories=[...new Set(base.map(r=>r.group))];
+const limit=isL?40:isK?34:isJ?28:isI?20:60,base=rows.slice(0,limit),refs=rows.slice(limit),categories=[...new Set(base.map(r=>r.group))];
 const num=(n,d=1)=>n==null?'–':n.toFixed(d).replace('.',',');
 if(isH){
  document.querySelector('header b').textContent='✧  Stenstudion  /  H';
@@ -61,6 +69,37 @@ if(isI){
 if(isJ){
  document.querySelector('header b').textContent='✧  Stenstudion  /  J';
  $('overtext').textContent='Visa I som rosa ringar på J';
+}
+const kindNames={tip:'Spets',notch:'Inskärning',junction:'Förgrening',end:'Linjeslut',opening:'Öppning',pair:'Par av öppningar',accent:'Accent'};
+if(isL){
+ document.querySelector('header b').textContent='✧  Stenstudion  /  L';
+ document.title='Stenstudion · Karaktärsdrag i L, K och Solid';
+ $('overtext').textContent='Visa K som rosa ringar på L';
+ $('detailsL').hidden=false;
+}
+function prepareL(r){
+ $('checkPoint').innerHTML=option('Välj en testpunkt',-1)+r.checks.map((m,i)=>option(m.name+(m.clear?' · fri yta':''),i)).join('');
+ $('checkPoint').parentElement.hidden=!r.checks.length;
+ $('markPoint').innerHTML=option('Välj ett karaktärsdrag',-1)+r.landmarks.map((m,i)=>option(kindNames[m.kind]+' · '+num(m.x)+', '+num(m.y)+' mm',i)).join('');
+ $('markPoint').disabled=!r.landmarks.length;
+ $('displayMarks').disabled=!r.landmarks.length;
+}
+function focusL(key){
+ const r=list[pos],value=+$(key).value;
+ if(value<0)return resetZoom();
+ const test=key==='checkPoint',p=(test?r.checks:r.landmarks)[value];
+ $(test?'markPoint':'checkPoint').value=-1;
+ focusPoint=[p.x,p.y,true,test?p:null];
+ draw();
+}
+function infoL(r){
+ const pt=focusPoint?.[3];
+ $('hintL').textContent=pt?(pt.clear?'Fri radie från testpunkten till närmaste stenkant. Kontrollera öppningens form med ögat.':'Avstånd från testpunkten till närmaste synliga sten. Lägre är närmare.'):(r.checks.length?'Testpunkterna valdes före körningen. Motorn ser bara motivet. ':'')+
+ (r.landmarks.length?'Orange ringar visar de drag L hittade. Alla leder inte till en ändring.':'Inga tydliga karaktärsdrag hittades.')+(JSON.stringify(r.k.pts)===JSON.stringify(r.l.pts)?' Samma placering i K och L.':'');
+}
+function detailValue(k){
+ const test=focusPoint?.[3];
+ return test?'<div class="readout">'+esc(test.name)+' · '+num(test[k],2)+' mm '+(test.clear?'fri radie':'till sten')+'</div>':'';
 }
 const styleNames={elegant:'Elegant',balanced:'Balanserad',coverage:'Maximal täckning'};
 const styles=Object.keys(styleNames);
@@ -89,7 +128,13 @@ function styleBar(r){
 const delta=(r,k)=>r[keys[2]].score-r[k].score;
 const both=(rs,k)=>rs.filter(r=>r[keys[2]].files&&r[k].files);
 const dev=base.filter(r=>r.split==='Utveckling'),hold=base.filter(r=>r.split==='Slutprov');
-const selections=[['Alla '+limit+' motiv',base],...(isK?[
+const selections=[['Alla '+limit+' motiv',base],...(isL?[
+ ['Sex nya motiv',base.slice(34)],['Tidigare 34 motiv',base.slice(0,34)],
+ ['Ändrad placering',base.filter(r=>JSON.stringify(r.k.pts)!==JSON.stringify(r.l.pts))],
+ ['Samma placering som K',base.filter(r=>JSON.stringify(r.k.pts)===JSON.stringify(r.l.pts))],
+ ['Granska rytmen',base.filter(r=>r.l.beat-r.k.beat<=-1)],
+ ['Exportstopp',base.filter(r=>keys.some(k=>!r[k].files))]
+ ]:isK?[
  ['Sex nya motiv',base.slice(28)],['Alla 28 från J',base.slice(0,28)],
  ['Ny fyllning i minst en stil',base.filter(r=>styles.some(k=>r[k].layouts.includes('grid')))],
  ['Jämnare steg i Balanserad',base.filter(r=>r.balanced.beat-r.j.beat>=1).sort((a,b)=>(b.balanced.beat-b.j.beat)-(a.balanced.beat-a.j.beat))],
@@ -125,6 +170,7 @@ function choose(n){
  $('motif').value=pos;$('position').textContent=(pos+1)+' / '+list.length;
  $('box').innerHTML='<small>'+(isI?esc(r.split)+' · ':'')+esc(r.group)+' · '+r.width+' mm</small><h1>'+esc(r.name)+'</h1>'+(r.ref?'Samma rekonstruerade silhuett till alla tre motorer. Referensens stenar visas separat.':'Samma original och bredd. Formöverlapp mäter täckning och avvikelser vid kanten, utan att bedöma hur handplacerat resultatet ser ut.');
  $('source').innerHTML='<label><small>'+(r.ref?'Rekonstruktion':'Original')+'</small><button class="view ref" onclick="large(this)"><img alt="Indata" src="'+r.original+'"></button></label>'+(r.ref?'<label><small>Din stenmall · '+r.ref.length+' st</small><button class="view ref" onclick="large(this)">'+svg(r.ref.map(([x,y])=>[x,y,3,'#19394c']),r.box,true)+'</button></label>':'');
+ if(isL)prepareL(r);
  if(isJ){
   const warnings=isK&&together?[...new Set(styles.flatMap(k=>r[k].reviews))]:r[keys[2]].reviews;
   const messages=warnings.map(w=>w.replace('Check fine details after raster sampling before cutting.','Granska små detaljer efter bildtolkningen.').replace('Sub-stone detail at','Utelämnad detalj vid').replace('needs review.','behöver granskas.'));
@@ -136,7 +182,7 @@ function choose(n){
  }
  resetZoom();
 }
-function resetZoom(){focusPoint=null;draw()}
+function resetZoom(){focusPoint=null;if(isL){$('checkPoint').value=-1;$('markPoint').value=-1}draw()}
 function step(n){choose(pos+n)}
 function large(el){$('zoom').innerHTML='<button>Stäng ×</button>'+el.innerHTML;$('zoom').showModal()}
 function focusAt(e){
@@ -155,6 +201,7 @@ function draw(){
  const r=list[pos],side=Math.max(14,Math.max(r.box[2],r.box[3])/(isH?5:3.7));
  const box=focusPoint?[focusPoint[0]-side/2,focusPoint[1]-side/2,side,side]:r.box;
  $('reset').disabled=!focusPoint;
+ if(isL)infoL(r);
  if(isK)styleBar(r);
  if(isI){
   $('swap').textContent=prior?'Visa '+(isK?'K':keys[2].toUpperCase())+' igen':'Visa '+keys[1].toUpperCase()+' i högra rutan';
@@ -173,11 +220,15 @@ function draw(){
   const rings=r[keys[1]].pts.map(([x,y,d])=>'<circle cx="'+x+'" cy="'+y+'" r="'+d/2+'" fill="none" stroke="#f04189" stroke-width=".16"/>').join('');
   image=image.replace('</svg>',rings+'</svg>');
  }
+ if(isL&&$('displayMarks').checked&&v.files){
+  const marks=r.landmarks.map(m=>'<circle cx="'+m.x+'" cy="'+m.y+'" r="2.55" fill="none" stroke="#dc7209" stroke-width=".34"/>').join('');
+  image=image.replace('</svg>',marks+'</svg>');
+ }
  if(isJ&&focusPoint?.[2]&&v.files){
   image=image.replace('</svg>','<circle cx="'+focusPoint[0]+'" cy="'+focusPoint[1]+'" r="2.7" fill="none" stroke="#f04189" stroke-width=".25"/></svg>');
  }
  const spacing=isH?'<div class="note">'+v.close+' st med mindre än 1,2 mm luft</div>':'';
- return '<article><div class="line"><h2>'+title+'</h2>'+(v.files?'<span class="tag">'+v.count+' st</span><button title="Förstora '+title+'" onclick="large(this.closest(\'article\').querySelector(\'.view\'))">⤢</button>':'<b class="bad">Stopp</b>')+'</div><button class="view" aria-label="Granska '+title+'" onclick="focusAt(event)">'+image+'</button>'+(v.files?'<div class="line"><b>'+num(v.score)+' % formöverlapp</b><span>'+v.files+' SVG</span></div><div>'+v.small+' SS6 &nbsp; · &nbsp; '+v.large+' SS10</div>'+spacing+(isK?'<div class="note">'+num(v.area,0)+' mm² stenyta · '+num(v.beat)+' % jämna steg</div>':'')+(r.ref?'<p>Avstånd till stenmall · '+num(v.err,2)+' mm</p>':''):'<p class="bad">'+(isI?'Ingen godkänd placering för alla delar.':!r.solid.files&&(isH||!r.f.files)?'Fylld text gav tomma ytor vid import.':v.error.includes('Final spacing')?'Slutkontrollen skulle ändra en låst rad.':'Inget giltigt förslag för alla delar.')+'</p>')+'</article>';
+ return '<article><div class="line"><h2>'+title+'</h2>'+(v.files?'<span class="tag">'+v.count+' st</span><button title="Förstora '+title+'" onclick="large(this.closest(\'article\').querySelector(\'.view\'))">⤢</button>':'<b class="bad">Stopp</b>')+'</div><button class="view" aria-label="Granska '+title+'" onclick="focusAt(event)">'+image+'</button>'+(v.files?'<div class="line"><b>'+num(v.score)+' % formöverlapp</b><span>'+v.files+' SVG</span></div><div>'+v.small+' SS6 &nbsp; · &nbsp; '+v.large+' SS10</div>'+spacing+(isL?detailValue(k)+'<div class="note">'+num(v.beat)+' % jämna steg</div>':'')+(isK?'<div class="note">'+num(v.area,0)+' mm² stenyta · '+num(v.beat)+' % jämna steg</div>':'')+(r.ref?'<p>Avstånd till stenmall · '+num(v.err,2)+' mm</p>':''):'<p class="bad">'+(isL?esc(v.error||'Ingen godkänd placering.'):isI?'Ingen godkänd placering för alla delar.':!r.solid.files&&(isH||!r.f.files)?'Fylld text gav tomma ytor vid import.':v.error.includes('Final spacing')?'Slutkontrollen skulle ändra en låst rad.':'Inget giltigt förslag för alla delar.')+'</p>')+'</article>';
  }).join('');
 }
 function show(on){$('work').hidden=on;$('results').hidden=!on;$('nav1').className=on?'':'on';$('nav2').className=on?'on':'';scrollTo(0,0)}
@@ -276,7 +327,30 @@ function summaryK(){
  tableOf(base,'Alla 34 motiv')+tableOf(base.slice(28),'De sex nya motiven')+
  '<h2>Granska '+names[selected]+'</h2><article><p>Lägre formöverlapp än J &nbsp; '+examples(base,'j')+'</p><p>Lägre än Solid &nbsp; '+examples(base,'solid')+'</p><p>Störst ökning av jämna steg mot J</p><div class="row">'+both(base,'j').sort((a,b)=>(b[selected].beat-b.j.beat)-(a[selected].beat-a.j.beat)).slice(0,4).map(link).join('')+'</div><p>Identiska placeringar för Balanserad och Maximal täckning på '+base.filter(r=>JSON.stringify(r.balanced.pts)===JSON.stringify(r.coverage.pts)).length+' av 34 motiv. Stilarna delar kontroller för bland annat avstånd och öppningar.</p></article>'+library;
 }
+function summaryL(){
+ const checks=base.flatMap(r=>r.checks),tips=checks.filter(t=>!t.clear),holes=checks.filter(t=>t.clear);
+ const common=tips.filter(t=>keys.every(k=>t[k]!=null));
+ const cards=keys.map((k,i)=>'<article><small>'+labels[i]+'</small><span class="stat">'+num(med(common.map(t=>t[k])),2)+' mm</span>Median för '+common.length+' gemensamma hörn och spetsar<br>'+base.filter(r=>r[k].files).length+' av '+limit+' godkända provexporter</article>').join('');
+ const header=['Jämförelse','Par','L högre','Jämnt','L lägre','Form Δ','Jämna steg Δ'];
+ const pairs=set=>['k','solid'].map(k=>{
+  const ds=both(set,k).map(r=>delta(r,k));
+  return ['L mot '+(k==='k'?'K':'Solid'),ds.length,ds.filter(d=>d>=1).length,ds.filter(d=>Math.abs(d)<1).length,ds.filter(d=>d<=-1).length,num(med(ds),2)+' pp',num(med(both(set,k).map(r=>r.l.beat-r[k].beat)),2)+' pp'];
+ });
+ const tests=base.filter(r=>r.checks.length).flatMap(r=>r.checks.map((t,i)=>['<button onclick="go('+rows.indexOf(r)+');document.getElementById(&quot;checkPoint&quot;).value='+i+';focusL(&quot;checkPoint&quot;)">'+r.id+' · '+esc(t.name)+'</button>',t.clear?'Fri radie':'Till sten',...keys.map(k=>num(t[k],2))]));
+ const library=refs.length?'<h2>Dina åtta stenmallar</h2><article><p>Motorerna fick silhuetter återskapade från dina mallar. Vi mäter medelavståndet till närmaste stencentrum i båda riktningarna. Lägre är närmare originalmallen.</p>'+table(header,pairs(refs))+table(['Stenmall','Solid mm','K mm','L mm'],[...refs.map(r=>[link(r),...keys.map(k=>num(r[k].err,3))]),['Median',...keys.map(k=>num(med(refs.map(r=>r[k].err).filter(n=>n!=null)),3))]])+'</article>':'';
+ const same=base.filter(r=>JSON.stringify(r.k.pts)===JSON.stringify(r.l.pts)).length;
+ const rhythmLoss=both(base,'k').filter(r=>r.l.beat-r.k.beat<=-1).sort((a,b)=>(a.l.beat-a.k.beat)-(b.l.beat-b.k.beat));
+ const stopped=base.filter(r=>keys.some(k=>!r[k].files));
+ $('results').innerHTML='<small>Etapp L · Balanserad · Fritt val</small><h1>Finns karaktärsdragen kvar?</h1><p>Sex nya motiv med 32 testpunkter som vi valde före körningen. Motorn såg bara bilden. 34 äldre motiv och åtta rekonstruerade mallar visar vad som händer på andra former.</p><div class="grid trio">'+cards+'</div>'+
+ '<h2>Spetsar och fria ytor</h2><article><p>L kom minst 0,10 mm närmare än K på '+tips.filter(t=>t.k-t.l>=.1).length+' av '+tips.length+' spetsar och hörn. På '+tips.filter(t=>t.l-t.k>=.1).length+' ökade avståndet med lika mycket eller mer. '+holes.filter(t=>t.l>0).length+' av '+holes.length+' punkter i öppningar förblev fria i L. Det säger inget om hela öppningens form.</p><p>Klicka på en testpunkt för att förstora den. Vi mäter till närmaste synliga stenkant i mm. Noll innebär att stenen täcker punkten. Streck betyder att provexporten stoppades.</p>'+table(['Testpunkt','Mått','Solid','K','L'],tests)+'</article>'+
+ '<h2>Form och rytm på alla 40 motiv</h2><article>'+table(header,pairs(base))+'<p>Vi jämför godkända par. Högre och lägre gäller formöverlapp. Skillnader under en procentenhet räknas som jämna. Δ visar medianen av skillnaderna i procentenheter. K och L gav samma stenlista på '+same+' motiv.</p>'+
+ '<p>Formöverlapp är gemensam yta delad med förenad yta per färg med 0,75 mm utökad stenradie. Jämna steg är andelen stenar med två motsatta grannar i samma färg och storlek, minst 160° vinkel, högst 8 % steglängdsskillnad och högst 1,4 gånger rekommenderat centrumavstånd. Även regelbundna rutnät får höga värden.</p>'+
+ '<h3>Minst en procentenhet färre jämna steg jämfört med K</h3><div class="row">'+(rhythmLoss.map(r=>link(r)+' '+num(r.l.beat-r.k.beat)+' pp').join(' ')||'Inga')+'</div>'+
+ (stopped.length?'<h3>Stopp vid export</h3>'+stopped.map(r=>link(r)+' '+keys.filter(k=>!r[k].files).map(k=>esc(k.toUpperCase()+' · '+r[k].error)).join(' ')).join(' '):'')+'</article>'+library+
+ '<p>Utvecklingsprov. L använder geometri i synliga färgytor för att hitta tydliga hörn, urtag, par av öppningar och linjemöten. Den kan missa drag som är viktiga för motivets betydelse. Bedöm helheten visuellt och provskär innan produktion.</p>';
+}
 function summary(){
+ if(isL)return summaryL();
  if(isK)return summaryK();
  if(isJ)return summaryJ();
  if(isI)return summaryI();
@@ -297,5 +371,5 @@ function summary(){
  '<details><summary>Alla grupper och alla stopp</summary>'+table(['Grupp','Solid ✓','F ✓','G ✓','G mot Solid, Δ','G mot F, Δ'],categories.map(g=>{const rs=base.filter(r=>r.group===g);return [g,...keys.map(k=>rs.filter(r=>r[k].files).length),...rowsFor(rs).map(a=>a[5])]}))+'<p>Fyllda men öppna bokstavskonturer gav tomma ytor i båda tidigare motorerna. Fem andra jobb stoppades i F vid kontroll av avstånd eller möten mellan färger.</p><div class="row">'+base.filter(r=>!r.f.files||!r.g.files||!r.solid.files).map(link).join('')+'</div></details>'+
  '<details><summary>Vad säger siffrorna om hantverket?</summary><p>Vi jämför den tolkade ytan per färg med de synliga stenarna utökade med 0,75 mm i radie. Vi delar gemensam yta med den sammanlagda ytan. Ett större värde betyder bättre överlapp. Förändrad täthet och storlek påverkar siffran. En jämn rad och en ojämn rad kan därför få samma värde.</p><p>Digital kontroll omfattar sparad stenlista, återläsning, håldiameter, hålavstånd, lager och verifiering av provexport. Bedöm rytm, detaljer och helhetsintryck visuellt. Skärning, borstning och lyft återstår.</p></details>'+ref;
 }
-pickGroup(isK?29:isJ?18:isI?3:isH?22:39);summary();
+pickGroup(isL?34:isK?29:isJ?18:isI?3:isH?22:39);summary();
 </script></html>
