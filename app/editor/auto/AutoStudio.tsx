@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { studioClient } from './client';
-import type { Result } from './compute';
+import type { Result, UploadSettings } from './compute';
 import { assertValid, partOf, colourOf, protect, openProject, localChoice, change, type Lock, type Recipe, type AutoProject } from '@/src/lib/rhinestone-engine/project/autoProject';
 import { spec } from '@/src/lib/rhinestone-engine/artwork/sizeQuality';
 import { proof, manifest } from '@/src/lib/rhinestone-engine/exportQa/autoProof';
@@ -62,7 +62,7 @@ function decodeFile(file: File) {
     const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(Error('Kunde inte läsa bilden.')); reader.readAsDataURL(file);
   });
 }
-type Props = { initialPolicy?: Recipe['mode']; initialDesign?: Recipe['design']; initialPair?: string; examples: Example[]; start: () => Worker; close?: () => void };
+type Props = { settings?: UploadSettings; autoRows?: Recipe['autoRows']; initialPolicy?: Recipe['mode']; initialDesign?: Recipe['design']; initialPair?: string; examples: Example[]; start: () => Worker; close?: () => void };
 const mm = (x: number) => x.toLocaleString('sv-SE', { maximumFractionDigits: 2 });
 const errorText = (e: unknown) => e instanceof Error ? e.message : 'Kontrollera underlaget.';
 function Panel({ p, title, box, pick, selected, mode, focus, spaces }: { spaces?: Result['spaces']; p: AutoProject; title: string; box: string; pick?: (s: Stone) => void; selected?: string; mode: string; focus?: Point }) {
@@ -88,7 +88,7 @@ function Panel({ p, title, box, pick, selected, mode, focus, spaces }: { spaces?
     <div className="ae-count">{mode === 'scene' ? (spaces ? <><span><i style={{ background: '#fff1c1' }} />Huvudlinje</span><span><i style={{ background: '#ff906b' }} />Sekundär linje</span><span><i style={{ background: '#60bcae' }} />Fyllning</span><span>Streckat · utvalda tomrum</span></> : 'Referens utan rollindelning') : [...groups.entries()].sort().map(([k, n]) => <span key={k}><i style={{ background: mode === 'colour' ? k.split(' ')[1] : mode === 'mono' ? 'white' : k.startsWith(p.recipe.pair[0]) ? '#94deca' : '#ffae84' }} />{n} {k}</span>)}</div>
   </section>;
 }
-export default function AutoStudio({ examples, start, close, initialDesign = 'balanced', initialPair = 'SS6+SS10', initialPolicy = 'auto' }: Props) {
+export default function AutoStudio({ settings, autoRows, examples, start, close, initialDesign = 'balanced', initialPair = 'SS6+SS10', initialPolicy = 'auto' }: Props) {
   const [client] = useState(() => studioClient(start));
   const [session, setSession] = useState<Session>(), [past, setPast] = useState<Session[]>([]);
   const [busy, setBusy] = useState(false), [message, setMessage] = useState(''), [mode, setMode] = useState('size');
@@ -159,7 +159,9 @@ export default function AutoStudio({ examples, start, close, initialDesign = 'ba
       if (locked) throw Error('Lås upp innan du ändrar hela motivet.');
       if (file) item = { name: file.name, width: newWidth, source: await decodeFile(file) };
       if (rev !== revision.current) return;
-      const r = await client.run({ ...item, design, width: newWidth, pair: newPair.split('+') as [StoneSizeId, StoneSizeId], mode: 'auto', profile: 'magic-flock-cricut-maker' });
+      const sameSource = item.source === examples[0]?.source;
+      const r = await client.run({ ...item, autoRows: sameSource ? autoRows : 'curves', settings: sameSource ? settings : undefined,
+        design, width: newWidth, pair: newPair.split('+') as [StoneSizeId, StoneSizeId], mode: newMode, profile: 'magic-flock-cricut-maker' });
       if (rev !== revision.current) return;
       const best = selectOptions(r, newMode)[0];
       if (!best) throw Error('Ingen giltig placering för det valet. Prova Fritt val. Tidigare förslag behålls.');

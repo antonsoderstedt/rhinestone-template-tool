@@ -120,6 +120,7 @@ export interface PolylineLogoProjectState {
 }
 
 export const artworkPlacements = ['classic','balanced','elegant','coverage'] as const;
+export const autoRows = ['curves', 'area'] as const;
 export const autoSingles = ['SS6','SS8','SS10','SS12','SS16','SS20'] as const;
 export const autoPolicies = ['auto','both',...autoSingles] as const;
 export const autoPairs = [
@@ -129,6 +130,7 @@ export const autoPairs = [
 ] as const;
 export interface SvgUploadProjectState {
   artworkPlacement?: typeof artworkPlacements[number];
+  autoRows?: typeof autoRows[number];
   autoPolicy?: typeof autoPolicies[number];
   autoPair?: typeof autoPairs[number];
   generatorId: 'svg-upload';
@@ -333,6 +335,7 @@ const TEXT_SOURCE_ENUMS: Record<string, readonly string[]> = {
 const SVG_SOURCE_ENUMS: Record<string, readonly string[]> = {
   stoneSize: STONE_SIZE_IDS,
   artworkPlacement: artworkPlacements,
+  autoRows,
   autoPolicy: autoPolicies,
   autoPair: autoPairs,
   renderMode: ['vector-layout', 'artwork-dots'],
@@ -752,6 +755,7 @@ function validateSvgUpload(s: UnknownRecord): SvgUploadProjectState {
   return {
     generatorId: 'svg-upload',
     artworkPlacement: s.artworkPlacement === undefined ? undefined : requireEnum<typeof artworkPlacements[number]>(s, 'artworkPlacement', ctx, new Set(artworkPlacements)),
+    autoRows: s.autoRows === undefined ? undefined : requireEnum<typeof autoRows[number]>(s, 'autoRows', ctx, new Set(autoRows)),
     autoPolicy: s.autoPolicy === undefined ? undefined : requireEnum<typeof autoPolicies[number]>(s, 'autoPolicy', ctx, new Set(autoPolicies)),
     autoPair: s.autoPair === undefined ? undefined : requireEnum<typeof autoPairs[number]>(s, 'autoPair', ctx, new Set(autoPairs)),
     uploadedSvgText: svgText as string | null,

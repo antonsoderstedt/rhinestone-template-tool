@@ -1,4 +1,8 @@
 {
+  "Stone rows": "Stenrader",
+  "Follow lines like gallery shapes": "Följ linjer som i galleriet",
+  "Fill areas": "Fyll ytor",
+  "No continuous rows fit. Increase the width, use smaller stones or choose Fill areas.": "Det går inte att skapa sammanhängande rader. Öka bredden, välj mindre stenar eller välj Fyll ytor.",
   "Size selection": "Storleksval",
   "One size": "En storlek",
   "Free choice": "Fritt val",

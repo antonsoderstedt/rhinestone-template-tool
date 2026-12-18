@@ -141,7 +141,7 @@ function perpendicularDistance(p: PolylinePoint, a: PolylinePoint, b: PolylinePo
 }
 
 /** Ramer-Douglas-Peucker on an open run of points (keeps both ends). */
-function simplifyRun(points: PolylinePoint[], tolerance: number): PolylinePoint[] {
+export function simplifyRun(points: PolylinePoint[], tolerance: number): PolylinePoint[] {
   if (points.length <= 2) return points;
   const keep = new Uint8Array(points.length);
   keep[0] = 1;

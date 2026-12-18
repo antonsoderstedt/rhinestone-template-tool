@@ -5,7 +5,7 @@ import type { SvgToolState } from '../EditorState';
 import { generateSvgArtwork, type ArtworkGeneration } from '../artworkCore';
 import { sizeLayers } from '../sizeComparison';
 import { autoInventory } from './inventory';
-import { planArtwork } from './compute';
+import { planArtwork, rasterOptions } from './compute';
 
 export async function generateArtwork(tool: SvgToolState, image?: RasterImage): Promise<ArtworkGeneration> {
   const design = tool.artworkPlacement;
@@ -17,10 +17,9 @@ export async function generateArtwork(tool: SvgToolState, image?: RasterImage): 
   if (!source) throw new Error('Missing artwork.');
   const name = (image ? tool.imageFileName : tool.svgFileName) || 'Artwork';
   const { pair, mode } = autoInventory(tool);
-  const recipe: Recipe = { name, source, pair, width, design, mode, profile: 'magic-flock-cricut-maker' };
+  const recipe: Recipe = { name, source, autoRows: tool.autoRows, pair, width, design, mode, profile: 'magic-flock-cricut-maker' };
   const artwork = await sizeLayers(image ? {
-    type: 'raster', image, widthMm: width, heightMm: tool.preserveAspectRatio ? undefined : height,
-    colours: tool.imageColorCount, threshold: tool.imageThreshold, invert: tool.imageInvert, detail: tool.imageDetail
+    type: 'raster', image, widthMm: width, ...rasterOptions(tool)
   } : { type: 'svg', svg: source, widthMm: width }, true);
   for (const layer of artwork.layers) {
     const role = tool.layerRoles?.[layer.colour];
@@ -28,6 +27,7 @@ export async function generateArtwork(tool: SvgToolState, image?: RasterImage): 
   }
   const plan = await planArtwork(artwork, recipe);
   const choice = mode === 'auto' ? plan.auto : mode === 'both' ? plan.required : plan.alternatives[mode];
+  if (!choice && tool.autoRows === 'curves' && !plan.auto) throw Error('CURVES_UNAVAILABLE');
   if (!choice && mode !== 'auto') throw Error('SIZE_UNAVAILABLE');
   if (!choice) throw new Error(plan.warnings.find(w => w.startsWith('Ett helt färglager')) ??
     'Auto could not place the stones.');
@@ -49,7 +49,7 @@ export async function generateArtwork(tool: SvgToolState, image?: RasterImage): 
   return {
     template: {
       ...selected, name, id: image ? 'image-preview' : 'svg-preview',
-      metadata: { ...metadata, artworkPlacement: design, autoPolicy: tool.autoPolicy ?? 'auto', layerCount: artwork.layers.length }
+      metadata: { ...metadata, artworkPlacement: design, autoRows: tool.autoRows ?? 'area', autoPolicy: tool.autoPolicy ?? 'auto', layerCount: artwork.layers.length }
     },
     info: {
       source: artwork.placedShapes ?? [], warnings: [...new Set(plan.warnings)], feasibility: null,
