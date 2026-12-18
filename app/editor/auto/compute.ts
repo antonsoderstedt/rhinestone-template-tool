@@ -1,3 +1,5 @@
+import { artworkShapes } from '../../lib/artworkShapes';
+import { motifPlan } from '@/src/lib/rhinestone-engine/artwork/motifPlan';
 import { sizeLayers, compareSizes, type SizeSource } from '../sizeComparison';
 import { generateAndResolveTemplate } from '../generateAndResolveTemplate';
 import { createArtworkTemplate } from '@/src/lib/rhinestone-engine/artwork/artworkTemplate';
@@ -22,6 +24,7 @@ export type Result = { ranking?: Awaited<ReturnType<typeof compareSizes>>['ranki
 export type Request = Recipe & { comparison?: 'F' | 'G' | 'H' | 'I' | 'J' | 'K' | 'L' | 'M' | 'N' };
 // The normal editor and the comparison studio must use the same release settings.
 export function planArtwork(artwork: Awaited<ReturnType<typeof sizeLayers>>, recipe: Recipe, comparison?: Request['comparison']) {
+  if (!comparison && artworkShapes.some(s => s.svg === recipe.source)) return motifPlan(artwork,recipe);
   const [small, large] = recipe.pair;
   const guided = comparison !== 'F';
   const structure = !comparison || ['J', 'K', 'L', 'M', 'N'].includes(comparison);

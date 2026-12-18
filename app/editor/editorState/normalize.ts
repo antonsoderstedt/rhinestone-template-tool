@@ -71,7 +71,8 @@ export function normalizeSvgToolUpdate(current: SvgToolState, updates: Partial<S
     const fresh = updates.renderMode === undefined && updates.coverageMode === undefined;
     next.artworkPlacement = updates.artworkPlacement ??
       (fresh && autoEnabled(process.env.NEXT_PUBLIC_RHINESTONE_AUTO) ? 'balanced' : 'classic');
-    next.autoPair = updates.autoPair ?? 'SS6+SS10';
+    next.autoPair = updates.autoPair ?? (fresh ? current.autoPair : undefined) ?? 'SS6+SS10';
+    next.autoPolicy = updates.autoPolicy ?? (fresh ? current.autoPolicy : undefined) ?? 'auto';
     if (fresh) {
       next.layerRoles = updates.layerRoles ?? {};
       next.layerStoneColours = updates.layerStoneColours ?? {};

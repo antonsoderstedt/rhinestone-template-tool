@@ -7,6 +7,7 @@ import { spec } from '@/src/lib/rhinestone-engine/artwork/sizeQuality';
 import { proof, manifest } from '@/src/lib/rhinestone-engine/exportQa/autoProof';
 import { createZip } from '@/src/lib/rhinestone-engine/export/zipStore';
 import type { Stone, StoneSizeId, Point } from '@/src/lib/rhinestone-engine/types/index';
+import { autoPairs as pairs } from '@/src/lib/rhinestone-engine/project/projectFormat';
 import './studio.css';
 
 export type Example = { name: string; source: string; width: number };
@@ -19,7 +20,6 @@ const descriptions = {
   balanced: 'Följer kurvorna och jämnar ut stegen mellan stenarna.',
   coverage: 'Prioriterar större synlig stenyta där avstånden tillåter det.'
 };
-const pairs = ['SS6+SS10', 'SS6+SS16', 'SS10+SS16'];
 const geometry = (s: Stone) => [s.center.x, s.center.y, s.stoneSize, colourOf(s)].join('/');
 function difference(a: AutoProject, b: AutoProject) {
   const positions = new Set(a.stones.map(geometry));
@@ -62,7 +62,7 @@ function decodeFile(file: File) {
     const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(Error('Kunde inte läsa bilden.')); reader.readAsDataURL(file);
   });
 }
-type Props = { initialDesign?: Recipe['design']; initialPair?: string; examples: Example[]; start: () => Worker; close?: () => void };
+type Props = { initialPolicy?: Recipe['mode']; initialDesign?: Recipe['design']; initialPair?: string; examples: Example[]; start: () => Worker; close?: () => void };
 const mm = (x: number) => x.toLocaleString('sv-SE', { maximumFractionDigits: 2 });
 const errorText = (e: unknown) => e instanceof Error ? e.message : 'Kontrollera underlaget.';
 function Panel({ p, title, box, pick, selected, mode, focus, spaces }: { spaces?: Result['spaces']; p: AutoProject; title: string; box: string; pick?: (s: Stone) => void; selected?: string; mode: string; focus?: Point }) {
@@ -88,7 +88,7 @@ function Panel({ p, title, box, pick, selected, mode, focus, spaces }: { spaces?
     <div className="ae-count">{mode === 'scene' ? (spaces ? <><span><i style={{ background: '#fff1c1' }} />Huvudlinje</span><span><i style={{ background: '#ff906b' }} />Sekundär linje</span><span><i style={{ background: '#60bcae' }} />Fyllning</span><span>Streckat · utvalda tomrum</span></> : 'Referens utan rollindelning') : [...groups.entries()].sort().map(([k, n]) => <span key={k}><i style={{ background: mode === 'colour' ? k.split(' ')[1] : mode === 'mono' ? 'white' : k.startsWith(p.recipe.pair[0]) ? '#94deca' : '#ffae84' }} />{n} {k}</span>)}</div>
   </section>;
 }
-export default function AutoStudio({ examples, start, close, initialDesign = 'balanced', initialPair = pairs[0]! }: Props) {
+export default function AutoStudio({ examples, start, close, initialDesign = 'balanced', initialPair = 'SS6+SS10', initialPolicy = 'auto' }: Props) {
   const [client] = useState(() => studioClient(start));
   const [session, setSession] = useState<Session>(), [past, setPast] = useState<Session[]>([]);
   const [busy, setBusy] = useState(false), [message, setMessage] = useState(''), [mode, setMode] = useState('size');
@@ -96,7 +96,7 @@ export default function AutoStudio({ examples, start, close, initialDesign = 'ba
   const [reference, setReference] = useState('legacy'), [zoom, setZoom] = useState('all');
   const [index, setIndex] = useState(0), [mat, setMat] = useState(280), [mirror, setMirror] = useState(false);
   const [width, setWidth] = useState(String(examples[0]!.width)), [pair, setPair] = useState(initialPair);
-  const [policy, setPolicy] = useState<Recipe['mode']>('auto');
+  const [policy, setPolicy] = useState<Recipe['mode']>(initialPolicy);
   const [input, setInput] = useState(examples[0]!);
   const revision = useRef(0);
   const p = session?.p, result = session?.result;
@@ -186,7 +186,7 @@ export default function AutoStudio({ examples, start, close, initialDesign = 'ba
     finally { if (rev === revision.current) setBusy(false); }
   }
   useEffect(() => {
-    const timer = setTimeout(() => void run(examples[0]!, examples[0]!.width, initialPair, 'auto', undefined, initialDesign), 0);
+    const timer = setTimeout(() => void run(examples[0]!, examples[0]!.width, initialPair, initialPolicy, undefined, initialDesign), 0);
     return () => { clearTimeout(timer); client.cancel(); };
     // This mounted session owns the initial request and its worker.
     // eslint-disable-next-line react-hooks/exhaustive-deps
