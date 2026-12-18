@@ -296,8 +296,10 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
               <div role="group" aria-label={t('Available stone sizes')} className="grid grid-cols-3 gap-1">
                 {autoSingles.map(size => (
                   <button type="button" key={size} aria-pressed={policy === size}
-                    className="rounded-lg border border-border bg-surface py-2 text-xs font-medium text-ink aria-pressed:bg-accent-500 aria-pressed:text-ink-inverse"
-                    onClick={() => dispatch({ type: 'UPDATE_SVG_TOOL', updates: { autoPolicy: size } })}>{size}</button>
+                    className={`rounded-lg border py-2 text-xs font-medium ${policy === size ? 'border-violet-400 bg-accent-500 text-white' : 'border-border bg-surface text-ink'}`}
+                    onClick={() => dispatch({ type: 'UPDATE_SVG_TOOL', updates: { autoPolicy: size } })}>
+                    {policy === size && <span aria-hidden="true">✓ </span>}{size}
+                  </button>
                 ))}
               </div>
             ) : (

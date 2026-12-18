@@ -325,6 +325,9 @@ test('Auto uses the selected stock for Zodiac, including the downloaded holes', 
   await policy.selectOption('one');
   await page.getByRole('group', { name: 'Available stone sizes' }).getByRole('button', { name: 'SS12', exact: true }).click();
   await expect(counts).toHaveText(/^\d+ × SS12$/);
+  const currentSize = page.getByRole('group', { name: 'Available stone sizes' }).getByRole('button', { pressed: true });
+  await expect(currentSize).toHaveAccessibleName('SS12');
+  await expect(currentSize).toContainText('✓');
   const aries = await counts.innerText();
   await gallery.getByRole('button', { name: 'Pisces', exact: true }).click();
   await expect(counts).not.toHaveText(aries);
