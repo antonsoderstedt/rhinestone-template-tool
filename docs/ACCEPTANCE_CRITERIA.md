@@ -1028,3 +1028,11 @@ These must hold across all phases:
 - [x] Verify project reload, editor and comparison equivalence, and switching Q to R to S and back in Chromium. Preserve the default upload mode.
 - [x] Compare four modes across the 40 phase R cases at 100 mm in balanced placement. Check exported circles and minimum clearance for 160 SVGs. Check unchanged per-size counts and non-decreasing mirror matches between R and S.
 - [ ] Review unseen work at actual size, especially acute turns and narrow transitions. Calibrate and test cut before changing the default.
+
+## Phase T – adaptive curve rows
+
+- [x] Recognise sustained bends over six stones, reject breaks and abrupt reversals, and verify independence from traversal direction.
+- [x] Exercise contour spacing on a drop and a two-row small-stone border on a mixed leaf. Check stock and minimum clearance. Require exact S fallback on a regular rectangle.
+- [x] Check editor and comparison agreement and project reload for the 101.6 mm filled gallery heart. Switch Q, R, S, T and back for uploaded artwork in Chromium without changing the default mode.
+- [x] Compare the same 40 balanced placements at 100 mm as phase S. Add six gallery heart cases including 3, 4, 5 and 6 inch widths. Check all 184 SVG circle sets against resolved coordinates, selected diameters and the 0.508 mm minimum gap for the test profile.
+- [ ] Review unseen uploads and the six rhythm regressions. Calibrate, cut and transfer before any change of default.

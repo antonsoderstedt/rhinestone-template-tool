@@ -1291,3 +1291,13 @@ Divide centre distance by the mean recommended pitch for the two sizes. Pair edg
 Allow weaker links during refinement. Share a correction towards the pitch-weighted midpoint across each triple. Restrain movement relative to R, bound the approach between neighbours, anchor edges and move reflected partners together on fully symmetric parts. Compare the first, third and eighth passes on the same samples. On symmetric, single-size R regions without openings also try staggered transverse rows in three central strips. Preserve the fixed rim and require the original number of stones.
 
 Require an increase in window density, reduced local rhythm loss and no decrease in participation or mirror matches within 0.06 mm. Enforce stock, clearance, mask and isolation checks. Limit overall coverage loss to 0.4 percentage points, seam coverage loss to 0.6 points and worst normalised distance increases to 0.06. Retain the R solution if no candidate qualifies. An accepted adjustment has layout continuous or continuous-bridge. Export still uses the resolved millimetre coordinates.
+
+## Phase T – adaptive curve rows
+
+The optional flowing mode starts with S. Evaluate fills of 24 to 2,100 stones and at most 1,800,000 mask cells. Skip locked parts, round shapes, ring layouts and directional grids. Keep S unchanged when analysis or transition samples are unavailable.
+
+Use the S edge pairing to track six distinct stones through four signed turns. Limit successive normalised pitch differences to 0.105 and changes in signed turn to 0.24 radians. Count each window once in either direction and each participating stone once for the fraction. Keep the S five-stone measure separate.
+
+Compare sliding along the local tangent, redistributing interior stones near the rim, and their combination. Sample the transition strip at depths from 0.7 to 1.85 pitches. Also try offset contours at two spacings on eligible parts without openings. Where both sizes are in use, try smaller stones on the first, second or both outer rows with larger stones inside. Refit generated contours only on unlocked parts. Preserve the set of sizes in use. Counts may change.
+
+Reject invalid clearance, mask or detail placement, fewer mirror matches, more isolated stones or lower six-stone participation. Limit losses to 0.008 in overall coverage, 0.004 in transition coverage and 0.02 in S participation. Limit additional local rhythm loss to 0.005. Score eligible alternatives on row participation and density, rhythm, coverage error, transition quality and same-size neighbours. Require a strict improvement over S and keep scene-level checks for neighbours, symmetry and repeats. Use the existing millimetre export and calibration checks.

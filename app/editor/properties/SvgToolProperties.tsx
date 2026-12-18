@@ -39,6 +39,8 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
   const inventory = autoInventory(svgTool);
   const counts: Record<string, number> = {};
   if (auto && state.template) for (const stone of state.template.stones) counts[stone.stoneSize] = (counts[stone.stoneSize] ?? 0) + 1;
+  const flowLayout = svgTool.autoRows === 'flowing' && state.template?.stones.find(
+    stone => String(stone.metadata?.layout).startsWith('flow-'))?.metadata?.layout;
   const continuousRows = svgTool.autoRows === 'continuous' && state.template?.stones.some(
     stone => String(stone.metadata?.layout).startsWith('continuous'));
   const regionalRows = svgTool.autoRows === 'regions' && state.template?.stones.some(
@@ -293,6 +295,7 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
                 {!authored && <option value="shape">{t('Q · Shape-aware fill')}</option>}
                 {!authored && <option value="regions">{t('R · Local rows')}</option>}
                 {!authored && <option value="continuous">{t('S · Continuous rows')}</option>}
+                {!authored && <option value="flowing">{t('T · Adaptive curves')}</option>}
                 {heart && <>
                   <option value="heartV" disabled={!single}>{t('P · V rows and arcs')}</option>
                   <option value="heart3" disabled={!single}>{t('P · Three outlines')}</option>
@@ -300,6 +303,14 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
                 </>}
               </select>
             </label>}
+            {svgTool.autoRows === 'flowing' && state.template && !artworkInfo?.pending && !artworkInfo?.error &&
+              <p className="text-xs text-ink-secondary" data-testid="flow-result">
+                {!flowLayout ? t('T kept the placement from S.') :
+                  flowLayout === 'flow-slide' ? t('T adjusted spacing along curves.') :
+                  flowLayout === 'flow-blend' || flowLayout === 'flow-ease' ? t('T adjusted the transition from outline to fill.') :
+                  flowLayout === 'flow-rim' || flowLayout === 'flow-band' || flowLayout === 'flow-double' ?
+                    t('T grouped smaller stones into contour rows.') : t('T fitted new rows along the contour.')}
+              </p>}
             {svgTool.autoRows === 'continuous' && state.template && !artworkInfo?.pending && !artworkInfo?.error &&
               <p className="text-xs text-ink-secondary" data-testid="continuous-result">
                 {continuousRows ? t('S adjusted spacing along connected rows.') : t('S kept the placement from R.')}

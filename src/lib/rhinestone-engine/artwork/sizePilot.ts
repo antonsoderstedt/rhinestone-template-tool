@@ -1,3 +1,4 @@
+import { flowPlanner } from './flowRows';
 import { continuousPlanner } from './continuousRows';
 import { regionPlanner } from './regionRows';
 import { shapePlanner } from './shapeRows';
@@ -37,6 +38,7 @@ export interface SizeJob {
   shapeAware?: boolean;
   regional?: boolean;
   continuous?: boolean;
+  flowing?: boolean;
   small: StoneSizeId;
   large: StoneSizeId;
   profile?: string;
@@ -293,8 +295,9 @@ function propose(job: SizeJob, extra: number) {
   const scene = job.scene && active.length ? planScene(active.map(l => l.mask), regions, pair, targets,
     regions.map((_, i) => !!copies[i] || copies.some(c => c?.j === i)), job.design ?? 'balanced') : undefined;
   const protectedChoices = new Map<Dot[], Composed>();
-  const continuous = job.continuous ? continuousPlanner(pair) : undefined;
-  const regional = job.regional || job.continuous;
+  const flow = job.flowing ? flowPlanner(pair, job.design ?? 'balanced') : undefined;
+  const continuous = job.continuous || job.flowing ? continuousPlanner(pair) : undefined;
+  const regional = job.regional || job.continuous || job.flowing;
   const localChoice = regional ? regionPlanner(pair, job.design ?? 'balanced') : undefined;
   const shapeChoice = job.shapeAware || regional ? shapePlanner(pair, job.design ?? 'balanced') : undefined;
   const styled = new Map<Dot[], Composed>();
@@ -367,7 +370,7 @@ function propose(job: SizeJob, extra: number) {
       choices[i] = next;
     }
     const arranged = scene ? scene.arrange(choices) : choices;
-    for (const refine of [shapeChoice, localChoice, continuous]) if (refine) for (const [i, choice] of arranged.entries()) {
+    for (const refine of [shapeChoice, localChoice, continuous, flow]) if (refine) for (const [i, choice] of arranged.entries()) {
       if (repeated[i] || copies[i] || copies.some(c => c?.j === i)) continue;
       const next = refine(regions[i]!.part, choice);
       if (next === choice || arranged.some((other, j) => i !== j &&

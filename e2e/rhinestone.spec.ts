@@ -397,7 +397,7 @@ test('uploaded artwork switches from P to Q and back with one size', async ({ pa
   expect(errors).toEqual([]);
 });
 
-test('uploaded artwork switches from Q to R to S and back with one size', async ({ page }) => {
+test('uploaded artwork switches from Q to R to S to T and back with one size', async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto('/rhinestone/');
   await page.getByRole('button', { name: 'Artwork', exact: true }).first().click();
@@ -420,6 +420,12 @@ test('uploaded artwork switches from Q to R to S and back with one size', async 
   const localCount = await count.innerText();
   await rows.selectOption('continuous');
   await expect(page.getByTestId('continuous-result')).toContainText('S adjusted spacing', { timeout: 30000 });
+  await expect(count).toHaveText(localCount);
+  await rows.selectOption('flowing');
+  await expect(page.getByTestId('flow-result')).toContainText(/^T /, { timeout: 30000 });
+  await expect(count).toHaveText(/^\d+ × SS10$/);
+  await rows.selectOption('continuous');
+  await expect(page.getByTestId('continuous-result')).toBeVisible({ timeout: 30000 });
   await expect(count).toHaveText(localCount);
   await rows.selectOption('regions');
   await expect(page.getByTestId('region-result')).toBeVisible({ timeout: 30000 });

@@ -16,7 +16,7 @@ const pitch = (a: Dot, b: Dot) => (a.size.pitchMm + b.size.pitchMm) / 2;
 
 // Pair incoming and outgoing edges once at each centre. Several directions
 // may cross at one stone but a branch cannot claim the same incoming edge.
-function spans(dots: Dot[], near: ReturnType<typeof neighbours>) {
+export function spans(dots: Dot[], near: ReturnType<typeof neighbours>) {
   const index = new Map(dots.map((p, i) => [p, i]));
   const result: Span[] = [];
   dots.forEach((p, b) => {
