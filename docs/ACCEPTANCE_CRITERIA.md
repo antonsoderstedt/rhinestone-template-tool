@@ -928,3 +928,10 @@ These must hold across all phases:
 - [x] Check the editor H comparison and return to Solid. Verify linked zoom, H overlay, in-place switching and separate result tables.
 - [ ] Resolve the two multi-colour failures I503 and I504. Keep the affected trial job blocked.
 - [ ] Run new independent visual reviews, physical trials and browser performance qualification before any default change.
+
+## Auto J development checks (ADR 0098)
+
+- [x] Verify shared intersections, reflected pairs and mask repeats, lock preservation, colour retention, spacing and all twelve rejection controls.
+- [x] Recover both I503 and I504 without removing a colour. Verify all 28 synthetic trial exports and eight local reconstructed studies. Keep nine preselected trial jobs.
+- [x] Exercise Solid and read-only I in the editor, including an unavailable I result. Verify linked review positions, overlay, mobile width and result tables.
+- [ ] Assess omitted accents visually. Qualify repeated sectors, physical registration, cutting and browser performance before rollout.

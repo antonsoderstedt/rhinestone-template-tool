@@ -19,7 +19,7 @@ async function decode(r: Recipe): Promise<SizeSource> {
   } finally { bitmap.close(); }
 }
 export type Result = { choices: Record<string, AutoProject>; warnings: string[]; reference: AutoProject; elapsed: number };
-export type Request = Recipe & { comparison?: 'F' | 'G' | 'H' };
+export type Request = Recipe & { comparison?: 'F' | 'G' | 'H' | 'I' };
 export async function compute({ comparison, ...recipe }: Request): Promise<Result> {
   const guided = comparison !== 'F';
   const t = performance.now();
@@ -28,13 +28,13 @@ export async function compute({ comparison, ...recipe }: Request): Promise<Resul
   const source = await decode(recipe);
   const artwork = await sizeLayers(source, guided);
   const [small, large] = recipe.pair;
-  const result = await compareSizes({ guided, compose: comparison === undefined || comparison === 'H', balanceRows: comparison === undefined, artwork, small, large, profile: recipe.profile });
+  const result = await compareSizes({ guided, compose: guided && comparison !== 'G', balanceRows: comparison === undefined || comparison === 'I', structure: comparison === undefined, artwork, small, large, profile: recipe.profile });
   const holes = result.parts.flatMap(p => p.holes.filter(h => h.radius > 0).map(h => ({ ...h, part: p.id })));
   const choices: Record<string, AutoProject> = {};
   for (const [name, v] of Object.entries({ auto: result.auto, required: result.required, ...result.alternatives })) {
     if (v) choices[name] = autoProject(recipe, v.template.stones, name, v.focus, holes);
   }
-  if (!result.auto) throw Error('Ingen giltig placering hittades. Prova större bredd eller mindre stenar.');
+  if (!result.auto) throw Error(result.warnings.find(w => w.startsWith('Ett helt färglager')) ?? 'Ingen giltig placering hittades. Prova större bredd eller mindre stenar.');
   const before = createArtworkTemplate({
     id: 'reference', name: 'Referens', look: 'solid', stoneSize: large, edgeStoneSize: small,
     widthMm: recipe.width, densityPreset: 'standard', ...(source.type === 'svg' ? { shapes: importSvgArtwork(source.svg).shapes } : { layers: artwork })

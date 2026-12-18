@@ -48,7 +48,7 @@ export function measure(art: Art, pts: Disk[], padding = rules.padding) {
   }
   return { score: either ? 100 * both / either : 0, spill: total ? 100 * outside / total : null };
 }
-export async function run(j: Job, i: number, mode: 'auto' | 'small' | 'large' = 'auto', guided = false, compose = false, balanceRows = false) {
+export async function run(j: Job, i: number, mode: 'auto' | 'small' | 'large' = 'auto', guided = false, compose = false, balanceRows = false, structure = false) {
   const recipe: Recipe = { name: j.name, source: j.source, width: j.width, pair: ['SS6', 'SS10'], mode, profile: rules.profile };
   const source = await decode(j);
   const art = await sizeLayers(source, guided);
@@ -62,13 +62,15 @@ export async function run(j: Job, i: number, mode: 'auto' | 'small' | 'large' = 
     const view = [b.minX - pad, b.minY - pad, b.maxX - b.minX + 2 * pad, b.maxY - b.minY + 2 * pad];
     original = 'data:image/svg+xml;base64,' + Buffer.from(source.svg.replace('<svg ', '<svg viewBox="' + view.join(' ') + '" ')).toString('base64');
   }
+  let reviews: string[] = [];
   async function generate(auto: boolean) {
     if (!auto) {
       const before = createArtworkTemplate({ id: 'reference', name: 'Referens', look: 'solid', stoneSize: mode === 'small' ? 'SS6' : 'SS10', edgeStoneSize: mode === 'auto' ? 'SS6' : undefined, widthMm: j.width, densityPreset: 'standard', ...(source.type === 'svg' ? { shapes: importSvgArtwork(source.svg).shapes } : { layers: art }) });
       const resolved = await generateAndResolveTemplate({ sourceTool: 'svg', generateTemplate: () => before.template });
       return autoProject(recipe, resolved.template?.stones ?? [], 'legacy');
     }
-    const plan = await compareSizes({ guided, compose, balanceRows, artwork: art, small: 'SS6', large: 'SS10', profile: recipe.profile });
+    const plan = await compareSizes({ guided, compose, balanceRows, structure, artwork: art, small: 'SS6', large: 'SS10', profile: recipe.profile });
+    reviews = plan.warnings;
     const holes = plan.parts.flatMap(p => p.holes.filter(h => h.radius > 0).map(h => ({ ...h, part: p.id })));
     const choices: Record<string, typeof plan.auto> = { auto: plan.auto, ...plan.alternatives };
     if (plan.auto) for (const key of mode === 'auto' ? ['auto', 'core', 'detail', 'local', 'small', 'large'] : [mode]) {
@@ -91,7 +93,7 @@ export async function run(j: Job, i: number, mode: 'auto' | 'small' | 'large' = 
       verifyProof(project, pack); files = pack.files.length;
     } catch (e) { error = String(e); }
     const small = stones.filter(s => s.stoneSize === 'SS6').length;
-    return { count: pts.length, small, large: pts.length - small, ...measure(art, pts), files, error, ms, pts, method: project?.method, ...(compose && auto ? {layouts:[...new Set(stones.map(s=>s.metadata?.layout).filter(Boolean))]} : {}), project: project && j.physical && auto ? project : undefined };
+    return { count: pts.length, small, large: pts.length - small, ...measure(art, pts), ...(structure && auto ? { reviews } : {}), files, error, ms, pts, method: project?.method, ...(compose && auto ? {layouts:[...new Set(stones.map(s=>s.metadata?.layout).filter(Boolean))]} : {}), project: project && j.physical && auto ? project : undefined };
   }
   const first = await test(i % 2 === 0), second = await test(i % 2 !== 0);
   const [auto, solid] = i % 2 === 0 ? [first, second] : [second, first];

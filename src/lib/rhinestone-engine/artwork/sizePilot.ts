@@ -1,7 +1,9 @@
 import type { RhinestoneTemplate, Stone, StoneSizeId } from '../types/index';
 import type { ArtworkLayers } from './layers';
 import { buildRegionField, sampleField } from './regionField';
-import { analyseParts, dist, type Part } from './partMap';
+import { analyseParts, dist } from './partMap';
+import { accent, reconcile, type Region } from './sharedBoundary';
+import { matchMask, refineStructure } from './structure';
 import { balance } from './balance';
 import { composeChoice } from './composition';
 import { isometry } from './complexLayout';
@@ -17,6 +19,7 @@ export interface SizeJob {
   guided?: boolean;
   compose?: boolean;
   balanceRows?: boolean;
+  structure?: boolean;
   small: StoneSizeId;
   large: StoneSizeId;
   profile?: string;
@@ -33,7 +36,6 @@ export function recolourLocked(template: RhinestoneTemplate, colours: Record<str
   };
 }
 
-type Region = { colour: string; part: Part; options: SizeChoice[] };
 type Composed = ReturnType<typeof composeChoice>;
 type State = { choices: Composed[]; dots: Dot[]; worst: number; error: number; key: string; mask: number };
 function rank(a: State, b: State) {
@@ -178,7 +180,19 @@ function propose(job: SizeJob, extra: number) {
         continue;
       }
       fixed.forEach(s => assigned.add(s.id));
-      regions.push({ colour: layer.colour, part, options: sizeCandidates(part, pair, fixed, job.guided) });
+      const options = sizeCandidates(part, pair, fixed, job.guided);
+      if (job.structure && !fixed.length && part.role === 'accent' && options.every(o => o.reason)) {
+        const trial = accent(part, pair, field, options[0]!);
+        const position = layer.colour + ' vid ' + part.peak.x.toFixed(1) + ', ' + part.peak.y.toFixed(1) + ' mm';
+        if (trial) {
+          options[0] = trial;
+          warnings.push('Förenklad till en liten sten i ursprungsfärgen ' + position + '. Granska kanten.');
+        } else if (part.peak.radius < small.visible / 2 && part.peak.area < small.pitchMm ** 2) {
+          warnings.push('För liten för en sten. Utelämnad detalj i ' + position + '.');
+          continue;
+        }
+      }
+      regions.push({ colour: layer.colour, part, options });
     }
   }
   if (assigned.size !== locks.length) throw new Error('A locked stone is outside its original visible layer.');
@@ -220,6 +234,24 @@ function propose(job: SizeJob, extra: number) {
       if (uniform && !beam.includes(uniform)) beam.push(uniform);
     }
   }
+  if (job.structure && !beam.length && !locks.length && active.length > 1) {
+    for (const style of ['small', 'large', 'best', 'mixed'] as const) {
+      if (style === 'mixed' && beam.some(s => s.mask === 3)) continue;
+      const selected = reconcile(regions, pair, style);
+      if (!selected) continue;
+      let state: State | undefined = { choices: [], dots: [], worst: 0, error: 0, key: 'joint', mask: 0 };
+      for (const [k, choice] of selected.entries()) {
+        state = join(state, regions[k]!, choice, pair, true);
+        if (!state) break;
+      }
+      if (state) beam.push(state);
+    }
+    if (beam.length) warnings.push('Färglagren har justerats tillsammans. Kontrollera passningen vid färggränserna.');
+  }
+  if (job.structure && active.some(l => !regions.some(r => r.colour === l.colour))) {
+    warnings.push('Ett helt färglager saknar placerbara stenar. Öka bredden eller välj mindre stenar.');
+    beam = [];
+  }
   const states = beam.filter(s => s.dots.length).sort(rank);
   const cache = new Map<Dot[],Composed>();
   // Keep equivalent copies together. A local draft must fit all components
@@ -227,6 +259,17 @@ function propose(job: SizeJob, extra: number) {
   const repeated = regions.map((r,i) => job.compose && regions.some((a,j) =>
     i!==j && a.colour===r.colour && isometry(r.part,a.part)));
   const balanced = new Map<Dot[], Composed>();
+  // The same element can produce distinct components after clipping.
+  // Verify repeats against the actual paint even without separate paths.
+  const copies = job.structure ? regions.map((r, i) => {
+    if (r.options[0]?.method === 'locked') return;
+    for (let j = 0; j < i; j++) {
+      const earlier = regions[j]!;
+      if (earlier.colour !== r.colour || earlier.options[0]?.method === 'locked') continue;
+      const transform = isometry(earlier.part, r.part) ?? matchMask(earlier.part, r.part);
+      if (transform) return { j, transform };
+    }
+  }) : [];
   function compose(state:State):State {
     const choices=state.choices.slice();
     for(const [i,choice] of choices.entries()){
@@ -260,6 +303,14 @@ function propose(job: SizeJob, extra: number) {
         const limit = (p.size.visible + q.size.visible) / 2 + 1.2;
         return dist(p, q) < limit && dist(p, q) + 1e-8 < dist(choice.dots[k]!, q);
       })))) continue;
+      choices[i] = next;
+    }
+    if (job.structure) for (const [i, choice] of choices.entries()) {
+      const copy = copies[i];
+      const repeat = copy && choices[copy.j]!.dots.map(p => ({ ...p, ...copy.transform(p) }));
+      const next = refineStructure(regions[i]!.part, pair, choice, repeat);
+      if (next === choice || choices.some((other, j) => i !== j &&
+        next.dots.some(p => other.dots.some(q => !fits(p, q, pair.gap + .00001))))) continue;
       choices[i] = next;
     }
     const dots=choices.flatMap(c=>c.dots);

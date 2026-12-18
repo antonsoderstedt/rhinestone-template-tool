@@ -1194,3 +1194,10 @@ physical aspect ratio and report the interpreted mask for review.
 - Start with a completed Auto H proposal. Rebalance eligible components using pitch-normalised ink samples and opposing neighbours. Keep H's identity, count and size per stone. Limit displacement to 0.54 mm before rounding.
 - Keep lock, hole, layer, mask, spacing and proof checks active. Reject adverse changes and retain the prior component. Do not attempt to recover missing H candidates with this pass.
 - Keep Solid as the normal editor default. Offer H for a read-only comparison. Keep development, held-out and reconstructed cases separate in the report.
+
+## Auto J structure (ADR 0098)
+
+- Keep Solid as the regular default. Compare J with I using read-only worker requests. Preserve explicit locks and frozen lists.
+- Test shared intersection anchors and same-colour repeats against actual visible geometry. Use opposing pairs for approximate symmetry. Check each whole replacement with the same final spacing and mask rules.
+- Fit conflicting colour borders jointly on independent candidate copies. Keep small accents when the original paint permits. Report any simplification or omission with a review location. Block loss of an entire colour.
+- Report prior failures separately from form overlap. Preserve previous test inputs and thresholds.

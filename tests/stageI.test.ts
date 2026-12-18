@@ -44,7 +44,7 @@ it('preserves the H reference, stone sizes and cut proof across a balanced layou
   const j = lockedI().jobs[4]!;
   const recipe = { source: j.source, name: j.name, width: j.width, profile: 'magic-flock-cricut-maker',
     mode: 'auto' as const, pair: ['SS6','SS10'] as ['SS6','SS10'] };
-  const i = await compute(recipe), h = await compute({ ...recipe, comparison: 'H' });
+  const i = await compute({ ...recipe, comparison: 'I' }), h = await compute({ ...recipe, comparison: 'H' });
   const a = i.choices.auto!, b = h.choices.auto!;
   expect(a.recipe).toEqual(b.recipe);
   expect(i.reference.stones).toEqual(h.reference.stones);
