@@ -15,7 +15,16 @@ import { roundMm } from '../geometry/rounding';
 
 // ─── Public types ─────────────────────────────────────────────────────────────
 
+export interface Oval {
+  center: PolylinePoint;
+  u: PolylinePoint;
+  v: PolylinePoint;
+}
+
 export interface ImportedShape {
+  sourceId?: string;
+  sourceMatrix?: readonly number[];
+  oval?: Oval;
   /** Document order, 0-based; later shapes are painted over earlier ones. */
   order: number;
   element: string;
@@ -454,7 +463,7 @@ function flattenArc(
 
 const NUMBER = /[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/y;
 
-function parsePath(d: string, curveSegments: number, arcQuarter: number): Polyline[] {
+export function parsePath(d: string, curveSegments: number, arcQuarter: number): Polyline[] {
   const polylines: Polyline[] = [];
   let points: PolylinePoint[] = [];
   let cx = 0;
@@ -662,7 +671,7 @@ function roundedRect(x: number, y: number, w: number, h: number, rxIn: number, r
   ];
 }
 
-function pointsAttr(value: string | undefined): PolylinePoint[] {
+export function pointsAttr(value: string | undefined): PolylinePoint[] {
   const nums = (value?.match(/[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g) ?? []).map(Number);
   const pts: PolylinePoint[] = [];
   for (let i = 0; i + 1 < nums.length; i += 2) pts.push({ x: nums[i]!, y: nums[i + 1]! });
@@ -818,7 +827,17 @@ export function importSvgArtwork(svgText: string, options: SvgImportOptions = {}
       .filter((p) => p.points.length >= 2);
     if (transformed.length === 0) return;
     const scale = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
+    // Keep analytic axes only when the stroke width is preserved by a similarity.
+    const uniform = Math.abs(Math.hypot(m[0],m[1])-scale)<1e-8 && Math.abs(Math.hypot(m[2],m[3])-scale)<1e-8;
+    const rx = num(node.attrs.r ?? node.attrs.rx,0);
+    const ry = num(node.attrs.r ?? node.attrs.ry,0);
+    const oval = uniform && (tag === 'circle' || tag === 'ellipse') ? {
+      center:apply(m,{x:num(node.attrs.cx,0),y:num(node.attrs.cy,0)}),
+      u:{x:m[0]*rx,y:m[1]*rx}, v:{x:m[2]*ry,y:m[3]*ry},
+    } : undefined;
     shapes.push({
+      sourceId: node.attrs.id ?? (oval ? [tag,oval.center.x,oval.center.y,rx,ry].join('-') : tag+'-'+order),
+      sourceMatrix:m, oval,
       order: order++,
       element: tag,
       polylines: transformed,
@@ -837,4 +856,33 @@ export function importSvgArtwork(svgText: string, options: SvgImportOptions = {}
 
   if (sawText) warnings.add('Text was ignored. Convert text to outlines first (Illustrator: Type, Create Outlines; Inkscape: Path, Object to Path; Figma: Flatten).');
   return { shapes, viewBox, naturalSizeMm, userUnitMm, warnings: [...warnings] };
+}
+
+
+/** Share the artwork cascade without executing CSS or sending arbitrary paint strings to exports. */
+export function templatePaint(svg: string, warnings: Set<string>) {
+  const rules: StyleRule[] = [];
+  for (const match of svg.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)) {
+    const css = match[1]!.replace(/<!\[CDATA\[|\]\]>/g, '');
+    if (css.length > 200_000) throw new Error('Stylesheet too large');
+    const parsed = parseStyleSheet(css, warnings, rules.length);
+    if (rules.length + parsed.length > 512) throw new Error('Too many style rules');
+    rules.push(...parsed);
+  }
+  return (tag: string, attrs: Record<string,string>, inherited: Record<string,string>) => {
+    const props = declaredProperties({tag, attrs, text:'', children:[]}, rules);
+    const paint = {...inherited};
+    if (props.display==='none' || props.visibility==='hidden' || opacityValue(props.opacity,1)===0) paint.hidden='yes';
+    for (const key of ['fill','stroke']) {
+      const value = props[key]?.trim();
+      if (!value || value === 'inherit') continue;
+      if (value === 'none' || /^[a-z]+$/i.test(value)) paint[key] = value;
+      else {
+        const colour = parseColour(value);
+        if (colour) paint[key] = colour;
+        else warnings.add('Unsupported paint was ignored.');
+      }
+    }
+    return paint;
+  };
 }

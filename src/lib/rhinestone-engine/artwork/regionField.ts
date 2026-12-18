@@ -77,11 +77,14 @@ export function emptyMask(grid: Grid): Mask {
 }
 
 /** Fills the closed loops into `mask` (scanline, at cell centres). Open polylines are ignored. */
-export function fillLoops(mask: Mask, loops: readonly Polyline[], rule: FillRule): void {
+export function fillLoops(mask: Mask, loops: readonly Polyline[], rule: FillRule, robustScan = false): void {
   const closed = loops.filter((l) => l.closed && l.points.length >= 3);
   if (closed.length === 0) return;
   const { originX, originY, cell, cols, rows, data } = mask;
   // Bucket the edges by the rows they cross, so each row only looks at the edges that matter.
+  // Include adjacent buckets when a vertex is numerically on a scanline.
+  // The exact half-open crossing test below still decides membership.
+  const pad=robustScan?1:0;
   const edgesByRow: number[][] = Array.from({ length: rows }, () => []);
   const edges: Array<[number, number, number, number, number]> = []; // x1, y1, x2, y2, direction
   for (const loop of closed) {
@@ -92,8 +95,8 @@ export function fillLoops(mask: Mask, loops: readonly Polyline[], rule: FillRule
       if (a.y === b.y) continue;
       const index = edges.length;
       edges.push([a.x, a.y, b.x, b.y, b.y > a.y ? 1 : -1]);
-      const lo = Math.max(0, Math.ceil((Math.min(a.y, b.y) - originY) / cell - 0.5));
-      const hi = Math.min(rows - 1, Math.floor((Math.max(a.y, b.y) - originY) / cell - 0.5));
+      const lo = Math.max(0, Math.ceil((Math.min(a.y, b.y) - originY) / cell - 0.5)-pad);
+      const hi = Math.min(rows - 1, Math.floor((Math.max(a.y, b.y) - originY) / cell - 0.5)+pad);
       for (let row = lo; row <= hi; row++) edgesByRow[row]!.push(index);
     }
   }

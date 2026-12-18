@@ -18,6 +18,7 @@
 
 import { parseSvgAttributes, validateSafeSvgInput, stripSvgStyleElements } from '../svg/svgParser';
 import { applySvgTransform, parseSvgTransform, type SvgTransform } from '../svg/svgTransform';
+import { findUnsafeSvgContent, parsePath, pointsAttr, templatePaint } from '../svg/svgImport';
 import type { Point, StoneSizeId } from '../types/index';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -32,6 +33,12 @@ export interface ImportedStone {
 }
 
 export interface TemplateImportResult {
+  duplicates: Array<{
+    kind: 'exact' | 'near' | 'conflict' | 'review';
+    distanceMm: number;
+    sources: [number, number];
+    groups: [string | null, string | null];
+  }>;
   stones: ImportedStone[];
   widthMm: number;
   heightMm: number;
@@ -102,7 +109,7 @@ function parseViewBox(viewBoxAttr: string | undefined): { width: number; height:
 }
 
 function svgLengthToMm(value: string, viewBoxDimension: number | null): number {
-  const match = value.trim().match(/^([\d.]+)(px|pt|pc|mm|cm|in)?$/);
+  const match = value.trim().match(/^([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)(px|pt|pc|mm|cm|in)?$/);
   if (!match) return 0;
 
   const num = parseFloat(match[1]!);
@@ -137,182 +144,34 @@ function isCircularEllipse(rx: number, ry: number): boolean {
   return aspectRatio <= 1 + ELLIPSE_CIRCULARITY_TOLERANCE;
 }
 
-function isCircularPathBounds(width: number, height: number): boolean {
-  if (width <= 0 || height <= 0) return false;
-  const aspectRatio = Math.max(width, height) / Math.min(width, height);
-  return aspectRatio <= 1 + PATH_CIRCULARITY_TOLERANCE;
+// Singular values of the transformed radius vectors. A non-uniform transform
+// can turn an ellipse into a circle, or a circle into an oval.
+function diskDiameter(rx: number, ry: number, t: SvgTransform): number | null {
+  if (!(rx > 0 && ry > 0)) return null;
+  const u = Math.hypot(t.a * rx + t.d * ry, t.b * rx - t.c * ry);
+  const v = Math.hypot(t.a * rx - t.d * ry, t.b * rx + t.c * ry);
+  return isCircularEllipse((u + v) / 2, Math.abs(u - v) / 2) ? Math.max(u, v) : null;
 }
 
-// ─── Path Bounds Calculation ──────────────────────────────────────────────────
-
-function getPathBounds(d: string): { minX: number; minY: number; maxX: number; maxY: number } | null {
-  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-  let currentX = 0, currentY = 0;
-
-  const commands = d.match(/[MmLlHhVvCcSsQqTtAaZz][^MmLlHhVvCcSsQqTtAaZz]*/g);
-  if (!commands) return null;
-
-  for (const cmd of commands) {
-    const type = cmd[0]!;
-    const args = cmd.slice(1).trim().split(/[\s,]+/).map(Number).filter(isFinite);
-
-    switch (type.toUpperCase()) {
-      case 'M':
-      case 'L':
-        currentX = type === type.toUpperCase() ? args[0]! : currentX + args[0]!;
-        currentY = type === type.toUpperCase() ? args[1]! : currentY + args[1]!;
-        minX = Math.min(minX, currentX);
-        minY = Math.min(minY, currentY);
-        maxX = Math.max(maxX, currentX);
-        maxY = Math.max(maxY, currentY);
-        break;
-      case 'H':
-        currentX = type === 'H' ? args[0]! : currentX + args[0]!;
-        minX = Math.min(minX, currentX);
-        maxX = Math.max(maxX, currentX);
-        break;
-      case 'V':
-        currentY = type === 'V' ? args[0]! : currentY + args[0]!;
-        minY = Math.min(minY, currentY);
-        maxY = Math.max(maxY, currentY);
-        break;
-      case 'C':
-        for (let i = 0; i < args.length; i += 6) {
-          const x1 = type === 'C' ? args[i]! : currentX + args[i]!;
-          const y1 = type === 'C' ? args[i + 1]! : currentY + args[i + 1]!;
-          const x2 = type === 'C' ? args[i + 2]! : currentX + args[i + 2]!;
-          const y2 = type === 'C' ? args[i + 3]! : currentY + args[i + 3]!;
-          currentX = type === 'C' ? args[i + 4]! : currentX + args[i + 4]!;
-          currentY = type === 'C' ? args[i + 5]! : currentY + args[i + 5]!;
-          minX = Math.min(minX, x1, x2, currentX);
-          minY = Math.min(minY, y1, y2, currentY);
-          maxX = Math.max(maxX, x1, x2, currentX);
-          maxY = Math.max(maxY, y1, y2, currentY);
-        }
-        break;
-      case 'Q':
-        for (let i = 0; i < args.length; i += 4) {
-          const x1 = type === 'Q' ? args[i]! : currentX + args[i]!;
-          const y1 = type === 'Q' ? args[i + 1]! : currentY + args[i + 1]!;
-          currentX = type === 'Q' ? args[i + 2]! : currentX + args[i + 2]!;
-          currentY = type === 'Q' ? args[i + 3]! : currentY + args[i + 3]!;
-          minX = Math.min(minX, x1, currentX);
-          minY = Math.min(minY, y1, currentY);
-          maxX = Math.max(maxX, x1, currentX);
-          maxY = Math.max(maxY, y1, currentY);
-        }
-        break;
-      case 'A':
-        // Approximate arc bounds by endpoints
-        for (let i = 0; i < args.length; i += 7) {
-          currentX = type === 'A' ? args[i + 5]! : currentX + args[i + 5]!;
-          currentY = type === 'A' ? args[i + 6]! : currentY + args[i + 6]!;
-          minX = Math.min(minX, currentX);
-          minY = Math.min(minY, currentY);
-          maxX = Math.max(maxX, currentX);
-          maxY = Math.max(maxY, currentY);
-        }
-        break;
-    }
+// The bounding box alone also accepts squares. Check radius, area and every edge
+// after transforming the contour, including the closing edge.
+function roundContour(points: Point[], transform: SvgTransform): { center: Point; diameterMm: number } | null {
+  if (points.length < 10 || points.length > 4096) return null;
+  const pts = points.map(p => applySvgTransform(p, transform));
+  const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
+  const x = (Math.min(...xs) + Math.max(...xs)) / 2, y = (Math.min(...ys) + Math.max(...ys)) / 2;
+  const rx = Math.max(...xs) - x, ry = Math.max(...ys) - y;
+  const r = (rx + ry) / 2;
+  if (!isCircularEllipse(rx, ry) || !Number.isFinite(r)) return null;
+  let area = 0;
+  for (const [i, p] of pts.entries()) {
+    const q = pts[(i + 1) % pts.length]!;
+    if (Math.abs(Math.hypot(p.x - x, p.y - y) / r - 1) > PATH_CIRCULARITY_TOLERANCE ||
+      Math.hypot(q.x - p.x, q.y - p.y) > 0.72 * r) return null;
+    area += (p.x - x) * (q.y - y) - (q.x - x) * (p.y - y);
   }
-
-  if (!isFinite(minX)) return null;
-  return { minX, minY, maxX, maxY };
-}
-
-// ─── Element Extraction ───────────────────────────────────────────────────────
-
-function extractCircleStone(
-  tag: string,
-  attrs: Record<string, string>,
-  transform: SvgTransform,
-  viewBoxWidth: number | null,
-  index: number,
-  groupPath: string | null
-): ImportedStone | null {
-  const cx = svgLengthToMm(attrs.cx || '0', viewBoxWidth);
-  const cy = svgLengthToMm(attrs.cy || '0', viewBoxWidth);
-  const r = svgLengthToMm(attrs.r || '0', viewBoxWidth);
-
-  if (r <= 0 || !isFinite(cx) || !isFinite(cy)) return null;
-
-  const center = applySvgTransform({ x: cx, y: cy }, transform);
-  const diameterMm = 2 * r * Math.sqrt(Math.abs(transform.a * transform.d - transform.b * transform.c));
-
-  return {
-    center,
-    diameterMm,
-    fill: (attrs.fill && attrs.fill !== 'none') ? attrs.fill : null,
-    stroke: (attrs.stroke && attrs.stroke !== 'none') ? attrs.stroke : null,
-    group: groupPath,
-    originalIndex: index,
-  };
-}
-
-function extractEllipseStone(
-  tag: string,
-  attrs: Record<string, string>,
-  transform: SvgTransform,
-  viewBoxWidth: number | null,
-  index: number,
-  groupPath: string | null
-): ImportedStone | null {
-  const cx = svgLengthToMm(attrs.cx || '0', viewBoxWidth);
-  const cy = svgLengthToMm(attrs.cy || '0', viewBoxWidth);
-  const rx = svgLengthToMm(attrs.rx || '0', viewBoxWidth);
-  const ry = svgLengthToMm(attrs.ry || '0', viewBoxWidth);
-
-  if (!isCircularEllipse(rx, ry)) return null;
-  if (!isFinite(cx) || !isFinite(cy)) return null;
-
-  const center = applySvgTransform({ x: cx, y: cy }, transform);
-  const avgRadius = (rx + ry) / 2;
-  const diameterMm = 2 * avgRadius * Math.sqrt(Math.abs(transform.a * transform.d - transform.b * transform.c));
-
-  return {
-    center,
-    diameterMm,
-    fill: (attrs.fill && attrs.fill !== 'none') ? attrs.fill : null,
-    stroke: (attrs.stroke && attrs.stroke !== 'none') ? attrs.stroke : null,
-    group: groupPath,
-    originalIndex: index,
-  };
-}
-
-function extractPathStone(
-  tag: string,
-  attrs: Record<string, string>,
-  transform: SvgTransform,
-  viewBoxWidth: number | null,
-  index: number,
-  groupPath: string | null
-): ImportedStone | null {
-  const d = attrs.d;
-  if (!d) return null;
-
-  const bounds = getPathBounds(d);
-  if (!bounds) return null;
-
-  const width = bounds.maxX - bounds.minX;
-  const height = bounds.maxY - bounds.minY;
-
-  if (!isCircularPathBounds(width, height)) return null;
-
-  const cx = (bounds.minX + bounds.maxX) / 2;
-  const cy = (bounds.minY + bounds.maxY) / 2;
-  const avgDiameter = (width + height) / 2;
-
-  const center = applySvgTransform({ x: cx, y: cy }, transform);
-  const diameterMm = avgDiameter * Math.sqrt(Math.abs(transform.a * transform.d - transform.b * transform.c));
-
-  return {
-    center,
-    diameterMm,
-    fill: (attrs.fill && attrs.fill !== 'none') ? attrs.fill : null,
-    stroke: (attrs.stroke && attrs.stroke !== 'none') ? attrs.stroke : null,
-    group: groupPath,
-    originalIndex: index,
-  };
+  if (Math.abs(Math.abs(area) / (2 * Math.PI * r * r) - 1) > 0.12) return null;
+  return { center: { x, y }, diameterMm: 2 * r };
 }
 
 // ─── Main Import Function ─────────────────────────────────────────────────────
@@ -332,7 +191,12 @@ function combineTransforms(parent: SvgTransform, local: SvgTransform): SvgTransf
 
 export function importRhinestoneTemplate(options: TemplateImportOptions): TemplateImportResult {
   const { svgText, deduplicateTolerance = DEFAULT_DEDUPLICATE_TOLERANCE, applyPageScale = false } = options;
-  const sanitizedSvgText = stripSvgStyleElements(svgText);
+  if (svgText.length > 12_000_000) throw new Error('SVG too large');
+  const unsafe = findUnsafeSvgContent(svgText);
+  if (unsafe.length) throw new Error('Unsafe SVG: ' + unsafe.join(', '));
+  const sanitizedSvgText = stripSvgStyleElements(svgText).replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<defs\b[^>]*>[\s\S]*?<\/defs>/gi, '');
+  if (!/<svg\b/i.test(sanitizedSvgText) || !/<\/svg\s*>|<svg\b[^>]*\/>/i.test(sanitizedSvgText)) throw new Error('Invalid SVG document');
 
   const safety = validateSafeSvgInput(sanitizedSvgText);
   if (!safety.safe) {
@@ -340,6 +204,8 @@ export function importRhinestoneTemplate(options: TemplateImportOptions): Templa
   }
 
   const warnings: string[] = [];
+  const paintWarnings = new Set<string>();
+  const resolvePaint = templatePaint(svgText, paintWarnings);
   const stones: ImportedStone[] = [];
   let ignoredElements = 0;
 
@@ -360,8 +226,9 @@ export function importRhinestoneTemplate(options: TemplateImportOptions): Templa
 
   let elementIndex = 0;
   const transformStack: SvgTransform[] = [rootScale === 1 ? IDENTITY_TRANSFORM : { a: rootScale, b: 0, c: 0, d: rootScale, e: 0, f: 0 }];
+  const paints = [resolvePaint('svg', parseSvgAttributes(rootTag), {})];
   const groupStack: string[] = [];
-  const tagPattern = /<\s*(\/?)\s*(g|circle|ellipse|path)\b[^>]*>/gi;
+  const tagPattern = /<\s*(\/?)\s*(g|circle|ellipse|path|polygon)\b[^>]*>/gi;
 
   for (const match of sanitizedSvgText.matchAll(tagPattern)) {
     const rawTag = match[0]!;
@@ -373,6 +240,7 @@ export function importRhinestoneTemplate(options: TemplateImportOptions): Templa
         if (transformStack.length > 1) {
           transformStack.pop();
           groupStack.pop();
+          paints.pop();
         }
         continue;
       }
@@ -382,6 +250,8 @@ export function importRhinestoneTemplate(options: TemplateImportOptions): Templa
       }
 
       const attrs = parseSvgAttributes(rawTag);
+      if (groupStack.length >= 128) throw new Error('Too many nested groups');
+      paints.push(resolvePaint(tag, attrs, paints.at(-1)!));
       const groupTransform = attrs.transform ? parseSvgTransform(attrs.transform) : IDENTITY_TRANSFORM;
       const parentTransform = transformStack[transformStack.length - 1]!;
       transformStack.push(combineTransforms(parentTransform, groupTransform));
@@ -390,59 +260,104 @@ export function importRhinestoneTemplate(options: TemplateImportOptions): Templa
     }
 
     const attrs = parseSvgAttributes(rawTag);
+    if (closing) continue;
+    if (++elementIndex > 200000) throw new Error('Too many elements');
+    const paint = resolvePaint(tag, attrs, paints.at(-1)!);
+    if (paint.hidden) { ignoredElements++; continue; }
+    delete attrs.fill;
+    delete attrs.stroke;
+    Object.assign(attrs, paint);
     const elementTransform = attrs.transform ? parseSvgTransform(attrs.transform) : IDENTITY_TRANSFORM;
     const parentTransform = transformStack[transformStack.length - 1]!;
     const combinedTransform = combineTransforms(parentTransform, elementTransform);
     const groupPath = groupStack.length > 0 ? groupStack.join('/') : null;
 
-    let stone: ImportedStone | null = null;
-    if (tag === 'circle') {
-      stone = extractCircleStone(tag, attrs, combinedTransform, viewBoxWidth, elementIndex, groupPath);
-    } else if (tag === 'ellipse') {
-      stone = extractEllipseStone(tag, attrs, combinedTransform, viewBoxWidth, elementIndex, groupPath);
-    } else if (tag === 'path') {
-      stone = extractPathStone(tag, attrs, combinedTransform, viewBoxWidth, elementIndex, groupPath);
-    }
-
-    if (stone) {
-      stones.push(stone);
-    } else {
+    const start = stones.length;
+    if (attrs.fill === 'none' && (!attrs.stroke || attrs.stroke === 'none')) {
       ignoredElements++;
+      continue;
     }
-
-    elementIndex++;
-
-    if (stones.length > MAX_STONES) {
-      warnings.push(`Maximum stone count (${MAX_STONES}) exceeded. Import truncated.`);
-      break;
+    const source = {
+      originalIndex: elementIndex - 1, group: groupPath,
+      fill: attrs.fill && attrs.fill !== 'none' ? attrs.fill : null,
+      stroke: attrs.stroke && attrs.stroke !== 'none' ? attrs.stroke : null,
+    };
+    if (tag === 'circle' || tag === 'ellipse') {
+      const length = (key: string) => svgLengthToMm(attrs[key] ?? '0', viewBoxWidth);
+      const diameterMm = tag === 'circle' ? diskDiameter(length('r'), length('r'), combinedTransform)
+        : diskDiameter(length('rx'), length('ry'), combinedTransform);
+      const center = applySvgTransform({ x: length('cx'), y: length('cy') }, combinedTransform);
+      if (diameterMm && [center.x, center.y, diameterMm].every(Number.isFinite)) stones.push({ ...source, center, diameterMm });
+    } else {
+      const path = attrs.d ?? '';
+      if (path.length > 2_000_000 || (path.match(/[a-z]/gi)?.length ?? 0) > 100_000) throw new Error('Path too complex');
+      const contours = tag === 'polygon' ? [{ points: pointsAttr(attrs.points), closed: true }] : parsePath(path, 6, 6);
+      for (const contour of contours) {
+        const first = contour.points[0]!, last = contour.points.at(-1)!;
+        if (!contour.closed && Math.hypot(last.x - first.x, last.y - first.y) > 1e-6) continue;
+        const disk = roundContour(contour.points, combinedTransform);
+        if (disk) stones.push({ ...disk, ...source });
+      }
     }
+    if (stones.length === start) ignoredElements++;
+    if (stones.length > MAX_STONES) throw new Error('Maximum stone count exceeded');
   }
+  warnings.push(...paintWarnings);
 
+  if (groupStack.length) throw new Error('Unclosed group');
   if (stones.length === 0) {
     warnings.push('No supported circular stone shapes were found in this SVG.');
   }
 
-  // Deduplicate
+  // Compare only nearby centres. A colour or diameter conflict needs a decision.
+  const duplicates: TemplateImportResult['duplicates'] = [];
   const uniqueStones: ImportedStone[] = [];
+  const cells = new Map<string, ImportedStone[]>();
+  // The reference library clusters centres within 10% of the typical diameter.
+  // Flag those pairs for inspection but never delete at that broader tolerance.
+  const typical = stones.map(s => s.diameterMm).sort((a, b) => a - b)[Math.floor(stones.length / 2)] ?? 0;
+  const step = Math.max(1e-8, deduplicateTolerance, typical * 0.1);
   for (const stone of stones) {
-    const isDuplicate = uniqueStones.some(
-      (existing) =>
-        Math.abs(existing.center.x - stone.center.x) < deduplicateTolerance &&
-        Math.abs(existing.center.y - stone.center.y) < deduplicateTolerance
-    );
-    if (!isDuplicate) {
-      uniqueStones.push(stone);
+    const x = Math.floor(stone.center.x / step), y = Math.floor(stone.center.y / step);
+    let match: ImportedStone | undefined;
+    let distanceMm = Infinity;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      for (const other of cells.get([x + i, y + j].join()) ?? []) {
+        const distance = Math.hypot(stone.center.x - other.center.x, stone.center.y - other.center.y);
+        if (distance < step && distance < distanceMm) {
+          match = other;
+          distanceMm = distance;
+        }
+      }
     }
+    if (match) {
+      const conflict = (match.fill ?? match.stroke) !== (stone.fill ?? stone.stroke) ||
+        Math.abs(match.diameterMm - stone.diameterMm) > 1e-6;
+      const review = distanceMm >= deduplicateTolerance;
+      duplicates.push({
+        kind: conflict ? 'conflict' : review ? 'review' : distanceMm < 1e-8 ? 'exact' : 'near', distanceMm,
+        sources: [match.originalIndex, stone.originalIndex], groups: [match.group, stone.group]
+      });
+      if (!conflict && !review) continue;
+    }
+    const key = [x, y].join();
+    const bucket = cells.get(key) ?? [];
+    if (bucket.length > 128) throw new Error('Too many coincident stones');
+    bucket.push(stone);
+    cells.set(key, bucket);
+    uniqueStones.push(stone);
   }
-
-  if (uniqueStones.length < stones.length) {
-    warnings.push(`Removed ${stones.length - uniqueStones.length} duplicate stones`);
+  const review = duplicates.filter(d => d.kind === 'review').length;
+  if (review) warnings.push(review + ' close pairs retained for review');
+  for (const kind of ['exact', 'near', 'conflict'] as const) {
+    const count = duplicates.filter(d => d.kind === kind).length;
+    if (count) warnings.push(kind === 'conflict' ? count + ' conflicting stones retained for review' : 'Removed ' + count + ' ' + kind + ' duplicate stones');
   }
 
   // Calculate bounds
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   let minCenterX = Infinity, minCenterY = Infinity;
-  
+
   for (const stone of uniqueStones) {
     const r = stone.diameterMm / 2;
     minX = Math.min(minX, stone.center.x - r);
@@ -473,6 +388,7 @@ export function importRhinestoneTemplate(options: TemplateImportOptions): Templa
 
   return {
     stones: uniqueStones,
+    duplicates,
     widthMm,
     heightMm,
     detectedDiameters: Array.from(diameterSet).sort((a, b) => a - b),

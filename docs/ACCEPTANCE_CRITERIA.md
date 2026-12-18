@@ -853,3 +853,45 @@ These must hold across all phases:
 - [x] A quote from stones, flock and time with the owner's own prices; no price is invented (a part without a price has no cost and the quote is marked incomplete); stones are bought for the whole job, not per piece (tests/jobQuote.test.ts, tests/jobQuoteSettings.test.ts, e2e/rhinestone.spec.ts)
 - [ ] Presses per garment and a printable quote: not built
 
+
+## Placement comparison A and B (ADR 0090)
+
+- [x] Run all 12 reference jobs through editor spacing and verify the frozen Solid point hashes.
+- [x] T01–T03 match corresponding counts and translated points within 0.02 mm. T04 retains both axes.
+- [x] Seam included. Circular step CV at most 1%, oval at most 8%, maximum step at most 1.25 pitches, row coverage at least 98%. No locked row moves in the final pass.
+- [x] Verify mixed hole gaps against all pairs. Test missing seam stone, blocked opening, surviving mix, absent large size, deliberate fallback and mandatory mix.
+- [x] Verify classes, groups, compound paths, polygons, transformed ellipses, colour conflicts and unsafe SVG. Record external audit in ADR 0090.
+- [ ] Review the remaining 27 near-centre cases with the owner before changing any deduplication threshold.
+- [ ] Review the ring pairs and oval visually and perform physical calibration before promoting the pilot.
+
+## Complex SVG comparison (ADR 0091)
+
+- [x] Reproduce the 12 A/B jobs unchanged. Check every frozen Solid hash for 15 C comparisons.
+- [x] T05 keeps a continuous primary run and both tips. T06 has three ends and one shared node.
+- [x] The two Smooch counters stay open and are solved independently. T09 mirrors the unobstructed pair within 0.02 mm and honours the asymmetric cutout.
+- [x] T10 keeps two head rows and two filled eyes. T11 keeps three free cores and both drop tips connected to the face.
+- [x] T12 retains the two dots and one crossing source route. T13 tests four drawn A styles, diacritics, descenders and digits.
+- [x] No final spacing adjustments or new export issue codes on the comparison jobs. Minimum edge gap at least 0.508 mm.
+- [ ] Review skipped positions on crossings and lettering before enabling automatic use. In particular T12 has lower area coverage than Solid.
+- [ ] Physical sample and calibration before production.
+
+## Size comparison (ADR 0092)
+
+- [x] Compare SS6/SS10, SS6/SS16 and SS10/SS16 for 14 inputs. Inspect visible stones, holes and source masks on both backgrounds.
+- [x] T07 and T08 have actual mixed SS6/SS10 options and distinct policies for optional and mandatory sizes. Report local counts, repairs, rejection reasons and final geometry.
+- [x] Keep T01 at 33 SS10 per circle. A mandatory pair on the tiny single accent has no answer. Reject conflicting locks and changed allowed sizes (T15).
+- [x] T14 is stable under visible layer enumeration reversal. Preserve a whole component through replanning and check recolouring, JSON replay and digital mat reassembly.
+- [x] Check ÅÄÖ with five marks. Keep the island and opening on noisy transparent 1200, 1201 and 2400 px raster inputs. Warn before trusting fine features.
+- [ ] Review the visible weights of aligned letters, sparse size mixes, raster sensitivity, line gaps and all critical features against independent annotations.
+- [ ] Check the actual material after export, cutting, brushing, lifting and alignment. Keep the editor default until review.
+
+## Auto trial session (ADR 0093)
+
+- [x] Opt in from uploaded artwork. Keep current manual tools unchanged. Check SVG and raster, rapid changes, late messages, repeat requests and explicit cancellation.
+- [x] Offer single-size, optional and required pairs. Allow comparing an unchanged D candidate with local edits. Show both physical bounds, selected location and worst sampled gap.
+- [x] Keep untouched components, colour and position locks. Reject invalid local replacements. Exercise keyboard selection and undo.
+- [x] Open a frozen v1 list as a copy. Round-trip v2 positions, sizes, colours and locks. Keep generator-only legacy sessions in the existing editor.
+- [x] Check T14 with separate colours, sizes and mats. Reject missing, repeated, misplaced and undersized holes, wrong scale, added transforms, unsupported geometry and changed offsets.
+- [x] Run all 30 SVG and size pair jobs and compare the D report without updating the baseline.
+- [ ] Measure full worker latency and browser memory with 5,000 and 25,000 stones on the target machine. Verify more than three local row positions and arbitrary opening shapes before extending scope.
+- [ ] Physical profile sign-off and calibration are required for production.

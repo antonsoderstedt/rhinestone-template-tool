@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="sv">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sten för sten · Storlekar</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}
+body{margin:auto;padding:24px 4vw 55px;max-width:1640px;background:#f6f5ef;color:#172c33;font:15px/1.5 system-ui,sans-serif}
+header,nav,.row,.group,.stats{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid #c1cac7;padding-bottom:15px}
+small,.tag{font:650 12px/1.4 ui-monospace,monospace;text-transform:uppercase;letter-spacing:1.6px}
+header b{font:italic 24px Georgia,serif}
+h1{font:400 clamp(38px,4.6vw,72px)/1.12 Georgia,serif;letter-spacing:-.04em;margin:24px 0 8px}
+p{margin:6px 0 18px}
+select,button{color:inherit;background:#fffefa;border:1px solid #b9c5c2;border-radius:8px;font:550 14px system-ui;cursor:pointer;padding:9px 12px;min-height:39px;max-width:100%}
+button:hover,select:hover{border-color:#12756b}
+button[aria-pressed=true]{color:white;background:#155952;border-color:#155952}
+.group{gap:6px;justify-content:flex-start}
+nav{margin:20px 0 12px}
+#motif{font-size:17px}
+main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:12px 0}
+article{border:1px solid #cdd4ce;border-radius:15px;overflow:hidden;background:#fffefa}
+article .row{padding:10px 14px}
+article select{font-size:15px}
+.stage{background:#0d202e;position:relative;color:white;--sm:#9de5d2;--lg:#ffab87;--outline:#466171}
+.light .stage{background:#f4f4f2;color:#132d36;--sm:#006c68;--lg:#bc4426;--outline:#bbced2}
+svg{display:block;width:100%;height:clamp(270px,25vw,435px);cursor:zoom-in;touch-action:manipulation}
+.stats{padding:10px 15px;gap:6px;font-size:14px;font-variant-numeric:tabular-nums}
+.stats b{font-weight:620}
+.stats em{font-size:12px;font-style:normal}
+.stats span{display:inline-flex;align-items:center;gap:6px}
+i{border-radius:100%;display:inline-block}
+.empty{min-height:270px;text-align:center;padding:56px 10%;display:grid;place-items:center}
+.empty button{color:#172c33}
+.info{padding:13px 18px;background:#e4ede7;border-radius:10px;margin:16px 0}
+.info strong{font-weight:650}
+details,footer{margin-top:20px;border-top:1px solid #c1cac7;padding-top:16px}
+summary{font-weight:630;cursor:pointer}
+.scroll{overflow:auto}
+table{width:100%;font-size:14px;border-collapse:collapse;white-space:nowrap;font-variant-numeric:tabular-nums}
+td,th{padding:8px;text-align:left;border-bottom:1px solid #d5dad7}
+tr.chosen{background:#e4ede7}
+footer,#meta{font-size:13px;color:#52666c}
+@media(max-width:850px){main{grid-template-columns:1fr}body{padding:14px}svg{height:clamp(174px,52vw,370px)}article select{font-size:14px}header b{font-size:20px}button,select{padding:8px}article .row{padding:8px 12px}.stats{padding:10px}small,.tag{font-size:11px}}
+</style>
+<header><b>Sten för sten</b><small>Etapp D · Storlekar</small></header>
+<h1>En storlek eller två?</h1>
+<p>Jämför samma motiv i samma skala. Välj ett storlekspar och byt förslag på valfri sida.</p>
+<nav><div class="group"><select id="motif" aria-label="Motiv"></select><span id="meta"></span></div>
+<div class="group" id="pairs" aria-label="Storlekspar"></div></nav>
+<main>
+<article><div class="row"><small>01 · Referens</small><select id="a" aria-label="Första förslaget"></select></div><div class="stage" id="left"></div></article>
+<article><div class="row"><small>02 · Jämförelse</small><select id="b" aria-label="Andra förslaget"></select></div><div class="stage" id="right"></div></article>
+</main>
+<div class="row"><div class="group">
+<select id="view" aria-label="Visning"><option>Stenar</option><option>Stenar på motiv</option><option>Hål</option><option>Källform</option></select>
+<select id="ink" aria-label="Färg"><option>Färg per storlek</option><option>En färg</option><option>Färg per lager</option></select>
+<button id="light" aria-pressed="false">Ljus botten</button></div>
+<div class="group"><button id="reset">Helbild</button><button id="zoom">Förstora 2×</button><button id="focus">Granska största luckan</button></div></div>
+<div class="info" id="note" aria-live="polite"></div>
+<p id="guide"></p>
+<details><summary>Se hur motorn valde för varje del</summary>
+<p id="explain"></p>
+<div class="scroll"><table><thead><tr><th>Del</th><th>Förslag</th><th>Före filter</th><th>Efter filter</th><th>Efter reparation</th><th>Varv</th><th>Bedömning</th></tr></thead><tbody id="audit"></tbody></table></div>
+<p id="warnings"></p></details>
+<footer>Digital jämförelse med standardprofil för Magic Flock och Cricut Maker. Stenarnas synliga diametrar är uppskattningar. Måtten är i mm och skärmens skala är inte kalibrerad. Kontrollera material, skärhål och passning med ett fysiskt prov. Raster och text jämförs på samma förbehandlade form i båda motorerna.</footer>
+<script id="data" type="application/json">__SIZE_REPORT__</script>
+<script>
+const $=id=>document.getElementById(id), data=JSON.parse($('data').textContent);
+const fmt=(n,d=1)=>n.toLocaleString('sv-SE',{maximumFractionDigits:d});
+const labels={legacy:'Dagens motor',required:'Kräv båda',auto:'Fritt val',small:'Små',large:'Stora',core:'Små längs kanten',detail:'Små vid detaljer',local:'Mix del för del',locked:'Låst'};
+const reasons={'single-size':'Bara en storlek kvar','no-room':'Ingen stor sten ryms i kärnan','cluster-filter':'För kort stor rad',empty:'Ingen placering',spacing:'För litet hålavstånd','opening-or-mask':'Utanför formen eller i en öppning',terminal:'Tappad ändpunkt'};
+const legacyReasons={'absent-after-layout':'De stora saknas redan efter utläggningen.','uneven-fill':'Motorn valde bort blandningen på grund av ojämn fyllning.'};
+let pair=0,zoom=1,center,mark;
+$('motif').innerHTML=data.map((d,i)=>'<option value="'+i+'">'+d.name+'</option>').join('');
+const job=()=>data[+$('motif').value], variant=()=>job().variants[pair];
+function get(k){const v=variant();return v.choices[v.aliases[k]||k]}
+function refresh(){
+ const d=job(),v=variant();
+ $('meta').textContent=fmt(d.width)+' mm · '+({text:'Konturtext',svg:'SVG',raster:'Raster'})[d.type]+' · '+d.id;
+ $('pairs').replaceChildren(...d.variants.map((p,i)=>{
+   const el=document.createElement('button');el.textContent=p.small.id+' + '+p.large.id;
+   el.setAttribute('aria-pressed',i===pair);el.onclick=()=>{pair=i;refresh()};return el;
+ }));
+ labels.small='Bara '+v.small.id;labels.large='Bara '+v.large.id;
+ for(const id of ['a','b']){
+   const select=$(id),old=select.value;
+   select.innerHTML=Object.entries(labels).filter(([k])=>k!=='locked'&&(k!=='local'||get(k))).map(([k,name])=>'<option value="'+k+'">'+name+(!get(k)?' · saknas':'')+'</option>').join('');
+   select.value=old==='local'&&!get(old)?'required':old||(id==='a'?'legacy':'core');
+ }
+ reset();
+}
+function reset(){center=mark=null;zoom=1;draw()}
+function draw(){
+ const d=job(),v=variant(),mode=$('view').selectedIndex,ink=$('ink').selectedIndex;
+ let ymax=10;
+ const source=d.shapes.map(s=>'<path d="'+s.lines.map(l=>'M'+l.points.map(p=>{
+    ymax=Math.max(ymax,p.y+(s.width||0)/2);return p.x+' '+p.y
+ }).join('L')+(l.closed?'Z':'')).join('')+'" fill="'+(s.fill?'currentColor':'none')+'" fill-rule="'+s.rule+'" stroke="'+(s.stroke?'currentColor':'none')+'" stroke-width="'+s.width+'" stroke-linecap="round" stroke-linejoin="round"/>').join('');
+ const w=d.width+12,h=ymax+2,c=center||{x:10+d.width/2,y:4+h/2};
+ const box=[c.x-w/(2*zoom),c.y-h/(2*zoom),w/zoom,h/zoom].join(' ');
+ const left=get($('a').value),right=get($('b').value);
+ const focus=right?.focus||left?.focus;
+ $('focus').disabled=!focus;
+ $('focus').onclick=()=>{center=mark=focus;zoom=Math.max(2,w/35);draw()};
+ const tips=[];
+ function panel(id,choice,key){
+   const el=$(id);
+   if(!choice){
+     el.innerHTML='<div class="empty"><div><b>Inget giltigt förslag hittades.</b><p>'+ (key==='required'?'Motorn kunde inte behålla båda storlekarna.':'Den metoden gav inget eget giltigt alternativ.')+'</p><button>Visa fritt val</button></div></div>';
+     el.querySelector('button').onclick=()=>{$(id==='left'?'a':'b').value='auto';reset()};return;
+   }
+   let small=0;
+   const dots=choice.pts.map(([x,y,size,hole,layer])=>{
+     const isSmall=size===v.small.id,spec=isSmall?v.small:v.large;
+     if(isSmall)small++;
+     const color=ink===0?(isSmall?'var(--sm)':'var(--lg)'):ink===1?'currentColor':(layer==='#156f79'?'var(--sm)':layer==='#bd6636'?'var(--lg)':'currentColor');
+     return '<circle cx="'+x+'" cy="'+y+'" r="'+(mode===2?hole:spec.visible)/2+'" fill="'+color+'"/>';
+   }).join('');
+   const large=choice.pts.length-small;
+   const stat=(n,k,col)=>'<span><i style="background:var(--'+col+');width:'+k.visible*3.5+'px;height:'+k.visible*3.5+'px;'+(ink||mode===3?'display:none':'')+'"></i>'+fmt(n)+' '+k.id+'</span>';
+   el.innerHTML='<svg role="img" aria-label="'+d.name+' · '+labels[key]+'" viewBox="'+box+'">'+
+     (mode===1||mode===3?'<g style="color:'+(mode===1?'var(--outline)':'currentColor')+'">'+source+'</g>':'')+
+     (mode===3?'':dots)+(mark?'<circle cx="'+mark.x+'" cy="'+mark.y+'" r="3.6" fill="none" stroke="#e59632" stroke-width=".25" stroke-dasharray=".6 .45"/>':'')+
+     '</svg><div class="stats">'+stat(small,v.small,'sm')+stat(large,v.large,'lg')+'<b>'+fmt(choice.pts.length)+' totalt</b><em>Minsta hålgap '+(choice.gap==null?'–':fmt(choice.gap,4)+' mm')+'</em></div>';
+   const svg=el.querySelector('svg');
+   svg.onclick=e=>{const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());center=p;mark=null;zoom=Math.min(12,zoom*2);draw()};
+   if(key==='legacy'&&!v.legacySizes.complete)tips.push(legacyReasons[v.legacySizes.reason]||'Dagens motor behöll bara en storlek.');
+   if(small&&large&&Math.min(small,large)<=2)tips.push('Bara '+Math.min(small,large)+' st av den ovanligare storleken. Granska om mixen tillför något.');
+ }
+ panel('left',left,$('a').value);panel('right',right,$('b').value);
+ const auto=get('auto');
+ const summary=auto?[v.small,v.large].map(k=>[auto.pts.filter(p=>p[2]===k.id).length,k.id]).filter(p=>p[0]).map(p=>p.join(' ')).join(' + '):'inget giltigt förslag';
+ if(left===right&&left)tips.push('De valda alternativen ger samma placering.');
+ if(v.audit.runs.length)tips.push('Jämför ”Kräv båda” med ”Mix del för del”. Det första valet väger även in hur bokstäverna passar ihop.');
+ if(d.id==='T14')tips.push('Välj ”Färg per lager” för att se var färgerna möts.');
+ if(d.type==='raster')tips.push('Granska pricken och öppningen. Små skillnader mellan upplösningar påverkar valet. Källformen visar masken efter bildbehandling.');
+ if(v.audit.warnings.some(w=>w.startsWith('Sub-stone')))tips.push('En detalj mindre än en sten har utelämnats. Kontrollera källformen.');
+ $('note').innerHTML='<strong>Fritt val ger '+summary+'.</strong> '+[...new Set(tips)].join(' ');
+ $('guide').textContent=mark?'Ringen markerar den provpunkt i '+(right?.focus?'andra':'första')+' förslaget som har störst avstånd till en sten i förhållande till det tänkta stenavståndet. Båda bilderna visar samma utsnitt.':'Klicka i bilden för att förstora båda förslagen på samma plats. '+[v.small,v.large].map(k=>k.id+' har cirka '+fmt(k.visible,2)+' mm sten och '+fmt(k.holeDiameterMm,3)+' mm hål').join('. ')+'.';
+ $('explain').textContent='Antalen visas som '+v.small.id+' / '+v.large.id+'. Grönt visar vad det andra förslaget använder efter samordning mellan delar. Motorn jämför den största lokala avvikelsen först och sedan hela formen. En kopierad del kan ärva en annan dels placering.';
+ const counts=o=>o.small+' / '+o.large;
+ $('audit').innerHTML=v.audit.parts.map((p,i)=>p.options.map(o=>{
+   const selected=right?.selected?.find(s=>s.id===p.id&&s.method===o.method);
+   const result=selected?'Vald · '+counts(selected.counts):reasons[o.reason]||o.reason||'Alternativ';
+   return '<tr class="'+(selected?'chosen':'')+'"><td>'+(i+1)+'</td><td>'+labels[o.method]+'</td><td>'+counts(o.raw)+'</td><td>'+counts(o.filtered)+'</td><td>'+counts(o.after)+'</td><td>'+o.rounds+'</td><td>'+result+'</td></tr>';
+ }).join('')).join('');
+ $('warnings').textContent=(v.audit.conflicts.length?'Antal bortval vid delgräns eller kopiering är '+v.audit.conflicts.length+'. ':'')+
+ (v.audit.warnings.length?'Kontrollera detaljerna. '+v.audit.warnings.map(w=>w.replace('Check fine details after raster sampling before cutting.','Granska bilden efter omsampling.').replace('Check isolated pixels (first locations in mm from image origin)','Enstaka pixlar före filtrering (upp till åtta lägen i mm från bildens övre vänstra hörn)').replace('Sub-stone detail at','Liten detalj vid').replace('needs review.','behöver granskas.')).join(' '):'');
+}
+$('motif').onchange=refresh;
+$('a').onchange=$('b').onchange=reset;
+$('view').onchange=$('ink').onchange=draw;
+$('reset').onclick=reset;
+$('zoom').onclick=()=>{zoom=2;center=mark=null;draw()};
+$('light').onclick=()=>{$('light').setAttribute('aria-pressed',document.body.classList.toggle('light'))};
+refresh();
+</script>
+</html>

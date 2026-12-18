@@ -7,6 +7,8 @@
  * The result never has two stones closer than the material's minimum, and says what it left out and why.
  */
 
+import { planComplex, type ComplexResult } from './complexLayout';
+import { planClosedRows, type RowStone } from './closedRows';
 import type { RhinestoneTemplate, Stone, StoneSizeId } from '../types/index';
 import type { ImportedShape } from '../svg/svgImport';
 import type { Polyline } from '../path/polyline';
@@ -64,10 +66,13 @@ export interface CreateArtworkTemplateOptions {
   grid?: BuildLayersOptions['grid'];
   /** Also work out whether the artwork is fine enough for the stones (costs about 0.1 s). */
   analyse?: boolean;
+  /** Comparison only. Never enable implicitly for existing projects. */
+  pilot?: boolean | 'complex';
   metadata?: Record<string, string | number | boolean>;
 }
 
 export interface ArtworkTemplateResult {
+  analysis?: ComplexResult;
   template: RhinestoneTemplate;
   layers: Array<Pick<ArtworkLayer, 'colour' | 'areaMm2' | 'role' | 'reason'> & { stones: number }>;
   /** Outlines of the shapes after scaling. */
@@ -124,9 +129,15 @@ export function createArtworkTemplate(options: CreateArtworkTemplateOptions): Ar
       ? Math.max(minCentre, options.customSpacingMm)
       : recommended;
 
+  const complex = options.pilot==='complex' && !options.layers && look==='solid' &&
+    !options.edgeStoneSize && !options.exactSpacing && options.overhang!==false &&
+    (!options.interiorPattern||options.interiorPattern==='rows') &&
+    (options.densityPreset==='standard'||(!options.densityPreset&&options.customSpacingMm===undefined));
+  let analysis:ComplexResult|undefined;
   const built =
     options.layers ??
     buildArtworkLayers(shapes ?? [], {
+      robustScan:complex,
       widthMm: options.widthMm,
       heightMm: options.heightMm,
       preserveAspectRatio: options.preserveAspectRatio,
@@ -155,6 +166,9 @@ export function createArtworkTemplate(options: CreateArtworkTemplateOptions): Ar
   const layerSummary: ArtworkTemplateResult['layers'] = built.layers.map((layer) => ({ colour: layer.colour, areaMm2: layer.areaMm2, role: layer.role, reason: layer.reason, stones: 0 }));
 
   const stoneLayerCount = built.layers.filter((layer) => (options.layerRoles?.[layer.colour] ?? layer.role) !== 'ignore').length;
+  let pilotStatus = 'unsupported-settings';
+  let fallbackLayers = 0;
+  let emptyLargeLayers = 0;
   const order = built.layers.map((_, i) => i).reverse();
   for (const layerIndex of order) {
     const layer = built.layers[layerIndex]!;
@@ -163,7 +177,12 @@ export function createArtworkTemplate(options: CreateArtworkTemplateOptions): Ar
     if (role === 'ignore') continue;
     const stoneColour = options.layerStoneColours?.[layer.colour] ?? (stoneLayerCount > 1 ? layer.colour : undefined);
     const field = buildRegionField(layer.mask);
-    const placed: Array<PlacedStone & { size?: 'edge' | 'inner' }> = edgeSize
+    const plan = options.pilot && built.layers.length === 1 && look === 'solid' && !edgeSize &&
+      (!options.interiorPattern || options.interiorPattern === 'rows') && !options.exactSpacing &&
+      (options.densityPreset === 'standard' || (!options.densityPreset && options.customSpacingMm === undefined))
+      ? planClosedRows(built.placedShapes ?? [], field, hole, pitch, minCentre) : null;
+    if (plan) pilotStatus = plan.reason ?? 'closed-rows';
+    let placed: Array<PlacedStone & { partId?:string; size?: 'edge' | 'inner'; mark?: RowStone['mark'] }> = plan?.stones ?? (edgeSize
       ? (() => {
         const mixed = layoutMixedSolidDetailed(field, {
           edge: { holeDiameterMm: edgeHole, pitchMm: edgePitch, minCentreDistanceMm: edgeMinCentre },
@@ -172,6 +191,8 @@ export function createArtworkTemplate(options: CreateArtworkTemplateOptions): Ar
           overhang: options.overhang ?? true,
           exactSpacing: options.exactSpacing,
         });
+        if (mixed.fellBackToSmall) fallbackLayers++;
+        else if (!mixed.stones.some(p=>p.size==='inner')) emptyLargeLayers++;
         if (mixed.fellBackToSmall) warnings.push('Two sizes would look uneven on this shape (the large stones only fit in patches), so only the small stones are used. Choose Solid with one size if you prefer.');
         return mixed.stones;
       })()
@@ -182,7 +203,21 @@ export function createArtworkTemplate(options: CreateArtworkTemplateOptions): Ar
           })()
         : look === 'solid'
         ? relaxFill(field, layoutRows(field, { holeDiameterMm: hole, pitchMm: pitch, minCentreDistanceMm: minCentre, rows: SOLID_EDGE_ROWS, overhang: options.overhang ?? true, fillRemainder: true, latticeClearance: 0.92 }), { pitchMm: pitch, minCentreDistanceMm: minCentre, insetMm: hole / 2, ...(options.exactSpacing ? { spread: 1 } : {}) })
-        : layoutRows(field, { holeDiameterMm: hole, pitchMm: pitch, minCentreDistanceMm: minCentre, rows, overhang: options.overhang ?? false, fillRemainder: false, latticeClearance: 0.92 });
+        : layoutRows(field, { holeDiameterMm: hole, pitchMm: pitch, minCentreDistanceMm: minCentre, rows, overhang: options.overhang ?? false, fillRemainder: false, latticeClearance: 0.92 }));
+    if(complex && plan && !plan.stones){
+      analysis=planComplex({field,shapes:built.placedShapes??[],pitch,hole,minimum:minCentre},placed);
+      if(analysis.fallback){
+        // A rejected candidate must restore the exact original grid too.
+        const original=createArtworkTemplate({...options,pilot:false});
+        return {...original,analysis,template:{...original.template,metadata:{...original.template.metadata,pilotStatus:analysis.fallback}}};
+      }
+      else {
+        placed=analysis.stones;
+        pilotStatus='complex';
+        if(analysis.parts.some(p=>p.method==='below-scale'))warnings.push('A detail is smaller than one stone. Check the source overlay.');
+        if(analysis.parts.some(p=>p.lanes.some(l=>l.breaks.length)))warnings.push('Check interrupted rows at tight bends or crossings.');
+      }
+    }
     for (const p of placed) {
       const small = p.size === 'edge';
       const stoneHole = small ? edgeHole : hole;
@@ -191,11 +226,13 @@ export function createArtworkTemplate(options: CreateArtworkTemplateOptions): Ar
       // in a two-size fill the large stones are the fill, however their own first row was laid
       const kind: StoneKind = p.size === 'inner' ? 'fill' : p.kind;
       stones.push({
-        id: '',
+        id: p.mark ? p.mark.rowId + '/' + p.mark.ordinal : '',
         center: { x: p.x, y: p.y },
         stoneSize: small ? edgeSize! : stoneSize,
         holeDiameterMm: stoneHole,
         metadata: {
+          ...(p.partId ? {partId:p.partId,locked:p.kind!=='fill'} : {}),
+          ...p.mark,
           layerColour: layer.colour,
           ...(stoneColour ? { stoneColour } : {}),
           layerIndex,
@@ -219,9 +256,13 @@ export function createArtworkTemplate(options: CreateArtworkTemplateOptions): Ar
 
   stones.sort((a, b) => a.center.y - b.center.y || a.center.x - b.center.x);
   stones.forEach((stone, i) => {
-    stone.id = `${stoneSize.toLowerCase()}-art-${i + 1}`;
+    if (!stone.id) stone.id = `${stoneSize.toLowerCase()}-art-${i + 1}`;
   });
 
+  if (edgeSize && !stones.some(s=>s.stoneSize===stoneSize) && !fallbackLayers) {
+    warnings.push('No '+stoneSize+' stones remained after layout. Try a wider design or a smaller main size.');
+  }
+  if (edgeSize && !stones.some(s=>s.stoneSize===edgeSize)) warnings.push('No '+edgeSize+' edge stones remained after layout.');
   const template = createRhinestoneTemplate({
     id,
     name,
@@ -231,7 +272,8 @@ export function createArtworkTemplate(options: CreateArtworkTemplateOptions): Ar
       look,
       rows,
       stoneSize,
-      ...(edgeSize ? { edgeStoneSize: edgeSize } : {}),
+      ...(edgeSize ? { edgeStoneSize: edgeSize, fallbackLayers, emptyLargeLayers } : {}),
+      ...(options.pilot ? {pilotStatus} : {}),
       ...(look === 'solid' && !edgeSize && options.interiorPattern && options.interiorPattern !== 'rows' ? { interiorPattern: options.interiorPattern } : {}),
       resolvedSpacingMm: pitch,
       materialProfileId: materialProfileId ?? 'magic-flock-cricut-maker',
@@ -246,5 +288,5 @@ export function createArtworkTemplate(options: CreateArtworkTemplateOptions): Ar
     ? analyseFeasibility(built.layers.map((layer, i) => ({ ...layer, role: layerSummary[i]!.role })), { materialProfileId })
     : null;
 
-  return { template, layers: layerSummary, polylines: built.polylines, placedShapes: built.placedShapes ?? [], silhouette: buildRegionField(union), pitchMm: pitch, scale: built.scale, feasibility, warnings };
+  return { template, ...(analysis?{analysis}:{}), layers: layerSummary, polylines: built.polylines, placedShapes: built.placedShapes ?? [], silhouette: buildRegionField(union), pitchMm: pitch, scale: built.scale, feasibility, warnings };
 }

@@ -1,6 +1,9 @@
 'use client';
 
 import { useState } from 'react';
+import dynamic from 'next/dynamic';
+const AutoStudio = dynamic(() => import('../auto/AutoStudio'), { ssr: false });
+const startAuto = () => new Worker(new URL('../auto/worker.ts', import.meta.url), { type: 'module' });
 import { getTemplatePhysicalSize, validateAssetUpload, DEFAULT_ASSET_UPLOAD_MAX_SIZE_BYTES } from '@/src/lib/rhinestone-engine/index';
 import StoneProfileControl from '../controls/StoneProfileControl';
 import DensityControl from '../controls/DensityControl';
@@ -19,6 +22,8 @@ import { ToolPropertiesProps } from './shared';
 export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolPropertiesProps) {
   const t = useT();
   const { svgTool } = state;
+  const [pilot, setPilot] = useState(false);
+  const source = svgTool.assetKind === 'image' ? svgTool.uploadedImageDataUrl : svgTool.uploadedSvgText;
   const lookThumbnails = useLookThumbnails(svgTool);
   // Why the last file was refused, shown under the file picker until a good file is loaded.
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -238,6 +243,14 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
 
   return (
     <div className="space-y-4">
+      {source && <button type="button" className="w-full rounded-lg bg-teal-800 px-3 py-2 text-sm text-white"
+        onClick={() => setPilot(true)}>Auto · Jämför placeringar</button>}
+      {pilot && source && <dialog className="ae-dialog" ref={el => { if (el && !el.open) el.showModal(); }}
+        onCancel={() => setPilot(false)} aria-label="Auto">
+        <AutoStudio start={startAuto} close={() => setPilot(false)} examples={[{
+          source, name: svgTool.imageFileName || svgTool.svgFileName || 'Auto', width: svgTool.targetWidthMm || 150,
+        }]} />
+      </dialog>}
       {/* File Upload */}
       <label className="flex flex-col gap-1.5">
         <span className="text-xs font-medium text-ink-secondary">{t('Upload artwork')}</span>

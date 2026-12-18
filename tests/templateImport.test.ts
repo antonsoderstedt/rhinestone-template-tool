@@ -69,13 +69,18 @@ describe('Template Import', () => {
     });
 
     it('should import minified SVGs and mixed circular shapes across tags', () => {
-      const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 50"><circle cx="10" cy="10" r="1"/><ellipse cx="20" cy="10" rx="1" ry="1"/><path d="M 30 9 C 32 5, 35 5, 35 9 C 35 13, 32 15, 30 15 C 28 15, 25 13, 25 9 C 25 5, 28 5, 30 9 Z" fill="green"/></svg>';
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 50"><circle cx="10" cy="10" r="1"/><ellipse cx="20" cy="10" rx="1" ry="1"/><path d="M 30 5 C 32.76 5 35 7.24 35 10 C 35 12.76 32.76 15 30 15 C 27.24 15 25 12.76 25 10 C 25 7.24 27.24 5 30 5 Z" fill="green"/></svg>';
 
       const result = importRhinestoneTemplate({ svgText: svg });
 
       expect(result.stones.length).toBe(3);
       expect(result.detectedColors).toContain('green');
       expect(result.ignoredElements).toBe(0);
+    });
+
+    it('rejects the heart-shaped path formerly mistaken for a circle in the mixed-tag case', () => {
+      const svgText = '<svg><path d="M 30 9 C 32 5, 35 5, 35 9 C 35 13, 32 15, 30 15 C 28 15, 25 13, 25 9 C 25 5, 28 5, 30 9 Z"/></svg>';
+      expect(importRhinestoneTemplate({svgText}).stones).toHaveLength(0);
     });
 
     it('should report no supported shapes instead of silently succeeding', () => {

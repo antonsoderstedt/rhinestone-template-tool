@@ -1076,3 +1076,95 @@ fixed order (biggest first, then position, each starting at its lowest-left poin
 `fillOutline(outline, { stoneSize, spacingMm? })` fills an outline with stones at the outline's own coordinates using the standard
 fill (offset grid, edge inset half a hole). `basicShapeOutline` makes the six starter shapes; `transformOutline` scales, turns and
 flips outlines. Stones are never combined, only refilled, so the minimum-gap rules hold by construction.
+
+## Closed-row comparison and reference imports (ADR 0090)
+
+The experimental pilot is opt-in. The default Solid algorithms retain their original placements.
+For a single visible colour with isolated native strokes, preserve source IDs, transform and
+analytic axes alongside the painted polylines. Plan one to three circular rows or one elliptical
+row. Centre rows in the stroke and reserve 0.002 mm of total width for coordinate rounding.
+Enumerate integer counts around perimeter divided by pitch, then try local phase fractions
+0, 1/2, 1/4 and 3/4. Space ellipses by inverting a 2,048-segment arc-length table. Check chords,
+rounded coordinates (0.001 mm), visible field, spacing within and across rows and occupancy.
+Use stable row and ordinal metadata independently of final y/x sorting. Reject the whole plan
+when unsupported. Revalidate locked coordinates and IDs through the editor spacing pass.
+
+The quality sweep measures the smallest distance between hole edges using both radii.
+The comparison additionally measures connected boundary pixels per visible layer, seam,
+maximum step divided by pitch, coefficient of variation and centreline coverage within
+0.65 pitch at sample intervals at most 0.1 pitch. Score each planned row separately.
+A marked circular opening is clear only if no hole reaches inside the protected disk.
+Report actual counts before and after spacing, including a deliberate small-only fallback,
+absent sizes and sizes removed during spacing. A mandatory mix must retain both sizes.
+
+Pre-placed SVG imports have separate checks for local class paint, inheritance, round subpaths
+and polygons, transformed ellipse axes, invalid input and duplicates. Limit the source to
+12 million characters, 50,000 stones and 128 group levels. Never execute embedded styles.
+
+## Component placement, stage C (ADR 0091)
+
+Use the complex pilot only through an explicit comparison option. Keep the original SVG
+polylines and layer transforms. Analyse each visible mask in millimetres. Keep all physical
+checks and the editor spacing pass. Inspect the final per-component report in compare:placement.
+
+1. Extract connected regions and interior voids. Record a free disk per hole. Trace a thinned
+   skeleton with terminal and junction points, measure both normal distances, local turns
+   and width minima. Reject inputs above 3 million cells, 128 parts or 6 million cropped cells
+   from this pilot and fall back to Solid.
+2. On eligible bands, measure cross sections at intervals up to 0.45 pitch. Use up to three
+   lanes with a hard capacity bound and a transition penalty of 2.1 per lane. Smooth offsets,
+   preserve the main row, trim side runs, and test real chords after 0.001 mm rounding.
+   Prefer explicit anchors on thin source strokes. Keep rejected positions in the report.
+3. Match exact translations, rotations and reflections within 0.002 mm on every source point
+   of corresponding paths. Check target occupancy, protected cores and all inter-part gaps.
+4. For broad parts compare Solid, contour rows, square and staggered interiors at two origins
+   and orientations. Evaluate coverage and a strip between half and one pitch inside the edge
+   row. Count consecutive misses along the 0.75-pitch offset contour. Relax only free fill on
+   shortlisted layouts. Reject changes to a locked boundary. Validate the entire candidate
+   again after assembly and after editor spacing.
+
+The score is an experimental geometric preference. It does not imply a calibrated template.
+
+## Optional size comparison (ADR 0092)
+
+Use `sizeLayers` and `compareSizes` in the comparison adapter. Pass the resulting
+visible layers to the pure `planSizes` engine with two increasing sizes and one
+material profile. Raster input is decoded RGBA. Flag isolated source pixels before
+alpha-weighted resampling to at most 1200 pixels on the long side. Use the same
+physical aspect ratio and report the interpreted mask for review.
+
+1. Reserve half the material bridge plus one grid cell along visible colour boundaries.
+   Validate supplied locks before solving. Solve frozen components first and keep
+   source layer identity separate from output colour. Validate exact copies on target.
+2. Compare each single size, the small rim with a large core and the fine-detail
+   alternative. Sample at a common resolution. Measure distance relative to each
+   candidate stone's pitch and normalise by 0.75. Penalise uncovered samples and
+   visible spill. Check centre ownership, free opening cores, band ends and hole gaps.
+3. Try at most six local changes and stop after two stale rounds. Keep the previous
+   valid positions unless a trial strictly improves the score. Never move a fixed row.
+4. Keep up to four prefixes per size combination plus consistent core and detail
+   strategies. Rank by worst excess, aggregate error, setup count, stone count and
+   stable method key. A method switch on an aligned run contributes one unit of
+   local excess and a pitch-squared penalty. Keep the geometric mix for comparison.
+5. Recheck actual sizes, identity, geometry, clearance and editor validation. No
+   implicit fallback from mandatory to optional. A missing result means no solution
+   was found within this search. Surface calibration and export issues separately.
+
+## Auto trial integration (ADR 0093)
+
+- The Auto worker accepts SVG or decoded image input via the size comparison
+  adapter. Terminate superseded work and guard both decoding and completion
+  by request identity. Cache at most three small jobs keyed by all recipe fields.
+- Hold source width, size policy and profile separately from stone and hole
+  bounds. A mandatory pair is checked after edits and immediately before export.
+  A part change replaces only the selected component. Check locks, openings,
+  allowed sizes, actual diameters, unique IDs and all inter-stone gaps.
+- The v2 Auto session stores engine version, original source, recipe, frozen
+  stone list, local operations, locks, free disks and optional v1 input. Opening
+  this state does not run the planner. Explicit recomputation creates a new state.
+- Use square usable mat bounds with one millimetre padding on each edge. Map
+  local circle IDs to original stone IDs in manifest order. Reject unknown SVG
+  structure. Check mm and viewBox, counts, colour, size, diameter, containment
+  and position within 0.01 mm after inverse placement. Apply the 0.508 mm bridge
+  without an epsilon discount. Check visible clearance for 0.2 mm provisional
+  registration error per sheet. All files remain marked PROV.

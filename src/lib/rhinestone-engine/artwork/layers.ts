@@ -35,6 +35,7 @@ export interface ArtworkLayer {
 }
 
 export interface BuildLayersOptions {
+  robustScan?: boolean;
   /** Scale the artwork to this width (mm). */
   widthMm?: number;
   /** Scale the artwork to this height (mm). With both, the smaller scale is used unless `preserveAspectRatio` is false. */
@@ -51,6 +52,9 @@ export interface BuildLayersOptions {
 
 /** A shape of the artwork as drawn, after scaling and placing (mm). For showing the source behind the stones. */
 export interface PlacedShape {
+  sourceId?: string;
+  sourceMatrix?: readonly number[];
+  oval?: ImportedShape['oval'];
   polylines: Polyline[];
   fill: string | null;
   /** Fill opacity times the shape's opacity. */
@@ -144,7 +148,7 @@ export function buildArtworkLayers(shapes: readonly ImportedShape[], options: Bu
   for (const { shape, polylines } of placed) {
     if (shape.fill !== null && shape.fillOpacity * shape.opacity >= minOpacity) {
       scratch.data.fill(0);
-      fillLoops(scratch, polylines, shape.fillRule);
+      fillLoops(scratch, polylines, shape.fillRule, options.robustScan);
       const index = indexOf(shape.fill);
       if (painted === 0 && maskAreaMm2(scratch) >= width * scale * height * scale * 0.97) firstShapeCoversAll = shape.fill;
       painted++;
@@ -181,6 +185,13 @@ export function buildArtworkLayers(shapes: readonly ImportedShape[], options: Bu
 
   const placedShapes: PlacedShape[] = placed.map(({ shape, polylines }) => ({
     polylines,
+    sourceId: shape.sourceId,
+    sourceMatrix: shape.sourceMatrix,
+    oval: shape.oval ? {
+      center:{x:(shape.oval.center.x-minX)*scale+origin.x,y:(shape.oval.center.y-minY)*scale+origin.y},
+      u:{x:shape.oval.u.x*scale,y:shape.oval.u.y*scale},
+      v:{x:shape.oval.v.x*scale,y:shape.oval.v.y*scale},
+    } : undefined,
     fill: shape.fill,
     fillOpacity: shape.fillOpacity * shape.opacity,
     fillRule: shape.fillRule,

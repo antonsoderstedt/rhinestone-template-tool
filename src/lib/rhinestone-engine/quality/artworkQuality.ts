@@ -100,7 +100,7 @@ export function rasterizeSilhouette(polylines: readonly Polyline[], cellMm?: num
   return { originX: b.minX, originY: b.minY, cell, cols, rows, inside };
 }
 
-class StoneIndex {
+export class StoneIndex {
   private readonly buckets = new Map<string, number[]>();
   constructor(private readonly points: readonly PolylinePoint[], private readonly size: number) {
     points.forEach((p, i) => {
@@ -196,7 +196,7 @@ export function measureArtworkQuality(options: ArtworkQualityOptions): ArtworkQu
   // Stones outside the silhouette (by more than half a stone), strays and the smallest gap.
   let outside = 0;
   let strays = 0;
-  let minGap = Infinity;
+  const minGap = minimumHoleGap(stones);
   centres.forEach((c, i) => {
     const col = Math.floor((c.x - grid.originX) / grid.cell);
     const row = Math.floor((c.y - grid.originY) / grid.cell);
@@ -206,7 +206,6 @@ export function measureArtworkQuality(options: ArtworkQualityOptions): ArtworkQu
 
     const nn = index.nearest(c.x, c.y, pitchMm * 2, i);
     if (nn > pitchMm * 2) strays++;
-    if (nn < Infinity) minGap = Math.min(minGap, nn - half * 2);
   });
 
   return {
@@ -265,7 +264,7 @@ export function measureMaskQuality({ field, stones, pitchMm }: MaskQualityInput)
 
   let outside = 0;
   let strays = 0;
-  let minGap = Infinity;
+  const minGap = minimumHoleGap(stones);
   centres.forEach((c, i) => {
     const col = Math.floor((c.x - originX) / cell);
     const row = Math.floor((c.y - originY) / cell);
@@ -274,7 +273,6 @@ export function measureMaskQuality({ field, stones, pitchMm }: MaskQualityInput)
     if (depth < -(half + 0.01)) outside++;
     const nn = index.nearest(c.x, c.y, pitchMm * 2, i);
     if (nn > pitchMm * 2) strays++;
-    if (nn < Infinity) minGap = Math.min(minGap, nn - half * 2);
   });
 
   return {
@@ -286,4 +284,21 @@ export function measureMaskQuality({ field, stones, pitchMm }: MaskQualityInput)
     minGapMm: minGap,
     silhouetteAreaMm2: areaCells * cell * cell,
   };
+}
+
+
+/** Exact edge gap. Sweep on x and stop when even the largest possible partner cannot improve the bound. */
+export function minimumHoleGap(stones: readonly QualityStone[]): number {
+  const sorted = [...stones].sort((a,b) => a.center.x-b.center.x);
+  const maxRadius = stones.reduce((r,s) => Math.max(r,s.holeDiameterMm/2),0);
+  let min = Infinity;
+  for (const [i,a] of sorted.entries()) {
+    for (let j=i+1; j<sorted.length; j++) {
+      const b = sorted[j]!;
+      const dx = b.center.x-a.center.x;
+      if (dx >= min + a.holeDiameterMm/2 + maxRadius) break;
+      min = Math.min(min,Math.hypot(dx,b.center.y-a.center.y)-(a.holeDiameterMm+b.holeDiameterMm)/2);
+    }
+  }
+  return min;
 }

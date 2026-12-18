@@ -1,0 +1,43 @@
+import { sizeLayers, compareSizes, type SizeSource } from '../sizeComparison';
+import { generateAndResolveTemplate } from '../generateAndResolveTemplate';
+import { createArtworkTemplate } from '@/src/lib/rhinestone-engine/artwork/artworkTemplate';
+import { importSvgArtwork } from '@/src/lib/rhinestone-engine/svg/svgImport';
+import { autoProject, checkRecipe, type AutoProject, type Recipe } from '@/src/lib/rhinestone-engine/project/autoProject';
+
+async function decode(r: Recipe): Promise<SizeSource> {
+  const widthMm = r.width;
+  if (!r.source.startsWith('data:')) return { type: 'svg', svg: r.source, widthMm };
+  if (!/^data:image\/(png|jpeg|webp);base64,/i.test(r.source)) throw Error('Använd PNG, JPG eller WebP.');
+  const binary = atob(r.source.slice(r.source.indexOf(',') + 1));
+  const bitmap = await createImageBitmap(new Blob([Uint8Array.from(binary, c => c.charCodeAt(0))]));
+  try {
+    const { width: w, height: h } = bitmap;
+    if (w * h > 24000000) throw Error('Bilden är större än 24 megapixlar.');
+    const input = new OffscreenCanvas(w, h).getContext('2d')!;
+    input.drawImage(bitmap, 0, 0);
+    return { type: 'raster', widthMm, image: { widthPx: w, heightPx: h, rgba: input.getImageData(0, 0, w, h).data } };
+  } finally { bitmap.close(); }
+}
+export type Result = { choices: Record<string, AutoProject>; warnings: string[]; reference: AutoProject; elapsed: number };
+export async function compute(recipe: Recipe): Promise<Result> {
+  const t = performance.now();
+  checkRecipe(recipe);
+  if (!recipe.source || recipe.source.length > 24000000 || recipe.width > 1000) throw Error('Kontrollera filen och välj en bredd upp till 1 000 mm.');
+  const source = await decode(recipe);
+  const artwork = await sizeLayers(source);
+  const [small, large] = recipe.pair;
+  const result = await compareSizes({ artwork, small, large, profile: recipe.profile });
+  const holes = result.parts.flatMap(p => p.holes.filter(h => h.radius > 0).map(h => ({ ...h, part: p.id })));
+  const choices: Record<string, AutoProject> = {};
+  for (const [name, v] of Object.entries({ auto: result.auto, required: result.required, ...result.alternatives })) {
+    if (v) choices[name] = autoProject(recipe, v.template.stones, name, v.focus, holes);
+  }
+  if (!result.auto) throw Error('Ingen giltig placering hittades. Prova större bredd eller mindre stenar.');
+  const before = createArtworkTemplate({
+    id: 'reference', name: 'Referens', look: 'solid', stoneSize: large, edgeStoneSize: small,
+    widthMm: recipe.width, densityPreset: 'standard', ...(source.type === 'svg' ? { shapes: importSvgArtwork(source.svg).shapes } : { layers: artwork })
+  });
+  const resolved = await generateAndResolveTemplate({ sourceTool: 'svg', generateTemplate: () => before.template });
+  const reference = autoProject({ ...recipe, mode: 'auto' }, resolved.template?.stones ?? [], 'legacy');
+  return { choices, reference, warnings: result.warnings, elapsed: performance.now() - t };
+}
