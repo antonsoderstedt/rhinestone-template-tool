@@ -29,7 +29,10 @@ export default function ShapeGalleryPicker({ onPick, selectedName, label, artwor
           {[...artworkGroups, 'Filled shapes'].map(item => (
             <button type="button" key={item} aria-pressed={!search && group === item}
               onClick={() => { setGroup(item); setQuery(''); }}
-              className="rounded-full border border-border px-2 py-1 text-xs text-ink-secondary aria-pressed:border-accent-400 aria-pressed:bg-accent-50 aria-pressed:text-ink">{t(item)}</button>
+              className={`rounded-full border px-2 py-1 text-xs ${!search && group === item
+                ? 'border-violet-400 bg-accent-500 text-white' : 'border-border text-ink-secondary'}`}>
+              {!search && group === item && <span aria-hidden="true">✓ </span>}{t(item)}
+            </button>
           ))}
         </div>
         {!shapes.length && <p role="status" className="text-sm text-ink-muted">{t('No matching shapes')}</p>}
