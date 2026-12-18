@@ -1012,3 +1012,11 @@ These must hold across all phases:
 - [x] In Chromium upload the SVG heart, change to one size, switch from P to Q and restore P. Keep curve rows as the initial setting.
 - [x] Compare four modes on ten SS10 and six SS6 SVG cases, four required SS6 + SS10 cases and four raster SS10 cases at 100 mm. Compare 96 SVG exports against resolved centres and hole sizes. Independently validate minimum clearance.
 - [ ] Review unseen customer designs, fragile interior transitions and open spaces. Verify calibrated cutting and transfer before changing defaults.
+
+## Phase R – local rows in uploaded artwork
+
+- [x] Find five regions in an anonymous butterfly and its rotated version, four in a crown and three in a cat with three enclosed openings. Leave a plain rectangle to Q.
+- [x] Check mirrored partners, tip proximity, clearance around the cat openings, local seam coverage and hole spacing on the three SS10 cases. Preserve both sizes and clearance for the required mix.
+- [x] Keep the default upload setting. Switch Q to R and back in Chromium. Check agreement between editor and comparison results, persistence of the row mode and exact Q fallback.
+- [x] Compare ten drawings across SVG SS10, SVG SS6, SVG SS6 + SS10 and transparent PNG SS10 with balanced placement at 100 mm. Compare four modes per case. Check all 160 exported circle sets against resolved centres, hole diameters and the 0.508 mm clearance requirement.
+- [ ] Review unseen uploads and judge the transitions without the analysis overlay. Test physical cutting and transfer before changing the default.

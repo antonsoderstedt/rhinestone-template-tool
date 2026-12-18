@@ -16,7 +16,7 @@ type RowSet = { kind: Kind; dots: Dot[] };
 
 // Commit each reflected pair together, including after rounding to the
 // cutter's grid. Never drop one member to get past a spacing conflict.
-function builder(part: Part, size: Spec, axis?: Axis, preserveEdge = false) {
+export function builder(part: Part, size: Spec, axis?: Axis, preserveEdge = false) {
   const basis = axis && frame(axis);
   const dots: Dot[] = [], cells = new Map<number, Dot[]>();
   const step = size.minCentreDistanceMm + .001;
@@ -79,11 +79,11 @@ function along(loop: ContourLoop, axis: Axis | undefined, target: number, min: n
 // Estimate each interior cell by radial samples of the bisectors to
 // neighbouring centres. Only pull toward unusually open sectors. Move
 // reflected partners together and reserve half of each available gap.
-function evenCore(initial: Dot[], axis?: Axis) {
+export function evenCore(initial: Dot[], axis?: Axis, passes = 3) {
   const basis = axis && frame(axis);
   let dots = initial;
   const rays = Array.from({ length: 32 }, (_, i) => ({ x: Math.cos(i * Math.PI / 16), y: Math.sin(i * Math.PI / 16) }));
-  for (let pass = 0; pass < 3; pass++) {
+  for (let pass = 0; pass < passes; pass++) {
     const near = neighbours(dots);
     const next = dots.slice();
     for (let i = 0; i < dots.length; i++) {

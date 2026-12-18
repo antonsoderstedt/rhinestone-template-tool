@@ -396,3 +396,28 @@ test('uploaded artwork switches from P to Q and back with one size', async ({ pa
   await expect(count).toHaveText(original, { timeout: 30000 });
   expect(errors).toEqual([]);
 });
+
+test('uploaded artwork switches from Q to R and back with one size', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto('/rhinestone/');
+  await page.getByRole('button', { name: 'Artwork', exact: true }).first().click();
+  await page.locator('#artwork-upload-input').setInputFiles({
+    name: 'butterfly.svg', mimeType: 'image/svg+xml',
+    buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><path d="M50 44C22 0 0 4 7 28Q10 45 26 52C1 65 17 106 40 83L50 71L60 83C83 106 99 65 74 52Q90 45 93 28C100 4 78 0 50 44Z"/></svg>')
+  });
+  const rows = page.getByRole('combobox', { name: 'Stone rows' });
+  await expect(rows).toHaveValue('curves');
+  await page.getByRole('combobox', { name: 'Size selection' }).selectOption('one');
+  await page.getByRole('group', { name: 'Available stone sizes' }).getByRole('button', { name: 'SS10', exact: true }).click();
+  await rows.selectOption('shape');
+  const count = page.getByTestId('auto-counts');
+  await expect(count).toHaveText(/^\d+ × SS10$/, { timeout: 30000 });
+  await expect(page.getByTestId('shape-result')).toBeVisible({ timeout: 30000 });
+  const original = await count.innerText();
+  await rows.selectOption('regions');
+  await expect(page.getByTestId('region-result')).toContainText('R fitted rows', { timeout: 30000 });
+  await expect(count).not.toHaveText(original);
+  await rows.selectOption('shape');
+  await expect(count).toHaveText(original, { timeout: 30000 });
+  expect(errors).toEqual([]);
+});

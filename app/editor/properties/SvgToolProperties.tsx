@@ -39,6 +39,8 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
   const inventory = autoInventory(svgTool);
   const counts: Record<string, number> = {};
   if (auto && state.template) for (const stone of state.template.stones) counts[stone.stoneSize] = (counts[stone.stoneSize] ?? 0) + 1;
+  const regionalRows = svgTool.autoRows === 'regions' && state.template?.stones.some(
+    stone => stone.metadata?.layout === 'regions');
   const shapeRows = svgTool.autoRows === 'shape' && state.template?.stones.some(
     stone => String(stone.metadata?.layout).startsWith('shape-'));
   const lookThumbnails = useLookThumbnails(svgTool);
@@ -287,6 +289,7 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
                 {!authored && <option value="area">{t('Fill areas')}</option>}
                 {!authored && <option value="adaptive">{t('P · Adaptive fill')}</option>}
                 {!authored && <option value="shape">{t('Q · Shape-aware fill')}</option>}
+                {!authored && <option value="regions">{t('R · Local rows')}</option>}
                 {heart && <>
                   <option value="heartV" disabled={!single}>{t('P · V rows and arcs')}</option>
                   <option value="heart3" disabled={!single}>{t('P · Three outlines')}</option>
@@ -294,6 +297,10 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
                 </>}
               </select>
             </label>}
+            {svgTool.autoRows === 'regions' && state.template && !artworkInfo?.pending && !artworkInfo?.error &&
+              <p className="text-xs text-ink-secondary" data-testid="region-result">
+                {regionalRows ? t('R fitted rows to separate parts of this design.') : t('R kept the placement from Q.')}
+              </p>}
             {svgTool.autoRows === 'shape' && state.template && !artworkInfo?.pending && !artworkInfo?.error &&
               <p className="text-xs text-ink-secondary" data-testid="shape-result">
                 {shapeRows ? t('Q fitted rows to the geometry of this design.') : t('Q kept the adaptive fill for this design.')}

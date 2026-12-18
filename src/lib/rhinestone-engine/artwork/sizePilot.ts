@@ -1,3 +1,4 @@
+import { regionPlanner } from './regionRows';
 import { shapePlanner } from './shapeRows';
 import { planRows } from './rowPlan';
 import { rankDrawings, type Rating } from './portfolio';
@@ -33,6 +34,7 @@ export interface SizeJob {
   rowPlan?: boolean;
   adaptive?: boolean;
   shapeAware?: boolean;
+  regional?: boolean;
   small: StoneSizeId;
   large: StoneSizeId;
   profile?: string;
@@ -289,7 +291,8 @@ function propose(job: SizeJob, extra: number) {
   const scene = job.scene && active.length ? planScene(active.map(l => l.mask), regions, pair, targets,
     regions.map((_, i) => !!copies[i] || copies.some(c => c?.j === i)), job.design ?? 'balanced') : undefined;
   const protectedChoices = new Map<Dot[], Composed>();
-  const shapeChoice = job.shapeAware ? shapePlanner(pair, job.design ?? 'balanced') : undefined;
+  const localChoice = job.regional ? regionPlanner(pair, job.design ?? 'balanced') : undefined;
+  const shapeChoice = job.shapeAware || job.regional ? shapePlanner(pair, job.design ?? 'balanced') : undefined;
   const styled = new Map<Dot[], Composed>();
   function compose(state:State):State {
     const choices=state.choices.slice();
@@ -340,7 +343,7 @@ function propose(job: SizeJob, extra: number) {
       if (copies[i] || copies.some(c => c?.j === i) || choice.method === 'locked') continue;
       let next = styled.get(choice.dots);
       if (!next) {
-        next = designChoice(regions[i]!.part, pair, choice, job.design, job.adaptive || job.shapeAware);
+        next = designChoice(regions[i]!.part, pair, choice, job.design, job.adaptive || job.shapeAware || job.regional);
         styled.set(choice.dots, next);
       }
       const moved = next.dots;
@@ -360,9 +363,9 @@ function propose(job: SizeJob, extra: number) {
       choices[i] = next;
     }
     const arranged = scene ? scene.arrange(choices) : choices;
-    if (shapeChoice) for (const [i, choice] of arranged.entries()) {
+    for (const refine of [shapeChoice, localChoice]) if (refine) for (const [i, choice] of arranged.entries()) {
       if (repeated[i] || copies[i] || copies.some(c => c?.j === i)) continue;
-      const next = shapeChoice(regions[i]!.part, choice);
+      const next = refine(regions[i]!.part, choice);
       if (next === choice || arranged.some((other, j) => i !== j &&
         next.dots.some(p => other.dots.some(q => !fits(p, q, pair.gap + .00001))))) continue;
       arranged[i] = next;
