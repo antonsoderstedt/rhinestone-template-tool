@@ -97,3 +97,13 @@ Combine functions (Weld, Unite, Subtract, Intersect, Exclude); a layout that loo
 - 2026-12-18, phase 3 (Undo for the piece being made): moving the piece being made (drag, arrow keys, the Move right/down fields, Align) is now an
   Undo step (action MOVE_WORKING; the parts history keeps the piece's offset beside each snapshot). Undoing "Add to canvas" also puts the next
   piece back where it stood. Handles for the piece being made are still to do.
+- 2026-12-18, phase 3 (handles for the piece being made, one direction at a time, inches, small things): dragging a size or turn handle on
+  the piece being made keeps it as a part (name from the tool) and resizes/turns it in one Undo step (action KEEP_WORKING; the tool carries
+  on below it, as after "Add to canvas"). Combine is not offered for it: only shapes have an outline to combine, and text/grid pieces never had one.
+  Side handles stretch width or height alone from the opposite side (TRANSFORM_OBJECT `scaleX`/`scaleY`/`about`; squeezing never brings
+  stones closer than the material allows), and the W/H fields have a proportions lock. The rulers follow the mm/in switch. Holding an arrow
+  key is one Undo step, each tap its own. The tool settings drawer stays shut or open the way it was left (`rt-drawer-collapsed`).
+- 2026-12-18, phase 3/5/6 (groups of groups, edit artwork, piece as shape): grouping groups keeps the inner groups and Ungroup peels one level
+  (ADR 0088 addendum). "Artwork as shape" keeps the Artwork tool's SVG or picture so "Edit artwork" takes it back to the tool (ADR 0089 addendum).
+  "Piece as shape" turns the piece being made (an imported template, grid, dots) into a combinable shape (`outlineOfStones`). Old unused
+  translation keys removed. Still open: a full live link between shapes and tools (dropped when a shape is resized or turned).

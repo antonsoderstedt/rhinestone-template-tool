@@ -4,7 +4,7 @@ import { basicShapeOutline, outlineAtOrigin, combineOutlines, outlineBounds, tra
 import { fillOutline } from '@/src/lib/rhinestone-engine/combine/fillOutline';
 import { wouldCollide, wouldMoveCauseCollision } from './collisionDetection';
 import { applyWorkspaceDefaults } from './newProjectDefaults';
-import { alignDelta, alignDeltaY, isVerticalAlign, rotateStonesBy, spreadStones, boundsOfStones, offsetBelow, partsStones, groupMemberIds, nextGroupId, transformAbout, minScaleFactor, MAX_OBJECT_SCALE, MIN_OBJECT_SCALE, transformStones, translateStones, translateTemplate, nextPartId, type DesignPart } from './designParts';
+import { alignDelta, alignDeltaY, isVerticalAlign, rotateStonesBy, spreadStones, boundsOfStones, offsetBelow, partsStones, groupMemberIds, nextGroupId, transformAbout, minScaleFactor, MAX_OBJECT_SCALE, MIN_OBJECT_SCALE, transformStones, tightestGap, translateStones, translateTemplate, nextPartId, type DesignPart } from './designParts';
 import { EditorAction, EditorState, HistoryEntry } from './editorState/types';
 import { DEFAULT_EDITOR_STATE } from './editorState/defaults';
 import { inferEditableSourceGenerator, normalizeRhinestoneFontToolUpdate, normalizeSvgToolUpdate, normalizeTextToolUpdate } from './editorState/normalize';
@@ -204,6 +204,28 @@ function reduceEditor(state: EditorState, action: EditorAction): EditorState {
       return { ...state, template: placed };
     }
 
+    case 'KEEP_WORKING': {
+      // The piece being made becomes a kept part (turned or resized when asked) in one Undo step; the tool carries on below it.
+      const stones = state.editableTemplate.isEditable ? state.editableTemplate.stones : state.template?.stones ?? [];
+      if (stones.length === 0) return state;
+      const part: DesignPart = {
+        id: nextPartId(state.parts),
+        name: action.name,
+        offsetX: 0,
+        offsetY: 0,
+        stones: stones.map((stone) => ({ ...stone, center: { ...stone.center }, metadata: undefined })),
+      };
+      const added = withPartsHistory(state, [...state.parts, part], null);
+      const transformed = action.scale !== undefined || action.scaleX !== undefined || action.scaleY !== undefined || action.degrees !== undefined ? editorReducer(added, { type: 'TRANSFORM_OBJECT', id: part.id, scale: action.scale, scaleX: action.scaleX, scaleY: action.scaleY, degrees: action.degrees, about: action.about }) : added;
+      // Turning the piece and keeping it is one step, not two.
+      const merged: EditorState = transformed === added ? added : { ...transformed, partsHistory: { ...transformed.partsHistory, past: added.partsHistory.past, workingPast: added.partsHistory.workingPast } };
+      const kept = [...partsStones(state.parts), ...partsStones(merged.parts.filter((candidate) => candidate.id === part.id))];
+      const natural = boundsOfStones(translateStones(stones, -state.workingOffset.x, -state.workingOffset.y));
+      const next = offsetBelow(kept, natural?.minY ?? 0, natural?.minX ?? 0);
+      const cleared: EditorState = state.editableTemplate.isEditable ? editorReducer(merged, { type: 'DISCARD_EDITABLE_CHANGES' }) : merged;
+      return { ...withWorkingAt(cleared, next.x, next.y), selectedObjectId: part.id };
+    }
+
     case 'ADD_PART':
       return withPartsHistory(state, [...state.parts, action.part], null);
 
@@ -250,13 +272,17 @@ function reduceEditor(state: EditorState, action: EditorAction): EditorState {
       const inWorld = members.flatMap((part) => part.stones.map((stone) => ({ ...stone, center: { x: stone.center.x + part.offsetX, y: stone.center.y + part.offsetY } })));
       const bounds = boundsOfStones(inWorld);
       if (!bounds) return state;
-      const centre = { x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2 };
+      const centre = action.about && Number.isFinite(action.about.x) && Number.isFinite(action.about.y) ? action.about : { x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2 };
       const requested = Number.isFinite(action.scale) ? action.scale! : 1;
       // Never so small that two holes end up closer than the material allows, and never absurdly large.
       const floor = members.some((part) => !part.outline) && requested < 1 ? minScaleFactor(inWorld, getMinimumEdgeSpacingMm()) : MIN_OBJECT_SCALE;
       const scale = Math.min(MAX_OBJECT_SCALE, Math.max(floor, requested));
+      const clampAxis = (value: number | undefined) => (value !== undefined && Number.isFinite(value) ? Math.min(MAX_OBJECT_SCALE, Math.max(MIN_OBJECT_SCALE, value)) : 1);
+      const scaleX = clampAxis(action.scaleX);
+      const scaleY = clampAxis(action.scaleY);
       const degrees = Number.isFinite(action.degrees) ? action.degrees! : 0;
-      if (scale === 1 && degrees % 360 === 0) return state;
+      if (scale === 1 && scaleX === 1 && scaleY === 1 && degrees % 360 === 0) return state;
+      const change = { scale, scaleX, scaleY, degrees };
       // The moved object must not end up closer to the rest of the design (the piece being made, other parts) than the material allows.
       const minGap = getMinimumEdgeSpacingMm();
       const others = [
@@ -282,13 +308,19 @@ function reduceEditor(state: EditorState, action: EditorAction): EditorState {
         if (part.outline) {
           // A shape is resized or turned as an outline and filled again, so it keeps its stone spacing.
           const world = translateOutline(part.outline, part.offsetX, part.offsetY);
-          return refilled(part, translateOutline(transformOutline(world, centre, { scale, degrees }), -part.offsetX, -part.offsetY));
+          return refilled(part, translateOutline(transformOutline(world, centre, change), -part.offsetX, -part.offsetY));
         }
-        const moved = transformAbout(part.stones.map((stone) => ({ ...stone, center: { x: stone.center.x + part.offsetX, y: stone.center.y + part.offsetY } })), centre, { scale, degrees });
+        const moved = transformAbout(part.stones.map((stone) => ({ ...stone, center: { x: stone.center.x + part.offsetX, y: stone.center.y + part.offsetY } })), centre, change);
         return { ...part, stones: part.stones.map((stone, i) => ({ ...stone, center: { x: Math.round((moved[i]!.center.x - part.offsetX) * 1e4) / 1e4, y: Math.round((moved[i]!.center.y - part.offsetY) * 1e4) / 1e4 } })) };
       });
       const after = parts.filter((part) => memberIds.has(part.id)).flatMap((part) => part.stones.map((stone) => ({ ...stone, center: { x: stone.center.x + part.offsetX, y: stone.center.y + part.offsetY } })));
       if (others.length > 0 && makesWorse(worstGap(inWorld, others), worstGap(after, others))) return state;
+      // Squeezing one direction may bring a part's own stones too close: allowed only if it was already that tight and is not made tighter.
+      if (scaleX < 1 || scaleY < 1) {
+        const plain = members.filter((part) => !part.outline);
+        const place = (list: readonly DesignPart[]) => list.flatMap((part) => part.stones.map((stone) => ({ ...stone, center: { x: stone.center.x + part.offsetX, y: stone.center.y + part.offsetY } })));
+        if (plain.length > 0 && makesWorse(tightestGap(place(plain)), tightestGap(place(parts.filter((part) => memberIds.has(part.id) && !part.outline))))) return state;
+      }
       // Members of a group are scaled or turned one by one (shapes are refilled), so two members must not end up closer to each
       // other than the material allows either.
       if (members.length > 1) {
@@ -331,10 +363,12 @@ function reduceEditor(state: EditorState, action: EditorAction): EditorState {
       const part = state.parts.find((candidate) => candidate.id === action.id);
       if (!part?.source || part.locked || state.editableTemplate.isEditable) return state;
       const next = withPartsHistory(state, state.parts.filter((candidate) => candidate.id !== part.id), null);
+      const toolState = part.source.tool === 'svg'
+        ? { activeTool: 'svg' as const, svgTool: { ...state.svgTool, ...(part.source.settings as Partial<EditorState['svgTool']>) } }
+        : { activeTool: 'text' as const, textTool: { ...state.textTool, ...(part.source.settings as Partial<EditorState['textTool']>) } };
       return {
         ...next,
-        activeTool: 'text',
-        textTool: { ...state.textTool, ...(part.source.settings as Partial<EditorState['textTool']>) },
+        ...toolState,
         // The tool draws its piece at its own origin; this puts it where the shape was.
         workingOffset: { x: Math.round((part.offsetX - part.source.origin.x) * 1e4) / 1e4, y: Math.round((part.offsetY - part.source.origin.y) * 1e4) / 1e4 },
         selectedObjectId: 'working',
@@ -362,7 +396,7 @@ function reduceEditor(state: EditorState, action: EditorAction): EditorState {
       if (ids.size < 2) return state;
       const groupId = nextGroupId(state.parts);
       const top = state.parts.reduce((last, part, index) => (ids.has(part.id) ? index : last), -1);
-      const grouped = state.parts.filter((part) => ids.has(part.id)).map((part) => ({ ...part, groupId, groupName: action.name }));
+      const grouped = state.parts.filter((part) => ids.has(part.id)).map((part) => ({ ...part, groupId, groupName: action.name, ...(part.groupId ? { innerGroups: [{ id: part.groupId, ...(part.groupName ? { name: part.groupName } : {}) }, ...(part.innerGroups ?? [])] } : {}) }));
       // The members sit together, where the topmost of them was.
       const rest = state.parts.filter((part) => !ids.has(part.id));
       const before = state.parts.slice(0, top + 1).filter((part) => !ids.has(part.id)).length;
@@ -372,7 +406,12 @@ function reduceEditor(state: EditorState, action: EditorAction): EditorState {
     case 'UNGROUP_PARTS': {
       const members = new Set(groupMemberIds(state.parts, action.id));
       if (members.size < 2 || isLockedGroup(state, action.id)) return state;
-      return withPartsHistory(state, state.parts.map((part) => (members.has(part.id) ? { ...part, groupId: undefined, groupName: undefined } : part)), null);
+      // One level comes off: a part that was in a group before goes back to it.
+      return withPartsHistory(state, state.parts.map((part) => {
+        if (!members.has(part.id)) return part;
+        const [inner, ...rest] = part.innerGroups ?? [];
+        return { ...part, groupId: inner?.id, groupName: inner?.name, innerGroups: rest.length > 0 ? rest : undefined };
+      }), null);
     }
 
     case 'MOVE_LAYER': {
@@ -443,6 +482,7 @@ function reduceEditor(state: EditorState, action: EditorAction): EditorState {
         hidden: false,
         groupId: undefined,
         groupName: undefined,
+        innerGroups: undefined,
         offsetX: below.x,
         offsetY: below.y,
         stones: source.stones.map((stone) => ({ ...stone, center: { ...stone.center } })),

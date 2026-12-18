@@ -16,4 +16,10 @@ Status: accepted (2026-12-17). Builds on 0022 (design parts) and `docs/PLAN_CRIC
 
 ## Not decided here
 
-Dragging rows to reorder (Up/Down buttons for now), nested groups, hiding the working piece.
+Hiding the working piece. (Dragging rows to reorder came later.)
+
+## Addendum 2026-12-18: groups of groups
+
+Grouping layers that are already groups keeps the inner groups: each part has `innerGroups` (nearest first, saved in the project file) and
+`groupId` stays the outermost group, so moving, locking, hiding and ordering still treat the outer group as the layer. Ungroup takes one
+level off at a time and a new group never reuses an inner group's id.

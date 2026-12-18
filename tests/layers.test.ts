@@ -272,6 +272,17 @@ describe('editing a text shape again', () => {
     expect(state.parts).toHaveLength(1);
   });
 
+  it('takes an artwork shape back to the Artwork tool with its SVG', () => {
+    const state = run({ type: 'ADD_OUTLINE', outline: [ring], name: 'Star', stoneSize: 'SS10', source: { tool: 'svg', settings: { uploadedSvgText: '<svg/>', svgFileName: 'star.svg', assetKind: 'svg', stoneSize: 'SS10', targetWidthMm: 40 }, origin: { x: 10, y: 20 } } });
+    const part = state.parts[0]!;
+    const back = editorReducer(state, { type: 'EDIT_PART_SOURCE', id: part.id });
+    expect(back.parts).toHaveLength(0);
+    expect(back.activeTool).toBe('svg');
+    expect(back.svgTool.uploadedSvgText).toBe('<svg/>');
+    expect(back.svgTool.targetWidthMm).toBe(40);
+    expect(back.workingOffset).toEqual({ x: part.offsetX - 10, y: part.offsetY - 20 });
+  });
+
   it('is not offered for a shape that was resized, nor for a locked one', () => {
     const state = withSource();
     const id = state.parts[0]!.id;
@@ -337,5 +348,84 @@ describe('moving the piece being made', () => {
     state = editorReducer(state, { type: 'UNDO_ANY' });
     expect(state.parts).toHaveLength(0);
     expect(state.workingOffset).toEqual({ x: 0, y: 0 });
+  });
+});
+
+describe('keeping the piece being made when it is resized or turned', () => {
+  const withWorking = (): EditorState => {
+    const stones = [0, 1, 2].map((i) => ({ id: `w${i}`, center: { x: i * 6, y: 0 }, holeDiameterMm: 3, stoneSize: 'SS10' }));
+    return { ...(structuredClone(DEFAULT_EDITOR_STATE) as EditorState), template: { stones } as never, selectedObjectId: 'working' };
+  };
+
+  it('becomes a part, spread out by the scale, and one Undo takes it away again', () => {
+    let state = editorReducer(withWorking(), { type: 'KEEP_WORKING', name: 'Text', scale: 2 });
+    expect(state.parts).toHaveLength(1);
+    expect(state.selectedObjectId).toBe(state.parts[0]!.id);
+    const xs = state.parts[0]!.stones.map((stone) => stone.center.x);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(24, 3);
+    state = editorReducer(state, { type: 'UNDO_ANY' });
+    expect(state.parts).toHaveLength(0);
+  });
+
+  it('turned by 90 degrees the row stands up', () => {
+    const state = editorReducer(withWorking(), { type: 'KEEP_WORKING', name: 'Text', degrees: 90 });
+    const stones = state.parts[0]!.stones;
+    expect(Math.max(...stones.map((s) => s.center.y)) - Math.min(...stones.map((s) => s.center.y))).toBeCloseTo(12, 3);
+  });
+
+  it('does nothing when there is no piece', () => {
+    const empty = structuredClone(DEFAULT_EDITOR_STATE) as EditorState;
+    expect(editorReducer(empty, { type: 'KEEP_WORKING', name: 'x', scale: 2 })).toBe(empty);
+  });
+});
+
+describe('width and height one at a time', () => {
+  const row = (): EditorState => run({ type: 'ADD_PART', part: { ...part('r'), stones: [0, 1, 2].map((i) => ({ id: `r${i}`, center: { x: i * 6, y: 0 }, holeDiameterMm: 3, stoneSize: 'SS10' })) as never } });
+
+  it('scaleX stretches the width only', () => {
+    const state = editorReducer(row(), { type: 'TRANSFORM_OBJECT', id: 'r', scaleX: 2 });
+    const stones = state.parts[0]!.stones;
+    expect(Math.max(...stones.map((s) => s.center.x)) - Math.min(...stones.map((s) => s.center.x))).toBeCloseTo(24, 3);
+    expect(new Set(stones.map((s) => s.center.y)).size).toBe(1);
+  });
+
+  it('stretches from a fixed side when asked', () => {
+    const state = editorReducer(row(), { type: 'TRANSFORM_OBJECT', id: 'r', scaleX: 2, about: { x: 0, y: 0 } });
+    expect(state.parts[0]!.stones.map((s) => s.center.x)).toEqual([0, 12, 24]);
+  });
+
+  it('refuses to squeeze one direction so far that stones touch', () => {
+    const state = row();
+    expect(editorReducer(state, { type: 'TRANSFORM_OBJECT', id: 'r', scaleX: 0.5 })).toBe(state);
+  });
+});
+
+describe('a group of groups', () => {
+  const grouped = () => {
+    let state = run(...three(), { type: 'ADD_PART', part: part('d', 60) }, { type: 'GROUP_PARTS', ids: ['a', 'b'], name: 'Inner' });
+    state = editorReducer(state, { type: 'GROUP_PARTS', ids: ['a', 'c'], name: 'Outer' });
+    return state;
+  };
+
+  it('keeps the inner group, and Ungroup takes one level off at a time', () => {
+    let state = grouped();
+    expect(new Set(state.parts.filter((p) => p.id !== 'd').map((p) => p.groupName))).toEqual(new Set(['Outer']));
+    expect(layersOf(state.parts)).toHaveLength(2); // the whole group and d
+    state = editorReducer(state, { type: 'UNGROUP_PARTS', id: 'a' });
+    const byId = Object.fromEntries(state.parts.map((p) => [p.id, p.groupName]));
+    expect(byId).toEqual({ a: 'Inner', b: 'Inner', c: undefined, d: undefined });
+    state = editorReducer(state, { type: 'UNGROUP_PARTS', id: 'a' });
+    expect(state.parts.every((p) => p.groupId === undefined)).toBe(true);
+  });
+
+  it('a new group never reuses the id of an inner one, and Undo puts the nesting back', () => {
+    let state = grouped();
+    const used = new Set(state.parts.flatMap((p) => [p.groupId, ...(p.innerGroups ?? []).map((g) => g.id)]));
+    state = editorReducer(state, { type: 'GROUP_PARTS', ids: ['a', 'd'], name: 'Top' });
+    const top = state.parts.find((p) => p.id === 'd')!.groupId!;
+    expect(used.has(top)).toBe(false);
+    state = editorReducer(state, { type: 'UNDO_ANY' });
+    expect(state.parts.find((p) => p.id === 'd')!.groupId).toBeUndefined();
+    expect(state.parts.find((p) => p.id === 'a')!.innerGroups).toHaveLength(1);
   });
 });

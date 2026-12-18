@@ -126,15 +126,16 @@ export function translateOutline(outline: Outline, dx: number, dy: number): Outl
 }
 
 /** Scaled and turned (degrees, clockwise on screen) about `centre`. */
-export function transformOutline(outline: Outline, centre: OutlinePoint, change: { scale?: number; degrees?: number; flip?: 'horizontal' | 'vertical' }): Outline {
-  const scale = change.scale ?? 1;
+export function transformOutline(outline: Outline, centre: OutlinePoint, change: { scale?: number; scaleX?: number; scaleY?: number; degrees?: number; flip?: 'horizontal' | 'vertical' }): Outline {
+  const scaleX = (change.scale ?? 1) * (change.scaleX ?? 1);
+  const scaleY = (change.scale ?? 1) * (change.scaleY ?? 1);
   const angle = ((change.degrees ?? 0) * Math.PI) / 180;
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
   return outline.map((ring) =>
     ring.map((p) => {
-      let dx = (p.x - centre.x) * scale;
-      let dy = (p.y - centre.y) * scale;
+      let dx = (p.x - centre.x) * scaleX;
+      let dy = (p.y - centre.y) * scaleY;
       if (change.flip === 'horizontal') dx = -dx;
       if (change.flip === 'vertical') dy = -dy;
       return { x: round3(centre.x + dx * cos - dy * sin), y: round3(centre.y + dx * sin + dy * cos) };
@@ -182,6 +183,57 @@ export function outlineOfShapes(shapes: readonly { polylines: readonly { points:
     .map((shape) => shape.polylines.filter((polyline) => polyline.closed !== false && polyline.points.length >= 3).map((polyline) => polyline.points.map((p) => ({ x: p.x, y: p.y }))))
     .filter((rings) => rings.length > 0);
   return combineOutlines('unite', outlines);
+}
+
+/**
+ * A shape that covers a piece made of stones (an imported template, a grid, text in dots): a disc round every stone, reaching
+ * halfway to its neighbours and a little over, all united. Neighbours are as far apart as the stones normally sit (the median
+ * distance to the nearest other stone), so a block of stones becomes one block and a row one band. Stones with no neighbour
+ * get a disc of their own size. Pure and deterministic.
+ */
+export function outlineOfStones(stones: readonly { center: OutlinePoint; holeDiameterMm: number }[]): Outline {
+  if (stones.length === 0) return [];
+  const sorted = [...stones].sort((a, b) => a.center.x - b.center.x || a.center.y - b.center.y);
+  const nearest = sorted.map((stone, i) => {
+    let best = Infinity;
+    for (let j = i - 1; j >= 0; j--) {
+      const dx = stone.center.x - sorted[j]!.center.x;
+      if (dx >= best) break;
+      best = Math.min(best, Math.hypot(dx, stone.center.y - sorted[j]!.center.y));
+    }
+    for (let j = i + 1; j < sorted.length; j++) {
+      const dx = sorted[j]!.center.x - stone.center.x;
+      if (dx >= best) break;
+      best = Math.min(best, Math.hypot(dx, stone.center.y - sorted[j]!.center.y));
+    }
+    return best;
+  });
+  const finite = nearest.filter((value) => Number.isFinite(value) && value > 0).sort((a, b) => a - b);
+  const pitch = finite.length > 0 ? finite[Math.floor(finite.length / 2)]! : Math.max(...stones.map((stone) => stone.holeDiameterMm));
+  const radius = pitch * 0.55;
+  const SIDES = 12;
+  const discs: Outline[] = sorted.map((stone) => [
+    Array.from({ length: SIDES }, (_, k) => {
+      const angle = (k / SIDES) * 2 * Math.PI;
+      return { x: round3(stone.center.x + radius * Math.cos(angle)), y: round3(stone.center.y + radius * Math.sin(angle)) };
+    }),
+  ]);
+  const united = combineOutlines('unite', discs);
+  // Gaps between four discs are not holes in the piece: small enclosed gaps (a few stone spaces) are closed.
+  const small = 3 * pitch * pitch;
+  const inside = (point: OutlinePoint, ring: OutlineRing) => {
+    let result = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const a = ring[i]!;
+      const b = ring[j]!;
+      if (a.y > point.y !== b.y > point.y && point.x < ((b.x - a.x) * (point.y - a.y)) / (b.y - a.y) + a.x) result = !result;
+    }
+    return result;
+  };
+  return united.filter((ring, index) => {
+    const depth = united.reduce((count, other, otherIndex) => (otherIndex !== index && Math.abs(area(other)) > Math.abs(area(ring)) && inside(ring[0]!, other) ? count + 1 : count), 0);
+    return !(depth % 2 === 1 && Math.abs(area(ring)) < small);
+  });
 }
 
 /** The outline moved so that its top-left corner is at (0, 0). */
