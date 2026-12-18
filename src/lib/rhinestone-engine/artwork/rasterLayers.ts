@@ -35,6 +35,7 @@ export interface RasterLayersOptions {
   threshold?: number;
   /** Recover opaque ink on an otherwise transparent frame when border removal left no foreground. */
   recoverSilhouette?: boolean;
+  interpretAlpha?: boolean;
   grid?: GridOptions;
 }
 
@@ -224,7 +225,13 @@ export function buildRasterLayers(image: RasterImage, options: RasterLayersOptio
       border++;
       if (p.a[i]! < 128) clear++;
     }
-    if (clear > border / 2) {
+    // A tightly cropped stencil can touch all four sides. Require significant
+    // transparency inside the mask as well as a genuinely broken frame.
+    const transparent = options.interpretAlpha && clear > .02 * border ?
+      p.a.reduce((n, a) => n + Number(a < 32), 0) : 0;
+    const cropped = transparent > .1 * p.a.length && transparent < .9 * p.a.length;
+    if (clear > border / 2 || cropped) {
+      if (clear <= border / 2) warnings.push('Recovered the artwork from transparency. Check the edges and openings.');
       for (let i = 0; i < foreground.length; i++) foreground[i] = Number(p.a[i]! >= 128);
     }
   }

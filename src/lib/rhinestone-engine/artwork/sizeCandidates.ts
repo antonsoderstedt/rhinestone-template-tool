@@ -102,4 +102,4 @@ export function sizeCandidates(part: Part, pair: Pair, locks: Stone[], guided = 
   options.push(prepare('detail', [...broad, ...details], { small: a.length, large: b.length }));
   return options;
 }
-export type SizeChoice = ReturnType<typeof sizeCandidates>[number];
+export type SizeChoice = ReturnType<typeof sizeCandidates>[number] & { interpretation?: 'opening' | 'branch' | 'mixed-branch' };

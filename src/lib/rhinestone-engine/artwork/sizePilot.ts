@@ -1,3 +1,4 @@
+import { fitBetween, interpretPart } from './complexParts';
 import { densityPlanner } from './densityRows';
 import { flowPlanner } from './flowRows';
 import { continuousPlanner } from './continuousRows';
@@ -42,6 +43,7 @@ export interface SizeJob {
   flowing?: boolean;
   visualGapMm?: number;
   fitted?: boolean;
+  interpret?: boolean;
   small: StoneSizeId;
   large: StoneSizeId;
   profile?: string;
@@ -67,7 +69,7 @@ function rank(a: State, b: State) {
 
 // A boundary decision sees both neighbours. Explore both size assignments
 // in the beam. A lock is always considered before any unlocked component.
-function join(state: State, region: Region, choice: SizeChoice, pair: Pair, guided: boolean, transform?: ReturnType<typeof isometry>) {
+function join(state: State, region: Region, choice: SizeChoice, pair: Pair, guided: boolean, transform?: ReturnType<typeof isometry>, interpret = false) {
   const { part } = region;
   let dots = choice.dots;
   let changed = false;
@@ -77,6 +79,15 @@ function join(state: State, region: Region, choice: SizeChoice, pair: Pair, guid
   }
   if (dots.some(p => state.dots.some(q => !fits(p, q, pair.gap)))) {
     if (transform || choice.method === 'locked') return;
+    if (interpret && (choice.method === 'small' || choice.method === 'large') &&
+        (choice.interpretation === 'branch' || part.role === 'band')) {
+      const row = fitBetween(part, pair, pair[choice.method], state.dots);
+      if (row) {
+        dots = row;
+        choice = { ...choice, interpretation: 'branch' };
+        changed = true;
+      }
+    }
     const safe: Dot[] = [];
     for (const p of dots) {
       if (state.dots.some(q => !fits(p, q, pair.gap))) {
@@ -109,7 +120,7 @@ function assemble(state: Pick<State, "choices" | "dots" | "key">, regions: Regio
     if (choice.grade.worst > bad) { bad = choice.grade.worst; focus = choice.grade.focus; }
     choice.dots.forEach((p, k) => stones.push({
       id: p.lockId ?? part.id + '-' + k, center: { x: p.x, y: p.y }, stoneSize: p.size.id, holeDiameterMm: p.size.holeDiameterMm,
-      metadata: { ...(choice.roles ? { compositionRole: choice.roles[k]! } : {}), layerColour: colour, stoneColour: colour, partId: part.id, locked: p.fixed, placement: choice.method, ...(choice.layout ? { layout: choice.layout } : {}) },
+      metadata: { ...(choice.interpretation ? { interpretation: choice.interpretation } : {}), ...(choice.roles ? { compositionRole: choice.roles[k]! } : {}), layerColour: colour, stoneColour: colour, partId: part.id, locked: p.fixed, placement: choice.method, ...(choice.layout ? { layout: choice.layout } : {}) },
     }));
     return { id: part.id, method: choice.method, ...(choice.layout ? { layout: choice.layout } : {}), counts: choice.after, grade: choice.grade };
   });
@@ -202,7 +213,8 @@ function propose(job: SizeJob, extra: number) {
         continue;
       }
       fixed.forEach(s => assigned.add(s.id));
-      const options = sizeCandidates(part, pair, fixed, job.guided);
+      const initial = sizeCandidates(part, pair, fixed, job.guided);
+      const options = job.interpret && !fixed.length ? interpretPart(part, pair, initial, job.visualGapMm ?? 2.4) : initial;
       if (job.structure && !fixed.length && part.role === 'accent' && options.every(o => o.reason)) {
         const trial = accent(part, pair, field, options[0]!);
         const position = layer.colour + ' vid ' + part.peak.x.toFixed(1) + ', ' + part.peak.y.toFixed(1) + ' mm';
@@ -240,7 +252,7 @@ function propose(job: SizeJob, extra: number) {
       }
       for (const option of transform && !job.guided ? [state.choices[copy]!] : r.options) {
         if (option.reason) continue;
-        const joined = join(state, r, option, pair, !!job.guided, job.guided ? undefined : transform);
+        const joined = join(state, r, option, pair, !!job.guided, job.guided ? undefined : transform, job.interpret);
         if (joined) next.push(joined);
         else conflicts.push(r.part.id + ':' + option.method + ':boundary-or-copy');
       }

@@ -122,7 +122,7 @@ export interface PolylineLogoProjectState {
 export const artworkPlacements = ['classic','balanced','elegant','coverage'] as const;
 export const visualGaps = ['1.4', '1.8', '2.0', '2.2', '2.4', '2.6', '2.8', '3.0'] as const;
 export const defaultVisualGap = '2.4';
-export const autoRows = ['curves', 'area', 'adaptive', 'shape', 'regions', 'continuous', 'flowing', 'density', 'fitted', 'heartV', 'heart3', 'heart1'] as const;
+export const autoRows = ['curves', 'area', 'adaptive', 'shape', 'regions', 'continuous', 'flowing', 'density', 'fitted', 'interpret', 'heartV', 'heart3', 'heart1'] as const;
 export const autoSingles = ['SS6','SS8','SS10','SS12','SS16','SS20'] as const;
 export const autoPolicies = ['auto','both',...autoSingles] as const;
 export const autoPairs = [

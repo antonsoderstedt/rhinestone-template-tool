@@ -1051,3 +1051,11 @@ These must hold across all phases:
 - [x] Preserve the requested gap across project reload. Check comparison and editor agreement, fallback on a small fill and switching U to V and back in Chromium.
 - [x] Hold out 50 distinct symbol paths with fixed sizes, formats and scoring. Include unavailable results in the denominator. Compare area, U and V in 46 separate development cases. Check 260 valid SVG circle sets for coordinates, diameters and clearance.
 - [ ] Investigate missing outputs on multi-path artwork. Repeat with new customer illustrations, external blind reviewers, calibrated cutting and transfer before changing the default.
+
+## Phase W – complex uploads
+
+- [x] Preserve the stock choice on a detached narrow stroke, treat a branching line as a possible two-size drawing, protect openings, keep locked components unchanged and retain minimum hole clearance.
+- [x] Recover a tightly cropped transparent silhouette after an empty extraction. Leave opaque backgrounds and inverted artwork alone.
+- [x] Save the W mode and gap, reproduce editor coordinates in comparison, and switch between V and W without changing the default.
+- [x] Repeat the 50 V cases, then test 20 additional multi-contour symbols at their original settings. Count failed exports. Check positions, diameters and clearance on all valid SVGs.
+- [ ] Obtain human preference and test cuts before considering a default change.
