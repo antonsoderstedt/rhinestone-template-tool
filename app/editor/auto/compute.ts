@@ -19,7 +19,7 @@ async function decode(r: Recipe): Promise<SizeSource> {
   } finally { bitmap.close(); }
 }
 export type Result = { choices: Record<string, AutoProject>; warnings: string[]; reference: AutoProject; elapsed: number };
-export type Request = Recipe & { comparison?: 'F' | 'G' };
+export type Request = Recipe & { comparison?: 'F' | 'G' | 'H' };
 export async function compute({ comparison, ...recipe }: Request): Promise<Result> {
   const guided = comparison !== 'F';
   const t = performance.now();
@@ -28,7 +28,7 @@ export async function compute({ comparison, ...recipe }: Request): Promise<Resul
   const source = await decode(recipe);
   const artwork = await sizeLayers(source, guided);
   const [small, large] = recipe.pair;
-  const result = await compareSizes({ guided, compose: comparison === undefined, artwork, small, large, profile: recipe.profile });
+  const result = await compareSizes({ guided, compose: comparison === undefined || comparison === 'H', balanceRows: comparison === undefined, artwork, small, large, profile: recipe.profile });
   const holes = result.parts.flatMap(p => p.holes.filter(h => h.radius > 0).map(h => ({ ...h, part: p.id })));
   const choices: Record<string, AutoProject> = {};
   for (const [name, v] of Object.entries({ auto: result.auto, required: result.required, ...result.alternatives })) {

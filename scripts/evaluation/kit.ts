@@ -58,7 +58,7 @@ Notera maskin, materialparti, blad, tryck, verklig stendiameter, mått,
 avvikelser och passning. Borsta varje storlek i 30 s. Minst 118 rättvända
 av 120 och minst 99 % upptagna av rättvända. Inga skadade bryggor.
 Vid underkänt resultat, avbryt och utred innan du går vidare.
-4. De tolv förvalda jobben nedan får inte ersättas av lättare exempel.
+4. ${status.length === 12 ? 'De tolv' : 'De ' + status.length} förvalda jobben nedan får inte ersättas av lättare exempel.
 Prova bara filer som klarat kontrollen. Registrera alla utfall.
 `+ status.join('\n'));
   return createZip(entries);

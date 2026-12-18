@@ -1,0 +1,192 @@
+{
+  "version": "I1",
+  "base": "a881cef",
+  "tieBelowPoints": 1,
+  "profile": "magic-flock-cricut-maker",
+  "pair": [
+    "SS6",
+    "SS10"
+  ],
+  "jobs": [
+    {
+      "id": "I101",
+      "group": "Rosetter och spets",
+      "name": "Lotusrosett",
+      "width": 186,
+      "physical": false,
+      "split": "dev",
+      "sha": "7700b98a3f77366956672ef31d108119f1103b09af8abf853df40862f463765c"
+    },
+    {
+      "id": "I102",
+      "group": "Rosetter och spets",
+      "name": "Spetshjul",
+      "width": 176,
+      "physical": false,
+      "split": "dev",
+      "sha": "3fee115e26058649cad323472e47a02511109f142884a51053eb4d8e72cb9b92"
+    },
+    {
+      "id": "I103",
+      "group": "Rosetter och spets",
+      "name": "Domkyrkofönster",
+      "width": 198,
+      "physical": true,
+      "split": "test",
+      "sha": "467d2c1b13bec88c13691a8e648ca92cabfa68d21c510e7536607a7bddba455f"
+    },
+    {
+      "id": "I104",
+      "group": "Rosetter och spets",
+      "name": "Stjärnkompass",
+      "width": 188,
+      "physical": false,
+      "split": "test",
+      "sha": "bdce45eca54c933b93869198310ceb3cb03c967f15199bf4252ff9115809ff62"
+    },
+    {
+      "id": "I201",
+      "group": "Vingar och figurer",
+      "name": "Nattfjäril",
+      "width": 175,
+      "physical": false,
+      "split": "dev",
+      "sha": "f2f3411a2ca3e338c05b978ebee0c47d8fcca0ae360012c6cb73d93227998e23"
+    },
+    {
+      "id": "I202",
+      "group": "Vingar och figurer",
+      "name": "Uggla",
+      "width": 163,
+      "physical": false,
+      "split": "dev",
+      "sha": "f6199919d7d5732bad73a7fc8d2c49cc51ec8830f85adf71cf97fcebd4d5d3f8"
+    },
+    {
+      "id": "I203",
+      "group": "Vingar och figurer",
+      "name": "Trollslända",
+      "width": 205,
+      "physical": true,
+      "split": "test",
+      "sha": "fda4eb6e3bdfde88080826c136d6f7126c96e30a07e2376a844e5ae26f71a01c"
+    },
+    {
+      "id": "I204",
+      "group": "Vingar och figurer",
+      "name": "Rävmask",
+      "width": 182,
+      "physical": false,
+      "split": "test",
+      "sha": "2b42eac8042fe2df78c6c561e6aa57f3351cf4ff0e73c1297e658a1f254ea063"
+    },
+    {
+      "id": "I301",
+      "group": "Bandana och ornament",
+      "name": "Persisk droppe",
+      "width": 175,
+      "physical": false,
+      "split": "dev",
+      "sha": "7e07a37f9a2384049bfe7943ce6bfe4fb9a7674627a7a69694a3bb0b5da2f1e3"
+    },
+    {
+      "id": "I302",
+      "group": "Bandana och ornament",
+      "name": "Guldsmedsbård",
+      "width": 225,
+      "physical": false,
+      "split": "dev",
+      "sha": "81fb74d44e693bc223d65e19905ee8dc217e167360da7e6c969120bbcec674c8"
+    },
+    {
+      "id": "I303",
+      "group": "Bandana och ornament",
+      "name": "Bandanahörn",
+      "width": 192,
+      "physical": true,
+      "split": "test",
+      "sha": "f5d3aeed9c75dae1eac28653f9fd902af9faba0cf607f1decebe348e4d0d9874"
+    },
+    {
+      "id": "I304",
+      "group": "Bandana och ornament",
+      "name": "Blommande ranka",
+      "width": 180,
+      "physical": false,
+      "split": "test",
+      "sha": "ec0780b9fa519566251ecc2093665b7758419cb296d7cf968d499b081f5d7c78"
+    },
+    {
+      "id": "I401",
+      "group": "Knutar och korsningar",
+      "name": "Treklöverknut",
+      "width": 181,
+      "physical": false,
+      "split": "dev",
+      "sha": "addeaca037219d3b14e1284e846282403821da3c9e1dd29bb8f5302ac54ebac8"
+    },
+    {
+      "id": "I402",
+      "group": "Knutar och korsningar",
+      "name": "Silkesfläta",
+      "width": 193,
+      "physical": false,
+      "split": "dev",
+      "sha": "d03b8f650f0bac28cbea88210a2afba4d3a64fbcb3c448eb991a7edd402bc338"
+    },
+    {
+      "id": "I403",
+      "group": "Knutar och korsningar",
+      "name": "Keltiskt sigill",
+      "width": 187,
+      "physical": true,
+      "split": "test",
+      "sha": "77150eff808b33b01c9fa61550c872eb27a2360335b41c673eb608cf683bb929"
+    },
+    {
+      "id": "I404",
+      "group": "Knutar och korsningar",
+      "name": "Olympiaros",
+      "width": 176,
+      "physical": false,
+      "split": "test",
+      "sha": "da7f1cb147a2ee868cc5fc8e5b5038d3d0f7aed6bedc131a5bef80058e9ea9a2"
+    },
+    {
+      "id": "I501",
+      "group": "Färgmöten",
+      "name": "Solmedaljong",
+      "width": 184,
+      "physical": false,
+      "split": "dev",
+      "sha": "e3e1d58fe5ac73546bd18c64a979e4c1dda015cbc84f2dadb350b0c5e2b8a28e"
+    },
+    {
+      "id": "I502",
+      "group": "Färgmöten",
+      "name": "Satinband",
+      "width": 207,
+      "physical": false,
+      "split": "dev",
+      "sha": "2b0166c25b99d51a0ab7ba4f845824b070885bc5f9d9e401f8de3523774282b9"
+    },
+    {
+      "id": "I503",
+      "group": "Färgmöten",
+      "name": "Brosch med blad",
+      "width": 179,
+      "physical": true,
+      "split": "test",
+      "sha": "e43ba188a5dabbd5d6a960cfdd516272754cf668f940382739380d3b8f279039"
+    },
+    {
+      "id": "I504",
+      "group": "Färgmöten",
+      "name": "Fönsterglas",
+      "width": 192,
+      "physical": false,
+      "split": "test",
+      "sha": "419e8ad929df59a906a327aca648e3251d2f0df682e1d8bc47edfa4eba8e2b7a"
+    }
+  ]
+}

@@ -1,7 +1,8 @@
 import type { RhinestoneTemplate, Stone, StoneSizeId } from '../types/index';
 import type { ArtworkLayers } from './layers';
 import { buildRegionField, sampleField } from './regionField';
-import { analyseParts, type Part } from './partMap';
+import { analyseParts, dist, type Part } from './partMap';
+import { balance } from './balance';
 import { composeChoice } from './composition';
 import { isometry } from './complexLayout';
 import { sizeCandidates, type SizeChoice } from './sizeCandidates';
@@ -15,6 +16,7 @@ export interface SizeJob {
   /** Opt in to the G planner. Historical comparisons use the original planner. */
   guided?: boolean;
   compose?: boolean;
+  balanceRows?: boolean;
   small: StoneSizeId;
   large: StoneSizeId;
   profile?: string;
@@ -224,6 +226,7 @@ function propose(job: SizeJob, extra: number) {
   // already selected, including later colours and locked geometry.
   const repeated = regions.map((r,i) => job.compose && regions.some((a,j) =>
     i!==j && a.colour===r.colour && isometry(r.part,a.part)));
+  const balanced = new Map<Dot[], Composed>();
   function compose(state:State):State {
     const choices=state.choices.slice();
     for(const [i,choice] of choices.entries()){
@@ -236,6 +239,28 @@ function propose(job: SizeJob, extra: number) {
       if(!trial.layout)continue;
       if(choices.some((other,j)=>i!==j && trial.dots.some(p=>other.dots.some(q=>!fits(p,q,pair.gap+.00001)))))continue;
       choices[i]=trial;
+    }
+    // Finish H before balancing. An unavailable move must preserve H's row
+    // decision and all other colours, including those later in the sequence.
+    if (job.balanceRows) for (const [i, choice] of choices.entries()) {
+      if (repeated[i] || choice.method === 'locked') continue;
+      const { part } = regions[i]!;
+      let next = balanced.get(choice.dots);
+      if (!next) {
+        const dots = balance(part, pair, choice.dots);
+        next = dots === choice.dots ? choice : { ...choice, dots,
+          layout: choice.layout ? choice.layout + '+balance' : 'balance',
+          grade: assess(part, pair, probes(part, small.pitchMm), dots) };
+        balanced.set(choice.dots, next);
+      }
+      if (next.dots === choice.dots) continue;
+      const moved = next.dots;
+      if (choices.some((other, j) => i !== j && moved.some((p, k) => other.dots.some(q => {
+        if (!fits(p, q, pair.gap + .00001)) return true;
+        const limit = (p.size.visible + q.size.visible) / 2 + 1.2;
+        return dist(p, q) < limit && dist(p, q) + 1e-8 < dist(choice.dots[k]!, q);
+      })))) continue;
+      choices[i] = next;
     }
     const dots=choices.flatMap(c=>c.dots);
     return {...state,choices,dots};

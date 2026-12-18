@@ -1188,3 +1188,9 @@ physical aspect ratio and report the interpreted mask for review.
 - Enable composition for a new Auto proposal. Preserve read-only G, F and Solid comparisons and exact frozen lists. The normal editor still defaults to Solid.
 - Qualify simplified rails, contour and grid alternatives, omission of crowded filler and edge adjustments against the G component. Preserve explicit locks, accents, openings, terminal support and required size sets. Reject excessive coverage loss, new isolation and cross-component interference. Retain the final exact clearance and SVG checks.
 - Report material count and close visible neighbours separately from overlap, reference distance and physical qualification. Display changes with a synchronised zoom and optional G outline on H.
+
+## Auto I local adjustment (ADR 0097)
+
+- Start with a completed Auto H proposal. Rebalance eligible components using pitch-normalised ink samples and opposing neighbours. Keep H's identity, count and size per stone. Limit displacement to 0.54 mm before rounding.
+- Keep lock, hole, layer, mask, spacing and proof checks active. Reject adverse changes and retain the prior component. Do not attempt to recover missing H candidates with this pass.
+- Keep Solid as the normal editor default. Offer H for a read-only comparison. Keep development, held-out and reconstructed cases separate in the report.

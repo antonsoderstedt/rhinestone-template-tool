@@ -920,3 +920,11 @@ These must hold across all phases:
 - [x] Exercise the read-only G view and return to Solid while keeping H editable. Check the three-way report, linked zoom, overlay and separate reference study.
 - [x] Verify the 60 Auto H trial exports, all 12 rejection controls and the 12 preselected trial jobs. Preserve the earlier blind review.
 - [ ] Qualify on unseen designs with independent visual scoring, operator time, browser benchmarks and physical trials before default rollout.
+
+## Auto I development checks (ADR 0097)
+
+- [x] Freeze 20 SVGs with a 10/10 split before tuning. Check every source and retain all failures.
+- [x] Verify deterministic balancing, lock protection, bounded displacement, unchanged identities and sizes, exact proofs and all twelve rejection controls.
+- [x] Check the editor H comparison and return to Solid. Verify linked zoom, H overlay, in-place switching and separate result tables.
+- [ ] Resolve the two multi-colour failures I503 and I504. Keep the affected trial job blocked.
+- [ ] Run new independent visual reviews, physical trials and browser performance qualification before any default change.

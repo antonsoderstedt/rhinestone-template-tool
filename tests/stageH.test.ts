@@ -87,7 +87,7 @@ it('sends G to the reference worker without modifying H or its recipe', async ()
   const { bank } = await import('../scripts/evaluation/bank');
   const j = (await bank()).find(r => r.id === 'F303')!;
   const recipe = { source: j.source, name: j.name, width: j.width, profile: sizes.profile, mode: 'auto' as const, pair: ['SS6', 'SS10'] as ['SS6', 'SS10'] };
-  const h = await compute(recipe), prior = await compute({ ...recipe, comparison: 'G' });
+  const h = await compute({ ...recipe, comparison: 'H' }), prior = await compute({ ...recipe, comparison: 'G' });
   expect(h.choices.auto!.stones.length).toBeLessThan(prior.choices.auto!.stones.length);
   expect(h.choices.auto!.recipe).toEqual(prior.choices.auto!.recipe);
   expect(h.reference.stones).toEqual(prior.reference.stones);
