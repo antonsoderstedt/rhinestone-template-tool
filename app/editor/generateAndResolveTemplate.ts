@@ -1,8 +1,6 @@
-import {
-  getDefaultMaterialProfile,
-  resolveStoneSpacing,
-  validateRhinestoneTemplate,
-} from '@/src/lib/rhinestone-engine/index';
+import { getDefaultMaterialProfile } from '@/src/lib/rhinestone-engine/profiles/materialProfiles';
+import { resolveStoneSpacing } from '@/src/lib/rhinestone-engine/spacing/resolveStoneSpacing';
+import { validateRhinestoneTemplate } from '@/src/lib/rhinestone-engine/validation/templateValidation';
 import type { RhinestoneTemplate } from '@/src/lib/rhinestone-engine/index';
 import type { EditorTool } from './EditorState';
 

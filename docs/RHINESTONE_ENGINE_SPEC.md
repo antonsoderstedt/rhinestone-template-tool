@@ -1149,3 +1149,22 @@ physical aspect ratio and report the interpreted mask for review.
 5. Recheck actual sizes, identity, geometry, clearance and editor validation. No
    implicit fallback from mandatory to optional. A missing result means no solution
    was found within this search. Surface calibration and export issues separately.
+
+## Auto trial integration (ADR 0093)
+
+- The Auto worker accepts SVG or decoded image input via the size comparison
+  adapter. Terminate superseded work and guard both decoding and completion
+  by request identity. Cache at most three small jobs keyed by all recipe fields.
+- Hold source width, size policy and profile separately from stone and hole
+  bounds. A mandatory pair is checked after edits and immediately before export.
+  A part change replaces only the selected component. Check locks, openings,
+  allowed sizes, actual diameters, unique IDs and all inter-stone gaps.
+- The v2 Auto session stores engine version, original source, recipe, frozen
+  stone list, local operations, locks, free disks and optional v1 input. Opening
+  this state does not run the planner. Explicit recomputation creates a new state.
+- Use square usable mat bounds with one millimetre padding on each edge. Map
+  local circle IDs to original stone IDs in manifest order. Reject unknown SVG
+  structure. Check mm and viewBox, counts, colour, size, diameter, containment
+  and position within 0.01 mm after inverse placement. Apply the 0.508 mm bridge
+  without an epsilon discount. Check visible clearance for 0.2 mm provisional
+  registration error per sheet. All files remain marked PROV.
