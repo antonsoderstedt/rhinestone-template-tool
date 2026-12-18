@@ -366,6 +366,20 @@ describe('Project format — text source of a shape (untrusted input)', () => {
     expect(settings({ radialSettings: radial(4) })).toHaveProperty('radialSettings');
   });
 
+  it('keeps the Artwork tool settings of a shape (the SVG and its sizing) and drops the rest', () => {
+    const parsed = parseRhinestoneProject(base({ tool: 'svg', origin, settings: { uploadedSvgText: '<svg/>', svgFileName: 'a.svg', stoneSize: 'SS10', targetWidthMm: 40, targetHeightMm: '', renderMode: 'bogus', dimensionUnit: 'in', evil: { a: 1 }, assetKind: 'image' } }));
+    expect(parsed.parts![0]!.source).toEqual({ tool: 'svg', origin, settings: { uploadedSvgText: '<svg/>', svgFileName: 'a.svg', stoneSize: 'SS10', targetWidthMm: 40, targetHeightMm: '', dimensionUnit: 'in', assetKind: 'svg' } });
+    expect(parseRhinestoneProject(base({ tool: 'svg', origin, settings: { stoneSize: 'SS10' } })).parts![0]!.source).toBeUndefined();
+    expect(parseRhinestoneProject(base({ tool: 'svg', origin, settings: { uploadedSvgText: 7, stoneSize: 'SS10' } })).parts![0]!.source).toBeUndefined();
+  });
+
+  it('keeps the picture of an Artwork shape when it is a small image and refuses anything else', () => {
+    const picture = 'data:image/png;base64,iVBORw0KGgo=';
+    const parsed = parseRhinestoneProject(base({ tool: 'svg', origin, settings: { uploadedImageDataUrl: picture, imageFileName: 'a.png', imageColorCount: 2, imageThreshold: 128, imageInvert: false, stoneSize: 'SS10' } }));
+    expect(parsed.parts![0]!.source!.settings).toEqual({ uploadedImageDataUrl: picture, imageFileName: 'a.png', imageColorCount: 2, imageThreshold: 128, imageInvert: false, stoneSize: 'SS10', assetKind: 'image' });
+    expect(parseRhinestoneProject(base({ tool: 'svg', origin, settings: { uploadedImageDataUrl: 'javascript:alert(1)', stoneSize: 'SS10' } })).parts![0]!.source).toBeUndefined();
+  });
+
   it('drops a source whose text is not a string or whose stone size is unknown', () => {
     expect(parseRhinestoneProject(base({ tool: 'text', origin, settings: { text: 42, stoneSize: 'SS10' } })).parts![0]!.source).toBeUndefined();
     expect(parseRhinestoneProject(base({ tool: 'text', origin, settings: { text: 'HI', stoneSize: 'SS99' } })).parts![0]!.source).toBeUndefined();
@@ -389,5 +403,20 @@ describe('Project format — safe ranges for generator settings', () => {
   });
   it('accepts the values the tool offers', () => {
     expect(() => parseRhinestoneProject(project({ radialSettings: { ringSpacingMm: 20, centerOffsetXmm: 0, centerOffsetYmm: 0, includeCenterStone: false }, contourSettings: { rowCount: 12, rowSpacingMm: 20, direction: 'inward' } }))).not.toThrow();
+  });
+});
+
+describe('Project format — groups inside groups', () => {
+  const file = (innerGroups: unknown) =>
+    JSON.stringify({
+      schemaVersion: 1, savedAt: '2026-07-30T12:00:00.000Z', projectName: 'P',
+      generatorState: { generatorId: 'manual-editor', stones: [], stoneSize: 'SS10', includeGuideBox: true, includeLabels: false, paddingMm: 5 },
+      parts: [{ id: 'a', name: 'A', offsetX: 0, offsetY: 0, groupId: 'g2', groupName: 'Outer', innerGroups, stones: [] }],
+    });
+
+  it('keeps the inner groups of a part and drops malformed entries', () => {
+    const parsed = parseRhinestoneProject(file([{ id: 'g1', name: 'Inner' }, { id: 5 }, 'x', { id: '' }]));
+    expect(parsed.parts![0]!.innerGroups).toEqual([{ id: 'g1', name: 'Inner' }]);
+    expect(parseRhinestoneProject(file('nope')).parts![0]!.innerGroups).toBeUndefined();
   });
 });

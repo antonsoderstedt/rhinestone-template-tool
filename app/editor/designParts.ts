@@ -26,6 +26,11 @@ export interface DesignPart {
   /** The name of the group, kept on every member. */
   groupName?: string;
   /**
+   * The groups this part was in before it was grouped again, nearest first: a group of groups keeps the inner groups, so
+   * Ungroup takes one level off at a time. Everything else treats `groupId` (the outermost group) as the layer.
+   */
+  innerGroups?: { id: string; name?: string }[];
+  /**
    * The outline the stones were filled into (before the offset), for shapes and the results of Combine. A part with an outline
    * can be combined with others, and is refilled when it is resized or turned. Parts made from a tool have none.
    */
@@ -35,7 +40,7 @@ export interface DesignPart {
    * (the text tool's state), `origin` where the top-left of the shape was in the tool's own coordinates. Lost when the shape is
    * resized or turned (it no longer matches what the tool would make).
    */
-  source?: { tool: 'text'; settings: Record<string, unknown>; origin: { x: number; y: number } };
+  source?: { tool: 'text' | 'svg'; settings: Record<string, unknown>; origin: { x: number; y: number } };
   /** How an outline is filled with stones. */
   fill?: { stoneSize: StoneSizeId; spacingMm?: number };
   /** The part's stones as they were when it was added (before the offset). */
@@ -91,7 +96,7 @@ export function groupMemberIds(parts: readonly DesignPart[], id: string): string
 
 let groupCounter = 0;
 export function nextGroupId(parts: readonly DesignPart[]): string {
-  const used = new Set(parts.map((part) => part.groupId));
+  const used = new Set(parts.flatMap((part) => [part.groupId, ...(part.innerGroups ?? []).map((inner) => inner.id)]));
   let id: string;
   do {
     groupCounter += 1;

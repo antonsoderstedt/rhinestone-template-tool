@@ -10,7 +10,8 @@ import { useT } from '../lib/i18n';
 import type { ArtworkInfo } from './artworkCore';
 import { createOutlineTextOutlinesAsync } from '@/src/lib/rhinestone-engine/index';
 import { clampCustomSpacing } from '@/src/lib/rhinestone-engine/index';
-import { outlineBounds, outlineOfShapes } from '@/src/lib/rhinestone-engine/combine/outlineBoolean';
+import { outlineBounds, outlineOfShapes, outlineOfStones } from '@/src/lib/rhinestone-engine/combine/outlineBoolean';
+import { suggestName } from './DesignPartsPanel';
 
 /** What one row of the list stands for: a single part, or a group of parts that move together. */
 interface Layer {
@@ -234,10 +235,21 @@ export default function LayersPanel({ state, dispatch, artworkInfo = null }: { s
           if (outline.length === 0) setBridgeNote(t('This artwork has no closed shapes to combine.'));
           else {
             setBridgeNote(null);
-            dispatch({ type: 'ADD_OUTLINE', outline, name: state.svgTool.svgFileName?.replace(/\.[a-z0-9]+$/i, '') || t('Artwork'), stoneSize: state.svgTool.stoneSize, spacingMm: clampCustomSpacing(state.svgTool.stoneSize, typeof state.svgTool.customSpacingMm === 'number' ? state.svgTool.customSpacingMm : undefined) });
+            dispatch({ type: 'ADD_OUTLINE', outline, name: (state.svgTool.assetKind === 'image' ? state.svgTool.imageFileName : state.svgTool.svgFileName)?.replace(/\.[a-z0-9]+$/i, '') || t('Artwork'), stoneSize: state.svgTool.stoneSize, spacingMm: clampCustomSpacing(state.svgTool.stoneSize, typeof state.svgTool.customSpacingMm === 'number' ? state.svgTool.customSpacingMm : undefined), ...((state.svgTool.assetKind === 'svg' && state.svgTool.uploadedSvgText) || (state.svgTool.assetKind === 'image' && state.svgTool.uploadedImageDataUrl) ? { source: { tool: 'svg' as const, settings: JSON.parse(JSON.stringify(state.svgTool.assetKind === 'image' ? { ...state.svgTool, uploadedSvgText: null, svgFileName: null } : { ...state.svgTool, uploadedImageDataUrl: null, imageFileName: null })) as Record<string, unknown>, origin: { x: outlineBounds(outline)?.minX ?? 0, y: outlineBounds(outline)?.minY ?? 0 } } } : {}) });
           }
         }}>
           {t('Artwork as shape')}
+        </button>
+        <button type="button" className={`${iconButton} border border-[var(--studio-border)] px-2 text-xs`} disabled={!workingHas} title={t('Make the piece you are working on (an imported template, a grid, dots) into a shape that can be combined with other shapes. It is filled again with stones, so they will not sit exactly as now.')} onClick={() => {
+          const stones = state.editableTemplate.isEditable ? state.editableTemplate.stones : state.template?.stones ?? [];
+          const outline = outlineOfStones(stones);
+          if (outline.length === 0) setBridgeNote(t('This piece has no stones to make a shape of.'));
+          else {
+            setBridgeNote(null);
+            dispatch({ type: 'ADD_OUTLINE', outline, name: suggestName(state), stoneSize: stones[0]!.stoneSize });
+          }
+        }}>
+          {t('Piece as shape')}
         </button>
       </div>
       {bridgeNote && <p className="mb-2 text-xs text-amber-300" role="status">{bridgeNote}</p>}

@@ -296,11 +296,13 @@ export interface SavedPart {
   hidden?: boolean;
   groupId?: string;
   groupName?: string;
+  /** Groups this part was in before it was grouped again, nearest first (a group of groups). */
+  innerGroups?: { id: string; name?: string }[];
   /** The outline of a shape (closed rings in mm, before the offset) and how it is filled; present for shapes and combined shapes. */
   outline?: { x: number; y: number }[][];
   fill?: { stoneSize: StoneSizeId; spacingMm?: number };
   /** Where a shape came from (the Text tool and its settings), so it can be edited again. */
-  source?: { tool: 'text'; settings: Record<string, unknown>; origin: { x: number; y: number } };
+  source?: { tool: 'text' | 'svg'; settings: Record<string, unknown>; origin: { x: number; y: number } };
   stones: SavedStone[];
 }
 
@@ -317,10 +319,33 @@ const TEXT_SOURCE_ENUMS: Record<string, readonly string[]> = {
   placementPattern: ['default', 'hexagonal', 'radial'],
   densityPreset: ['safe', 'standard', 'dense', 'loose', 'airy', 'custom'],
 };
+const SVG_SOURCE_ENUMS: Record<string, readonly string[]> = {
+  stoneSize: STONE_SIZE_IDS,
+  renderMode: ['vector-layout', 'artwork-dots'],
+  dimensionUnit: ['mm', 'in'],
+  coverageMode: ['outline', 'fill', 'outline-fill', 'contour'],
+  densityPreset: ['safe', 'standard', 'dense', 'loose', 'airy', 'custom'],
+};
+const SVG_SOURCE_NUMBERS_OR_EMPTY = ['uploadLongestSideMm', 'targetWidthMm', 'targetHeightMm', 'customSpacingMm'];
+const SVG_SOURCE_MAX_CHARS = 5_000_000;
+const SVG_SOURCE_MAX_IMAGE_CHARS = 12_000_000;
 const TEXT_SOURCE_STRINGS = ['text', 'fontId'];
 const TEXT_SOURCE_NUMBERS = ['curveAmount', 'letterSpacingColumns', 'lineSpacingRows'];
 const TEXT_SOURCE_NUMBERS_OR_EMPTY = ['fontSizeMm', 'letterSpacingMm', 'lineSpacingMm', 'targetWidthMm', 'targetHeightMm', 'customSpacingMm'];
 const TEXT_SOURCE_BOOLEANS = ['preserveAspectRatio', 'signSymbolAbove'];
+
+/** The groups a part was in before: at most a few levels, each with a short id and an optional name; anything else is left out. */
+function validateInnerGroups(raw: unknown): Pick<SavedPart, 'innerGroups'> {
+  if (!Array.isArray(raw)) return {};
+  const groups: { id: string; name?: string }[] = [];
+  for (const item of raw.slice(0, 8)) {
+    if (item === null || typeof item !== 'object') continue;
+    const entry = item as Record<string, unknown>;
+    if (typeof entry.id !== 'string' || entry.id.length === 0 || entry.id.length > 60) continue;
+    groups.push({ id: entry.id, ...(typeof entry.name === 'string' ? { name: entry.name.slice(0, 200) } : {}) });
+  }
+  return groups.length > 0 ? { innerGroups: groups } : {};
+}
 
 /** Only text settings of the right kinds survive; a source without a text and a stone size is dropped (project files are untrusted). */
 function validateSavedSource(part: Record<string, unknown>): Pick<SavedPart, 'source'> {
@@ -328,9 +353,32 @@ function validateSavedSource(part: Record<string, unknown>): Pick<SavedPart, 'so
   if (raw === null || typeof raw !== 'object') return {};
   const source = raw as Record<string, unknown>;
   const origin = source.origin as Record<string, unknown> | undefined;
-  if (source.tool !== 'text' || source.settings === null || typeof source.settings !== 'object' || !origin || typeof origin.x !== 'number' || typeof origin.y !== 'number' || !Number.isFinite(origin.x) || !Number.isFinite(origin.y)) return {};
+  if ((source.tool !== 'text' && source.tool !== 'svg') || source.settings === null || typeof source.settings !== 'object' || !origin || typeof origin.x !== 'number' || typeof origin.y !== 'number' || !Number.isFinite(origin.x) || !Number.isFinite(origin.y)) return {};
   const given = source.settings as Record<string, unknown>;
   const settings: Record<string, unknown> = {};
+  if (source.tool === 'svg') {
+    // The Artwork tool's settings: the SVG itself (bounded in size) and how it was sized and filled.
+    for (const [key, allowed] of Object.entries(SVG_SOURCE_ENUMS)) {
+      const value = given[key];
+      if (typeof value === 'string' && allowed.includes(value)) settings[key] = value;
+    }
+    if (typeof given.uploadedSvgText === 'string' && given.uploadedSvgText.length <= SVG_SOURCE_MAX_CHARS) settings.uploadedSvgText = given.uploadedSvgText;
+    if (given.svgFileName === null || typeof given.svgFileName === 'string') settings.svgFileName = given.svgFileName;
+    for (const key of SVG_SOURCE_NUMBERS_OR_EMPTY) if ((typeof given[key] === 'number' && Number.isFinite(given[key])) || given[key] === '') settings[key] = given[key];
+    if (typeof given.preserveAspectRatio === 'boolean') settings.preserveAspectRatio = given.preserveAspectRatio;
+    // An uploaded picture: its data (bounded, and an image only) and how it was reduced to shapes.
+    if (typeof given.uploadedImageDataUrl === 'string' && given.uploadedImageDataUrl.length <= SVG_SOURCE_MAX_IMAGE_CHARS && /^data:image\/(png|jpeg|jpg|webp|gif);base64,/.test(given.uploadedImageDataUrl)) {
+      settings.uploadedImageDataUrl = given.uploadedImageDataUrl;
+      if (given.imageFileName === null || typeof given.imageFileName === 'string') settings.imageFileName = given.imageFileName;
+      if (given.imageColorCount === 1 || given.imageColorCount === 2 || given.imageColorCount === 3 || given.imageColorCount === 4) settings.imageColorCount = given.imageColorCount;
+      for (const key of ['imageThreshold', 'imageDetail']) if (typeof given[key] === 'number' && Number.isFinite(given[key])) settings[key] = given[key];
+      if (typeof given.imageInvert === 'boolean') settings.imageInvert = given.imageInvert;
+    }
+    const isImage = typeof settings.uploadedImageDataUrl === 'string';
+    if ((!isImage && typeof settings.uploadedSvgText !== 'string') || typeof settings.stoneSize !== 'string') return {};
+    settings.assetKind = isImage ? 'image' : 'svg';
+    return { source: { tool: 'svg', settings, origin: { x: origin.x, y: origin.y } } };
+  }
   for (const [key, allowed] of Object.entries(TEXT_SOURCE_ENUMS)) {
     const value = given[key];
     if (typeof value === 'string' && allowed.includes(value)) settings[key] = value;
@@ -1027,7 +1075,7 @@ export function parseRhinestoneProject(json: string): RhinestoneProjectFile {
         offsetY: requireFiniteNumber(part, 'offsetY', ctx),
         ...(part.locked === true ? { locked: true } : {}),
         ...(part.hidden === true ? { hidden: true } : {}),
-        ...(typeof part.groupId === 'string' && part.groupId.length > 0 ? { groupId: part.groupId, ...(typeof part.groupName === 'string' ? { groupName: part.groupName } : {}) } : {}),
+        ...(typeof part.groupId === 'string' && part.groupId.length > 0 ? { groupId: part.groupId, ...(typeof part.groupName === 'string' ? { groupName: part.groupName } : {}), ...validateInnerGroups(part.innerGroups) } : {}),
         ...validateSavedOutline(part, ctx),
         stones: part.stones.map((stone: unknown, k: number) => validateSavedStone(stone, k)),
       };
