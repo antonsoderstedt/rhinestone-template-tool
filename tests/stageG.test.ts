@@ -46,7 +46,9 @@ it('keeps the previous Auto import available for read-only comparison', async ()
   const next = await compute(input);
   expect(next.choices.auto!.stones.length).toBeGreaterThan(10);
   expect(next.reference.stones.length).toBe(0);
-  expect(next.choices.auto!.recipe).toEqual(input);
+  expect(next.choices.auto!.recipe).toEqual({ ...input, design: 'balanced' });
+  const historical = await compute({ ...input, comparison: 'G' });
+  expect(historical.choices.auto!.recipe).toEqual(input);
 });
 it('prefers an uninterrupted contour over a sparse broken stroke at tight bends', async () => {
   const j = (await bank()).find(r => r.id === 'F203')!;

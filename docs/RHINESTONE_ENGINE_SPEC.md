@@ -1201,3 +1201,10 @@ physical aspect ratio and report the interpreted mask for review.
 - Test shared intersection anchors and same-colour repeats against actual visible geometry. Use opposing pairs for approximate symmetry. Check each whole replacement with the same final spacing and mask rules.
 - Fit conflicting colour borders jointly on independent candidate copies. Keep small accents when the original paint permits. Report any simplification or omission with a review location. Block loss of an entire colour.
 - Report prior failures separately from form overlap. Preserve previous test inputs and thresholds.
+
+## Auto K design (ADR 0099)
+
+- Keep Solid as the regular default. Use Balanserad within Auto and provide Elegant and Maximal täckning. Omit design on historical runs. Keep J available as a read-only reference.
+- Refine unambiguous row continuations with bounded local movement. Reserve outlines, openings and terminal positions before testing a common staggered fill. Compare whole proposals and retain prior solutions when necessary.
+- Use nominal disk area as a style preference distinct from shape overlap. Keep requested size constraints, locks, colour separation, minimum hole gaps and final proof checks in force.
+- Preserve the style in new projects and retain support for frozen pre-K projects. Report all three styles, Solid and J against the same source. Keep private library results separate.

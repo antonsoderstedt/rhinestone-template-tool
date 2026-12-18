@@ -935,3 +935,10 @@ These must hold across all phases:
 - [x] Recover both I503 and I504 without removing a colour. Verify all 28 synthetic trial exports and eight local reconstructed studies. Keep nine preselected trial jobs.
 - [x] Exercise Solid and read-only I in the editor, including an unavailable I result. Verify linked review positions, overlay, mobile width and result tables.
 - [ ] Assess omitted accents visually. Qualify repeated sectors, physical registration, cutting and browser performance before rollout.
+
+## Auto K development checks (ADR 0099)
+
+- [x] Verify step smoothing and bounded movement, counter and corner protection, ordered fill alternatives, locks, required size mixes and retained accents.
+- [x] Check style persistence, read-only J, Solid and all three style switches in the editor. Verify linked zoom, in-place switching, overlay, three-style comparison and mobile width in the report.
+- [x] Verify 34 synthetic inputs and eight separate reconstructions, 12 blocked controls per style and 11 preselected physical trial packages per style.
+- [ ] Assess long curves, dense-to-open transitions, silhouette fidelity and visual preference on independent examples. Complete physical trials and browser performance checks before rollout.

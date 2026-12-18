@@ -4,6 +4,7 @@ import { buildRegionField, sampleField } from './regionField';
 import { analyseParts, dist } from './partMap';
 import { accent, reconcile, type Region } from './sharedBoundary';
 import { matchMask, refineStructure } from './structure';
+import { designChoice, type Design } from './design';
 import { balance } from './balance';
 import { composeChoice } from './composition';
 import { isometry } from './complexLayout';
@@ -20,6 +21,7 @@ export interface SizeJob {
   compose?: boolean;
   balanceRows?: boolean;
   structure?: boolean;
+  design?: Design;
   small: StoneSizeId;
   large: StoneSizeId;
   profile?: string;
@@ -270,6 +272,7 @@ function propose(job: SizeJob, extra: number) {
       if (transform) return { j, transform };
     }
   }) : [];
+  const styled = new Map<Dot[], Composed>();
   function compose(state:State):State {
     const choices=state.choices.slice();
     for(const [i,choice] of choices.entries()){
@@ -313,6 +316,20 @@ function propose(job: SizeJob, extra: number) {
         next.dots.some(p => other.dots.some(q => !fits(p, q, pair.gap + .00001))))) continue;
       choices[i] = next;
     }
+    if (job.design) for (const [i, choice] of choices.entries()) {
+      // Keep J's repeated components together, including copies that were
+      // refitted to clipped borders and no longer have equal counts.
+      if (copies[i] || copies.some(c => c?.j === i) || choice.method === 'locked') continue;
+      let next = styled.get(choice.dots);
+      if (!next) {
+        next = designChoice(regions[i]!.part, pair, choice, job.design);
+        styled.set(choice.dots, next);
+      }
+      const moved = next.dots;
+      if (next === choice || choices.some((other, j) => i !== j &&
+        moved.some(p => other.dots.some(q => !fits(p, q, pair.gap + .00001))))) continue;
+      choices[i] = next;
+    }
     const dots=choices.flatMap(c=>c.dots);
     return {...state,choices,dots};
   }
@@ -327,7 +344,31 @@ function propose(job: SizeJob, extra: number) {
       j > 0 && s.choices[i]!.method !== s.choices[group[j - 1]!]!.method).length, 0);
     return switches ? { ...s, worst: Math.max(s.worst, 1), error: s.error + switches * small.pitchMm ** 2 } : s;
   }).sort(rank) : states;
-  const auto = build(ranked[0]), required = build(ranked.find(s => s.mask === 3));
+  // Compare complete, already compatible assignments. Bound the quality
+  // loss for each region separately so a large patch cannot hide a lost tip.
+  function styledWinner(pool: State[]) {
+    const first = pool[0];
+    if (!first || !job.design || job.design === 'balanced' || locks.length) return first;
+    const open = job.design === 'elegant';
+    const area = (s: State) => s.dots.reduce((sum,p) => sum + p.size.visible ** 2, 0);
+    const start = area(first);
+    let winner = first, best = 0;
+    for (const candidate of pool.slice(1)) {
+      if (candidate.choices.some((c,i) => {
+        const ref = first.choices[i]!.grade;
+        return c.grade.coverage < ref.coverage - (open ? .095 : .035) ||
+          c.grade.worst > Math.max(1.2, ref.worst + (open ? .20 : .10)) ||
+          c.grade.error > ref.error + (open ? .105 : .042);
+      })) continue;
+      const ratio = area(candidate) / start;
+      if (open ? ratio > .975 || ratio < .62 : ratio < 1.025) continue;
+      const quality = (candidate.error-first.error) / Math.max(1,regions.reduce((s,r)=>s+r.part.peak.area,0));
+      const cost = quality + (open ? .58 : -.55) * (ratio - 1);
+      if (cost < best) { best = cost; winner = candidate; }
+    }
+    return winner;
+  }
+  const auto = build(styledWinner(ranked)), required = build(styledWinner(ranked.filter(s => s.mask === 3)));
   const parts = regions.map(({ part, colour, options }) => ({
     id: part.id, colour, role: part.role, holes: part.holes,
     options: options.map(({ dots, ...record }) => ({ ...record, count: dots.length }))
