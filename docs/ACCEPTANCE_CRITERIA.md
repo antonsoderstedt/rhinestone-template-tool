@@ -949,3 +949,10 @@ These must hold across all phases:
 - [x] Preserve the archived K and Solid inputs and results. Keep 32 annotated test points outside the worker. Compare 40 synthetic inputs and eight separate local reconstructions. Report the Solid export stop.
 - [x] Switch between Solid and K in the editor. Verify linked landmark focus and matching K across all three styles, mobile report width, overlay and test point readouts.
 - [ ] Review the remaining rhythm losses, unfamiliar motifs and physical samples before considering any production change.
+
+## Auto M development checks (ADR 0101)
+
+- [x] Verify combined paint analysis, open slots and enclosed voids without vector paths. Exercise shared fill alignment, colour retention, visibility of L tips, locks, size constraints and 36 negative controls.
+- [x] Check L style parity across switches, return to Solid, linked focus, proof round trip and the role overlay. Verify mobile width and the linked test-point view in the comparison.
+- [x] Compare 46 synthetic inputs and eight private studies. Verify archived L and Solid geometry, retain the L106 Solid stop and include 15 M trial jobs.
+- [ ] Review role choices on new inputs, long narrow channels, physical samples and worker performance before rollout.

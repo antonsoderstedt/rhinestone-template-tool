@@ -1215,3 +1215,10 @@ physical aspect ratio and report the interpreted mask for review.
 - Detect salient contour turns, small paired and individual openings, accents and sustained skeleton features in visible millimetre geometry. Expose candidate positions for linked inspection. Avoid assigning semantic object names.
 - Preserve locked regions, repeats, requested sizes, colour separation, openings and minimum spacing. Reject adverse local changes with component and whole-artwork checks. Retain all final export checks.
 - Keep annotated points out of placement. Report local distances, free space and row regularity separately from area overlap. Compare all three methods on common valid points.
+
+## Auto M composition (ADR 0101)
+
+- Plan across the union of visible paint. Distinguish exterior lines, smaller or enclosed contours, fill interiors, enclosed voids and bounded open slots. Base dimensions on physical pitch.
+- Compare complete assignments with the requested size policy intact. Refine lines in priority order, retain landmark neighbours, and coordinate feasible fill runs with a shared origin, direction and phase.
+- Preserve repeats and explicit locks. Recheck the whole proposal after concurrent region changes. Keep minimum spacing, source ownership, opening and export checks active.
+- Keep read-only L and K comparisons in the selected style. Expose composition roles and sampled empty regions for inspection. Keep diagnostic colours out of the physical layers.

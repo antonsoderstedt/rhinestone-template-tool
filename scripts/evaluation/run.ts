@@ -48,7 +48,7 @@ export function measure(art: Art, pts: Disk[], padding = rules.padding) {
   }
   return { score: either ? 100 * both / either : 0, spill: total ? 100 * outside / total : null };
 }
-export async function run(j: Job, i: number, mode: 'auto' | 'small' | 'large' = 'auto', guided = false, compose = false, balanceRows = false, structure = false, design?: Recipe['design'], character = false) {
+export async function run(j: Job, i: number, mode: 'auto' | 'small' | 'large' = 'auto', guided = false, compose = false, balanceRows = false, structure = false, design?: Recipe['design'], character = false, scene = false) {
   const recipe: Recipe = { ...(design ? { design } : {}), name: j.name, source: j.source, width: j.width, pair: ['SS6', 'SS10'], mode, profile: rules.profile };
   const source = await decode(j);
   const art = await sizeLayers(source, guided);
@@ -62,6 +62,7 @@ export async function run(j: Job, i: number, mode: 'auto' | 'small' | 'large' = 
     const view = [b.minX - pad, b.minY - pad, b.maxX - b.minX + 2 * pad, b.maxY - b.minY + 2 * pad];
     original = 'data:image/svg+xml;base64,' + Buffer.from(source.svg.replace('<svg ', '<svg viewBox="' + view.join(' ') + '" ')).toString('base64');
   }
+  let spaces: Awaited<ReturnType<typeof compareSizes>>['spaces'] = [];
   let landmarks: Awaited<ReturnType<typeof compareSizes>>['landmarks'] = [];
   let reviews: string[] = [];
   async function generate(auto: boolean) {
@@ -70,8 +71,9 @@ export async function run(j: Job, i: number, mode: 'auto' | 'small' | 'large' = 
       const resolved = await generateAndResolveTemplate({ sourceTool: 'svg', generateTemplate: () => before.template });
       return autoProject(recipe, resolved.template?.stones ?? [], 'legacy');
     }
-    const plan = await compareSizes({ guided, compose, balanceRows, structure, design, character, artwork: art, small: 'SS6', large: 'SS10', profile: recipe.profile });
+    const plan = await compareSizes({ guided, compose, balanceRows, structure, design, character, scene, artwork: art, small: 'SS6', large: 'SS10', profile: recipe.profile });
     landmarks = plan.landmarks;
+    spaces = plan.spaces;
     reviews = plan.warnings;
     const holes = plan.parts.flatMap(p => p.holes.filter(h => h.radius > 0).map(h => ({ ...h, part: p.id })));
     const choices: Record<string, typeof plan.auto> = { auto: plan.auto, ...plan.alternatives };
@@ -95,7 +97,7 @@ export async function run(j: Job, i: number, mode: 'auto' | 'small' | 'large' = 
       verifyProof(project, pack); files = pack.files.length;
     } catch (e) { error = String(e); }
     const small = stones.filter(s => s.stoneSize === 'SS6').length;
-    return { count: pts.length, small, large: pts.length - small, ...measure(art, pts), ...(character && auto ? { landmarks } : {}), ...(structure && auto ? { reviews } : {}), files, error, ms, pts, method: project?.method, ...(compose && auto ? {layouts:[...new Set(stones.map(s=>s.metadata?.layout).filter(Boolean))]} : {}), project: project && j.physical && auto ? project : undefined };
+    return { count: pts.length, small, large: pts.length - small, ...measure(art, pts), ...(scene && auto ? { spaces, roles: stones.map(s => s.metadata?.compositionRole) } : {}), ...(character && auto ? { landmarks } : {}), ...(structure && auto ? { reviews } : {}), files, error, ms, pts, method: project?.method, ...(compose && auto ? {layouts:[...new Set(stones.map(s=>s.metadata?.layout).filter(Boolean))]} : {}), project: project && j.physical && auto ? project : undefined };
   }
   const first = await test(i % 2 === 0), second = await test(i % 2 !== 0);
   const [auto, solid] = i % 2 === 0 ? [first, second] : [second, first];

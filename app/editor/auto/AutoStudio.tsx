@@ -64,12 +64,14 @@ function decodeFile(file: File) {
 type Props = { examples: Example[]; start: () => Worker; close?: () => void };
 const mm = (x: number) => x.toLocaleString('sv-SE', { maximumFractionDigits: 2 });
 const errorText = (e: unknown) => e instanceof Error ? e.message : 'Kontrollera underlaget.';
-function Panel({ p, title, box, pick, selected, mode, focus }: { p: AutoProject; title: string; box: string; pick?: (s: Stone) => void; selected?: string; mode: string; focus?: Point }) {
+function Panel({ p, title, box, pick, selected, mode, focus, spaces }: { spaces?: Result['spaces']; p: AutoProject; title: string; box: string; pick?: (s: Stone) => void; selected?: string; mode: string; focus?: Point }) {
   const groups = new Map<string, number>(), locked = new Set(p.geometry);
   const circles = p.stones.map(s => {
     const colour = colourOf(s), k = s.stoneSize + (mode === 'colour' ? ' ' + colour : '');
     groups.set(k, (groups.get(k) ?? 0) + 1);
-    const accent = mode === 'colour' ? colour : mode === 'mono' ? '#f4f2e7' : s.stoneSize === p.recipe.pair[0] ? '#94deca' : '#ffae84';
+    const role = s.metadata?.compositionRole;
+    const paint = role === 'primary' ? '#fff1c1' : role === 'secondary' ? '#ff906b' : role === 'fill' ? '#60bcae' : '#b5c3c6';
+    const accent = mode === 'scene' ? paint : mode === 'colour' ? colour : mode === 'mono' ? '#f4f2e7' : s.stoneSize === p.recipe.pair[0] ? '#94deca' : '#ffae84';
     return <circle key={s.id} cx={s.center.x} cy={s.center.y} r={(mode === 'holes' ? s.holeDiameterMm : spec(s.stoneSize).visible) / 2}
       onClick={pick ? () => pick(s) : undefined} fill={accent} stroke={selected === s.id ? '#ffd43b' : locked.has(s.id) ? '#ef88cf' : mode === 'colour' ? '#ffffff88' : 'none'} strokeWidth={selected === s.id ? .65 : .19} />;
   });
@@ -77,18 +79,19 @@ function Panel({ p, title, box, pick, selected, mode, focus }: { p: AutoProject;
     <div className="ae-caption"><b>{title}</b><span>{p.stones.length} st</span></div>
     {!circles.length && <p>Inget förslag</p>}
     <svg aria-label={title} viewBox={box} className={pick ? 'ae-pick' : ''}>
+      {mode === 'scene' && spaces?.map((q,i) => <circle key={'gap-'+i} cx={q.x} cy={q.y} r={q.radius} stroke="#b6a4ff" fill="none" strokeWidth=".22" strokeDasharray=".75 .6" pointerEvents="none" />)}
       {circles}
       {p.openings.map((h, i) => <circle key={i} cx={h.x} cy={h.y} r={h.radius} fill="none" stroke="#fcdb65" strokeWidth=".3" strokeDasharray="1 1" />)}
       {focus && <circle cx={focus.x} cy={focus.y} r="4" fill="none" stroke="#ffce53" strokeDasharray="1 .6" strokeWidth=".28" pointerEvents="none" />}
     </svg>
-    <div className="ae-count">{[...groups.entries()].sort().map(([k, n]) => <span key={k}><i style={{ background: mode === 'colour' ? k.split(' ')[1] : mode === 'mono' ? 'white' : k.startsWith(p.recipe.pair[0]) ? '#94deca' : '#ffae84' }} />{n} {k}</span>)}</div>
+    <div className="ae-count">{mode === 'scene' ? (spaces ? <><span><i style={{ background: '#fff1c1' }} />Huvudlinje</span><span><i style={{ background: '#ff906b' }} />Sekundär linje</span><span><i style={{ background: '#60bcae' }} />Fyllning</span><span>Streckat · utvalda tomrum</span></> : 'Referens utan rollindelning') : [...groups.entries()].sort().map(([k, n]) => <span key={k}><i style={{ background: mode === 'colour' ? k.split(' ')[1] : mode === 'mono' ? 'white' : k.startsWith(p.recipe.pair[0]) ? '#94deca' : '#ffae84' }} />{n} {k}</span>)}</div>
   </section>;
 }
 export default function AutoStudio({ examples, start, close }: Props) {
   const [client] = useState(() => studioClient(start));
   const [session, setSession] = useState<Session>(), [past, setPast] = useState<Session[]>([]);
   const [busy, setBusy] = useState(false), [message, setMessage] = useState(''), [mode, setMode] = useState('size');
-  const [prior, setPrior] = useState<Partial<Record<'F' | 'G' | 'H' | 'I' | 'J' | 'K', AutoProject>>>({});
+  const [prior, setPrior] = useState<Partial<Record<'F' | 'G' | 'H' | 'I' | 'J' | 'K' | 'L', AutoProject>>>({});
   const [reference, setReference] = useState('legacy'), [zoom, setZoom] = useState('all');
   const [index, setIndex] = useState(0), [mat, setMat] = useState(280), [mirror, setMirror] = useState(false);
   const [width, setWidth] = useState(String(examples[0]!.width)), [pair, setPair] = useState(pairs[0]!);
@@ -100,7 +103,7 @@ export default function AutoStudio({ examples, start, close }: Props) {
   const locked = Boolean(p && (p.geometry.length || p.colours.length || p.openings.length));
   const prev = past.at(-1)?.p;
   const d = reference.startsWith('d-') ? result?.choices[reference.slice(2)] : undefined;
-  const earlier = reference === 'K' || reference === 'J' || reference === 'I' || reference === 'H' || reference === 'F' || reference === 'G' ? prior[reference] : undefined;
+  const earlier = reference === 'L' || reference === 'K' || reference === 'J' || reference === 'I' || reference === 'H' || reference === 'F' || reference === 'G' ? prior[reference] : undefined;
   const baseline = earlier ?? d ?? (reference === 'previous' && prev ? prev : result?.reference ?? p);
   const options = useMemo(() => result ? selectOptions(result, policy) : [], [result, policy]);
   const test = useMemo(() => {
@@ -122,11 +125,12 @@ export default function AutoStudio({ examples, start, close }: Props) {
       }
       return keep;
     });
+    if (!next.result && mode === 'scene') setMode('size');
     setPrior({}); setSession(next); setMessage(''); setReference(compare ? 'previous' : 'legacy'); setZoom('all'); setIndex(0);
     setInput({ source: next.p.recipe.source, name: next.p.recipe.name, width: next.p.recipe.width });
     setWidth(String(next.p.recipe.width)); setPair(next.p.recipe.pair.join('+')); setPolicy(next.p.recipe.mode);
   }
-  async function comparePrior(stage: 'F' | 'G' | 'H' | 'I' | 'J' | 'K') {
+  async function comparePrior(stage: 'F' | 'G' | 'H' | 'I' | 'J' | 'K' | 'L') {
     if (!p || busy) return;
     const rev = ++revision.current;
     setBusy(true); setMessage('');
@@ -160,14 +164,15 @@ export default function AutoStudio({ examples, start, close }: Props) {
       if (!best) throw Error('Ingen giltig placering för det valet. Prova Fritt val. Tidigare förslag behålls.');
       const switching = p && p.recipe.source === item.source && p.recipe.width === newWidth &&
         p.recipe.pair.join('+') === newPair && p.recipe.mode === newMode && p.recipe.design !== design;
-      // A K comparison must follow the selected style. J and earlier are style-independent.
-      const k = switching && reference === 'K' ? await client.run({ ...best.recipe, mode: 'auto', comparison: 'K' }) : undefined;
+      // An L or K comparison must follow the selected style. J and earlier are style-independent.
+      const sameStyle = reference === 'L' || reference === 'K';
+      const other = switching && sameStyle ? await client.run({ ...best.recipe, mode: 'auto', comparison: reference }) : undefined;
       if (rev !== revision.current) return;
       store({ p: best, result: r }, Boolean(p && p.recipe.source === item.source));
       if (switching) {
-        const matched = k && selectOptions(k, newMode)[0];
-        setPrior({ ...prior, K: matched });
-        if (reference === 'K') setReference(matched ? 'K' : 'legacy');
+        const matched = other && selectOptions(other, newMode)[0];
+        setPrior({ ...prior, K: reference === 'K' ? matched : undefined, L: reference === 'L' ? matched : undefined });
+        if (sameStyle) setReference(matched ? reference : 'legacy');
         else if (earlier || reference === 'legacy') setReference(reference);
         if (!difference(p, best)) setMessage('Samma placering passar även den här stilen med dina inställningar.');
       }
@@ -223,7 +228,7 @@ export default function AutoStudio({ examples, start, close }: Props) {
       e.preventDefault(); undo();
     }
   }}>
-    <header><em>Sten för sten</em><div className="ae-row"><small>Etapp L · Auto</small>
+    <header><em>Sten för sten</em><div className="ae-row"><small>Etapp M · Auto</small>
       <label className="ae-file">Öppna projekt<input type="file" accept=".json,.rstone,.rhinestone" onChange={e => { const f = e.target.files?.[0]; if (f) void open(f); e.target.value = ''; }} /></label>
       <button disabled={!p || busy} onClick={() => download('Auto-projekt.json', new Blob([JSON.stringify(p)], { type: 'application/json' }))}>Spara kopia</button>
       {close && <button onClick={close}>Stäng</button>}</div></header>
@@ -258,13 +263,14 @@ export default function AutoStudio({ examples, start, close }: Props) {
       dirty ? 'Ändrade inställningar. Beräkna för att visa ett nytt resultat.' : p ? 'Källbredd ' + mm(p.recipe.width) + ' mm  ·  Stenyta ' + mm(visible!.w) + ' × ' + mm(visible!.h) + ' mm  ·  Yttre hålmått ' + mm(cut!.w) + ' × ' + mm(cut!.h) + ' mm' : 'Välj ett provmotiv eller en egen bild.')}</div>
     {p && stone && baseline && <>
       <div className="ae-grid">
-        <Panel p={baseline} title={earlier ? 'Etapp ' + reference + (reference === 'K' ? ' · ' + designNames[currentDesign] : '') : d ? 'Etapp L · ' + names[d.method] : baseline === prev ? 'Före ändringen' : baseline === p ? 'Sparad placering' : 'Dagens motor'} box={box.join(' ')} mode={mode} focus={focus} />
-        <Panel p={p} title={(result ? 'Auto L · ' : 'Sparad · ') + (p.recipe.design ? designNames[p.recipe.design] + ' · ' : '') + (names[p.method] ?? p.method) + (p.edits.length ? ' · justerad' : '')} box={box.join(' ')} mode={mode} selected={stone.id} pick={select} focus={focus} />
+        <Panel p={baseline} title={earlier ? 'Etapp ' + reference + (reference === 'K' || reference === 'L' ? ' · ' + designNames[currentDesign] : '') : d ? 'Etapp M · ' + names[d.method] : baseline === prev ? 'Före ändringen' : baseline === p ? 'Sparad placering' : 'Dagens motor'} box={box.join(' ')} mode={mode} focus={focus} />
+        <Panel p={p} title={(result ? 'Auto M · ' : 'Sparad · ') + (p.recipe.design ? designNames[p.recipe.design] + ' · ' : '') + (names[p.method] ?? p.method) + (p.edits.length ? ' · justerad' : '')} box={box.join(' ')} mode={mode} selected={stone.id} pick={select} focus={focus} spaces={result?.spaces} />
       </div>
       <div className="ae-row ae-tools">
-        <select aria-label="Visa" value={mode} onChange={e => setMode(e.target.value)}><option value="size">Färg per storlek</option><option value="mono">En färg</option><option value="colour">Färg per lager</option><option value="holes">Hål</option></select>
+        <select aria-label="Visa" value={mode} onChange={e => setMode(e.target.value)}><option value="size">Färg per storlek</option>{result && <option value="scene">Komposition</option>}<option value="mono">En färg</option><option value="colour">Färg per lager</option><option value="holes">Hål</option></select>
         <select aria-label="Vänster jämförelse" value={reference} onChange={e => setReference(e.target.value)}>
           <option value="legacy">{result ? 'Dagens motor' : 'Sparad placering'}</option>
+          {prior.L && <option value="L">Etapp L · {designNames[currentDesign]}</option>}
           {prior.K && <option value="K">Etapp K · {designNames[currentDesign]}</option>}
           {prior.J && <option value="J">Etapp J</option>}
           {prior.I && <option value="I">Etapp I</option>}
@@ -272,8 +278,9 @@ export default function AutoStudio({ examples, start, close }: Props) {
           {prior.G && <option value="G">Etapp G</option>}
           {prior.F && <option value="F">Etapp F</option>}
           {prev && <option value="previous">Före ändringen</option>}
-          {result && Object.keys(result.choices).map(k => <option key={k} value={'d-' + k}>L · {names[k]}</option>)}
+          {result && Object.keys(result.choices).map(k => <option key={k} value={'d-' + k}>M · {names[k]}</option>)}
         </select>
+        {result && <button disabled={!canEdit} onClick={() => void comparePrior('L')}>Jämför med L</button>}
         {result && <button disabled={!canEdit} onClick={() => void comparePrior('K')}>Jämför med K</button>}
         {result && <button disabled={!canEdit} onClick={() => void comparePrior('J')}>Jämför med J</button>}
         {result && <button disabled={!canEdit} onClick={() => void comparePrior('I')}>Jämför med I</button>}

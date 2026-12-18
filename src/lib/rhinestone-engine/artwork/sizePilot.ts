@@ -5,6 +5,7 @@ import { analyseParts, dist } from './partMap';
 import { accent, reconcile, type Region } from './sharedBoundary';
 import { matchMask, refineStructure } from './structure';
 import { findLandmarks, protectCharacter } from './character';
+import { planScene, type CompositionRole } from './scenePlan';
 import { designChoice, type Design } from './design';
 import { balance } from './balance';
 import { composeChoice } from './composition';
@@ -24,6 +25,7 @@ export interface SizeJob {
   structure?: boolean;
   design?: Design;
   character?: boolean;
+  scene?: boolean;
   small: StoneSizeId;
   large: StoneSizeId;
   profile?: string;
@@ -40,7 +42,7 @@ export function recolourLocked(template: RhinestoneTemplate, colours: Record<str
   };
 }
 
-type Composed = ReturnType<typeof composeChoice>;
+type Composed = ReturnType<typeof composeChoice> & { roles?: CompositionRole[] };
 type State = { choices: Composed[]; dots: Dot[]; worst: number; error: number; key: string; mask: number };
 function rank(a: State, b: State) {
   return a.worst - b.worst || a.error - b.error || Number(a.mask === 3) - Number(b.mask === 3) || a.dots.length - b.dots.length ||
@@ -91,7 +93,7 @@ function assemble(state: State, regions: Region[], pair: Pair, profile?: string)
     if (choice.grade.worst > bad) { bad = choice.grade.worst; focus = choice.grade.focus; }
     choice.dots.forEach((p, k) => stones.push({
       id: p.lockId ?? part.id + '-' + k, center: { x: p.x, y: p.y }, stoneSize: p.size.id, holeDiameterMm: p.size.holeDiameterMm,
-      metadata: { layerColour: colour, stoneColour: colour, partId: part.id, locked: p.fixed, placement: choice.method, ...(choice.layout ? { layout: choice.layout } : {}) },
+      metadata: { ...(choice.roles ? { compositionRole: choice.roles[k]! } : {}), layerColour: colour, stoneColour: colour, partId: part.id, locked: p.fixed, placement: choice.method, ...(choice.layout ? { layout: choice.layout } : {}) },
     }));
     return { id: part.id, method: choice.method, ...(choice.layout ? { layout: choice.layout } : {}), counts: choice.after, grade: choice.grade };
   });
@@ -277,6 +279,8 @@ function propose(job: SizeJob, extra: number) {
   const targets = regions.map(({ part }) => job.character ? findLandmarks(part, small.pitchMm) : []);
   const landmarks = targets.flatMap((marks, i) => marks.map(m => ({ ...m, part: regions[i]!.part.id, colour: regions[i]!.colour })))
     .sort((a, b) => b.weight - a.weight).slice(0, 256);
+  const scene = job.scene && active.length ? planScene(active.map(l => l.mask), regions, pair, targets,
+    regions.map((_, i) => !!copies[i] || copies.some(c => c?.j === i)), job.design ?? 'balanced') : undefined;
   const protectedChoices = new Map<Dot[], Composed>();
   const styled = new Map<Dot[], Composed>();
   function compose(state:State):State {
@@ -347,10 +351,17 @@ function propose(job: SizeJob, extra: number) {
         next.dots.some(p => other.dots.some(q => !fits(p, q, pair.gap + .00001))))) continue;
       choices[i] = next;
     }
-    const dots=choices.flatMap(c=>c.dots);
-    return {...state,choices,dots};
+    const arranged = scene ? scene.arrange(choices) : choices;
+    return { ...state, choices: arranged, dots: arranged.flatMap(c => c.dots) };
   }
-  const build = (s?: State) => s ? assemble(job.compose ? compose(s) : s, regions, pair, job.profile) : undefined;
+  const finished = new Map<string, ReturnType<typeof assemble>>();
+  function build(s?: State) {
+    if (!s) return;
+    if (scene && finished.has(s.key)) return finished.get(s.key);
+    const result = assemble(job.compose ? compose(s) : s, regions, pair, job.profile);
+    if (scene) finished.set(s.key, result);
+    return result;
+  }
   const groups = alignedRuns(regions, small.pitchMm);
   const runs = groups.map(group => group.map(i => regions[i]!.part.id));
   // Treat a change in edge treatment within a run as one local style
@@ -385,7 +396,11 @@ function propose(job: SizeJob, extra: number) {
     }
     return winner;
   }
-  const auto = build(styledWinner(ranked)), required = build(styledWinner(ranked.filter(s => s.mask === 3)));
+  function select(pool: State[]) {
+    const first = styledWinner(pool);
+    return build(first && scene && !locks.length ? scene.prefer(first, pool) : first);
+  }
+  const auto = select(ranked), required = select(ranked.filter(s => s.mask === 3));
   const parts = regions.map(({ part, colour, options }) => ({
     id: part.id, colour, role: part.role, holes: part.holes,
     options: options.map(({ dots, ...record }) => ({ ...record, count: dots.length }))
@@ -399,7 +414,7 @@ function propose(job: SizeJob, extra: number) {
     detail: build(most('detail'))
   };
   return {
-    auto, required, alternatives, parts, runs, landmarks, warnings, conflicts: [...new Set(conflicts)],
+    auto, required, alternatives, parts, runs, landmarks, spaces: scene?.spaces ?? [], warnings, conflicts: [...new Set(conflicts)],
     reason: !auto ? 'no-valid-candidate' : !required ? 'no-valid-mix' : undefined
   };
 }

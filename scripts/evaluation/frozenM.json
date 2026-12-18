@@ -1,0 +1,175 @@
+{
+  "version": "M1",
+  "base": "b10ea29",
+  "previous": "cfe47fc1843839035f914666567c83926d5f191168a29ef2b53f37faddb0e442",
+  "additional": [
+    {
+      "id": "M101",
+      "group": "Komposition",
+      "name": "Fjäder",
+      "width": 164,
+      "physical": true,
+      "sha": "db5d480754213ac20f26330a945ed54f220cfa551092570cd1878e0b21202721",
+      "gaps": [
+        [
+          "Spolen nedtill",
+          28,
+          93,
+          "clear"
+        ],
+        [
+          "Spolen mitt på",
+          77,
+          54,
+          "clear"
+        ]
+      ]
+    },
+    {
+      "id": "M102",
+      "group": "Komposition",
+      "name": "Lykta",
+      "width": 134,
+      "physical": false,
+      "sha": "4c6d7c765ca862a16a18c035b178ee1d9e4e9bbc21f7967851c156d15540a15d",
+      "gaps": [
+        [
+          "Vänster ruta",
+          42,
+          73,
+          "clear"
+        ],
+        [
+          "Mittruta",
+          67,
+          77,
+          "clear"
+        ],
+        [
+          "Höger ruta",
+          94,
+          73,
+          "clear"
+        ],
+        [
+          "Sockel",
+          67,
+          128.5,
+          "clear"
+        ]
+      ]
+    },
+    {
+      "id": "M103",
+      "group": "Komposition",
+      "name": "Två löv",
+      "width": 170,
+      "physical": false,
+      "sha": "1b1cb741f82d28e0ff82c4b52f9135ff5dc0d7bb3c6cabdd7e1be369645345dc",
+      "gaps": [
+        [
+          "Mellan bladen",
+          85,
+          82,
+          "clear"
+        ],
+        [
+          "Mellan stjälkarna",
+          85,
+          89,
+          "clear"
+        ]
+      ]
+    },
+    {
+      "id": "M104",
+      "group": "Komposition",
+      "name": "Art déco",
+      "width": 156,
+      "physical": true,
+      "sha": "e4b6ab2300ac54b2a4ee4bc9889d1d949c9e25c70ec8756cd0bf066dec6aec41",
+      "gaps": [
+        [
+          "Vänster spalt",
+          35,
+          72,
+          "clear"
+        ],
+        [
+          "Mittspalt",
+          78,
+          57,
+          "clear"
+        ],
+        [
+          "Höger spalt",
+          121,
+          72,
+          "clear"
+        ],
+        [
+          "Underkant",
+          78,
+          118,
+          "clear"
+        ]
+      ]
+    },
+    {
+      "id": "M105",
+      "group": "Komposition",
+      "name": "Havsbris",
+      "width": 184,
+      "physical": false,
+      "sha": "dd3fdbfa439bcb69f980b17c94566bb06a4d03eacbf8eb7df81f423f053cdac3",
+      "gaps": [
+        [
+          "Öppning i vågen",
+          40,
+          60,
+          "clear"
+        ],
+        [
+          "Luft ovanför",
+          45,
+          24,
+          "clear"
+        ],
+        [
+          "Luft nedanför",
+          51,
+          87,
+          "clear"
+        ]
+      ]
+    },
+    {
+      "id": "M106",
+      "group": "Komposition",
+      "name": "Medaljong",
+      "width": 150,
+      "physical": false,
+      "sha": "1572fe36fc731c62b85222428899f899a0a0e02907d56fd28fabada3a532d0bc",
+      "gaps": [
+        [
+          "Mittöppning",
+          75,
+          75,
+          "clear"
+        ],
+        [
+          "Övre avstånd",
+          75,
+          29.5,
+          "clear"
+        ],
+        [
+          "Nedre avstånd",
+          75,
+          120.5,
+          "clear"
+        ]
+      ]
+    }
+  ]
+}

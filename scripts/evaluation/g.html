@@ -23,6 +23,9 @@ article{padding:14px}.line{gap:7px}.line h2{font-size:25px}h1{font-size:clamp(32
 #detailsL .row{margin-bottom:4px}#detailsL select{max-width:min(275px,80vw)}
 #detailsL label{max-width:100%}.readout{padding:7px 10px;background:#fff0d9;color:#7a3a12;border-radius:6px;margin-top:8px;font-weight:650}
 #detailsL [hidden]{display:none}
+#composition{background:white;border:1px solid #d5ded8;border-radius:12px;padding:4px 14px;margin-top:12px}
+#composition .row{gap:16px}#legend span{font-weight:600;white-space:nowrap}#legend span:before{content:'●';margin-right:5px}
+#primary{color:#172f4a}#secondary{color:#bd4821}#fill{color:#08786a}#legend[hidden]{display:none}
 </style>
 <header><b>✧ &nbsp; Stenstudion &nbsp; / &nbsp; G</b><nav><button id="nav1" class="on" onclick="show(false)">Jämför</button><button id="nav2" onclick="show(true)">Resultat</button></nav></header>
 <main>
@@ -35,6 +38,12 @@ article{padding:14px}.line{gap:7px}.line h2{font-size:25px}h1{font-size:clamp(32
 <label>Motorns val <select id="markPoint" onchange="focusL('markPoint')"></select></label>
 <label><input id="displayMarks" type="checkbox" onchange="draw()"> Visa alla karaktärsdrag</label></div>
 <div class="note" id="hintL"></div></div>
+<div id="composition" hidden>
+<div class="row"><b>Etapp M</b><label><input id="parts" type="checkbox" onchange="draw()"> Visa komposition</label>
+<label><input id="gapMarks" type="checkbox" onchange="draw()"> Markera tomrum</label>
+<label><input id="changes" type="checkbox" onchange="draw()"> Ring in ändringar</label></div>
+<div class="row" id="legend" hidden><span id="primary"></span><span id="secondary"></span><span id="fill"></span></div>
+<div class="row note" id="explain"></div></div>
 <div id="styles" hidden></div>
 <div class="line"><div class="row"><button id="reset" onclick="resetZoom()">Hela motivet</button><label><input id="mono" type="checkbox" onchange="draw()"> Ljust på mörkt</label><label><input id="sizes" type="checkbox" onchange="draw()"> Visa storlekar</label><label id="extra" hidden><input id="overlay" type="checkbox" onchange="draw()"> <span id="overtext">Visa G som rosa ringar på H</span></label><button id="swap" hidden onclick="togglePrior()"></button></div><div id="key" class="note"></div></div>
 <div class="board" id="grid"></div><article hidden id="review"></article>
@@ -50,10 +59,10 @@ article{padding:14px}.line{gap:7px}.line h2{font-size:25px}h1{font-size:clamp(32
 <dialog id="zoom" onclick="this.close()"></dialog>
 <script>
 const rows=/*ROWS*/;
-const $=id=>document.getElementById(id),isL=!!rows[0].l,isK=!!rows[0].balanced,isJ=isL||!!rows[0].j,isH=!!rows[0].h||isJ,isI=isL||isK||!!rows[0].i;
-const keys=isL?['solid','k','l']:isK?['solid','j','balanced']:isJ?['solid','i','j']:isI?['solid','h','i']:isH?['solid','g','h']:['solid','f','g'],labels=isL?['Dagens Solid','K · Balanserad','L · Balanserad']:isK?['Dagens Solid','Etapp J','K · Balanserad']:isJ?['Dagens Solid','Etapp I','Etapp J']:isI?['Dagens Solid','Etapp H','Etapp I']:isH?['Dagens Solid','Etapp G','Etapp H']:['Dagens Solid','Etapp F','Etapp G'];
+const $=id=>document.getElementById(id),isM=!!rows[0].m,isL=!!rows[0].l,isK=!!rows[0].balanced,isJ=isL||!!rows[0].j,isH=!!rows[0].h||isJ,isI=isL||isK||!!rows[0].i;
+const keys=isM?['solid','l','m']:isL?['solid','k','l']:isK?['solid','j','balanced']:isJ?['solid','i','j']:isI?['solid','h','i']:isH?['solid','g','h']:['solid','f','g'],labels=isM?['Dagens Solid','L · Balanserad','M · Balanserad']:isL?['Dagens Solid','K · Balanserad','L · Balanserad']:isK?['Dagens Solid','Etapp J','K · Balanserad']:isJ?['Dagens Solid','Etapp I','Etapp J']:isI?['Dagens Solid','Etapp H','Etapp I']:isH?['Dagens Solid','Etapp G','Etapp H']:['Dagens Solid','Etapp F','Etapp G'];
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
-const limit=isL?40:isK?34:isJ?28:isI?20:60,base=rows.slice(0,limit),refs=rows.slice(limit),categories=[...new Set(base.map(r=>r.group))];
+const limit=isM?46:isL?40:isK?34:isJ?28:isI?20:60,base=rows.slice(0,limit),refs=rows.slice(limit),categories=[...new Set(base.map(r=>r.group))];
 const num=(n,d=1)=>n==null?'–':n.toFixed(d).replace('.',',');
 if(isH){
  document.querySelector('header b').textContent='✧  Stenstudion  /  H';
@@ -77,6 +86,38 @@ if(isL){
  $('overtext').textContent='Visa K som rosa ringar på L';
  $('detailsL').hidden=false;
 }
+if(isM){
+ document.querySelector('header b').textContent='✧  Stenstudion  /  M';
+ document.title='Stenstudion · Komposition i M, L och Solid';
+ $('overtext').textContent='Visa L som rosa ringar på M';
+ $('composition').hidden=false;
+}
+const fills={primary:['#172f4a','#fff1c1'],secondary:['#bd4821','#ff906b'],fill:['#08786a','#60bcae']};
+function sceneInfo(r){
+ const active=$('parts').checked;
+ $('sizes').disabled=active;
+ $('changes').disabled=!r.moved.length;
+ $('gapMarks').disabled=!r.m.spaces.length;
+ $('legend').hidden=!active||prior;
+ $('explain').textContent=prior?'Högra rutan visar L.':r.moved.length?r.moved.length+' av '+r.m.count+' stenar i M saknar en motsvarighet inom 0,10 mm i L.':'Inga platsskillnader på minst 0,10 mm med samma storlek och färg.';
+ const counts=r.m.roles.reduce((a,k)=>{a[k]=(a[k]||0)+1;return a},{});
+ $('primary').textContent='Huvudlinje · '+(counts.primary||0);
+ $('secondary').textContent='Sekundär linje · '+(counts.secondary||0);
+ $('fill').textContent='Fyllning · '+(counts.fill||0);
+}
+function sceneImage(r,box){
+ const v=r.m,dark=$('mono').checked,parts=$('parts').checked;
+ let image=parts?svg(v.pts.map(([x,y,d],i)=>[x,y,d,fills[v.roles[i]][dark?1:0]]),box,true):svg(v.pts,box);
+ if($('gapMarks').checked){
+ const rings=v.spaces.map(({x,y,radius})=>'<circle cx="'+x+'" cy="'+y+'" r="'+radius+'" stroke="'+(dark?'#baa2ff':'#7142bf')+'" stroke-width=".27" stroke-dasharray=".85 .65" fill="none"/>').join('');
+ image=image.replace('</svg>',rings+'</svg>');
+ }
+ if($('changes').checked){
+ const rings=r.moved.map(i=>{const [x,y,d]=v.pts[i];return '<circle cx="'+x+'" cy="'+y+'" r="'+(d/2+.24)+'" stroke="#e64387" stroke-width=".22" fill="none"/>'}).join('');
+ image=image.replace('</svg>',rings+'</svg>');
+ }
+ return image;
+}
 function prepareL(r){
  $('checkPoint').innerHTML=option('Välj en testpunkt',-1)+r.checks.map((m,i)=>option(m.name+(m.clear?' · fri yta':''),i)).join('');
  $('checkPoint').parentElement.hidden=!r.checks.length;
@@ -95,7 +136,7 @@ function focusL(key){
 function infoL(r){
  const pt=focusPoint?.[3];
  $('hintL').textContent=pt?(pt.clear?'Fri radie från testpunkten till närmaste stenkant. Kontrollera öppningens form med ögat.':'Avstånd från testpunkten till närmaste synliga sten. Lägre är närmare.'):(r.checks.length?'Testpunkterna valdes före körningen. Motorn ser bara motivet. ':'')+
- (r.landmarks.length?'Orange ringar visar de drag L hittade. Alla leder inte till en ändring.':'Inga tydliga karaktärsdrag hittades.')+(JSON.stringify(r.k.pts)===JSON.stringify(r.l.pts)?' Samma placering i K och L.':'');
+ (isM?'Orange ringar visar karaktärsdrag. Lila cirklar visar ett urval av tomrummen i underlaget.':r.landmarks.length?'Orange ringar visar de drag L hittade. Alla leder inte till en ändring.':'Inga tydliga karaktärsdrag hittades.')+(!isM&&JSON.stringify(r.k.pts)===JSON.stringify(r.l.pts)?' Samma placering i K och L.':'');
 }
 function detailValue(k){
  const test=focusPoint?.[3];
@@ -128,7 +169,14 @@ function styleBar(r){
 const delta=(r,k)=>r[keys[2]].score-r[k].score;
 const both=(rs,k)=>rs.filter(r=>r[keys[2]].files&&r[k].files);
 const dev=base.filter(r=>r.split==='Utveckling'),hold=base.filter(r=>r.split==='Slutprov');
-const selections=[['Alla '+limit+' motiv',base],...(isL?[
+const selections=[['Alla '+limit+' motiv',base],...(isM?[
+ ['Sex nya motiv',base.slice(40)],['De 40 från L',base.slice(0,40)],
+ ['Samordnade rader i fyllningen',base.filter(r=>r.m.layouts.some(t=>t.includes('sharedRows')))],
+ ['Flest ändrade platser',base.slice().sort((a,b)=>b.moved.length-a.moved.length)],
+ ['Jämnare steg än L',base.filter(r=>r.m.beat-r.l.beat>=1)],
+ ['Granska rytmen',base.filter(r=>r.m.beat-r.l.beat<=-1)],
+ ['Exportstopp',base.filter(r=>keys.some(k=>!r[k].files))]
+ ]:isL?[
  ['Sex nya motiv',base.slice(34)],['Tidigare 34 motiv',base.slice(0,34)],
  ['Ändrad placering',base.filter(r=>JSON.stringify(r.k.pts)!==JSON.stringify(r.l.pts))],
  ['Samma placering som K',base.filter(r=>JSON.stringify(r.k.pts)===JSON.stringify(r.l.pts))],
@@ -194,13 +242,14 @@ function focusAt(e){
  focusPoint=[Math.min(x+w,Math.max(x,p.x)),Math.min(y+h,Math.max(y,p.y))];draw();
 }
 function svg(pts,box,ref=false){
- const mono=!ref&&$('mono').checked,size=!ref&&$('sizes').checked;
+ const mono=!ref&&$('mono').checked,size=!ref&&$('sizes').checked&&!(isM&&$('parts').checked);
  return '<svg viewBox="'+box.join(' ')+'" aria-label="Stenar">'+pts.map(([x,y,d,c])=>'<circle cx="'+x+'" cy="'+y+'" r="'+d/2+'" fill="'+(size?d<2.5?mono?'#97eacd':'#087b70':mono?'#ffc18d':'#bb541f':mono?'#f8f6e8':c)+'"/>').join('')+'</svg>';
 }
 function draw(){
  const r=list[pos],side=Math.max(14,Math.max(r.box[2],r.box[3])/(isH?5:3.7));
  const box=focusPoint?[focusPoint[0]-side/2,focusPoint[1]-side/2,side,side]:r.box;
  $('reset').disabled=!focusPoint;
+ if(isM)sceneInfo(r);
  if(isL)infoL(r);
  if(isK)styleBar(r);
  if(isI){
@@ -209,13 +258,13 @@ function draw(){
   $('overlay').disabled=prior||$('swap').disabled;
  }
  $('grid').classList.toggle('dark',$('mono').checked);
- $('key').textContent=$('sizes').checked?'Turkos SS6 · Orange SS10':r.ref?'Avstånd till ursprunglig stenmall visas i mm':'Samma skala i alla tre bilder';
+ $('key').textContent=isM&&$('parts').checked?'Rollerna visas i M':$('sizes').checked?'Turkos SS6 · Orange SS10':r.ref?'Avstånd till ursprunglig stenmall visas i mm':'Samma skala i alla tre bilder';
  $('grid').classList.toggle('triple',together);
  $('grid').innerHTML=(together?styles:keys).map((k,i)=>{
  if(isI&&prior&&k===keys[2]){k=keys[1];i=1}
  const title=together?styleNames[k]:labels[i];
  const v=r[k];
- let image=v.pts.length?svg(v.pts,box):'Inget förslag';
+ let image=v.pts.length?(isM&&k==='m'?sceneImage(r,box):svg(v.pts,box)):'Inget förslag';
  if((together||k===keys[2])&&isH&&$('overlay').checked&&v.pts.length){
   const rings=r[keys[1]].pts.map(([x,y,d])=>'<circle cx="'+x+'" cy="'+y+'" r="'+d/2+'" fill="none" stroke="#f04189" stroke-width=".16"/>').join('');
   image=image.replace('</svg>',rings+'</svg>');
@@ -349,7 +398,32 @@ function summaryL(){
  (stopped.length?'<h3>Stopp vid export</h3>'+stopped.map(r=>link(r)+' '+keys.filter(k=>!r[k].files).map(k=>esc(k.toUpperCase()+' · '+r[k].error)).join(' ')).join(' '):'')+'</article>'+library+
  '<p>Utvecklingsprov. L använder geometri i synliga färgytor för att hitta tydliga hörn, urtag, par av öppningar och linjemöten. Den kan missa drag som är viktiga för motivets betydelse. Bedöm helheten visuellt och provskär innan produktion.</p>';
 }
+function summaryM(){
+ const scores=(set,ref)=>{
+  const pairs=both(set,ref),d=pairs.map(r=>delta(r,ref));
+  return ['M mot '+(ref==='l'?'L':'Solid'),pairs.length,d.filter(n=>n>=1).length,d.filter(n=>Math.abs(n)<1).length,d.filter(n=>n<=-1).length,num(med(d),2)+' pp',num(med(pairs.map(r=>r.m.beat-r[ref].beat)),2)+' pp'];
+ };
+ const compare=set=>table(['Jämförelse','Par','Högre','Jämnt','Lägre','Form Δ','Jämna steg Δ'],[scores(set,'l'),scores(set,'solid')]);
+ const beat=r=>r.m.beat-r.l.beat;
+ const all=both(base,'l'),loss=all.filter(r=>beat(r)<=-1).sort((a,b)=>beat(a)-beat(b)),win=all.filter(r=>beat(r)>=1).sort((a,b)=>beat(b)-beat(a));
+ const fresh=base.slice(40),gaps=fresh.flatMap(r=>r.checks),old=base.slice(34,40).flatMap(r=>r.checks);
+ const samples=[...old,...gaps],valid=keys.map(k=>base.filter(r=>r[k].files).length);
+ const shared=base.filter(r=>r.m.layouts.some(t=>t.includes('sharedRows')));
+ const changed=base.filter(r=>r.moved.length);
+ const examples=rs=>rs.map(r=>link(r)+' '+num(beat(r))+' pp').join(' ')||'Inga';
+ const cards=keys.map((k,i)=>'<article><small>'+labels[i]+'</small><span class="stat">'+valid[i]+' / '+limit+'</span>Verifierade provexporter</article>').join('');
+ const details=base.flatMap(r=>r.checks.map((t,i)=>['<button onclick="go('+rows.indexOf(r)+');document.getElementById(&quot;checkPoint&quot;).value='+i+';focusL(&quot;checkPoint&quot;)">'+r.id+' · '+esc(t.name)+'</button>',t.clear?'Fri radie':'Till sten',...keys.map(k=>num(t[k],2))]));
+ const library=refs.length?'<h2>Dina stenmallar</h2><article><p>Separat studie av silhuetter återskapade från åtta stenmallar. Vi mäter medelavståndet till närmaste stencentrum i båda riktningarna. Lägre är närmare originalmallen.</p>'+compare(refs)+table(['Stenmall','Solid mm','L mm','M mm'],[...refs.map(r=>[link(r),...keys.map(k=>num(r[k].err,3))]),['Median',...keys.map(k=>num(med(refs.map(r=>r[k].err).filter(n=>n!=null)),3))]])+'</article>':'';
+ $('results').innerHTML='<small>Etapp M · Balanserad · Fritt val</small><h1>Hur fungerar kompositionen?</h1><p>40 tidigare motiv och sex nya utvecklingsmotiv. För '+changed.length+' av 46 motiv finns minst en sten i M utan en sten av samma storlek och färg inom 0,10 mm i L. Det kan bero på en flytt eller ett nytt storleksval.</p><div class="grid trio">'+cards+'</div>'+
+ '<h2>Form och rytm på alla 46 motiv</h2><article>'+compare(base)+'<p>Högre, jämnt och lägre gäller formöverlapp. Skillnader under en procentenhet räknas som jämna. Δ visar medianen av skillnaderna per godkänt par i procentenheter. Överlapp jämför gemensam och förenad yta per färg med 0,75 mm utökad stenradie.</p>'+
+ '<p>Jämna steg är andelen stenar med två motsatta grannar av samma storlek och färg. Minst 160° vinkel, högst 8 % steglängdsskillnad och högst 1,4 gånger rekommenderat centrumavstånd. Även ett rutnät kan få ett högt värde. Kontrollera kurvorna visuellt.</p>'+
+ '<h3>Minst en procentenhet fler jämna steg än i L · '+win.length+' motiv</h3><div class="row">'+examples(win.slice(0,6))+'</div><h3>Minst en procentenhet färre · '+loss.length+' motiv</h3><div class="row">'+examples(loss)+'</div>'+
+ '<h3>Gemensam riktning i fyllningen · '+shared.length+' motiv</h3><div class="row">'+(shared.map(link).join(' ')||'Inga')+'</div><p>'+base.filter(r=>keys.some(k=>!r[k].files)).map(r=>link(r)+' '+keys.filter(k=>!r[k].files).map(k=>esc(k.toUpperCase()+' · '+r[k].error)).join(' ')).join(' ')+'</p></article>'+
+ '<h2>Sex nya motiv</h2><article>'+compare(fresh)+'<p>I M låg '+gaps.filter(t=>t.m>0).length+' av '+gaps.length+' kontrollpunkter i fria ytor utanför stenarna. I L var motsvarande antal '+gaps.filter(t=>t.l>0).length+'. Punkterna är förvalda och visas aldrig för motorn. De mäter lokalt utrymme. Kontrollera också att mellanrummen är sammanhängande.</p><div class="row">'+fresh.map(link).join(' ')+'</div></article>'+
+ '<details><summary>Granska alla '+samples.length+' kontrollpunkter från L och M</summary><p>Klicka för att förstora. Fri radie och avstånd till närmaste synliga stenkant anges i mm. Noll innebär att stenen täcker punkten, streck att exporten stoppades.</p>'+table(['Punkt','Mått','Solid','L','M'],details)+'</details>'+library+'<p>Digitalt utvecklingsprov. Bedöm helheten med ögat och provskär före produktion.</p>';
+}
 function summary(){
+ if(isM)return summaryM();
  if(isL)return summaryL();
  if(isK)return summaryK();
  if(isJ)return summaryJ();
@@ -371,5 +445,5 @@ function summary(){
  '<details><summary>Alla grupper och alla stopp</summary>'+table(['Grupp','Solid ✓','F ✓','G ✓','G mot Solid, Δ','G mot F, Δ'],categories.map(g=>{const rs=base.filter(r=>r.group===g);return [g,...keys.map(k=>rs.filter(r=>r[k].files).length),...rowsFor(rs).map(a=>a[5])]}))+'<p>Fyllda men öppna bokstavskonturer gav tomma ytor i båda tidigare motorerna. Fem andra jobb stoppades i F vid kontroll av avstånd eller möten mellan färger.</p><div class="row">'+base.filter(r=>!r.f.files||!r.g.files||!r.solid.files).map(link).join('')+'</div></details>'+
  '<details><summary>Vad säger siffrorna om hantverket?</summary><p>Vi jämför den tolkade ytan per färg med de synliga stenarna utökade med 0,75 mm i radie. Vi delar gemensam yta med den sammanlagda ytan. Ett större värde betyder bättre överlapp. Förändrad täthet och storlek påverkar siffran. En jämn rad och en ojämn rad kan därför få samma värde.</p><p>Digital kontroll omfattar sparad stenlista, återläsning, håldiameter, hålavstånd, lager och verifiering av provexport. Bedöm rytm, detaljer och helhetsintryck visuellt. Skärning, borstning och lyft återstår.</p></details>'+ref;
 }
-pickGroup(isL?34:isK?29:isJ?18:isI?3:isH?22:39);summary();
+pickGroup(isM?41:isL?34:isK?29:isJ?18:isI?3:isH?22:39);summary();
 </script></html>
