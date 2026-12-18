@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import dynamic from 'next/dynamic';
-import { artworkShapes } from '../../lib/artworkShapes';
+import { isHeartPattern } from '@/src/lib/rhinestone-engine/artwork/heartRows';
+import { artworkShapes, isGalleryHeart } from '../../lib/artworkShapes';
 import { autoInventory } from '../auto/inventory';
 import { autoPairs, autoSingles } from '@/src/lib/rhinestone-engine/project/projectFormat';
 import { autoEnabled } from '../auto/availability';
@@ -31,6 +32,8 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
   const source = svgTool.assetKind === 'image' ? svgTool.uploadedImageDataUrl : svgTool.uploadedSvgText;
   const auto = !!svgTool.artworkPlacement && svgTool.artworkPlacement !== 'classic';
   const authored = artworkShapes.some(shape => shape.svg === source);
+  const heart = isGalleryHeart(source);
+  const heartRows = auto && heart && isHeartPattern(svgTool.autoRows);
   const policy = svgTool.autoPolicy ?? 'auto';
   const single = policy !== 'auto' && policy !== 'both';
   const inventory = autoInventory(svgTool);
@@ -151,7 +154,8 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
   const dimensions = (
     <PhysicalDimensionsControl
       widthMm={svgTool.targetWidthMm}
-      heightMm={svgTool.targetHeightMm}
+      derivedHeight={heartRows}
+      heightMm={heartRows ? (currentTemplateSize && !artworkInfo?.pending && !artworkInfo?.error ? Number(currentTemplateSize.heightMm.toFixed(2)) : '') : svgTool.targetHeightMm}
       fixedRatio={auto && svgTool.assetKind === 'svg'}
       preserveAspectRatio={lockedRatio}
       onWidthChange={(val) => { setAutoSizeNote(null); dispatch({ type: 'UPDATE_SVG_TOOL', updates: linkedSize('width', val, sizes, lockedRatio, aspect) }); }}
@@ -273,14 +277,22 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
           </div>
           {auto && <>
             {dimensions}
-            {!authored && <label className="block text-xs text-ink-secondary">{t('Stone rows')}
+            {(!authored || heart) && <label className="block text-xs text-ink-secondary">{t('Stone rows')}
               <select aria-label={t('Stone rows')} className="mt-1 w-full rounded-lg border border-border bg-surface p-2 text-sm text-ink"
                 value={svgTool.autoRows ?? 'area'}
-                onChange={event => dispatch({ type: 'UPDATE_SVG_TOOL', updates: { autoRows: event.target.value === 'curves' ? 'curves' : 'area' } })}>
+                onChange={event => dispatch({ type: 'UPDATE_SVG_TOOL', updates: { autoRows: event.target.value as typeof svgTool.autoRows } })}>
                 <option value="curves">{t('Follow lines like gallery shapes')}</option>
-                <option value="area">{t('Fill areas')}</option>
+                {!authored && <option value="area">{t('Fill areas')}</option>}
+                {!authored && <option value="adaptive">{t('P · Adaptive fill')}</option>}
+                {heart && <>
+                  <option value="heartV" disabled={!single}>{t('P · V rows and arcs')}</option>
+                  <option value="heart3" disabled={!single}>{t('P · Three outlines')}</option>
+                  <option value="heart1" disabled={!single}>{t('P · Single outline')}</option>
+                </>}
               </select>
             </label>}
+            {heart && !single && <p className="text-xs text-ink-secondary">{t('Select One size for the three P hearts.')}</p>}
+            {heartRows && <p className="text-xs text-ink-secondary">{t('P redraws the heart to fit the width. Height follows the rows.')}</p>}
             <label className="block text-xs text-ink-secondary">{t('Placement style')}
               <select className="mt-1 w-full rounded-lg border border-border bg-surface p-2 text-sm text-ink"
                 value={svgTool.artworkPlacement}
@@ -298,8 +310,8 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
                     event.target.value === 'both' ? 'both' : 'auto',
                 }})}>
                 <option value="one">{t('One size')}</option>
-                <option value="both">{t('Two sizes')}</option>
-                <option value="auto">{t('Free choice')}</option>
+                <option value="both" disabled={heartRows}>{t('Two sizes')}</option>
+                <option value="auto" disabled={heartRows}>{t('Free choice')}</option>
               </select>
             </label>
             {single ? (
@@ -326,7 +338,9 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
               t('Auto uses one or both sizes. Test cut before production.')}</p>
             {artworkInfo?.pending ? <p role="status" className="text-sm text-ink">{t('Placing stones…')}</p> :
               artworkInfo?.error ? <p role="alert" className="text-sm text-danger-600">{
-                artworkInfo.error === 'CURVES_UNAVAILABLE'
+                artworkInfo.error === 'HEART_UNAVAILABLE'
+                  ? t('These rows need a gallery heart and one size. Try a wider heart or smaller stones.')
+                  : artworkInfo.error === 'CURVES_UNAVAILABLE'
                   ? t('No continuous rows fit. Increase the width, use smaller stones or choose Fill areas.')
                   : artworkInfo.error === 'SIZE_UNAVAILABLE'
                   ? t('No placement fits the selected sizes. Try a wider design or change the size selection.')

@@ -68,10 +68,13 @@ export function flowRows(part: Part, pair: Pair, dots: Dot[]) {
 
 // Interior rows use one common direction and phase across the component.
 // Hold the outline, counters and terminals in place before laying any fill.
-function grids(part: Part, dots: Dot[], size: Spec, design: Design) {
+function grids(part: Part, dots: Dot[], size: Spec, design: Design, adaptive: boolean) {
   const { originX, originY, cell, cols, rows } = part.field;
   const pitch = size.pitchMm;
-  const anchors = dots.filter(p => depth(part, p) < .96 * p.size.pitchMm || part.ends.some(e => dist(e, p) < pitch));
+  // A medial branch in a broad lobe is not a terminal of the drawing.
+  // Keep real terminals, thin features and the original perimeter.
+  const ends = adaptive ? part.ends.filter(e => sampleField(part.field, e.x, e.y) < 2 * pitch) : part.ends;
+  const anchors = dots.filter(p => depth(part, p) < .96 * p.size.pitchMm || ends.some(e => dist(e, p) < pitch));
   if (dots.length - anchors.length < 5) return [];
   const step = design === 'coverage' ? size.minCentreDistanceMm + .015 : pitch * (design === 'elegant' ? 1.185 : 1.005);
   const dy = step * Math.sqrt(.75), cx = originX + cols * cell / 2, cy = originY + rows * cell / 2;
@@ -79,7 +82,8 @@ function grids(part: Part, dots: Dot[], size: Spec, design: Design) {
   const u = Math.ceil((vertical ? rows : cols) * cell / (2 * step)), v = Math.ceil((vertical ? cols : rows) * cell / (2 * dy));
   if (u * v > 4800) return [];
   const edge = neighbours(anchors), out: Dot[][] = [];
-  for (const phase of [0, .5]) {
+  const shifts = adaptive && !vertical && dots.length < 1500 ? [0, -.33, .33] : [0];
+  for (const shift of shifts) for (const phase of [0, .5]) {
     const list = anchors.slice();
     for (let j = -v; j <= v; j++) {
       let run: Dot[] = [];
@@ -88,7 +92,7 @@ function grids(part: Part, dots: Dot[], size: Spec, design: Design) {
         run = [];
       }
       for (let i = -u; i <= u; i++) {
-        const a = step * (i + (Math.abs(j) % 2) * .5 + phase), b = dy * j;
+        const a = step * (i + (Math.abs(j) % 2) * .5 + phase), b = dy * (j + shift);
         const p = { ...snap({ x: cx + (vertical ? b : a), y: cy + (vertical ? a : b) }), size, fixed: false };
         if (depth(part, p) < .98 * pitch || !inside(part, p) || edge(p).some(q => !fits(p, q, Math.max(.006 + size.minCentreDistanceMm - size.holeDiameterMm,
           design === 'coverage' ? 0 : (size.pitchMm + q.size.pitchMm) * .5 - (size.holeDiameterMm + q.size.holeDiameterMm) * .5)))) finish();
@@ -137,15 +141,16 @@ function secondary(part: Part, pair: Pair, dots: Dot[], open: boolean) {
   return extra.length ? dots.concat(extra) : dots;
 }
 
-export function designChoice(part: Part, pair: Pair, choice: Choice, design: Design): Choice {
+export function designChoice(part: Part, pair: Pair, choice: Choice, design: Design, adaptive = false): Choice {
   const dots = choice.dots;
   if (dots.length < 5 || dots.length > 3000 || choice.method === 'locked' || part.role === 'accent' || dots.some(p => p.lockId !== undefined)) return choice;
   const size = dots[0]!.size, mono = dots.every(p => p.size.id === size.id);
+  const reshape = adaptive && part.role === 'fill' && mono && !part.holes.length;
   const options: [string, Dot[]][] = [['flow', flowRows(part, pair, dots)]];
   const wide = part.peak.radius >= 1.15 * size.pitchMm;
   if (wide) {
     const inner = choice.after.large > choice.after.small ? pair.large : pair.small;
-    for (const grid of grids(part, dots, inner, design)) options.push(['grid', grid]);
+    for (const grid of grids(part, dots, inner, design, reshape)) options.push(['grid', grid]);
   }
   if (design !== 'balanced' && choice.layout !== 'crossing') {
     const alt = secondary(part, pair, dots, design === 'elegant');
@@ -171,6 +176,20 @@ export function designChoice(part: Part, pair: Pair, choice: Choice, design: Des
   const visible = (list: Dot[]) => list.reduce((s, p) => s + p.size.visible ** 2, 0);
   const area = visible(dots), startBeat = rhythm(dots), startMirror = reflection(part, dots), alone = isolatedCount(dots);
   const primary = dots.filter(p => depth(part, p) < .93 * p.size.pitchMm || part.ends.some(e => dist(e, p) < p.size.pitchMm));
+  // Score the largest interior void separately from outline fit. Repair
+  // by re-phasing complete rows, never by bypassing a distance constraint.
+  const pitch = size.pitchMm;
+  const core = reshape ? samples.filter(p => sampleField(part.field, p.x, p.y) >= 2 * pitch) : [];
+  function voidLoss(list: Dot[]) {
+    if (!core.length) return 0;
+    const index = new StoneIndex(list, pitch);
+    let largest = 0;
+    for (const p of core) {
+      largest = Math.max(largest, Math.min(1, index.nearest(p.x, p.y, pitch) / pitch));
+    }
+    return Math.max(0, largest - .62);
+  }
+  const initialVoid = voidLoss(dots);
   const elegant = design === 'elegant', dense = design === 'coverage';
   let winner = choice, best = 0;
   for (const [name, list] of options) {
@@ -193,7 +212,7 @@ export function designChoice(part: Part, pair: Pair, choice: Choice, design: Des
     const error = grade.error - choice.grade.error;
     if (error > (elegant ? .145 : name === 'grid' ? .022 : .008)) continue;
     const rowBonus = name === 'grid' && design === 'balanced' && ratio >= .96 ? .014 : 0;
-    const delta = error + .54 * beat + .15 * mirror - rowBonus + (elegant ? 1.12 : dense ? -.9 : .025) * (ratio - 1);
+    const delta = error + .15 * (voidLoss(list) - initialVoid) + .54 * beat + .15 * mirror - rowBonus + (elegant ? 1.12 : dense ? -.9 : .025) * (ratio - 1);
     if (delta < best - .0001) {
       best = delta; winner = { ...choice, dots: list, grade, after, layout: name };
     }

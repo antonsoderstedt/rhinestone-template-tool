@@ -12,6 +12,7 @@ interface PhysicalDimensionsControlProps {
   heightMm: number | '';
   preserveAspectRatio: boolean;
   fixedRatio?: boolean;
+  derivedHeight?: boolean;
   onWidthChange: (value: number | '') => void;
   onHeightChange: (value: number | '') => void;
   onPreserveAspectRatioChange: (value: boolean) => void;
@@ -28,6 +29,7 @@ export default function PhysicalDimensionsControl({
   heightMm,
   preserveAspectRatio,
   fixedRatio = false,
+  derivedHeight = false,
   onWidthChange,
   onHeightChange,
   onPreserveAspectRatioChange,
@@ -85,6 +87,7 @@ export default function PhysicalDimensionsControl({
         />
         <NumericInput
           label={t('Height')}
+          disabled={derivedHeight}
           value={show(heightMm)}
           onChange={(value) => onHeightChange(store(value))}
           unit={unit}

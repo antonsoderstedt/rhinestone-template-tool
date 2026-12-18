@@ -1,4 +1,11 @@
 {
+  "P · Adaptive fill": "P · Anpassad fyllning",
+  "P · V rows and arcs": "P · V-rader och bågar",
+  "P · Three outlines": "P · Tre konturrader",
+  "P · Single outline": "P · Enkel kontur",
+  "Select One size for the three P hearts.": "Välj En storlek för att använda de tre P-hjärtana.",
+  "P redraws the heart to fit the width. Height follows the rows.": "P ritar om hjärtat efter bredden. Raderna bestämmer höjden.",
+  "These rows need a gallery heart and one size. Try a wider heart or smaller stones.": "Raderna kräver ett hjärta från galleriet och en stenstorlek. Prova ett bredare hjärta eller mindre stenar.",
   "Stone rows": "Stenrader",
   "Follow lines like gallery shapes": "Följ linjer som i galleriet",
   "Fill areas": "Fyll ytor",

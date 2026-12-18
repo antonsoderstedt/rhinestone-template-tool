@@ -30,6 +30,7 @@ export interface SizeJob {
   scene?: boolean;
   portfolio?: boolean;
   rowPlan?: boolean;
+  adaptive?: boolean;
   small: StoneSizeId;
   large: StoneSizeId;
   profile?: string;
@@ -336,7 +337,7 @@ function propose(job: SizeJob, extra: number) {
       if (copies[i] || copies.some(c => c?.j === i) || choice.method === 'locked') continue;
       let next = styled.get(choice.dots);
       if (!next) {
-        next = designChoice(regions[i]!.part, pair, choice, job.design);
+        next = designChoice(regions[i]!.part, pair, choice, job.design, job.adaptive);
         styled.set(choice.dots, next);
       }
       const moved = next.dots;

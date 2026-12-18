@@ -1,4 +1,4 @@
-import type { GalleryShape } from './shapeGallery';
+import { GALLERY_SHAPES, type GalleryShape } from './shapeGallery';
 
 // Original centre lines, in a 100-unit drawing box. The two paths are
 // independent rows for the main outline and the finer interior details.
@@ -86,3 +86,8 @@ export const artworkShapes: readonly ArtworkShape[] = [
   sign('aquarius', 'Aquarius', 'M6 45L21 30L35 45L50 30L65 45L79 30L94 45', 'M6 70L21 55L35 70L50 55L65 70L79 55L94 70'),
   sign('pisces', 'Pisces', bilateral('M20 9Q58 50 20 91'), 'M7 50L93 50'),
 ];
+
+const hearts = [...GALLERY_SHAPES, ...artworkShapes].filter(shape => shape.id === 'heart');
+export function isGalleryHeart(source: string | null | undefined) {
+  return hearts.some(shape => shape.svg === source);
+}

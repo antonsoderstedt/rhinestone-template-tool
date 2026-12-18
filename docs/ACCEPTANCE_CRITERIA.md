@@ -994,3 +994,12 @@ These must hold across all phases:
 - [x] Exercise all 46 drawings at 100 mm as modified SVG and 320 × 320 RGBA with SS10, required SS6 + SS10 and free choice. Validate 276 results through spacing and SVG circle counts.
 - [x] Switch from curves to area placement and back in Chromium. Check the regular SVG download against the preview.
 - [ ] Review unseen photographs, logos and line art and test the material with a physical cut and transfer.
+
+## Phase P – comparison of filled and outlined hearts
+
+- [x] Keep the original 100 mm SS6 area results of 458, 583 and 701 stones in elegant, balanced and coverage. Switch placements in Chromium and restore the old result.
+- [x] Reduce the largest sampled distance to a centre in the two 12 mm SS6 lobe probes by at least 15% in elegant and coverage. Verify spacing after final resolution.
+- [x] At 100 mm verify all six single sizes in three styles for deterministic placement, shared outer rows, exact reflection, hole clearance and target width within 0.005 mm.
+- [x] Check comparison and project settings at 101.6 mm with SS10. Reject an unrelated source, a too-small three-row design and mandatory mixed stock.
+- [x] Compare 30 resolved layouts against exported SVG circles at 100 mm SS6 and 101.6 mm SS10. Check the original and adaptive modes on the circle, star and diamond with SS6 coverage.
+- [ ] Review the new silhouette and the two fill strategies visually with the user. Test a calibrated cut and transfer before changing defaults.

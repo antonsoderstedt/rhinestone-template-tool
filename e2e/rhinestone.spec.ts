@@ -355,3 +355,23 @@ test('Auto uses the selected stock for Zodiac, including the downloaded holes', 
   expect([...new Set(svg.match(/data-stone-size="SS[0-9]+"/g))]).toEqual(['data-stone-size="SS12"']);
   expect(errors).toEqual([]);
 });
+
+test('the filled heart switches between the original and P rows without changing stock', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto('/rhinestone/');
+  await page.getByRole('button', { name: 'Artwork', exact: true }).first().click();
+  const gallery = page.getByRole('group', { name: 'Ready-made shapes' });
+  await gallery.getByRole('button', { name: 'Filled shapes', exact: true }).click();
+  await gallery.getByRole('button', { name: 'Heart', exact: true }).click();
+  const rows = page.getByRole('combobox', { name: 'Stone rows' });
+  await expect(rows).toHaveValue('area');
+  await page.getByRole('combobox', { name: 'Size selection' }).selectOption('one');
+  await page.getByRole('group', { name: 'Available stone sizes' }).getByRole('button', { name: 'SS6', exact: true }).click();
+  const counts = page.getByTestId('auto-counts');
+  await expect(counts).toHaveText('583 × SS6', { timeout: 30000 });
+  for (const [mode, n] of [['heartV', 387], ['heart3', 198], ['heart1', 72], ['area', 583]] as const) {
+    await rows.selectOption(mode);
+    await expect(counts).toHaveText(n + ' × SS6', { timeout: 30000 });
+  }
+  expect(errors).toEqual([]);
+});

@@ -1,11 +1,11 @@
 import type { Stone, StoneSizeId, Point } from '../types/index';
-import { parseRhinestoneProject, type SavedStone } from './projectFormat';
+import { autoRows, parseRhinestoneProject, type SavedStone } from './projectFormat';
 import { spec } from '../artwork/sizeQuality';
 import { getMinimumEdgeSpacingMm } from '../profiles/materialProfiles';
 import { minimumHoleGap } from '../quality/artworkQuality';
 import { createRhinestoneTemplate } from '../template/createTemplate';
 
-export type Recipe = { autoRows?: 'curves' | 'area'; design?: import('../artwork/design').Design; name: string; source: string; width: number; pair: [StoneSizeId, StoneSizeId]; mode: 'auto' | 'both' | 'small' | 'large'; profile: string };
+export type Recipe = { autoRows?: typeof autoRows[number]; design?: import('../artwork/design').Design; name: string; source: string; width: number; pair: [StoneSizeId, StoneSizeId]; mode: 'auto' | 'both' | 'small' | 'large'; profile: string };
 export type Lock = 'row' | 'stone' | 'part' | 'colour' | 'rest';
 export type Opening = Point & { radius: number; part: string };
 export interface AutoProject {
@@ -20,7 +20,7 @@ export function autoProject(recipe: Recipe, stones: Stone[], method: string, foc
   return { schemaVersion: 2, engine: 'auto-e1', recipe, stones, method, geometry: [], colours: [], openings: [], edits: [], candidateHoles, ...(focus ? { focus } : {}) };
 }
 export function checkRecipe(r: Recipe) {
-  if (!r || (r.autoRows !== undefined && !['curves', 'area'].includes(r.autoRows)) || (r.design !== undefined && !['balanced','elegant','coverage'].includes(r.design)) || typeof r.name !== 'string' || typeof r.source !== 'string' || !Number.isFinite(r.width) || r.width <= 0 ||
+  if (!r || (r.autoRows !== undefined && !autoRows.includes(r.autoRows)) || (r.design !== undefined && !['balanced','elegant','coverage'].includes(r.design)) || typeof r.name !== 'string' || typeof r.source !== 'string' || !Number.isFinite(r.width) || r.width <= 0 ||
     r.profile !== 'magic-flock-cricut-maker' || !['auto', 'small', 'large', 'both'].includes(r.mode) || !Array.isArray(r.pair) || r.pair.length !== 2 ||
     r.pair.some(id => !['SS6', 'SS8', 'SS10', 'SS12', 'SS16', 'SS20'].includes(id)) ||
     spec(r.pair[0]).visible >= spec(r.pair[1]).visible) throw Error('Ogiltigt recept eller materialprofil.');

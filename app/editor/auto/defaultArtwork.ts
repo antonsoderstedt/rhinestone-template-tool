@@ -1,3 +1,4 @@
+import { isHeartPattern } from '@/src/lib/rhinestone-engine/artwork/heartRows';
 import { assertValid, autoProject, type Recipe } from '@/src/lib/rhinestone-engine/project/autoProject';
 import { recolourLocked } from '@/src/lib/rhinestone-engine/artwork/sizePilot';
 import type { RasterImage } from '@/src/lib/rhinestone-engine/artwork/rasterLayers';
@@ -27,6 +28,7 @@ export async function generateArtwork(tool: SvgToolState, image?: RasterImage): 
   }
   const plan = await planArtwork(artwork, recipe);
   const choice = mode === 'auto' ? plan.auto : mode === 'both' ? plan.required : plan.alternatives[mode];
+  if (!choice && isHeartPattern(tool.autoRows)) throw Error('HEART_UNAVAILABLE');
   if (!choice && tool.autoRows === 'curves' && !plan.auto) throw Error('CURVES_UNAVAILABLE');
   if (!choice && mode !== 'auto') throw Error('SIZE_UNAVAILABLE');
   if (!choice) throw new Error(plan.warnings.find(w => w.startsWith('Ett helt färglager')) ??

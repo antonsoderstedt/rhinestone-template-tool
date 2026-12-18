@@ -1,4 +1,5 @@
-import { artworkShapes } from '../../lib/artworkShapes';
+import { heartPlan, isHeartPattern } from '@/src/lib/rhinestone-engine/artwork/heartRows';
+import { artworkShapes, isGalleryHeart } from '../../lib/artworkShapes';
 import type { SvgToolState } from '../EditorState';
 import { recolourLocked } from '@/src/lib/rhinestone-engine/artwork/sizePilot';
 import { uploadGuides } from '@/src/lib/rhinestone-engine/artwork/uploadGuides';
@@ -35,12 +36,16 @@ export function rasterOptions(tool: UploadSettings) {
 export type Request = Recipe & { settings?: UploadSettings; comparison?: 'F' | 'G' | 'H' | 'I' | 'J' | 'K' | 'L' | 'M' | 'N' };
 // The normal editor and the comparison studio must use the same release settings.
 export function planArtwork(artwork: Awaited<ReturnType<typeof sizeLayers>>, recipe: Recipe, comparison?: Request['comparison']) {
+  if (!comparison && isHeartPattern(recipe.autoRows)) {
+    if (!isGalleryHeart(recipe.source)) throw Error('HEART_UNAVAILABLE');
+    return heartPlan(artwork, recipe, recipe.autoRows);
+  }
   if (!comparison && artworkShapes.some(s => s.svg === recipe.source)) return motifPlan(artwork, recipe);
   if (!comparison && recipe.autoRows === 'curves') return motifPlan(artwork, recipe, uploadGuides(artwork, recipe));
   const [small, large] = recipe.pair;
   const guided = comparison !== 'F';
   const structure = !comparison || ['J', 'K', 'L', 'M', 'N'].includes(comparison);
-  return compareSizes({ guided, compose: guided && comparison !== 'G',
+  return compareSizes({ adaptive: !comparison && recipe.autoRows === 'adaptive', guided, compose: guided && comparison !== 'G',
     balanceRows: structure || comparison === 'I', structure, design: recipe.design, character: !comparison || comparison === 'L' || comparison === 'M' || comparison === 'N',
     scene: !comparison || comparison === 'M' || comparison === 'N', portfolio: !comparison || comparison === 'N', rowPlan: !comparison,
     artwork, small, large, profile: recipe.profile });
