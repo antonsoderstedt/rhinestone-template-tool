@@ -52,7 +52,7 @@ function sampleRaster(image: RasterImage): RasterImage {
   return { widthPx, heightPx, rgba };
 }
 
-export async function sizeLayers(source: SizeSource): Promise<ArtworkLayers> {
+export async function sizeLayers(source: SizeSource, guided = false): Promise<ArtworkLayers> {
   const { widthMm } = source;
   if (!Number.isFinite(widthMm) || widthMm <= 0) throw new Error('Invalid target width.');
   if (source.type === 'raster') {
@@ -67,7 +67,7 @@ export async function sizeLayers(source: SizeSource): Promise<ArtworkLayers> {
   }
   if (source.type === 'svg') {
     const parsed = importSvgArtwork(source.svg);
-    const layers = buildArtworkLayers(parsed.shapes, { widthMm, robustScan: true });
+    const layers = buildArtworkLayers(parsed.shapes, { widthMm, robustScan: true, implicitFill: guided });
     layers.warnings.push(...parsed.warnings);
     return layers;
   }
@@ -101,10 +101,23 @@ export async function compareSizes(job: SizeJob) {
     return final;
   }
   const { small, large, core, detail, local } = plan.alternatives;
-  const required = await check(plan.required, true);
-  return {
-    ...plan, auto: await check(plan.auto, false), required, alternatives: {
-      local: await check(local, true), small: await check(small, false), large: await check(large, false), core: await check(core, true), detail: await check(detail, true),
+  // The G adapter validates each proposal in isolation. A rejected mix
+  // never fulfils an explicit pair request and cannot hide valid singles.
+  async function validate(candidate: Pick | undefined, mix: boolean) {
+    try { return await check(candidate,mix); }
+    catch (error) {
+      if (!job.guided || !(error instanceof Error) ||
+        !/^(Final spacing would change|Final size or geometry|Both requested stone sizes)/.test(error.message)) throw error;
+      plan.warnings.push(error.message);
+      return undefined;
     }
+  }
+  const required = await validate(plan.required,true);
+  const candidates = {
+    local: await validate(local,true), small: await validate(small,false), large: await validate(large,false),
+    core: await validate(core,true), detail: await validate(detail,true)
   };
+  const winner = await validate(plan.auto,false);
+  const auto = job.guided ? winner ?? required ?? candidates.small ?? candidates.large ?? candidates.core ?? candidates.detail ?? candidates.local : winner;
+  return { ...plan, auto, required, alternatives:candidates };
 }

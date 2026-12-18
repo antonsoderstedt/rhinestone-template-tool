@@ -48,10 +48,10 @@ export function measure(art: Art, pts: Disk[], padding = rules.padding) {
   }
   return { score: either ? 100 * both / either : 0, spill: total ? 100 * outside / total : null };
 }
-async function run(j: Job, i: number, mode: 'auto' | 'small' | 'large' = 'auto') {
+export async function run(j: Job, i: number, mode: 'auto' | 'small' | 'large' = 'auto', guided = false) {
   const recipe: Recipe = { name: j.name, source: j.source, width: j.width, pair: ['SS6', 'SS10'], mode, profile: rules.profile };
   const source = await decode(j);
-  const art = await sizeLayers(source);
+  const art = await sizeLayers(source, guided);
   const { originX, originY, cell, cols, rows } = art.grid;
   const box = [originX - 3, originY - 3, cols * cell + 6, rows * cell + 6];
   let original = j.source;
@@ -68,7 +68,7 @@ async function run(j: Job, i: number, mode: 'auto' | 'small' | 'large' = 'auto')
       const resolved = await generateAndResolveTemplate({ sourceTool: 'svg', generateTemplate: () => before.template });
       return autoProject(recipe, resolved.template?.stones ?? [], 'legacy');
     }
-    const plan = await compareSizes({ artwork: art, small: 'SS6', large: 'SS10', profile: recipe.profile });
+    const plan = await compareSizes({ guided, artwork: art, small: 'SS6', large: 'SS10', profile: recipe.profile });
     const holes = plan.parts.flatMap(p => p.holes.filter(h => h.radius > 0).map(h => ({ ...h, part: p.id })));
     const choices: Record<string, typeof plan.auto> = { auto: plan.auto, ...plan.alternatives };
     if (plan.auto) for (const key of mode === 'auto' ? ['auto', 'core', 'detail', 'local', 'small', 'large'] : [mode]) {

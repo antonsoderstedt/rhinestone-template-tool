@@ -1176,3 +1176,9 @@ physical aspect ratio and report the interpreted mask for review.
 - A digital pass needs independent visual confirmation. At least two of three reviewers must each score shape, rhythm and overall impression at least 4/5. Any critical miss vetoes the job. A critical false acceptance vetoes rollout.
 - Keep the existing default. NEXT_PUBLIC_RHINESTONE_AUTO controls discovery at build time. An unset value or pilot exposes the comparison. Other values hide it. Frozen projects remain unchanged.
 - Trial cards require at least 98% correct after 30 seconds, at least 99% pickup of correctly oriented stones and no broken bridges on each test. Verify measurements and alignment separately.
+
+## Guided Auto (ADR 0095)
+
+- Opt in through the existing Auto editor. Use SVG implicit closure only for fill. Keep the historical F planner accessible for read-only comparison. Preserve explicit size policies, original geometry locks and frozen lists.
+- Compare junction, contour and interior placements using pitch consistency, mask-aware reflection and area error. Retry visible clipped copies and conflicting borders without relaxing the final clearance. Qualify alternatives independently.
+- Report geometric overlap, missing proposals, material count and visual rhythm separately. Keep reconstructed template studies separate from both the F development bank and future independent trials.

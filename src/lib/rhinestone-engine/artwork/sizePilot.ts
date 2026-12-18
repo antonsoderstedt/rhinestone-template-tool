@@ -11,6 +11,8 @@ import { createRhinestoneTemplate } from '../template/createTemplate';
 
 export interface SizeJob {
   artwork: ArtworkLayers;
+  /** Opt in to the G planner. Historical comparisons use the original planner. */
+  guided?: boolean;
   small: StoneSizeId;
   large: StoneSizeId;
   profile?: string;
@@ -36,7 +38,7 @@ function rank(a: State, b: State) {
 
 // A boundary decision sees both neighbours. Explore both size assignments
 // in the beam. A lock is always considered before any unlocked component.
-function join(state: State, region: Region, choice: SizeChoice, pair: Pair, transform?: ReturnType<typeof isometry>) {
+function join(state: State, region: Region, choice: SizeChoice, pair: Pair, guided: boolean, transform?: ReturnType<typeof isometry>) {
   const { part } = region;
   let dots = choice.dots;
   let changed = false;
@@ -62,7 +64,10 @@ function join(state: State, region: Region, choice: SizeChoice, pair: Pair, tran
   const mask = state.mask | (after.small ? 1 : 0) | (after.large ? 2 : 0);
   return {
     choices: [...state.choices, { ...choice, dots, grade, after }], dots: [...state.dots, ...dots], mask,
-    worst: Math.max(state.worst, Math.max(0, grade.worst - 1)), error: state.error + grade.error * part.peak.area,
+    // A single sample should not determine the size of an entire component.
+    // Severe holes still dominate, then compare area, continuity and symmetry.
+    worst: Math.max(state.worst, Math.max(0, grade.worst - (guided ? 1.95 : 1))),
+    error: state.error + (grade.error + (guided ? choice.visual + .095 * Math.max(0,grade.worst - 1) : 0)) * part.peak.area,
     key: state.key + '/' + choice.method
   };
 }
@@ -116,6 +121,21 @@ function alignedRuns(regions: Region[], pitch: number) {
 }
 
 export function planSizes(job: SizeJob) {
+  const first = propose(job, 0);
+  if (!job.guided || first.auto || job.locks?.length || !first.conflicts.length ||
+    job.artwork.layers.filter(l=>l.role==='stones').length<2) return first;
+  // Retry with a wider shared boundary before discarding an entire colour.
+  for (const extra of [.35, .75]) {
+    const retry = propose(job, extra);
+    if (retry.auto && first.parts.length === retry.parts.length &&
+      first.parts.every(p=>retry.parts.some(q=>q.id===p.id&&q.colour===p.colour))) {
+      retry.warnings.push('Check the extra clearance between colours (' + extra + ' mm per side).');
+      return retry;
+    }
+  }
+  return first;
+}
+function propose(job: SizeJob, extra: number) {
   const pair = { small: spec(job.small, job.profile), large: spec(job.large, job.profile), gap: getMinimumEdgeSpacingMm(job.profile) };
   const { small, large } = pair;
   if (!(small.holeDiameterMm < large.holeDiameterMm)) throw new Error('Choose two increasing sizes.');
@@ -134,7 +154,7 @@ export function planSizes(job: SizeJob) {
     let layout = field;
     if (painted.length > 1) {
       const data = layer.mask.data.slice();
-      const reserve = pair.gap / 2 + field.cell;
+      const reserve = pair.gap / 2 + field.cell + extra;
       for (const neighbour of painted) {
         if (neighbour.layer === layer) continue;
         for (let i = 0; i < data.length; i++)if (data[i] && neighbour.field.sdf[i]! > -reserve) data[i] = 0;
@@ -153,7 +173,7 @@ export function planSizes(job: SizeJob) {
         continue;
       }
       fixed.forEach(s => assigned.add(s.id));
-      regions.push({ colour: layer.colour, part, options: sizeCandidates(part, pair, fixed) });
+      regions.push({ colour: layer.colour, part, options: sizeCandidates(part, pair, fixed, job.guided) });
     }
   }
   if (assigned.size !== locks.length) throw new Error('A locked stone is outside its original visible layer.');
@@ -171,9 +191,15 @@ export function planSizes(job: SizeJob) {
       r.options[0]?.method !== 'locked' && isometry(a.part, r.part));
     const transform = copy >= 0 ? isometry(regions[copy]!.part, r.part) : undefined;
     for (const state of beam) {
-      for (const option of transform ? [state.choices[copy]!] : r.options) {
+      // Matching source paths can be clipped differently by a later paint layer.
+      // Prefer an exact copy, but refit against the visible mask if it fails.
+      if (job.guided && transform) {
+        const exact = join(state,r,state.choices[copy]!,pair,true,transform);
+        if (exact) { next.push(exact); continue; }
+      }
+      for (const option of transform && !job.guided ? [state.choices[copy]!] : r.options) {
         if (option.reason) continue;
-        const joined = join(state, r, option, pair, transform);
+        const joined = join(state, r, option, pair, !!job.guided, job.guided ? undefined : transform);
         if (joined) next.push(joined);
         else conflicts.push(r.part.id + ':' + option.method + ':boundary-or-copy');
       }

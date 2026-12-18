@@ -905,3 +905,11 @@ These must hold across all phases:
 - [ ] Measure active time and edits on real paired work. Require at least 50% lower median active time, median zero edits and at least as many completions. Record waiting separately.
 - [ ] Qualify browser p95 on a named 16 GB device, 30 trials per case. At 5k stones target 2 s preview, 10 s result and 0.5 s local update. Target 45 s at 25k.
 - [ ] Qualify three physical cards and two preselected jobs per group. Only 7/12 have Auto trial files. Keep the profile in trial status.
+
+## Guided Auto development checks (ADR 0095)
+
+- [x] Reproduce the 60 historical Solid and F results without overwriting the F review.
+- [x] Preserve glyph counters and stroke topology. Check junction splitting, row irregularity, free fill, geometry locks and all 12 negative cases.
+- [x] Verify G exports for all 60 development jobs, retain both regressions against Solid and report missing historical results separately.
+- [x] Exercise the read-only F comparison and an unavailable F proposal in the editor. Verify three-way zoom and 12 separate local reference comparisons.
+- [ ] Qualify on unseen inputs with independent scoring, paired operator timings, the browser performance gate and physical cards. Keep G opt-in.

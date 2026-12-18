@@ -1,0 +1,113 @@
+<!doctype html><html lang="sv"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stenstudion · Tre motorer</title><link rel="icon" href="data:,">
+<style>
+/*CSS*/
+body{background:#f4f3ec}
+main{width:min(95%,1550px);margin-top:18px}
+.view{height:clamp(280px,29vw,485px);padding:4px;background:#f4f6f5;cursor:crosshair;overflow:hidden}
+.ref{width:min(290px,100%);height:137px;background:white;cursor:zoom-in}
+.tag{color:#176553;background:#d6f1e4;padding:5px 10px;border-radius:20px;font-size:13px}
+article{padding:14px}.line{gap:7px}.line h2{font-size:25px}h1{font-size:clamp(32px,3vw,48px)}
+#grid article:last-child{border:2px solid #548f80;padding:13px}
+#grid article .line{min-height:40px}.board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}
+#source{display:flex;gap:12px;align-items:center;justify-content:flex-end;flex:1}
+#source label{flex:1;max-width:320px}
+.dark .view{background:#142c32}
+.dark .ref{background:white}
+#box{width:min(100%,510px)}dialog{padding:42px}
+h3{margin:0 0 6px}th,td{font-variant-numeric:tabular-nums}
+@media(max-width:850px){.board{grid-template-columns:1fr}#source{min-width:100%}.view{height:320px}.ref{height:145px}.line h2{font-size:24px}main{width:93%}header{gap:6px}article{padding:12px}#grid article:last-child{padding:11px}}
+</style>
+<header><b>✧ &nbsp; Stenstudion &nbsp; / &nbsp; G</b><nav><button id="nav1" class="on" onclick="show(false)">Jämför</button><button id="nav2" onclick="show(true)">Resultat</button></nav></header>
+<main>
+<div id="work">
+<div class="line"><div class="row"><select id="group" aria-label="Urval" onchange="pickGroup()"></select><select id="motif" aria-label="Motiv" onchange="choose(+this.value)"></select></div>
+<div class="row"><span id="position"></span><button aria-label="Föregående" onclick="step(-1)">←</button><button class="primary" onclick="step(1)">Nästa →</button></div></div>
+<section><div id="box"></div><div id="source"></div></section>
+<div class="line"><div class="row"><button id="reset" onclick="resetZoom()">Hela motivet</button><label><input id="mono" type="checkbox" onchange="draw()"> Ljust på mörkt</label><label><input id="sizes" type="checkbox" onchange="draw()"> Visa storlekar</label></div><div id="key" class="note"></div></div>
+<div class="board" id="grid"></div>
+<p class="note">Klicka på en detalj för att förstora samma område i alla förslag. Klicka igen för att återgå. Öppna en bild i helskärm med knappen ⤢.</p>
+<details open><summary>Så bedömer du en placering</summary><div class="grid trio" style="margin-top:16px">
+<div><h3>Form</h3>Följ ytterkanten med blicken. Finns spetsar, öppningar och små detaljer kvar? Går bokstäverna att läsa?</div>
+<div><h3>Rytm</h3>Följ en rad genom en kurva. Ser stegen jämna ut? Leta efter plötsliga hopp, klumpar och rader som slutar tvärt.</div>
+<div><h3>Helhet</h3>Backa från skärmen. Är motivet balanserat och tydligt? Skulle du använda det direkt eller behöver du flytta stenar?</div></div>
+<p>1 oanvändbart · 2 stora ändringar · 3 lokal rättning · 4 direkt användbart · 5 föredömligt även i förstoring. Markera en kritisk miss i F-testet om ett avgörande drag försvinner, som hålet i ett A.</p></details>
+</div>
+<div hidden id="results"></div>
+<footer>Utvecklingsprov · SS6 och SS10 · Magic Flock / Cricut Maker · Ingen fysisk certifiering. Den här sidan läser eller ändrar inga svar i F-testet.</footer></main>
+<dialog id="zoom" onclick="this.close()"></dialog>
+<script>
+const rows=/*ROWS*/;
+const $=id=>document.getElementById(id),keys=['solid','f','g'],labels=['Dagens Solid','Etapp F','Etapp G'];
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const base=rows.slice(0,60),refs=rows.slice(60),categories=[...new Set(base.map(r=>r.group))];
+const num=(n,d=1)=>n==null?'–':n.toFixed(d).replace('.',',');
+const delta=(r,k)=>r.g.score-r[k].score;
+const both=(rs,k)=>rs.filter(r=>r.g.files&&r[k].files);
+const selections=[['Alla 60 motiv',base],['G bättre än F',both(base,'f').filter(r=>delta(r,'f')>=1).sort((a,b)=>delta(b,'f')-delta(a,'f'))],['G sämre än Solid',both(base,'solid').filter(r=>delta(r,'solid')<=-1)],['Stopp i F',base.filter(r=>!r.f.files)],...categories.map(g=>[g,base.filter(r=>r.group===g)]),['Ditt bibliotek',refs]].filter(x=>x[1].length);
+const option=(s,i)=>'<option value="'+i+'">'+esc(s)+'</option>';
+$('group').innerHTML=selections.map(([s],i)=>option(s,i)).join('');
+let list=base,pos=39,focusPoint=null;
+function pickGroup(i=0){
+ list=selections[+$('group').value][1];$('motif').innerHTML=list.map((r,j)=>option(r.id+' · '+r.name,j)).join('');choose(i);
+}
+function choose(n){
+ pos=(n+list.length)%list.length;const r=list[pos];
+ $('motif').value=pos;$('position').textContent=(pos+1)+' / '+list.length;
+ $('box').innerHTML='<small>'+esc(r.group)+' · '+r.width+' mm</small><h1>'+esc(r.name)+'</h1>'+(r.ref?'Samma rekonstruerade silhuett till alla tre motorer. Referensens stenar visas separat.':'Samma original och bredd. Formöverlapp mäter täckning och avvikelser vid kanten, utan att bedöma hur handplacerat resultatet ser ut.');
+ $('source').innerHTML='<label><small>'+(r.ref?'Rekonstruktion':'Original')+'</small><button class="view ref" onclick="large(this)"><img alt="Indata" src="'+r.original+'"></button></label>'+(r.ref?'<label><small>Din stenmall · '+r.ref.length+' st</small><button class="view ref" onclick="large(this)">'+svg(r.ref.map(([x,y])=>[x,y,3,'#19394c']),r.box,true)+'</button></label>':'');
+ resetZoom();
+}
+function resetZoom(){focusPoint=null;draw()}
+function step(n){choose(pos+n)}
+function large(el){$('zoom').innerHTML='<button>Stäng ×</button>'+el.innerHTML;$('zoom').showModal()}
+function focusAt(e){
+ const s=e.currentTarget.querySelector('svg');
+ if(!s)return;
+ if(focusPoint){resetZoom();return}
+ const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(s.getScreenCTM().inverse());
+ const [x,y,w,h]=list[pos].box;
+ focusPoint=[Math.min(x+w,Math.max(x,p.x)),Math.min(y+h,Math.max(y,p.y))];draw();
+}
+function svg(pts,box,ref=false){
+ const mono=!ref&&$('mono').checked,size=!ref&&$('sizes').checked;
+ return '<svg viewBox="'+box.join(' ')+'" aria-label="Stenar">'+pts.map(([x,y,d,c])=>'<circle cx="'+x+'" cy="'+y+'" r="'+d/2+'" fill="'+(size?d<2.5?mono?'#97eacd':'#087b70':mono?'#ffc18d':'#bb541f':mono?'#f8f6e8':c)+'"/>').join('')+'</svg>';
+}
+function draw(){
+ const r=list[pos],side=Math.max(14,Math.max(r.box[2],r.box[3])/3.7);
+ const box=focusPoint?[focusPoint[0]-side/2,focusPoint[1]-side/2,side,side]:r.box;
+ $('reset').disabled=!focusPoint;
+ $('grid').classList.toggle('dark',$('mono').checked);
+ $('key').textContent=$('sizes').checked?'Turkos SS6 · Orange SS10':r.ref?'Avstånd till ursprunglig stenmall visas i mm':'Samma skala i alla tre bilder';
+ $('grid').innerHTML=keys.map((k,i)=>{
+ const v=r[k];return '<article><div class="line"><h2>'+labels[i]+'</h2>'+(v.files?'<span class="tag">'+v.count+' st</span><button title="Förstora '+labels[i]+'" onclick="large(this.closest(\'article\').querySelector(\'.view\'))">⤢</button>':'<b class="bad">Stopp</b>')+'</div><button class="view" aria-label="Granska '+labels[i]+'" onclick="focusAt(event)">'+(v.pts.length?svg(v.pts,box):'Inget förslag')+'</button>'+(v.files?'<div class="line"><b>'+num(v.score)+' % formöverlapp</b><span>'+v.files+' SVG</span></div><div>'+v.small+' SS6 &nbsp; · &nbsp; '+v.large+' SS10</div>'+(r.ref?'<p>Avstånd till stenmall · '+num(v.err,2)+' mm</p>':''):'<p class="bad">'+(!r.solid.files&&!r.f.files?'Fylld text gav tomma ytor vid import.':v.error.includes('Final spacing')?'Slutkontrollen skulle ändra en låst rad.':'Inget giltigt förslag för alla delar.')+'</p>')+'</article>';
+ }).join('');
+}
+function show(on){$('work').hidden=on;$('results').hidden=!on;$('nav1').className=on?'':'on';$('nav2').className=on?'on':'';scrollTo(0,0)}
+function go(i){$('group').value=i<60?0:selections.length-1;pickGroup(i<60?i:i-60);show(false)}
+const med=a=>{a.sort((x,y)=>x-y);return a.length?(a[Math.floor((a.length-1)/2)]+a[Math.floor(a.length/2)])/2:null};
+const table=(heads,lines)=>'<div class="scroll"><table><thead><tr>'+heads.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+lines.map(l=>'<tr>'+l.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+const link=r=>'<button onclick="go('+rows.indexOf(r)+')">'+r.id+' · '+esc(r.name)+'</button>';
+function line(rs,k,name){
+ const set=both(rs,k),ds=set.map(r=>delta(r,k));
+ return [name,set.length,ds.filter(d=>d>=1).length,ds.filter(d=>Math.abs(d)<1).length,ds.filter(d=>d<=-1).length,num(med(ds),2)];
+}
+function summary(){
+ const counts=keys.map(k=>base.filter(r=>r[k].files).length);
+ const rowsFor=rs=>[line(rs,'solid','G mot Solid'),line(rs,'f','G mot F')];
+ const heads=['Jämförelse','Giltiga par','G bättre','Jämnt','G sämre','Median Δ'];
+ const cards=counts.map((n,i)=>'<article><small>'+labels[i]+'</small><span class="stat">'+n+' / 60</span>Verifierade provexporter</article>').join('');
+ const best=both(base,'f').sort((a,b)=>delta(b,'f')-delta(a,'f')).slice(0,4);
+ const worst=both(base,'solid').filter(r=>delta(r,'solid')<=-1);
+ const examples=(rs,k)=>rs.map(r=>link(r)+' '+(delta(r,k)>0?'+':'')+num(delta(r,k))).join(' &nbsp; ');
+ const ref=refs.length?'<h2>Mönster från ditt bibliotek</h2><article><p>Sex motiv och sex tecken ur tre typsnitt, separat från huvudprovet. Silhuetterna återskapades genom att förstora och mjuka ihop de ursprungliga stenarna. Skalan sattes till 3,65 mm i median mellan närmaste stenar. Inga ursprungliga koordinater gavs till placeringsmotorn.</p>'+table(heads,rowsFor(refs))+
+ '<p>För att jämföra med stenmallarna mäter vi också avståndet till närmaste centrum i båda riktningarna och tar medelvärdet. Lägre är närmare. Stenarnas placering visas med en gemensam illustrativ diameter. För Hund, Atletico A och Blessed S fick G högre formöverlapp än F men använde fler stenar och hamnade längre från originalstenarna. Granska gärna de tre visuellt.</p>'+
+ table(['Stenmall','Solid mm','F mm','G mm'],[...refs.map(r=>[link(r),...keys.map(k=>num(r[k].err,2))]),['Median',...keys.map(k=>num(med(refs.map(r=>r[k].err).filter(n=>n!=null)),2))]])+'</article>':'';
+ $('results').innerHTML='<small>Etapp G · Utvecklingsprov</small><h1>Hur nära kommer stenarna?</h1><p>Vi använder samma 60 motiv som i F för att se vad som ändrats. G har utvecklats med hjälp av de här exemplen. Ett nytt oberoende slutprov behövs inför ett eventuellt standardbyte.</p><div class="grid trio">'+cards+'</div><h2>Formöverlapp</h2><article>'+table(heads,rowsFor(base))+
+ '<p>Värdena gäller par där båda förslagen klarade exportkontrollen. Skillnader under en procentenhet räknas som jämna. Median Δ visar G minus jämförelsemotorn i procentenheter. De 17 tidigare stoppen i F redovisas separat från förbättrad placering. På de 43 gemensamma jobben ökade stenantalet från 15 752 i F till 17 374 i G. I 18 av dem var placeringarna identiska.</p>'+
+ '<small>Störst förbättring mot F</small><div class="row">'+examples(best,'f')+'</div><small>Sämre än Solid</small><div class="row">'+examples(worst,'solid')+'</div></article>'+
+ '<details><summary>Alla grupper och alla stopp</summary>'+table(['Grupp','Solid ✓','F ✓','G ✓','G mot Solid, Δ','G mot F, Δ'],categories.map(g=>{const rs=base.filter(r=>r.group===g);return [g,...keys.map(k=>rs.filter(r=>r[k].files).length),...rowsFor(rs).map(a=>a[5])]}))+'<p>Fyllda men öppna bokstavskonturer gav tomma ytor i båda tidigare motorerna. Fem andra jobb stoppades i F vid kontroll av avstånd eller möten mellan färger.</p><div class="row">'+base.filter(r=>!r.f.files||!r.g.files||!r.solid.files).map(link).join('')+'</div></details>'+
+ '<details><summary>Vad säger siffrorna om hantverket?</summary><p>Vi jämför den tolkade ytan per färg med de synliga stenarna utökade med 0,75 mm i radie. Vi delar gemensam yta med den sammanlagda ytan. Ett större värde betyder bättre överlapp. Förändrad täthet och storlek påverkar siffran. En jämn rad och en ojämn rad kan därför få samma värde.</p><p>Digital kontroll omfattar sparad stenlista, återläsning, håldiameter, hålavstånd, lager och verifiering av provexport. Bedöm rytm, detaljer och helhetsintryck visuellt. Skärning, borstning och lyft återstår.</p></details>'+ref;
+}
+pickGroup(39);summary();
+</script></html>

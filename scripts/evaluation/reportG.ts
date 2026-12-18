@@ -1,0 +1,49 @@
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import type { Row } from './run';
+import { locked } from './protocol';
+import { kit } from './kit';
+import { negative } from './control';
+
+type Method = Row['auto'];
+type XY = number[];
+type Result = Pick<Row, 'name' | 'id' | 'group' | 'original' | 'box' | 'width'> & { solid: Method; f: Method; g: Method };
+function distance(a: XY[], b: XY[]) {
+  if (!a.length || !b.length) return null;
+  const oneWay = (src: XY[], dst: XY[]) => src.reduce((sum, p) => {
+    let min = Infinity;
+    for (const q of dst) min = Math.min(min, (q[0]! - p[0]!) ** 2 + (q[1]! - p[1]!) ** 2);
+    return sum + Math.sqrt(min);
+  }, 0) / src.length;
+  return (oneWay(a, b) + oneWay(b, a)) / 2;
+}
+async function main() {
+  const [path, dir, refs] = process.argv.slice(2);
+  if (!path || !dir) throw Error('Provide input JSON and output directory');
+  const { jobs, digest } = await locked();
+  const { digest: source, output } = JSON.parse(readFileSync(path, 'utf8')) as { digest: string; output: Result[] };
+  if (source !== digest || jobs.some((j, i) => j.id !== output[i]?.id)) throw Error('Wrong bank');
+  const library = refs ? JSON.parse(readFileSync(refs, 'utf8')) as { id: string; centres: XY[] }[] : [];
+  mkdirSync(dir, { recursive: true });
+  const write = (suffix: string, content: string | Uint8Array) => writeFileSync(join(dir, 'Stenmotor-G' + suffix), content);
+  const controls = negative(true);
+  if (controls.length !== 12 || controls.some(r => !r.blocked)) throw Error('Control failed');
+  write('-prov.zip', kit(jobs.map((j, i) => ({ ...j, ...output[i]!, auto: output[i]!.g, winner: 'tie' }))));
+  const csv = [['id', 'grupp', 'motiv', 'mm', 'version', 'SS6', 'SS10', 'formprocent', 'utanför_procent', 'svg', 'avstånd_referens_mm', 'fel']];
+  const rows = output.map(r => {
+    const ref = library.find(l => l.id === r.id)?.centres.map(([x, y]) => [x! + 10, y! + 10]);
+    function trim(k: 'solid' | 'f' | 'g') {
+      const v = r[k], err = ref ? distance(v.pts.map(([x, y]) => [x, y]), ref) : null;
+      const decimal = (n: number | null) => n?.toFixed(3).replace('.', ',') ?? '';
+      csv.push([r.id, r.group, r.name, String(r.width), k, String(v.small), String(v.large), decimal(v.score), decimal(v.spill), String(v.files), decimal(err), v.error]);
+      return { ...v, project: undefined, err, pts: v.pts.map(([x, y, d, c]) => [+x.toFixed(4), +y.toFixed(4), d, c]) };
+    }
+    return { ...r, solid: trim('solid'), f: trim('f'), g: trim('g'), ref };
+  });
+  write('.csv', '\ufeff' + csv.map(r => r.map(s => '"' + s.replaceAll('"', '""') + '"').join(';')).join('\r\n') + '\r\n');
+  const base = readFileSync('scripts/evaluation/view.html', 'utf8');
+  const style = base.split('<style>')[1]!.split('</style>')[0]!;
+  const html = readFileSync('scripts/evaluation/g.html', 'utf8');
+  write('.html', html.replace('/*CSS*/', () => style).replace('/*ROWS*/', () => JSON.stringify(rows).replaceAll('<', '\\u003c')));
+}
+void main();

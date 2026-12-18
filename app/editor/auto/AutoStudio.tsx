@@ -68,6 +68,7 @@ function Panel({ p, title, box, pick, selected, mode, focus }: { p: AutoProject;
   });
   return <section className="ae-card">
     <div className="ae-caption"><b>{title}</b><span>{p.stones.length} st</span></div>
+    {!circles.length && <p>Inget förslag</p>}
     <svg aria-label={title} viewBox={box} className={pick ? 'ae-pick' : ''}>
       {circles}
       {p.openings.map((h, i) => <circle key={i} cx={h.x} cy={h.y} r={h.radius} fill="none" stroke="#fcdb65" strokeWidth=".3" strokeDasharray="1 1" />)}
@@ -80,6 +81,7 @@ export default function AutoStudio({ examples, start, close }: Props) {
   const [client] = useState(() => studioClient(start));
   const [session, setSession] = useState<Session>(), [past, setPast] = useState<Session[]>([]);
   const [busy, setBusy] = useState(false), [message, setMessage] = useState(''), [mode, setMode] = useState('size');
+  const [prior, setPrior] = useState<AutoProject>();
   const [reference, setReference] = useState('legacy'), [zoom, setZoom] = useState('all');
   const [index, setIndex] = useState(0), [mat, setMat] = useState(280), [mirror, setMirror] = useState(false);
   const [width, setWidth] = useState(String(examples[0]!.width)), [pair, setPair] = useState(pairs[0]!);
@@ -91,7 +93,7 @@ export default function AutoStudio({ examples, start, close }: Props) {
   const locked = Boolean(p && (p.geometry.length || p.colours.length || p.openings.length));
   const prev = past.at(-1)?.p;
   const d = reference.startsWith('d-') ? result?.choices[reference.slice(2)] : undefined;
-  const baseline = d ?? (reference === 'previous' && prev ? prev : result?.reference ?? p);
+  const baseline = reference === 'F' && prior ? prior : d ?? (reference === 'previous' && prev ? prev : result?.reference ?? p);
   const options = useMemo(() => result ? selectOptions(result, policy) : [], [result, policy]);
   const test = useMemo(() => {
     if (!p) return;
@@ -112,9 +114,23 @@ export default function AutoStudio({ examples, start, close }: Props) {
       }
       return keep;
     });
-    setSession(next); setMessage(''); setReference(compare ? 'previous' : 'legacy'); setZoom('all'); setIndex(0);
+    setPrior(undefined); setSession(next); setMessage(''); setReference(compare ? 'previous' : 'legacy'); setZoom('all'); setIndex(0);
     setInput({ source: next.p.recipe.source, name: next.p.recipe.name, width: next.p.recipe.width });
     setWidth(String(next.p.recipe.width)); setPair(next.p.recipe.pair.join('+')); setPolicy(next.p.recipe.mode);
+  }
+  async function comparePrior() {
+    if (!p || busy) return;
+    const rev = ++revision.current;
+    setBusy(true); setMessage('');
+    try {
+      const earlier = await client.run({ ...p.recipe, mode: 'auto', comparison: 'F' });
+      if (rev !== revision.current) return;
+      const proposal = selectOptions(earlier, p.recipe.mode)[0];
+      if (!proposal) throw Error('Ingen godkänd placering för valt storlekskrav.');
+      setPrior(proposal); setReference('F');
+    } catch (e) {
+      if (rev === revision.current) setMessage('Etapp F kunde inte visa ett förslag. ' + errorText(e));
+    } finally { if (rev === revision.current) setBusy(false); }
   }
   function undo() {
     if (!past.length) return;
@@ -184,7 +200,7 @@ export default function AutoStudio({ examples, start, close }: Props) {
       e.preventDefault(); undo();
     }
   }}>
-    <header><em>Sten för sten</em><div className="ae-row"><small>Etapp E · Auto</small>
+    <header><em>Sten för sten</em><div className="ae-row"><small>Etapp G · Auto</small>
       <label className="ae-file">Öppna projekt<input type="file" accept=".json,.rstone,.rhinestone" onChange={e => { const f = e.target.files?.[0]; if (f) void open(f); e.target.value = ''; }} /></label>
       <button disabled={!p || busy} onClick={() => download('Auto-projekt.json', new Blob([JSON.stringify(p)], { type: 'application/json' }))}>Spara kopia</button>
       {close && <button onClick={close}>Stäng</button>}</div></header>
@@ -212,16 +228,18 @@ export default function AutoStudio({ examples, start, close }: Props) {
       dirty ? 'Ändrade inställningar. Beräkna för att visa ett nytt resultat.' : p ? 'Källbredd ' + mm(p.recipe.width) + ' mm  ·  Stenyta ' + mm(visible!.w) + ' × ' + mm(visible!.h) + ' mm  ·  Yttre hålmått ' + mm(cut!.w) + ' × ' + mm(cut!.h) + ' mm' : 'Välj ett provmotiv eller en egen bild.')}</div>
     {p && stone && baseline && <>
       <div className="ae-grid">
-        <Panel p={baseline} title={d ? 'Etapp D · ' + names[d.method] : baseline === prev ? 'Före ändringen' : baseline === p ? 'Sparad placering' : 'Dagens motor'} box={box.join(' ')} mode={mode} focus={focus} />
-        <Panel p={p} title={'Auto · ' + (names[p.method] ?? p.method) + (p.edits.length ? ' · justerad' : '')} box={box.join(' ')} mode={mode} selected={stone.id} pick={select} focus={focus} />
+        <Panel p={baseline} title={reference === 'F' && prior ? 'Etapp F' : d ? 'Etapp G · ' + names[d.method] : baseline === prev ? 'Före ändringen' : baseline === p ? 'Sparad placering' : 'Dagens motor'} box={box.join(' ')} mode={mode} focus={focus} />
+        <Panel p={p} title={(result ? 'Auto G · ' : 'Sparad · ') + (names[p.method] ?? p.method) + (p.edits.length ? ' · justerad' : '')} box={box.join(' ')} mode={mode} selected={stone.id} pick={select} focus={focus} />
       </div>
       <div className="ae-row ae-tools">
         <select aria-label="Visa" value={mode} onChange={e => setMode(e.target.value)}><option value="size">Färg per storlek</option><option value="mono">En färg</option><option value="colour">Färg per lager</option><option value="holes">Hål</option></select>
         <select aria-label="Vänster jämförelse" value={reference} onChange={e => setReference(e.target.value)}>
           <option value="legacy">{result ? 'Dagens motor' : 'Sparad placering'}</option>
+          {prior && <option value="F">Etapp F</option>}
           {prev && <option value="previous">Före ändringen</option>}
-          {result && Object.keys(result.choices).map(k => <option key={k} value={'d-' + k}>D · {names[k]}</option>)}
+          {result && Object.keys(result.choices).map(k => <option key={k} value={'d-' + k}>G · {names[k]}</option>)}
         </select>
+        {result && <button disabled={!canEdit} onClick={() => void comparePrior()}>Jämför med F</button>}
         <button disabled={!p.focus} aria-pressed={zoom === 'problem'} onClick={() => setZoom('problem')}>Största luckan</button>
         <button aria-pressed={zoom === 'stone'} onClick={() => setZoom('stone')}>Vald sten</button>
         <button onClick={() => setZoom('all')}>Helbild</button>
