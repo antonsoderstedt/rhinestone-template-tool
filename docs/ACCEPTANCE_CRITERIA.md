@@ -1003,3 +1003,12 @@ These must hold across all phases:
 - [x] Check comparison and project settings at 101.6 mm with SS10. Reject an unrelated source, a too-small three-row design and mandatory mixed stock.
 - [x] Compare 30 resolved layouts against exported SVG circles at 100 mm SS6 and 101.6 mm SS10. Check the original and adaptive modes on the circle, star and diamond with SS6 coverage.
 - [ ] Review the new silhouette and the two fill strategies visually with the user. Test a calibrated cut and transfer before changing defaults.
+
+## Phase Q – uploaded silhouettes
+
+- [x] Measure rotated rectangular masks, circular arcs, asymmetric notches and pointed silhouettes without file names or gallery identity.
+- [x] Check mirrored partners on the five-point star. Check an uploaded heart for two arcs, one tip, one notch and sampled coverage after core adjustment.
+- [x] Check stock, spacing, openings, raster recolouring, transparent border recovery, project reload and agreement between comparison and editor output.
+- [x] In Chromium upload the SVG heart, change to one size, switch from P to Q and restore P. Keep curve rows as the initial setting.
+- [x] Compare four modes on ten SS10 and six SS6 SVG cases, four required SS6 + SS10 cases and four raster SS10 cases at 100 mm. Compare 96 SVG exports against resolved centres and hole sizes. Independently validate minimum clearance.
+- [ ] Review unseen customer designs, fragile interior transitions and open spaces. Verify calibrated cutting and transfer before changing defaults.

@@ -33,6 +33,8 @@ export interface RasterLayersOptions {
   invert?: boolean;
   /** Brightness cutoff (0-255) used when the image has no clear background, such as a photograph. Default 128. */
   threshold?: number;
+  /** Recover opaque ink on an otherwise transparent frame when border removal left no foreground. */
+  recoverSilhouette?: boolean;
   grid?: GridOptions;
 }
 
@@ -211,6 +213,20 @@ export function buildRasterLayers(image: RasterImage, options: RasterLayersOptio
     if (bg) foreground[i] = Math.hypot(p.r[i]! - bg[0], p.g[i]! - bg[1], p.b[i]! - bg[2]) >= 40 ? 1 : 0;
     else if (hasAlpha) foreground[i] = 1;
     else foreground[i] = luminance(p.r[i]!, p.g[i]!, p.b[i]!) <= threshold ? 1 : 0;
+  }
+  if (options.recoverSilhouette && !invert && bg && hasAlpha && !foreground.includes(1)) {
+    // A tightly cropped shape may supply all opaque border samples itself.
+    // Require a majority transparent frame to avoid turning a background
+    // with an isolated transparent pixel into an entire sheet of stones.
+    let clear = 0, border = 0;
+    for (let i = 0; i < p.a.length; i++) {
+      if (i >= p.w && i < p.a.length - p.w && i % p.w !== 0 && i % p.w !== p.w - 1) continue;
+      border++;
+      if (p.a[i]! < 128) clear++;
+    }
+    if (clear > border / 2) {
+      for (let i = 0; i < foreground.length; i++) foreground[i] = Number(p.a[i]! >= 128);
+    }
   }
   if (invert) {
     for (let i = 0; i < foreground.length; i++) {

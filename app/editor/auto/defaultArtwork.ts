@@ -21,7 +21,7 @@ export async function generateArtwork(tool: SvgToolState, image?: RasterImage): 
   const recipe: Recipe = { name, source, autoRows: tool.autoRows, pair, width, design, mode, profile: 'magic-flock-cricut-maker' };
   const artwork = await sizeLayers(image ? {
     type: 'raster', image, widthMm: width, ...rasterOptions(tool)
-  } : { type: 'svg', svg: source, widthMm: width }, true);
+  } : { type: 'svg', svg: source, widthMm: width }, true, recipe.autoRows === 'shape');
   for (const layer of artwork.layers) {
     const role = tool.layerRoles?.[layer.colour];
     if (role) layer.role = role;

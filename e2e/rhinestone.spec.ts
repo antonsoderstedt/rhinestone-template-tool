@@ -375,3 +375,24 @@ test('the filled heart switches between the original and P rows without changing
   }
   expect(errors).toEqual([]);
 });
+
+test('uploaded artwork switches from P to Q and back with one size', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto('/rhinestone/');
+  await page.getByRole('button', { name: 'Artwork', exact: true }).first().click();
+  await page.locator('#artwork-upload-input').setInputFiles('tests/fixtures/artwork/synthetic/heart.svg');
+  const rows = page.getByRole('combobox', { name: 'Stone rows' });
+  await expect(rows).toHaveValue('curves');
+  await page.getByRole('combobox', { name: 'Size selection' }).selectOption('one');
+  await page.getByRole('group', { name: 'Available stone sizes' }).getByRole('button', { name: 'SS10', exact: true }).click();
+  await rows.selectOption('adaptive');
+  const count = page.getByTestId('auto-counts');
+  await expect(count).toHaveText(/^\d+ × SS10$/, { timeout: 30000 });
+  const original = await count.innerText();
+  await rows.selectOption('shape');
+  await expect(page.getByTestId('shape-result')).toContainText('Q fitted rows', { timeout: 30000 });
+  await expect(count).toHaveText(/^\d+ × SS10$/);
+  await rows.selectOption('adaptive');
+  await expect(count).toHaveText(original, { timeout: 30000 });
+  expect(errors).toEqual([]);
+});
