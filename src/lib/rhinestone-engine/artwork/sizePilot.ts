@@ -1,7 +1,16 @@
+import { planRows } from './rowPlan';
+import { rankDrawings, type Rating } from './portfolio';
 import type { RhinestoneTemplate, Stone, StoneSizeId } from '../types/index';
 import type { ArtworkLayers } from './layers';
 import { buildRegionField, sampleField } from './regionField';
-import { analyseParts, type Part } from './partMap';
+import { analyseParts, dist } from './partMap';
+import { accent, reconcile, type Region } from './sharedBoundary';
+import { matchMask, refineStructure } from './structure';
+import { findLandmarks, protectCharacter } from './character';
+import { planScene, type CompositionRole } from './scenePlan';
+import { designChoice, type Design } from './design';
+import { balance } from './balance';
+import { composeChoice } from './composition';
 import { isometry } from './complexLayout';
 import { sizeCandidates, type SizeChoice } from './sizeCandidates';
 import { counts, assess, probes, spec, fits, type Dot, type Pair } from './sizeQuality';
@@ -11,6 +20,16 @@ import { createRhinestoneTemplate } from '../template/createTemplate';
 
 export interface SizeJob {
   artwork: ArtworkLayers;
+  /** Opt in to the G planner. Historical comparisons use the original planner. */
+  guided?: boolean;
+  compose?: boolean;
+  balanceRows?: boolean;
+  structure?: boolean;
+  design?: Design;
+  character?: boolean;
+  scene?: boolean;
+  portfolio?: boolean;
+  rowPlan?: boolean;
   small: StoneSizeId;
   large: StoneSizeId;
   profile?: string;
@@ -27,8 +46,8 @@ export function recolourLocked(template: RhinestoneTemplate, colours: Record<str
   };
 }
 
-type Region = { colour: string; part: Part; options: SizeChoice[] };
-type State = { choices: SizeChoice[]; dots: Dot[]; worst: number; error: number; key: string; mask: number };
+type Composed = ReturnType<typeof composeChoice> & { roles?: CompositionRole[] };
+type State = { choices: Composed[]; dots: Dot[]; worst: number; error: number; key: string; mask: number };
 function rank(a: State, b: State) {
   return a.worst - b.worst || a.error - b.error || Number(a.mask === 3) - Number(b.mask === 3) || a.dots.length - b.dots.length ||
     (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
@@ -36,7 +55,7 @@ function rank(a: State, b: State) {
 
 // A boundary decision sees both neighbours. Explore both size assignments
 // in the beam. A lock is always considered before any unlocked component.
-function join(state: State, region: Region, choice: SizeChoice, pair: Pair, transform?: ReturnType<typeof isometry>) {
+function join(state: State, region: Region, choice: SizeChoice, pair: Pair, guided: boolean, transform?: ReturnType<typeof isometry>) {
   const { part } = region;
   let dots = choice.dots;
   let changed = false;
@@ -62,12 +81,15 @@ function join(state: State, region: Region, choice: SizeChoice, pair: Pair, tran
   const mask = state.mask | (after.small ? 1 : 0) | (after.large ? 2 : 0);
   return {
     choices: [...state.choices, { ...choice, dots, grade, after }], dots: [...state.dots, ...dots], mask,
-    worst: Math.max(state.worst, Math.max(0, grade.worst - 1)), error: state.error + grade.error * part.peak.area,
+    // A single sample should not determine the size of an entire component.
+    // Severe holes still dominate, then compare area, continuity and symmetry.
+    worst: Math.max(state.worst, Math.max(0, grade.worst - (guided ? 1.95 : 1))),
+    error: state.error + (grade.error + (guided ? choice.visual + .095 * Math.max(0,grade.worst - 1) : 0)) * part.peak.area,
     key: state.key + '/' + choice.method
   };
 }
 
-function assemble(state: State, regions: Region[], pair: Pair, profile?: string) {
+function assemble(state: Pick<State, "choices" | "dots" | "key">, regions: Region[], pair: Pair, profile?: string) {
   let focus = { x: 0, y: 0 }, bad = -1;
   const stones: Stone[] = [];
   const selections = state.choices.map((choice, i) => {
@@ -75,9 +97,9 @@ function assemble(state: State, regions: Region[], pair: Pair, profile?: string)
     if (choice.grade.worst > bad) { bad = choice.grade.worst; focus = choice.grade.focus; }
     choice.dots.forEach((p, k) => stones.push({
       id: p.lockId ?? part.id + '-' + k, center: { x: p.x, y: p.y }, stoneSize: p.size.id, holeDiameterMm: p.size.holeDiameterMm,
-      metadata: { layerColour: colour, stoneColour: colour, partId: part.id, locked: p.fixed, placement: choice.method },
+      metadata: { ...(choice.roles ? { compositionRole: choice.roles[k]! } : {}), layerColour: colour, stoneColour: colour, partId: part.id, locked: p.fixed, placement: choice.method, ...(choice.layout ? { layout: choice.layout } : {}) },
     }));
-    return { id: part.id, method: choice.method, counts: choice.after, grade: choice.grade };
+    return { id: part.id, method: choice.method, ...(choice.layout ? { layout: choice.layout } : {}), counts: choice.after, grade: choice.grade };
   });
   stones.sort((a, b) => a.center.y - b.center.y || a.center.x - b.center.x);
   if (new Set(stones.map(s => s.id)).size !== stones.length) throw new Error('Locked stone ID collides with generated geometry.');
@@ -116,6 +138,21 @@ function alignedRuns(regions: Region[], pitch: number) {
 }
 
 export function planSizes(job: SizeJob) {
+  const first = propose(job, 0);
+  if (!job.guided || first.auto || job.locks?.length || !first.conflicts.length ||
+    job.artwork.layers.filter(l=>l.role==='stones').length<2) return first;
+  // Retry with a wider shared boundary before discarding an entire colour.
+  for (const extra of [.35, .75]) {
+    const retry = propose(job, extra);
+    if (retry.auto && first.parts.length === retry.parts.length &&
+      first.parts.every(p=>retry.parts.some(q=>q.id===p.id&&q.colour===p.colour))) {
+      retry.warnings.push('Check the extra clearance between colours (' + extra + ' mm per side).');
+      return retry;
+    }
+  }
+  return first;
+}
+function propose(job: SizeJob, extra: number) {
   const pair = { small: spec(job.small, job.profile), large: spec(job.large, job.profile), gap: getMinimumEdgeSpacingMm(job.profile) };
   const { small, large } = pair;
   if (!(small.holeDiameterMm < large.holeDiameterMm)) throw new Error('Choose two increasing sizes.');
@@ -134,7 +171,7 @@ export function planSizes(job: SizeJob) {
     let layout = field;
     if (painted.length > 1) {
       const data = layer.mask.data.slice();
-      const reserve = pair.gap / 2 + field.cell;
+      const reserve = pair.gap / 2 + field.cell + extra;
       for (const neighbour of painted) {
         if (neighbour.layer === layer) continue;
         for (let i = 0; i < data.length; i++)if (data[i] && neighbour.field.sdf[i]! > -reserve) data[i] = 0;
@@ -153,7 +190,19 @@ export function planSizes(job: SizeJob) {
         continue;
       }
       fixed.forEach(s => assigned.add(s.id));
-      regions.push({ colour: layer.colour, part, options: sizeCandidates(part, pair, fixed) });
+      const options = sizeCandidates(part, pair, fixed, job.guided);
+      if (job.structure && !fixed.length && part.role === 'accent' && options.every(o => o.reason)) {
+        const trial = accent(part, pair, field, options[0]!);
+        const position = layer.colour + ' vid ' + part.peak.x.toFixed(1) + ', ' + part.peak.y.toFixed(1) + ' mm';
+        if (trial) {
+          options[0] = trial;
+          warnings.push('Förenklad till en liten sten i ursprungsfärgen ' + position + '. Granska kanten.');
+        } else if (part.peak.radius < small.visible / 2 && part.peak.area < small.pitchMm ** 2) {
+          warnings.push('För liten för en sten. Utelämnad detalj i ' + position + '.');
+          continue;
+        }
+      }
+      regions.push({ colour: layer.colour, part, options });
     }
   }
   if (assigned.size !== locks.length) throw new Error('A locked stone is outside its original visible layer.');
@@ -171,9 +220,15 @@ export function planSizes(job: SizeJob) {
       r.options[0]?.method !== 'locked' && isometry(a.part, r.part));
     const transform = copy >= 0 ? isometry(regions[copy]!.part, r.part) : undefined;
     for (const state of beam) {
-      for (const option of transform ? [state.choices[copy]!] : r.options) {
+      // Matching source paths can be clipped differently by a later paint layer.
+      // Prefer an exact copy, but refit against the visible mask if it fails.
+      if (job.guided && transform) {
+        const exact = join(state,r,state.choices[copy]!,pair,true,transform);
+        if (exact) { next.push(exact); continue; }
+      }
+      for (const option of transform && !job.guided ? [state.choices[copy]!] : r.options) {
         if (option.reason) continue;
-        const joined = join(state, r, option, pair, transform);
+        const joined = join(state, r, option, pair, !!job.guided, job.guided ? undefined : transform);
         if (joined) next.push(joined);
         else conflicts.push(r.part.id + ':' + option.method + ':boundary-or-copy');
       }
@@ -189,8 +244,131 @@ export function planSizes(job: SizeJob) {
       if (uniform && !beam.includes(uniform)) beam.push(uniform);
     }
   }
+  if (job.structure && !beam.length && !locks.length && active.length > 1) {
+    for (const style of ['small', 'large', 'best', 'mixed'] as const) {
+      if (style === 'mixed' && beam.some(s => s.mask === 3)) continue;
+      const selected = reconcile(regions, pair, style);
+      if (!selected) continue;
+      let state: State | undefined = { choices: [], dots: [], worst: 0, error: 0, key: 'joint', mask: 0 };
+      for (const [k, choice] of selected.entries()) {
+        state = join(state, regions[k]!, choice, pair, true);
+        if (!state) break;
+      }
+      if (state) beam.push(state);
+    }
+    if (beam.length) warnings.push('Färglagren har justerats tillsammans. Kontrollera passningen vid färggränserna.');
+  }
+  if (job.structure && active.some(l => !regions.some(r => r.colour === l.colour))) {
+    warnings.push('Ett helt färglager saknar placerbara stenar. Öka bredden eller välj mindre stenar.');
+    beam = [];
+  }
   const states = beam.filter(s => s.dots.length).sort(rank);
-  const build = (s?: State) => s ? assemble(s, regions, pair, job.profile) : undefined;
+  const cache = new Map<Dot[],Composed>();
+  // Keep equivalent copies together. A local draft must fit all components
+  // already selected, including later colours and locked geometry.
+  const repeated = regions.map((r,i) => job.compose && regions.some((a,j) =>
+    i!==j && a.colour===r.colour && isometry(r.part,a.part)));
+  const balanced = new Map<Dot[], Composed>();
+  // The same element can produce distinct components after clipping.
+  // Verify repeats against the actual paint even without separate paths.
+  const copies = job.structure ? regions.map((r, i) => {
+    if (r.options[0]?.method === 'locked') return;
+    for (let j = 0; j < i; j++) {
+      const earlier = regions[j]!;
+      if (earlier.colour !== r.colour || earlier.options[0]?.method === 'locked') continue;
+      const transform = isometry(earlier.part, r.part) ?? matchMask(earlier.part, r.part);
+      if (transform) return { j, transform };
+    }
+  }) : [];
+  const targets = regions.map(({ part }) => job.character ? findLandmarks(part, small.pitchMm) : []);
+  const landmarks = targets.flatMap((marks, i) => marks.map(m => ({ ...m, part: regions[i]!.part.id, colour: regions[i]!.colour })))
+    .sort((a, b) => b.weight - a.weight).slice(0, 256);
+  const scene = job.scene && active.length ? planScene(active.map(l => l.mask), regions, pair, targets,
+    regions.map((_, i) => !!copies[i] || copies.some(c => c?.j === i)), job.design ?? 'balanced') : undefined;
+  const protectedChoices = new Map<Dot[], Composed>();
+  const styled = new Map<Dot[], Composed>();
+  function compose(state:State):State {
+    const choices=state.choices.slice();
+    for(const [i,choice] of choices.entries()){
+      if(repeated[i]||choice.method==='locked')continue;
+      let trial=cache.get(choice.dots);
+      if(!trial){
+        trial=composeChoice(regions[i]!.part,pair,choice);
+        cache.set(choice.dots,trial);
+      }
+      if(!trial.layout)continue;
+      if(choices.some((other,j)=>i!==j && trial.dots.some(p=>other.dots.some(q=>!fits(p,q,pair.gap+.00001)))))continue;
+      choices[i]=trial;
+    }
+    // Finish H before balancing. An unavailable move must preserve H's row
+    // decision and all other colours, including those later in the sequence.
+    if (job.balanceRows) for (const [i, choice] of choices.entries()) {
+      if (repeated[i] || choice.method === 'locked') continue;
+      const { part } = regions[i]!;
+      let next = balanced.get(choice.dots);
+      if (!next) {
+        const dots = balance(part, pair, choice.dots);
+        next = dots === choice.dots ? choice : { ...choice, dots,
+          layout: choice.layout ? choice.layout + '+balance' : 'balance',
+          grade: assess(part, pair, probes(part, small.pitchMm), dots) };
+        balanced.set(choice.dots, next);
+      }
+      if (next.dots === choice.dots) continue;
+      const moved = next.dots;
+      if (choices.some((other, j) => i !== j && moved.some((p, k) => other.dots.some(q => {
+        if (!fits(p, q, pair.gap + .00001)) return true;
+        const limit = (p.size.visible + q.size.visible) / 2 + 1.2;
+        return dist(p, q) < limit && dist(p, q) + 1e-8 < dist(choice.dots[k]!, q);
+      })))) continue;
+      choices[i] = next;
+    }
+    if (job.structure) for (const [i, choice] of choices.entries()) {
+      const copy = copies[i];
+      const repeat = copy && choices[copy.j]!.dots.map(p => ({ ...p, ...copy.transform(p) }));
+      const next = refineStructure(regions[i]!.part, pair, choice, repeat);
+      if (next === choice || choices.some((other, j) => i !== j &&
+        next.dots.some(p => other.dots.some(q => !fits(p, q, pair.gap + .00001))))) continue;
+      choices[i] = next;
+    }
+    if (job.design) for (const [i, choice] of choices.entries()) {
+      // Keep J's repeated components together, including copies that were
+      // refitted to clipped borders and no longer have equal counts.
+      if (copies[i] || copies.some(c => c?.j === i) || choice.method === 'locked') continue;
+      let next = styled.get(choice.dots);
+      if (!next) {
+        next = designChoice(regions[i]!.part, pair, choice, job.design);
+        styled.set(choice.dots, next);
+      }
+      const moved = next.dots;
+      if (next === choice || choices.some((other, j) => i !== j &&
+        moved.some(p => other.dots.some(q => !fits(p, q, pair.gap + .00001))))) continue;
+      choices[i] = next;
+    }
+    if (job.character) for (const [i, choice] of choices.entries()) {
+      if (copies[i] || copies.some(c => c?.j === i) || choice.method === 'locked') continue;
+      let next = protectedChoices.get(choice.dots);
+      if (!next) {
+        next = protectCharacter(regions[i]!.part, pair, choice, targets[i]!);
+        protectedChoices.set(choice.dots, next);
+      }
+      if (next === choice || choices.some((other, j) => i !== j &&
+        next.dots.some(p => other.dots.some(q => !fits(p, q, pair.gap + .00001))))) continue;
+      choices[i] = next;
+    }
+    const arranged = scene ? scene.arrange(choices) : choices;
+    return { ...state, choices: arranged, dots: arranged.flatMap(c => c.dots) };
+  }
+  const finished = new Map<string, ReturnType<typeof assemble>>();
+  const drafts = new Map<string, Composed[]>();
+  function build(s?: State) {
+    if (!s) return;
+    if (scene && finished.has(s.key)) return finished.get(s.key);
+    const final = job.compose ? compose(s) : s;
+    if (job.portfolio) drafts.set(s.key, final.choices);
+    const result = assemble(final, regions, pair, job.profile);
+    if (scene) finished.set(s.key, result);
+    return result;
+  }
   const groups = alignedRuns(regions, small.pitchMm);
   const runs = groups.map(group => group.map(i => regions[i]!.part.id));
   // Treat a change in edge treatment within a run as one local style
@@ -201,7 +379,36 @@ export function planSizes(job: SizeJob) {
       j > 0 && s.choices[i]!.method !== s.choices[group[j - 1]!]!.method).length, 0);
     return switches ? { ...s, worst: Math.max(s.worst, 1), error: s.error + switches * small.pitchMm ** 2 } : s;
   }).sort(rank) : states;
-  const auto = build(ranked[0]), required = build(ranked.find(s => s.mask === 3));
+  // Compare complete, already compatible assignments. Bound the quality
+  // loss for each region separately so a large patch cannot hide a lost tip.
+  function styledWinner(pool: State[]) {
+    const first = pool[0];
+    if (!first || !job.design || job.design === 'balanced' || locks.length) return first;
+    const open = job.design === 'elegant';
+    const area = (s: State) => s.dots.reduce((sum,p) => sum + p.size.visible ** 2, 0);
+    const start = area(first);
+    let winner = first, best = 0;
+    for (const candidate of pool.slice(1)) {
+      if (candidate.choices.some((c,i) => {
+        const ref = first.choices[i]!.grade;
+        return c.grade.coverage < ref.coverage - (open ? .095 : .035) ||
+          c.grade.worst > Math.max(1.2, ref.worst + (open ? .20 : .10)) ||
+          c.grade.error > ref.error + (open ? .105 : .042);
+      })) continue;
+      const ratio = area(candidate) / start;
+      if (open ? ratio > .975 || ratio < .62 : ratio < 1.025) continue;
+      const quality = (candidate.error-first.error) / Math.max(1,regions.reduce((s,r)=>s+r.part.peak.area,0));
+      const cost = quality + (open ? .58 : -.55) * (ratio - 1);
+      if (cost < best) { best = cost; winner = candidate; }
+    }
+    return winner;
+  }
+  function select(pool: State[]) {
+    const first = styledWinner(pool);
+    return build(first && scene && !locks.length ? scene.prefer(first, pool) : first);
+  }
+  let auto = select(ranked);
+  const required = select(ranked.filter(s => s.mask === 3));
   const parts = regions.map(({ part, colour, options }) => ({
     id: part.id, colour, role: part.role, holes: part.holes,
     options: options.map(({ dots, ...record }) => ({ ...record, count: dots.length }))
@@ -214,8 +421,27 @@ export function planSizes(job: SizeJob) {
     core: build(most('core')),
     detail: build(most('detail'))
   };
+  const proposals: Record<string,ReturnType<typeof assemble>> = {};
+  const ranking: Rating[] = [];
+  if (job.portfolio && scene && job.compose && auto && !locks.length) {
+    const others = new Map<string,Composed[]>();
+    for (const [key, draft] of Object.entries({required,...alternatives})) {
+      if (draft && draft !== auto) others.set(key,drafts.get(draft.signature)!);
+    }
+    const skip = regions.map((_,i)=>!!copies[i]||copies.some(c=>c?.j===i));
+    const previous = rankDrawings(drafts.get(auto.signature)!,others,regions,targets,skip,pair,job.design??'balanced');
+    const result = job.rowPlan ? planRows(previous.proposals.get(previous.ranking[0]!.key)!,
+      regions,targets,skip,pair,job.design??'balanced',scene.clearance) : previous;
+    for (const [key, choices] of result.proposals) {
+      proposals[key] = key === 'base' ? auto : assemble({
+        choices, dots: choices.flatMap(c=>c.dots), key: 'portfolio/'+key
+      }, regions, pair, job.profile);
+    }
+    ranking.push(...result.ranking);
+    auto = proposals[ranking[0]!.key]!;
+  }
   return {
-    auto, required, alternatives, parts, runs, warnings, conflicts: [...new Set(conflicts)],
+    auto, required, alternatives, ranking, proposals, parts, runs, landmarks, spaces: scene?.spaces ?? [], warnings, conflicts: [...new Set(conflicts)],
     reason: !auto ? 'no-valid-candidate' : !required ? 'no-valid-mix' : undefined
   };
 }

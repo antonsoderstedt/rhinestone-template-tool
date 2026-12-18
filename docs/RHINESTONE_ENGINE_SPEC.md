@@ -1168,3 +1168,76 @@ physical aspect ratio and report the interpreted mask for review.
   and position within 0.01 mm after inverse placement. Apply the 0.508 mm bridge
   without an epsilon discount. Check visible clearance for 0.2 mm provisional
   registration error per sheet. All files remain marked PROV.
+
+## Frozen comparison and release gate (ADR 0094)
+
+- Compare the first optional SS6/SS10 Auto choice against Solid with SS6 edges and SS10 interior. Keep the source, target width and Magic Flock / Cricut Maker profile fixed. Keep diagnostics and single-size reruns outside acceptance.
+- Use the same frozen-list reopen and proof verification on both layouts. Count empty results as failures. Measure intersection over union on the import grid by colour, extending visible radii by 0.75 mm and including overhang. Treat differences below one percentage point as ties. Report unexpanded spill separately.
+- A digital pass needs independent visual confirmation. At least two of three reviewers must each score shape, rhythm and overall impression at least 4/5. Any critical miss vetoes the job. A critical false acceptance vetoes rollout.
+- Keep the existing default. NEXT_PUBLIC_RHINESTONE_AUTO controls discovery at build time. An unset value or pilot exposes the comparison. Other values hide it. Frozen projects remain unchanged.
+- Trial cards require at least 98% correct after 30 seconds, at least 99% pickup of correctly oriented stones and no broken bridges on each test. Verify measurements and alignment separately.
+
+## Guided Auto (ADR 0095)
+
+- Opt in through the existing Auto editor. Use SVG implicit closure only for fill. Keep the historical F planner accessible for read-only comparison. Preserve explicit size policies, original geometry locks and frozen lists.
+- Compare junction, contour and interior placements using pitch consistency, mask-aware reflection and area error. Retry visible clipped copies and conflicting borders without relaxing the final clearance. Qualify alternatives independently.
+- Report geometric overlap, missing proposals, material count and visual rhythm separately. Keep reconstructed template studies separate from both the F development bank and future independent trials.
+
+## Auto H row choice (ADR 0096)
+
+- Enable composition for a new Auto proposal. Preserve read-only G, F and Solid comparisons and exact frozen lists. The normal editor still defaults to Solid.
+- Qualify simplified rails, contour and grid alternatives, omission of crowded filler and edge adjustments against the G component. Preserve explicit locks, accents, openings, terminal support and required size sets. Reject excessive coverage loss, new isolation and cross-component interference. Retain the final exact clearance and SVG checks.
+- Report material count and close visible neighbours separately from overlap, reference distance and physical qualification. Display changes with a synchronised zoom and optional G outline on H.
+
+## Auto I local adjustment (ADR 0097)
+
+- Start with a completed Auto H proposal. Rebalance eligible components using pitch-normalised ink samples and opposing neighbours. Keep H's identity, count and size per stone. Limit displacement to 0.54 mm before rounding.
+- Keep lock, hole, layer, mask, spacing and proof checks active. Reject adverse changes and retain the prior component. Do not attempt to recover missing H candidates with this pass.
+- Keep Solid as the normal editor default. Offer H for a read-only comparison. Keep development, held-out and reconstructed cases separate in the report.
+
+## Auto J structure (ADR 0098)
+
+- Keep Solid as the regular default. Compare J with I using read-only worker requests. Preserve explicit locks and frozen lists.
+- Test shared intersection anchors and same-colour repeats against actual visible geometry. Use opposing pairs for approximate symmetry. Check each whole replacement with the same final spacing and mask rules.
+- Fit conflicting colour borders jointly on independent candidate copies. Keep small accents when the original paint permits. Report any simplification or omission with a review location. Block loss of an entire colour.
+- Report prior failures separately from form overlap. Preserve previous test inputs and thresholds.
+
+## Auto K design (ADR 0099)
+
+- Keep Solid as the regular default. Use Balanserad within Auto and provide Elegant and Maximal täckning. Omit design on historical runs. Keep J available as a read-only reference.
+- Refine unambiguous row continuations with bounded local movement. Reserve outlines, openings and terminal positions before testing a common staggered fill. Compare whole proposals and retain prior solutions when necessary.
+- Use nominal disk area as a style preference distinct from shape overlap. Keep requested size constraints, locks, colour separation, minimum hole gaps and final proof checks in force.
+- Preserve the style in new projects and retain support for frozen pre-K projects. Report all three styles, Solid and J against the same source. Keep private library results separate.
+
+## Auto L character (ADR 0100)
+
+- Enable character analysis after K only for current Auto requests. Keep K as a read-only comparison in the same design style. Leave Solid and earlier baselines unchanged.
+- Detect salient contour turns, small paired and individual openings, accents and sustained skeleton features in visible millimetre geometry. Expose candidate positions for linked inspection. Avoid assigning semantic object names.
+- Preserve locked regions, repeats, requested sizes, colour separation, openings and minimum spacing. Reject adverse local changes with component and whole-artwork checks. Retain all final export checks.
+- Keep annotated points out of placement. Report local distances, free space and row regularity separately from area overlap. Compare all three methods on common valid points.
+
+## Auto M composition (ADR 0101)
+
+- Plan across the union of visible paint. Distinguish exterior lines, smaller or enclosed contours, fill interiors, enclosed voids and bounded open slots. Base dimensions on physical pitch.
+- Compare complete assignments with the requested size policy intact. Refine lines in priority order, retain landmark neighbours, and coordinate feasible fill runs with a shared origin, direction and phase.
+- Preserve repeats and explicit locks. Recheck the whole proposal after concurrent region changes. Keep minimum spacing, source ownership, opening and export checks active.
+- Keep read-only L and K comparisons in the selected style. Expose composition roles and sampled empty regions for inspection. Keep diagnostic colours out of the physical layers.
+
+## Auto N proposal selection (ADR 0102)
+
+- Keep M available with the same style, material and stone pair. Use the new selector only for unlocked free choice in the Auto pilot. Keep the legacy Solid workflow unchanged.
+- Compare complete layouts with separate hypotheses for row cadence, secondary support, contrast and available size assignments. Deduplicate equivalent geometry and retain M on ties.
+- Compare visible mass with sampled paint independently of absolute scale. Compare local spacing and continuity with fixed library medians for the original density class. Keep raw reference designs outside the repository.
+- Reject unsupported omissions and cuts through a continuing row. Check local grades, landmark protections, repeats, cross-part separation and complete template validation. Recheck the selected geometry after proof rounding.
+- Expose the cost breakdown and alternatives for inspection. Keep the F blind test separate. Report the same 46 M jobs and eight local studies with distinct columns for visual proxies and export outcomes.
+
+## Auto O row planning (ADR 0103)
+
+- Plan stroke offsets or mask depth levels before fitting each row. Smooth source tangents, use separate arc lengths, check chords and seams, and prefer straight-through continuation at branch points.
+- Respect protected channels and holes when assigning both regular and more open margins. Keep original landmarks and size constraints under review. Fall back to fitting uninterrupted portions of the planned row or to N.
+- Compare complete layouts against three fixed library profiles using the proportion of long connected paths and successive edge layers. Keep the underlying template coordinates local.
+- Provide the original N baseline in the same style, return to Solid, expose alternate layouts and row counts, and verify all selected physical layers after rounding. Keep the optional rollout, manual locks and blind review separate.
+
+## Default placement for Artwork (ADR 0104)
+
+The current default for new files is Auto O with balanced design and free choice within SS6 and SS10. The alternate pairs are SS6 with SS16 and SS10 with SS16. The normal worker shares the full release configuration with the comparison view. SVG width determines uniform scale. Raster sources retain threshold, smoothing, colour count and inversion settings. Apply layer selection before planning and colour overrides after selection. Reject invalid output and never silently substitute Classic. The earlier opt-in sections describe the history of the rollout. Classic remains available, including for projects saved without an explicit placement.

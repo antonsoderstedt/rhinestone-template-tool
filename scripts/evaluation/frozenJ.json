@@ -1,0 +1,71 @@
+{
+  "version": "J1",
+  "base": "07a3436",
+  "previous": "7ca40bb621a682b168777d0c02d435eca9c63245ebf457c39157f8410ac68572",
+  "additional": [
+    {
+      "id": "J101",
+      "group": "Korsningar",
+      "name": "Snörliv",
+      "width": 170,
+      "physical": true,
+      "sha": "c26e1bd835cd48bbec20fbed97dd3e3118ad93e2fe3f8a73491491994a5c5fc6"
+    },
+    {
+      "id": "J102",
+      "group": "Korsningar",
+      "name": "Flätat hjärta",
+      "width": 182,
+      "physical": false,
+      "sha": "b921aa33d5982dd43f464d6bcf59ac3c5f63155d62f9fe7d687162ef8af63925"
+    },
+    {
+      "id": "J103",
+      "group": "Spegling",
+      "name": "Tvillingvingar",
+      "width": 201,
+      "physical": true,
+      "sha": "4055d6d05b434e07aec45e310c06ae718ded56666d039bb51bf916820a77df86"
+    },
+    {
+      "id": "J104",
+      "group": "Spegling",
+      "name": "Lövkrans",
+      "width": 186,
+      "physical": false,
+      "sha": "1da9168ebaa59cb461ad463822a2cc7b0988c25612abb4374c7983c7834e3fdc"
+    },
+    {
+      "id": "J105",
+      "group": "Färggränser",
+      "name": "Färgad fläta",
+      "width": 186,
+      "physical": true,
+      "sha": "966698add49ff228df1ba5ee782568f1195bf4b2873d558090c9ce1b4b4ac1e3"
+    },
+    {
+      "id": "J106",
+      "group": "Färggränser",
+      "name": "Kalejdoskop",
+      "width": 190,
+      "physical": false,
+      "sha": "f8f614c664e953e7a98e9eb11dd40e3e8727049654e8019872400a48ea3759e4"
+    },
+    {
+      "id": "J107",
+      "group": "Små detaljer",
+      "name": "Pärlstråk",
+      "width": 165,
+      "physical": true,
+      "sha": "526a94fa0a47c1f9a4a8ae2ea0345b666207e03f937dddda8e3ad18df675350e"
+    },
+    {
+      "id": "J108",
+      "group": "Små detaljer",
+      "name": "Norrsken",
+      "width": 193,
+      "physical": false,
+      "sha": "f38b507eac1e49424379468cfbedc1f0f701aae8e23d3485a621efa0c638933e"
+    }
+  ]
+}

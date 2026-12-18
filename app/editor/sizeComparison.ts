@@ -1,4 +1,4 @@
-/** Opt-in comparison path only. No project or normal editor preference changes. */
+/** Shared artwork preparation and validation for the editor and comparison view. */
 import { buildArtworkLayers, type ArtworkLayers } from '@/src/lib/rhinestone-engine/artwork/layers';
 import { buildRasterLayers, type RasterImage } from '@/src/lib/rhinestone-engine/artwork/rasterLayers';
 import { getMinimumEdgeSpacingMm } from '@/src/lib/rhinestone-engine/profiles/materialProfiles';
@@ -8,7 +8,7 @@ import { planSizes, type SizeJob } from '@/src/lib/rhinestone-engine/artwork/siz
 import { generateAndResolveTemplate } from './generateAndResolveTemplate';
 
 export type SizeSource = { widthMm: number } & (
-  { type: 'svg'; svg: string } | { type: 'raster'; image: RasterImage; colours?: number } | { type: 'text'; text: string; fontId: string }
+  { type: 'svg'; svg: string } | { type: 'raster'; image: RasterImage; colours?: number; detail?: number; threshold?: number; invert?: boolean; heightMm?: number } | { type: 'text'; text: string; fontId: string }
 );
 
 // Inspect the source before smoothing can delete pinholes or isolated accents.
@@ -52,7 +52,7 @@ function sampleRaster(image: RasterImage): RasterImage {
   return { widthPx, heightPx, rgba };
 }
 
-export async function sizeLayers(source: SizeSource): Promise<ArtworkLayers> {
+export async function sizeLayers(source: SizeSource, guided = false): Promise<ArtworkLayers> {
   const { widthMm } = source;
   if (!Number.isFinite(widthMm) || widthMm <= 0) throw new Error('Invalid target width.');
   if (source.type === 'raster') {
@@ -60,14 +60,14 @@ export async function sizeLayers(source: SizeSource): Promise<ArtworkLayers> {
     if (!Number.isInteger(image.widthPx) || !Number.isInteger(image.heightPx) || image.widthPx <= 0 || image.heightPx <= 0 ||
       image.rgba.length !== 4 * image.widthPx * image.heightPx) throw new Error('Invalid RGBA dimensions.');
     const review = rasterReview(image, widthMm);
-    const layers = buildRasterLayers(sampleRaster(image), { widthMm, heightMm: widthMm * image.heightPx / image.widthPx, preserveAspectRatio: false, colorCount: source.colours ?? 1 });
+    const layers = buildRasterLayers(sampleRaster(image), { widthMm, heightMm: source.heightMm ?? widthMm * image.heightPx / image.widthPx, detail: source.detail, threshold: source.threshold, invert: source.invert, preserveAspectRatio: false, colorCount: source.colours ?? 1 });
     if (review.length) layers.warnings.push('Check isolated pixels (first locations in mm from image origin) ' + review.join(' / '));
     layers.warnings.push('Check fine details after raster sampling before cutting.');
     return layers;
   }
   if (source.type === 'svg') {
     const parsed = importSvgArtwork(source.svg);
-    const layers = buildArtworkLayers(parsed.shapes, { widthMm, robustScan: true });
+    const layers = buildArtworkLayers(parsed.shapes, { widthMm, robustScan: true, implicitFill: guided });
     layers.warnings.push(...parsed.warnings);
     return layers;
   }
@@ -101,10 +101,29 @@ export async function compareSizes(job: SizeJob) {
     return final;
   }
   const { small, large, core, detail, local } = plan.alternatives;
-  const required = await check(plan.required, true);
-  return {
-    ...plan, auto: await check(plan.auto, false), required, alternatives: {
-      local: await check(local, true), small: await check(small, false), large: await check(large, false), core: await check(core, true), detail: await check(detail, true),
+  // The G adapter validates each proposal in isolation. A rejected mix
+  // never fulfils an explicit pair request and cannot hide valid singles.
+  async function validate(candidate: Pick | undefined, mix: boolean) {
+    try { return await check(candidate,mix); }
+    catch (error) {
+      if (!job.guided || !(error instanceof Error) ||
+        !/^(Final spacing would change|Final size or geometry|Both requested stone sizes)/.test(error.message)) throw error;
+      plan.warnings.push(error.message);
+      return undefined;
     }
+  }
+  const required = await validate(plan.required,true);
+  const candidates = {
+    local: await validate(local,true), small: await validate(small,false), large: await validate(large,false),
+    core: await validate(core,true), detail: await validate(detail,true)
   };
+  const proposals: Record<string,Pick> = {};
+  for (const {key} of plan.ranking) {
+    const valid = await validate(plan.proposals[key],false);
+    if (valid) proposals[key] = valid;
+  }
+  const ranking = plan.ranking.filter(r=>proposals[r.key]);
+  const winner = ranking.length ? proposals[ranking[0]!.key] : await validate(plan.auto,false);
+  const auto = job.guided ? winner ?? required ?? candidates.small ?? candidates.large ?? candidates.core ?? candidates.detail ?? candidates.local : winner;
+  return { ...plan, auto, required, ranking, proposals, alternatives:candidates };
 }

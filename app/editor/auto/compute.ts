@@ -18,26 +18,40 @@ async function decode(r: Recipe): Promise<SizeSource> {
     return { type: 'raster', widthMm, image: { widthPx: w, heightPx: h, rgba: input.getImageData(0, 0, w, h).data } };
   } finally { bitmap.close(); }
 }
-export type Result = { choices: Record<string, AutoProject>; warnings: string[]; reference: AutoProject; elapsed: number };
-export async function compute(recipe: Recipe): Promise<Result> {
+export type Result = { ranking?: Awaited<ReturnType<typeof compareSizes>>['ranking']; spaces: Awaited<ReturnType<typeof compareSizes>>['spaces']; landmarks: Awaited<ReturnType<typeof compareSizes>>['landmarks']; choices: Record<string, AutoProject>; warnings: string[]; reference: AutoProject; elapsed: number };
+export type Request = Recipe & { comparison?: 'F' | 'G' | 'H' | 'I' | 'J' | 'K' | 'L' | 'M' | 'N' };
+// The normal editor and the comparison studio must use the same release settings.
+export function planArtwork(artwork: Awaited<ReturnType<typeof sizeLayers>>, recipe: Recipe, comparison?: Request['comparison']) {
+  const [small, large] = recipe.pair;
+  const guided = comparison !== 'F';
+  const structure = !comparison || ['J', 'K', 'L', 'M', 'N'].includes(comparison);
+  return compareSizes({ guided, compose: guided && comparison !== 'G',
+    balanceRows: structure || comparison === 'I', structure, design: recipe.design, character: !comparison || comparison === 'L' || comparison === 'M' || comparison === 'N',
+    scene: !comparison || comparison === 'M' || comparison === 'N', portfolio: !comparison || comparison === 'N', rowPlan: !comparison,
+    artwork, small, large, profile: recipe.profile });
+}
+
+export async function compute({ comparison, design, ...sourceRecipe }: Request): Promise<Result> {
+  const recipe: Recipe = comparison && comparison !== 'K' && comparison !== 'L' && comparison !== 'M' && comparison !== 'N' ? sourceRecipe : { ...sourceRecipe, design: design ?? 'balanced' };
+  const guided = comparison !== 'F';
   const t = performance.now();
   checkRecipe(recipe);
   if (!recipe.source || recipe.source.length > 24000000 || recipe.width > 1000) throw Error('Kontrollera filen och välj en bredd upp till 1 000 mm.');
   const source = await decode(recipe);
-  const artwork = await sizeLayers(source);
+  const artwork = await sizeLayers(source, guided);
   const [small, large] = recipe.pair;
-  const result = await compareSizes({ artwork, small, large, profile: recipe.profile });
+  const result = await planArtwork(artwork, recipe, comparison);
   const holes = result.parts.flatMap(p => p.holes.filter(h => h.radius > 0).map(h => ({ ...h, part: p.id })));
   const choices: Record<string, AutoProject> = {};
-  for (const [name, v] of Object.entries({ auto: result.auto, required: result.required, ...result.alternatives })) {
+  for (const [name, v] of Object.entries({ auto: result.auto, required: result.required, ...result.alternatives, ...result.proposals })) {
     if (v) choices[name] = autoProject(recipe, v.template.stones, name, v.focus, holes);
   }
-  if (!result.auto) throw Error('Ingen giltig placering hittades. Prova större bredd eller mindre stenar.');
+  if (!result.auto) throw Error(result.warnings.find(w => w.startsWith('Ett helt färglager')) ?? 'Ingen giltig placering hittades. Prova större bredd eller mindre stenar.');
   const before = createArtworkTemplate({
     id: 'reference', name: 'Referens', look: 'solid', stoneSize: large, edgeStoneSize: small,
     widthMm: recipe.width, densityPreset: 'standard', ...(source.type === 'svg' ? { shapes: importSvgArtwork(source.svg).shapes } : { layers: artwork })
   });
   const resolved = await generateAndResolveTemplate({ sourceTool: 'svg', generateTemplate: () => before.template });
-  const reference = autoProject({ ...recipe, mode: 'auto' }, resolved.template?.stones ?? [], 'legacy');
-  return { choices, reference, warnings: result.warnings, elapsed: performance.now() - t };
+  const reference = autoProject({ ...sourceRecipe, mode: 'auto' }, resolved.template?.stones ?? [], 'legacy');
+  return { choices, reference, ranking: result.ranking, spaces: result.spaces, landmarks: result.landmarks, warnings: result.warnings, elapsed: performance.now() - t };
 }

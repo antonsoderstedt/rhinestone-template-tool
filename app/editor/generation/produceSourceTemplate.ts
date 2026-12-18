@@ -157,7 +157,10 @@ export async function produceSourceTemplate(input: ProduceSourceTemplateInput): 
       if (generationSvgTool.assetKind === 'image' && generationSvgTool.uploadedImageDataUrl) {
         const rasterImage = await decodeRasterImageDataUrl(generationSvgTool.uploadedImageDataUrl);
         if (requestId !== currentRequestId()) return SKIP_GENERATION;
-        const generated = generateRasterArtwork(generationSvgTool, rasterImage);
+        const generated = generationSvgTool.artworkPlacement && generationSvgTool.artworkPlacement !== 'classic'
+          ? await generateSvgArtworkAsync(generationSvgTool, rasterImage)
+          : generateRasterArtwork(generationSvgTool, rasterImage);
+        if (requestId !== currentRequestId()) return SKIP_GENERATION;
         template = generated.template;
         if (requestId === currentRequestId()) setArtworkInfo(generated.info);
       } else if (generationSvgTool.uploadedSvgText) {

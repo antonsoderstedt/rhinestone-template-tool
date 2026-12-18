@@ -67,7 +67,7 @@ export type SvgRenderMode = 'vector-layout' | 'artwork-dots';
 
 export type SvgDimensionUnit = 'mm' | 'in';
 
-export interface SvgToolState {
+export interface SvgToolState extends Pick<import('@/src/lib/rhinestone-engine/project/projectFormat').SvgUploadProjectState, 'artworkPlacement' | 'autoPair'> {
   /** Longest side (mm) an uploaded SVG is scaled to; falls back to DEFAULT_SVG_UPLOAD_LONGEST_SIDE_MM. */
   uploadLongestSideMm?: number;
   uploadedSvgText: string | null;

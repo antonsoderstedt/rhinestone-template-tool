@@ -1,0 +1,55 @@
+{
+  "version": "K1",
+  "base": "ce6c7c8",
+  "previous": "3b05c6e8f317c3d7a4060699716ace95013a91214b828cca30015bbac8733ef4",
+  "additional": [
+    {
+      "id": "K101",
+      "group": "Form och fyllning",
+      "name": "Emaljhjärta",
+      "width": 151,
+      "physical": true,
+      "sha": "36b2e5a35c7f43ff6b371b519c554fa74bc1e2b8c12e9850338972b3229021d8"
+    },
+    {
+      "id": "K102",
+      "group": "Form och fyllning",
+      "name": "Solitärkrona",
+      "width": 175,
+      "physical": false,
+      "sha": "dd0577e91f6216b9a42b4145d3fb5ebb51bfade4658380857d74d4f8beebdad5"
+    },
+    {
+      "id": "K103",
+      "group": "Form och fyllning",
+      "name": "Bokstav B",
+      "width": 108,
+      "physical": false,
+      "sha": "089080e4fe89d6ce157d1c296d4dbb2e35a85694be6c3eda4218628c5ab8d92b"
+    },
+    {
+      "id": "K104",
+      "group": "Form och fyllning",
+      "name": "Sidenvåg",
+      "width": 204,
+      "physical": true,
+      "sha": "8aaa7edb101bada18b45c18ae35c4010ff20e98a4a5e3eac6b42857da0dce8c4"
+    },
+    {
+      "id": "K105",
+      "group": "Form och fyllning",
+      "name": "Ormbunke",
+      "width": 168,
+      "physical": false,
+      "sha": "d0de543ed47aea2b7843f0e5f14a0cd384782d5b59fcff9f03fb90dc73ca0340"
+    },
+    {
+      "id": "K106",
+      "group": "Form och fyllning",
+      "name": "Ring med stjärna",
+      "width": 153,
+      "physical": false,
+      "sha": "4b019a94ba152b212f02059103e4a381de3cf1ea309ed28b749e60f7982061a8"
+    }
+  ]
+}

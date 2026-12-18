@@ -11,7 +11,14 @@ import './studio.css';
 
 export type Example = { name: string; source: string; width: number };
 type Session = { p: AutoProject; result?: Result };
-const names: Record<string, string> = { required: 'Kräv båda', auto: 'Fritt val', core: 'Små längs kanten', detail: 'Små vid detaljer', small: 'Bara små', large: 'Bara stora', legacy: 'Dagens motor', v1: 'Sparad version 1', local: 'Mix del för del' };
+const names: Record<string, string> = { previous: 'Grundförslag N', guidedRows: 'Följ befintliga rader', ribbon: 'Parallella kurvor', rings: 'Konturrader', breathing: 'Mer luft', planned: 'Radval per del', base: 'Grundförslag M', cadence: 'Jämnare rader', open: 'Färre stödlinjer', contrast: 'Lättare fyllning', required: 'Kräv båda', auto: 'Fritt val', core: 'Små längs kanten', detail: 'Små vid detaljer', small: 'Bara små', large: 'Bara stora', legacy: 'Klassisk Solid', v1: 'Sparad version 1', local: 'Mix del för del' };
+const featureNames = { tip: 'Spets', notch: 'Inskärning', junction: 'Förgrening', end: 'Linjeslut', pair: 'Par av öppningar', opening: 'Öppning', accent: 'Accent' };
+const designNames = { elegant: 'Elegant', balanced: 'Balanserad', coverage: 'Maximal täckning' };
+const descriptions = {
+  elegant: 'Mer luft mellan raderna. Fyllningen kan bli glesare.',
+  balanced: 'Följer kurvorna och jämnar ut stegen mellan stenarna.',
+  coverage: 'Prioriterar större synlig stenyta där avstånden tillåter det.'
+};
 const pairs = ['SS6+SS10', 'SS6+SS16', 'SS10+SS16'];
 const geometry = (s: Stone) => [s.center.x, s.center.y, s.stoneSize, colourOf(s)].join('/');
 function difference(a: AutoProject, b: AutoProject) {
@@ -21,7 +28,8 @@ function difference(a: AutoProject, b: AutoProject) {
 }
 function selectOptions(r: Result, mode: Recipe['mode']) {
   const k = mode === 'both' ? 'required' : mode;
-  const keys = [k, 'core', 'detail', 'local', 'small', 'large'];
+  const ranked = mode === 'auto' ? r.ranking?.map(v=>v.key) ?? [] : [];
+  const keys = [k, ...ranked, 'core', 'detail', 'local', 'small', 'large'];
   const out: AutoProject[] = [];
   if (!r.choices[k]) return out;
   for (const name of keys) {
@@ -29,7 +37,7 @@ function selectOptions(r: Result, mode: Recipe['mode']) {
     if (!c || out.some(a => !difference(c, a))) continue;
     const p = { ...c, recipe: { ...c.recipe, mode } };
     try { assertValid(p); out.push(p); } catch { continue; }
-    if (out.length >= 3 || mode === 'small' || mode === 'large') break;
+    if (out.length >= Math.max(3, ranked.length) || mode === 'small' || mode === 'large') break;
   }
   return out;
 }
@@ -54,35 +62,40 @@ function decodeFile(file: File) {
     const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(Error('Kunde inte läsa bilden.')); reader.readAsDataURL(file);
   });
 }
-type Props = { examples: Example[]; start: () => Worker; close?: () => void };
+type Props = { initialDesign?: Recipe['design']; initialPair?: string; examples: Example[]; start: () => Worker; close?: () => void };
 const mm = (x: number) => x.toLocaleString('sv-SE', { maximumFractionDigits: 2 });
 const errorText = (e: unknown) => e instanceof Error ? e.message : 'Kontrollera underlaget.';
-function Panel({ p, title, box, pick, selected, mode, focus }: { p: AutoProject; title: string; box: string; pick?: (s: Stone) => void; selected?: string; mode: string; focus?: Point }) {
+function Panel({ p, title, box, pick, selected, mode, focus, spaces }: { spaces?: Result['spaces']; p: AutoProject; title: string; box: string; pick?: (s: Stone) => void; selected?: string; mode: string; focus?: Point }) {
   const groups = new Map<string, number>(), locked = new Set(p.geometry);
   const circles = p.stones.map(s => {
     const colour = colourOf(s), k = s.stoneSize + (mode === 'colour' ? ' ' + colour : '');
     groups.set(k, (groups.get(k) ?? 0) + 1);
-    const accent = mode === 'colour' ? colour : mode === 'mono' ? '#f4f2e7' : s.stoneSize === p.recipe.pair[0] ? '#94deca' : '#ffae84';
+    const role = s.metadata?.compositionRole;
+    const paint = role === 'primary' ? '#fff1c1' : role === 'secondary' ? '#ff906b' : role === 'fill' ? '#60bcae' : '#b5c3c6';
+    const accent = mode === 'scene' ? paint : mode === 'colour' ? colour : mode === 'mono' ? '#f4f2e7' : s.stoneSize === p.recipe.pair[0] ? '#94deca' : '#ffae84';
     return <circle key={s.id} cx={s.center.x} cy={s.center.y} r={(mode === 'holes' ? s.holeDiameterMm : spec(s.stoneSize).visible) / 2}
       onClick={pick ? () => pick(s) : undefined} fill={accent} stroke={selected === s.id ? '#ffd43b' : locked.has(s.id) ? '#ef88cf' : mode === 'colour' ? '#ffffff88' : 'none'} strokeWidth={selected === s.id ? .65 : .19} />;
   });
   return <section className="ae-card">
     <div className="ae-caption"><b>{title}</b><span>{p.stones.length} st</span></div>
+    {!circles.length && <p>Inget förslag</p>}
     <svg aria-label={title} viewBox={box} className={pick ? 'ae-pick' : ''}>
+      {mode === 'scene' && spaces?.map((q,i) => <circle key={'gap-'+i} cx={q.x} cy={q.y} r={q.radius} stroke="#b6a4ff" fill="none" strokeWidth=".22" strokeDasharray=".75 .6" pointerEvents="none" />)}
       {circles}
       {p.openings.map((h, i) => <circle key={i} cx={h.x} cy={h.y} r={h.radius} fill="none" stroke="#fcdb65" strokeWidth=".3" strokeDasharray="1 1" />)}
       {focus && <circle cx={focus.x} cy={focus.y} r="4" fill="none" stroke="#ffce53" strokeDasharray="1 .6" strokeWidth=".28" pointerEvents="none" />}
     </svg>
-    <div className="ae-count">{[...groups.entries()].sort().map(([k, n]) => <span key={k}><i style={{ background: mode === 'colour' ? k.split(' ')[1] : mode === 'mono' ? 'white' : k.startsWith(p.recipe.pair[0]) ? '#94deca' : '#ffae84' }} />{n} {k}</span>)}</div>
+    <div className="ae-count">{mode === 'scene' ? (spaces ? <><span><i style={{ background: '#fff1c1' }} />Huvudlinje</span><span><i style={{ background: '#ff906b' }} />Sekundär linje</span><span><i style={{ background: '#60bcae' }} />Fyllning</span><span>Streckat · utvalda tomrum</span></> : 'Referens utan rollindelning') : [...groups.entries()].sort().map(([k, n]) => <span key={k}><i style={{ background: mode === 'colour' ? k.split(' ')[1] : mode === 'mono' ? 'white' : k.startsWith(p.recipe.pair[0]) ? '#94deca' : '#ffae84' }} />{n} {k}</span>)}</div>
   </section>;
 }
-export default function AutoStudio({ examples, start, close }: Props) {
+export default function AutoStudio({ examples, start, close, initialDesign = 'balanced', initialPair = pairs[0]! }: Props) {
   const [client] = useState(() => studioClient(start));
   const [session, setSession] = useState<Session>(), [past, setPast] = useState<Session[]>([]);
   const [busy, setBusy] = useState(false), [message, setMessage] = useState(''), [mode, setMode] = useState('size');
+  const [prior, setPrior] = useState<Partial<Record<'F' | 'G' | 'H' | 'I' | 'J' | 'K' | 'L' | 'M' | 'N', AutoProject>>>({});
   const [reference, setReference] = useState('legacy'), [zoom, setZoom] = useState('all');
   const [index, setIndex] = useState(0), [mat, setMat] = useState(280), [mirror, setMirror] = useState(false);
-  const [width, setWidth] = useState(String(examples[0]!.width)), [pair, setPair] = useState(pairs[0]!);
+  const [width, setWidth] = useState(String(examples[0]!.width)), [pair, setPair] = useState(initialPair);
   const [policy, setPolicy] = useState<Recipe['mode']>('auto');
   const [input, setInput] = useState(examples[0]!);
   const revision = useRef(0);
@@ -91,7 +104,8 @@ export default function AutoStudio({ examples, start, close }: Props) {
   const locked = Boolean(p && (p.geometry.length || p.colours.length || p.openings.length));
   const prev = past.at(-1)?.p;
   const d = reference.startsWith('d-') ? result?.choices[reference.slice(2)] : undefined;
-  const baseline = d ?? (reference === 'previous' && prev ? prev : result?.reference ?? p);
+  const earlier = reference === 'N' || reference === 'M' || reference === 'L' || reference === 'K' || reference === 'J' || reference === 'I' || reference === 'H' || reference === 'F' || reference === 'G' ? prior[reference] : undefined;
+  const baseline = earlier ?? d ?? (reference === 'previous' && prev ? prev : result?.reference ?? p);
   const options = useMemo(() => result ? selectOptions(result, policy) : [], [result, policy]);
   const test = useMemo(() => {
     if (!p) return;
@@ -112,9 +126,24 @@ export default function AutoStudio({ examples, start, close }: Props) {
       }
       return keep;
     });
-    setSession(next); setMessage(''); setReference(compare ? 'previous' : 'legacy'); setZoom('all'); setIndex(0);
+    if (!next.result && mode === 'scene') setMode('size');
+    setPrior({}); setSession(next); setMessage(''); setReference(compare ? 'previous' : 'legacy'); setZoom('all'); setIndex(0);
     setInput({ source: next.p.recipe.source, name: next.p.recipe.name, width: next.p.recipe.width });
     setWidth(String(next.p.recipe.width)); setPair(next.p.recipe.pair.join('+')); setPolicy(next.p.recipe.mode);
+  }
+  async function comparePrior(stage: 'F' | 'G' | 'H' | 'I' | 'J' | 'K' | 'L' | 'M' | 'N') {
+    if (!p || busy) return;
+    const rev = ++revision.current;
+    setBusy(true); setMessage('');
+    try {
+      const earlier = await client.run({ ...p.recipe, mode: 'auto', comparison: stage });
+      if (rev !== revision.current) return;
+      const proposal = selectOptions(earlier, p.recipe.mode)[0];
+      if (!proposal) throw Error('Ingen godkänd placering för valt storlekskrav.');
+      setPrior(current => ({ ...current, [stage]: proposal })); setReference(stage);
+    } catch (e) {
+      if (rev === revision.current) setMessage('Etapp ' + stage + ' kunde inte visa ett förslag. ' + errorText(e));
+    } finally { if (rev === revision.current) setBusy(false); }
   }
   function undo() {
     if (!past.length) return;
@@ -123,18 +152,31 @@ export default function AutoStudio({ examples, start, close }: Props) {
   function stop() {
     ++revision.current; client.cancel(); if (p) { setPair(p.recipe.pair.join('+')); setPolicy(p.recipe.mode); } setBusy(false); setMessage('Avbruten. Senaste placeringen är kvar.');
   }
-  async function run(item: Example, newWidth: number, newPair: string, newMode: Recipe['mode'], file?: File) {
+  async function run(item: Example, newWidth: number, newPair: string, newMode: Recipe['mode'], file?: File, design = p?.recipe.design ?? 'balanced') {
     const rev = ++revision.current;
     client.cancel(); setBusy(true); setMessage('');
     try {
       if (locked) throw Error('Lås upp innan du ändrar hela motivet.');
       if (file) item = { name: file.name, width: newWidth, source: await decodeFile(file) };
       if (rev !== revision.current) return;
-      const r = await client.run({ ...item, width: newWidth, pair: newPair.split('+') as [StoneSizeId, StoneSizeId], mode: 'auto', profile: 'magic-flock-cricut-maker' });
+      const r = await client.run({ ...item, design, width: newWidth, pair: newPair.split('+') as [StoneSizeId, StoneSizeId], mode: 'auto', profile: 'magic-flock-cricut-maker' });
       if (rev !== revision.current) return;
       const best = selectOptions(r, newMode)[0];
       if (!best) throw Error('Ingen giltig placering för det valet. Prova Fritt val. Tidigare förslag behålls.');
+      const switching = p && p.recipe.source === item.source && p.recipe.width === newWidth &&
+        p.recipe.pair.join('+') === newPair && p.recipe.mode === newMode && p.recipe.design !== design;
+      // An N, M, L or K comparison must follow the selected style. J and earlier are style-independent.
+      const sameStyle = reference === 'N' || reference === 'M' || reference === 'L' || reference === 'K';
+      const other = switching && sameStyle ? await client.run({ ...best.recipe, mode: 'auto', comparison: reference }) : undefined;
+      if (rev !== revision.current) return;
       store({ p: best, result: r }, Boolean(p && p.recipe.source === item.source));
+      if (switching) {
+        const matched = other && selectOptions(other, newMode)[0];
+        setPrior({ ...prior, N: reference === 'N' ? matched : undefined, M: reference === 'M' ? matched : undefined, K: reference === 'K' ? matched : undefined, L: reference === 'L' ? matched : undefined });
+        if (sameStyle) setReference(matched ? reference : 'legacy');
+        else if (earlier || reference === 'legacy') setReference(reference);
+        if (!difference(p, best)) setMessage('Samma placering passar även den här stilen med dina inställningar.');
+      }
     } catch (e) {
       if (rev === revision.current) {
         setMessage(errorText(e));
@@ -144,7 +186,7 @@ export default function AutoStudio({ examples, start, close }: Props) {
     finally { if (rev === revision.current) setBusy(false); }
   }
   useEffect(() => {
-    const timer = setTimeout(() => void run(examples[0]!, examples[0]!.width, pairs[0]!, 'auto'), 0);
+    const timer = setTimeout(() => void run(examples[0]!, examples[0]!.width, initialPair, 'auto', undefined, initialDesign), 0);
     return () => { clearTimeout(timer); client.cancel(); };
     // This mounted session owns the initial request and its worker.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -171,20 +213,23 @@ export default function AutoStudio({ examples, start, close }: Props) {
   }
   const visible = p && extent(p.stones, true), cut = p && extent(p.stones, false);
   const bounds = extent([...(p?.stones ?? []), ...(baseline?.stones ?? [])], false);
-  const focus = zoom === 'problem' ? p?.focus : zoom === 'stone' ? stone?.center : undefined;
+  const marks = result?.landmarks ?? [];
+  const feature = zoom.startsWith('mark-') ? marks[Number(zoom.slice(5))] : undefined;
+  const focus = feature ?? (zoom === 'problem' ? p?.focus : zoom === 'stone' ? stone?.center : undefined);
   const box = focus ? [focus.x - 20, focus.y - 16, 40, 32] : [bounds.x - 4, bounds.y - 4, bounds.w + 8, bounds.h + 8];
   const dirty = Boolean(p && (p.recipe.width !== Number(width) || p.recipe.pair.join('+') !== pair || policy !== p.recipe.mode));
   const select = (s: Stone) => { setIndex(p!.stones.indexOf(s)); setMessage(''); };
   const [lock, setLock] = useState<Lock>('part');
   const [colour, setColour] = useState('#db6683');
   const [onlyPart, setOnlyPart] = useState(false);
+  const currentDesign = p?.recipe.design ?? 'balanced';
   const canEdit = Boolean(p && !busy && !dirty);
   return <div className="ae-root" lang="sv" onKeyDown={e => {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !busy && !(e.target instanceof HTMLInputElement)) {
       e.preventDefault(); undo();
     }
   }}>
-    <header><em>Sten för sten</em><div className="ae-row"><small>Etapp E · Auto</small>
+    <header><em>Sten för sten</em><div className="ae-row"><small>Etapp O · Auto</small>
       <label className="ae-file">Öppna projekt<input type="file" accept=".json,.rstone,.rhinestone" onChange={e => { const f = e.target.files?.[0]; if (f) void open(f); e.target.value = ''; }} /></label>
       <button disabled={!p || busy} onClick={() => download('Auto-projekt.json', new Blob([JSON.stringify(p)], { type: 'application/json' }))}>Spara kopia</button>
       {close && <button onClick={close}>Stäng</button>}</div></header>
@@ -208,20 +253,49 @@ export default function AutoStudio({ examples, start, close }: Props) {
       }}><option value="auto">Fritt val</option><option value="both">Kräv båda</option><option value="small">Bara {pair.split('+')[0]}</option><option value="large">Bara {pair.split('+')[1]}</option></select></label>
       <button className="ae-main" disabled={locked || !input.source || busy} onClick={() => void run(input, Number(width), pair, policy)}>Beräkna</button>
     </div>
+    {p && result && <div className="ae-row ae-tools" role="group" aria-label="Designstil">
+      <small>Designstil</small>
+      <button disabled={!canEdit || locked} aria-pressed={currentDesign === 'elegant'} onClick={() => currentDesign !== 'elegant' && void run(input, Number(width), pair, policy, undefined, 'elegant')}>Elegant</button>
+      <button disabled={!canEdit || locked} aria-pressed={currentDesign === 'balanced'} onClick={() => currentDesign !== 'balanced' && void run(input, Number(width), pair, policy, undefined, 'balanced')}>Balanserad</button>
+      <button disabled={!canEdit || locked} aria-pressed={currentDesign === 'coverage'} onClick={() => currentDesign !== 'coverage' && void run(input, Number(width), pair, policy, undefined, 'coverage')}>Maximal täckning</button>
+      <span>{descriptions[currentDesign]}</span>
+    </div>}
     <div role="status" className={'ae-status' + (message ? ' ae-warn' : '')}>{busy ? 'Beräknar i bakgrunden … Tidigare resultat ligger kvar tills det nya är kontrollerat.' : message || (
       dirty ? 'Ändrade inställningar. Beräkna för att visa ett nytt resultat.' : p ? 'Källbredd ' + mm(p.recipe.width) + ' mm  ·  Stenyta ' + mm(visible!.w) + ' × ' + mm(visible!.h) + ' mm  ·  Yttre hålmått ' + mm(cut!.w) + ' × ' + mm(cut!.h) + ' mm' : 'Välj ett provmotiv eller en egen bild.')}</div>
     {p && stone && baseline && <>
       <div className="ae-grid">
-        <Panel p={baseline} title={d ? 'Etapp D · ' + names[d.method] : baseline === prev ? 'Före ändringen' : baseline === p ? 'Sparad placering' : 'Dagens motor'} box={box.join(' ')} mode={mode} focus={focus} />
-        <Panel p={p} title={'Auto · ' + (names[p.method] ?? p.method) + (p.edits.length ? ' · justerad' : '')} box={box.join(' ')} mode={mode} selected={stone.id} pick={select} focus={focus} />
+        <Panel p={baseline} title={earlier ? 'Etapp ' + reference + (reference === 'K' || reference === 'L' || reference === 'M' || reference === 'N' ? ' · ' + designNames[currentDesign] : '') : d ? 'Etapp O · ' + names[d.method] : baseline === prev ? 'Före ändringen' : baseline === p ? 'Sparad placering' : 'Klassisk Solid'} box={box.join(' ')} mode={mode} focus={focus} />
+        <Panel p={p} title={(result ? 'Auto O · ' : 'Sparad · ') + (p.recipe.design ? designNames[p.recipe.design] + ' · ' : '') + (names[p.method] ?? p.method) + (p.edits.length ? ' · justerad' : '')} box={box.join(' ')} mode={mode} selected={stone.id} pick={select} focus={focus} spaces={result?.spaces} />
       </div>
       <div className="ae-row ae-tools">
-        <select aria-label="Visa" value={mode} onChange={e => setMode(e.target.value)}><option value="size">Färg per storlek</option><option value="mono">En färg</option><option value="colour">Färg per lager</option><option value="holes">Hål</option></select>
+        <select aria-label="Visa" value={mode} onChange={e => setMode(e.target.value)}><option value="size">Färg per storlek</option>{result && <option value="scene">Komposition</option>}<option value="mono">En färg</option><option value="colour">Färg per lager</option><option value="holes">Hål</option></select>
         <select aria-label="Vänster jämförelse" value={reference} onChange={e => setReference(e.target.value)}>
-          <option value="legacy">{result ? 'Dagens motor' : 'Sparad placering'}</option>
+          <option value="legacy">{result ? 'Klassisk Solid' : 'Sparad placering'}</option>
+          {prior.N && <option value="N">Etapp N · {designNames[currentDesign]}</option>}
+          {prior.M && <option value="M">Etapp M · {designNames[currentDesign]}</option>}
+          {prior.L && <option value="L">Etapp L · {designNames[currentDesign]}</option>}
+          {prior.K && <option value="K">Etapp K · {designNames[currentDesign]}</option>}
+          {prior.J && <option value="J">Etapp J</option>}
+          {prior.I && <option value="I">Etapp I</option>}
+          {prior.H && <option value="H">Etapp H</option>}
+          {prior.G && <option value="G">Etapp G</option>}
+          {prior.F && <option value="F">Etapp F</option>}
           {prev && <option value="previous">Före ändringen</option>}
-          {result && Object.keys(result.choices).map(k => <option key={k} value={'d-' + k}>D · {names[k]}</option>)}
+          {result && Object.keys(result.choices).map(k => <option key={k} value={'d-' + k}>O · {names[k]}</option>)}
         </select>
+        {result && <button disabled={!canEdit} onClick={() => void comparePrior('N')}>Jämför med N</button>}
+        {result && <button disabled={!canEdit} onClick={() => void comparePrior('M')}>Jämför med M</button>}
+        {result && <button disabled={!canEdit} onClick={() => void comparePrior('L')}>Jämför med L</button>}
+        {result && <button disabled={!canEdit} onClick={() => void comparePrior('K')}>Jämför med K</button>}
+        {result && <button disabled={!canEdit} onClick={() => void comparePrior('J')}>Jämför med J</button>}
+        {result && <button disabled={!canEdit} onClick={() => void comparePrior('I')}>Jämför med I</button>}
+        {result && <button disabled={!canEdit} onClick={() => void comparePrior('H')}>Jämför med H</button>}
+        {result && <button disabled={!canEdit} onClick={() => void comparePrior('G')}>Jämför med G</button>}
+        {result && <button disabled={!canEdit} onClick={() => void comparePrior('F')}>Jämför med F</button>}
+        {marks.length > 0 && <label>Karaktärsdrag <select aria-label="Karaktärsdrag" value={feature ? zoom : 'all'} onChange={e => setZoom(e.target.value)}>
+          <option value="all">Visa i båda bilderna</option>
+          {marks.map((m, i) => <option key={i} value={'mark-' + i}>{featureNames[m.kind]} · {mm(m.x)}, {mm(m.y)} mm</option>)}
+        </select></label>}
         <button disabled={!p.focus} aria-pressed={zoom === 'problem'} onClick={() => setZoom('problem')}>Största luckan</button>
         <button aria-pressed={zoom === 'stone'} onClick={() => setZoom('stone')}>Vald sten</button>
         <button onClick={() => setZoom('all')}>Helbild</button>
@@ -229,10 +303,15 @@ export default function AutoStudio({ examples, start, close }: Props) {
       </div>
       {result && <div className="ae-row ae-options"><b>Förslag</b>
         {options.map(o => <button key={o.method} disabled={!canEdit || (locked && !onlyPart)} aria-pressed={p.method === o.method && !p.edits.length}
-          onClick={() => act(() => onlyPart ? localChoice(p, o, stone.id) : o)}>{names[o.method]} · {o.stones.length}</button>)}
+          onClick={() => act(() => onlyPart ? localChoice(p, o, stone.id) : o)}>{o.method === 'auto' && result.ranking?.[0] ? 'Valt · ' + names[result.ranking[0].key] : names[o.method]} · {o.stones.length}</button>)}
         <label className="ae-check"><input type="checkbox" checked={onlyPart} onChange={e => setOnlyPart(e.target.checked)} /> Bara vald del</label>
       </div>}
-      {result && !!result.warnings.length && <details><summary>Kontrollera små detaljer innan du skär</summary>{result.warnings.map((w, i) => <p key={i}>{w.replace('Check fine details after raster sampling before cutting.', 'Granska bilden efter omsampling.').replace('Check isolated pixels (first locations in mm from image origin)', 'Enstaka pixlar före filtrering (mm från övre vänstra hörnet)').replace('Sub-stone detail at', 'Liten detalj vid').replace('needs review.', 'behöver granskas.')}</p>)}</details>}
+      {policy === 'auto' && !!result?.ranking?.length && <details>
+        <summary>Så valde Auto bland {result.ranking.length} godkända förslag</summary>
+        <p>Första raden är motorns val före dina ändringar. Lägre kostnad är bättre. Motorn väger in form, rytm, balans och stil. En lång rad har minst sex sammanhängande stenar.</p>
+        {result.ranking.map(r => <p key={r.key}><b>{names[r.key]}</b> · obalans {(100*r.balance).toFixed(2)} % · avvikelse från radprofil {(100*r.reference).toFixed(2)}{r.run !== undefined && ' · '+(100*r.run).toFixed(1)+' % i långa rader'}{r.lanes?.length ? ' · '+r.lanes.length+' omplanerade rader' : ''} · helhetskostnad {r.cost.toFixed(4)}{r.removed ? ' · '+r.removed+' stenar utelämnade' : ''}</p>)}
+      </details>}
+      {result && !!result.warnings.length && <details><summary>Granska detaljer och färggränser innan du skär ({result.warnings.length})</summary>{result.warnings.map((w, i) => <p key={i}>{w.replace('Check fine details after raster sampling before cutting.', 'Granska bilden efter omsampling.').replace('Check isolated pixels (first locations in mm from image origin)', 'Enstaka pixlar före filtrering (mm från övre vänstra hörnet)').replace('Sub-stone detail at', 'Utelämnad detalj vid').replace('needs review.', 'behöver granskas.')}</p>)}</details>}
       <div className="ae-bottom">
         <section><h2>Justera en del</h2>
           <p>Klicka på en sten i Auto eller välj med piltangenterna. Gult markerar ditt val och rosa visar låsta positioner.</p>
@@ -260,6 +339,6 @@ export default function AutoStudio({ examples, start, close }: Props) {
         </section>
       </div>
     </>}
-    <footer>Auto är en lokal pilot. SVG, PNG, JPG och WebP bearbetas på din enhet. Sparade projekt innehåller även originalbilden. Skärmens skala är inte kalibrerad.</footer>
+    <footer>SVG, PNG, JPG och WebP bearbetas på din enhet. Sparade projekt innehåller även originalbilden. Skärmens skala är inte kalibrerad.</footer>
   </div>;
 }

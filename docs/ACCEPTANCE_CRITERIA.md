@@ -895,3 +895,85 @@ These must hold across all phases:
 - [x] Run all 30 SVG and size pair jobs and compare the D report without updating the baseline.
 - [ ] Measure full worker latency and browser memory with 5,000 and 25,000 stones on the target machine. Verify more than three local row positions and arbitrary opening shapes before extending scope.
 - [ ] Physical profile sign-off and calibration are required for production.
+
+## Stage F evaluation (ADR 0094)
+
+- [x] Freeze 60 inputs before scoring. Report empty responses, errors, regressions and successes for both engines. Verify repeatability and check 12 negative cases.
+- [x] Prepare balanced anonymous A/B orders for three reviewers, paired timing records, reviewer file exchange, three physical cards and preselected jobs.
+- [x] Rehearse disabling and restoring the opt-in editor action and reopen the saved F206 stone list without regeneration.
+- [ ] Meet the first-proposal gate of 51/60 and 7/10 in each group. Auto reached 43 digital passes. Three independent reviews remain outstanding.
+- [ ] Measure active time and edits on real paired work. Require at least 50% lower median active time, median zero edits and at least as many completions. Record waiting separately.
+- [ ] Qualify browser p95 on a named 16 GB device, 30 trials per case. At 5k stones target 2 s preview, 10 s result and 0.5 s local update. Target 45 s at 25k.
+- [ ] Qualify three physical cards and two preselected jobs per group. Only 7/12 have Auto trial files. Keep the profile in trial status.
+
+## Guided Auto development checks (ADR 0095)
+
+- [x] Reproduce the 60 historical Solid and F results without overwriting the F review.
+- [x] Preserve glyph counters and stroke topology. Check junction splitting, row irregularity, free fill, geometry locks and all 12 negative cases.
+- [x] Verify G exports for all 60 development jobs, retain both regressions against Solid and report missing historical results separately.
+- [x] Exercise the read-only F comparison and an unavailable F proposal in the editor. Verify three-way zoom and 12 separate local reference comparisons.
+- [ ] Qualify on unseen inputs with independent scoring, paired operator timings, the browser performance gate and physical cards. Keep G opt-in.
+
+## Auto H development checks (ADR 0096)
+
+- [x] Test one and two curved rows, sub-pitch simplification, spacing, protected openings, locked positions, accents, interior support and isolated stones.
+- [x] Exercise the read-only G view and return to Solid while keeping H editable. Check the three-way report, linked zoom, overlay and separate reference study.
+- [x] Verify the 60 Auto H trial exports, all 12 rejection controls and the 12 preselected trial jobs. Preserve the earlier blind review.
+- [ ] Qualify on unseen designs with independent visual scoring, operator time, browser benchmarks and physical trials before default rollout.
+
+## Auto I development checks (ADR 0097)
+
+- [x] Freeze 20 SVGs with a 10/10 split before tuning. Check every source and retain all failures.
+- [x] Verify deterministic balancing, lock protection, bounded displacement, unchanged identities and sizes, exact proofs and all twelve rejection controls.
+- [x] Check the editor H comparison and return to Solid. Verify linked zoom, H overlay, in-place switching and separate result tables.
+- [ ] Resolve the two multi-colour failures I503 and I504. Keep the affected trial job blocked.
+- [ ] Run new independent visual reviews, physical trials and browser performance qualification before any default change.
+
+## Auto J development checks (ADR 0098)
+
+- [x] Verify shared intersections, reflected pairs and mask repeats, lock preservation, colour retention, spacing and all twelve rejection controls.
+- [x] Recover both I503 and I504 without removing a colour. Verify all 28 synthetic trial exports and eight local reconstructed studies. Keep nine preselected trial jobs.
+- [x] Exercise Solid and read-only I in the editor, including an unavailable I result. Verify linked review positions, overlay, mobile width and result tables.
+- [ ] Assess omitted accents visually. Qualify repeated sectors, physical registration, cutting and browser performance before rollout.
+
+## Auto K development checks (ADR 0099)
+
+- [x] Verify step smoothing and bounded movement, counter and corner protection, ordered fill alternatives, locks, required size mixes and retained accents.
+- [x] Check style persistence, read-only J, Solid and all three style switches in the editor. Verify linked zoom, in-place switching, overlay, three-style comparison and mobile width in the report.
+- [x] Verify 34 synthetic inputs and eight separate reconstructions, 12 blocked controls per style and 11 preselected physical trial packages per style.
+- [ ] Assess long curves, dense-to-open transitions, silhouette fidelity and visual preference on independent examples. Complete physical trials and browser performance checks before rollout.
+
+## Auto L development checks (ADR 0100)
+
+- [x] Verify deterministic mask-only detection, paired openings, tip recovery, locks, accent retention, required mixes and the 36 style-specific rejection checks.
+- [x] Preserve the archived K and Solid inputs and results. Keep 32 annotated test points outside the worker. Compare 40 synthetic inputs and eight separate local reconstructions. Report the Solid export stop.
+- [x] Switch between Solid and K in the editor. Verify linked landmark focus and matching K across all three styles, mobile report width, overlay and test point readouts.
+- [ ] Review the remaining rhythm losses, unfamiliar motifs and physical samples before considering any production change.
+
+## Auto M development checks (ADR 0101)
+
+- [x] Verify combined paint analysis, open slots and enclosed voids without vector paths. Exercise shared fill alignment, colour retention, visibility of L tips, locks, size constraints and 36 negative controls.
+- [x] Check L style parity across switches, return to Solid, linked focus, proof round trip and the role overlay. Verify mobile width and the linked test-point view in the comparison.
+- [x] Compare 46 synthetic inputs and eight private studies. Verify archived L and Solid geometry, retain the L106 Solid stop and include 15 M trial jobs.
+- [ ] Review role choices on new inputs, long narrow channels, physical samples and worker performance before rollout.
+
+## Auto N development checks (ADR 0102)
+
+- [x] Verify spacing statistics, asymmetric mass, connected support rows, continuing rows, distinct proposals, lock preservation, colour and size constraints. Run 36 negative controls.
+- [x] Keep M and Solid geometry and export status unchanged on the 46 frozen inputs and eight private studies. Verify all 54 selected N exports, including the 15 trial jobs. Preserve the L106 Solid stop.
+- [x] Inspect alternative selection, all three styles, comparison with M and Solid, shared zoom, role and omission overlays, navigation and 390 px width. Check the L103 counts against the editor at 96 mm.
+- [ ] Review K104 shape loss and judge alternative drawings on unseen inputs. Measure timing without concurrent test processes and verify physical cuts before rollout.
+
+## Auto O development checks (ADR 0103)
+
+- [x] Check independent parallel counts, fork continuity, whole-layout measures, an opening without source paths, locks, explicit sizes, deterministic geometry, spacing, proof round trips and 36 negative controls.
+- [x] Verify the original N and Solid geometry and export status against archives. Include six additional curve jobs and eight separate local studies. Check 60 O exports and preserve the L106 Solid stop.
+- [x] Verify N comparison in all styles, return to Solid, linked focus, alternative inspection, measured points, overlays, navigation and 390 px width. Match spiral counts to the editor at 170 mm.
+- [ ] Review the knot rhythm loss and the unchanged library studies on fresh inputs. Measure timing separately and test actual cutting and transfer before changing the default.
+
+## Default Artwork placement (ADR 0104)
+
+- [x] Verify Auto O geometry at the editor boundary on 60 archived inputs and check the regular spiral SVG against all 693 original centres.
+- [x] Check SVG and raster import, colour overrides, missing legacy settings, explicit Classic, serialization, invalid settings and rejected placements.
+- [x] Verify new Artwork export in Chromium and switching to Classic, including two-size export and pattern changes.
+- [ ] Evaluate unseen designs by eye and confirm the material with a physical test cut and transfer.

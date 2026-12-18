@@ -1,3 +1,4 @@
+import { autoEnabled } from '../auto/availability';
 import { TemplateFillMode, TemplateCoverageMode, type GeneratorId, suggestSvgUploadMode, getPreferredTextCoverageMode, getSupportedTextCoverageModes, getPreferredRhinestoneFontStoneSize, getSupportedRhinestoneFontStoneSizes, getRhinestoneFontDefinition, isKnownRhinestoneFontId } from '@/src/lib/rhinestone-engine/index';
 import { EditorState, OutlineTextStyle, RhinestoneFontPresentationMode, RhinestoneFontToolState, SvgToolState, TextToolState } from './types';
 import { DEFAULT_RHINESTONE_FONT_TOOL_STATE, getDefaultSvgUploadTargetDimensions } from './defaults';
@@ -64,6 +65,18 @@ export function normalizeTextToolUpdate(current: TextToolState, updates: Partial
 
 export function normalizeSvgToolUpdate(current: SvgToolState, updates: Partial<SvgToolState>): SvgToolState {
   const next: SvgToolState = { ...current, ...updates };
+
+  // Restoration supplies renderMode. Missing placement on a saved file means Classic.
+  if (updates.uploadedSvgText || updates.uploadedImageDataUrl) {
+    const fresh = updates.renderMode === undefined && updates.coverageMode === undefined;
+    next.artworkPlacement = updates.artworkPlacement ??
+      (fresh && autoEnabled(process.env.NEXT_PUBLIC_RHINESTONE_AUTO) ? 'balanced' : 'classic');
+    next.autoPair = updates.autoPair ?? 'SS6+SS10';
+    if (fresh) {
+      next.layerRoles = updates.layerRoles ?? {};
+      next.layerStoneColours = updates.layerStoneColours ?? {};
+    }
+  }
 
   const applyVectorLayoutPreset = () => {
     next.coverageMode = 'outline-fill';

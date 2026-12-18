@@ -1,5 +1,4 @@
-import type { Recipe } from '@/src/lib/rhinestone-engine/project/autoProject';
-import type { Result } from './compute';
+import type { Request, Result } from './compute';
 
 // Session-scoped LRU. A terminated worker can still have a queued message.
 export function studioClient(start: () => Worker) {
@@ -10,7 +9,7 @@ export function studioClient(start: () => Worker) {
     old?.worker.terminate();
     old?.reject(new DOMException('Avbruten', 'AbortError'));
   }
-  async function run(recipe: Recipe): Promise<Result> {
+  async function run(recipe: Request): Promise<Result> {
     cancel();
     const key = JSON.stringify(recipe);
     const hit = cache.get(key);

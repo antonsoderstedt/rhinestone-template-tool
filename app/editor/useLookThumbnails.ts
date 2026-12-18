@@ -10,7 +10,7 @@ import type { TextThumbnail } from './textStyleThumbnails';
  * typing a size does not wait for three extra layouts. `undefined` until they are ready, and for a picture file.
  */
 export function useLookThumbnails(svgTool: SvgToolState): Partial<Record<ArtworkSetupId, TextThumbnail>> | undefined {
-  const enabled = svgTool.assetKind !== 'image' && Boolean(svgTool.uploadedSvgText);
+  const enabled = (!svgTool.artworkPlacement || svgTool.artworkPlacement === 'classic') && svgTool.assetKind !== 'image' && Boolean(svgTool.uploadedSvgText);
   const key = JSON.stringify([
     svgTool.uploadedSvgText?.length,
     svgTool.uploadedSvgText?.slice(0, 120),
