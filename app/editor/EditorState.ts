@@ -37,14 +37,38 @@ function changedOutline(part: DesignPart, change: { scale?: number; degrees?: nu
 function withPartsHistory(state: EditorState, parts: DesignPart[], key: string | null): EditorState {
   const { past, lastKey } = state.partsHistory;
   const merge = key !== null && key === lastKey;
+  const workingPast = state.partsHistory.workingPast;
   return {
     ...state,
     parts,
     partsHistory: {
       past: merge ? past : [...past, state.parts].slice(-PARTS_HISTORY_LIMIT),
+      // Where the piece being made stood at each step, so Undo puts it back too.
+      workingPast: merge ? workingPast : [...workingPast, state.workingOffset].slice(-PARTS_HISTORY_LIMIT),
       future: [],
+      workingFuture: [],
       lastKey: key,
     },
+  };
+}
+
+/** The piece being made moved to an offset, wherever its stones are (generated or already editable). */
+function withWorkingAt(state: EditorState, x: number, y: number): EditorState {
+  const dx = x - state.workingOffset.x;
+  const dy = y - state.workingOffset.y;
+  if (dx === 0 && dy === 0) return state;
+  const editable = state.editableTemplate;
+  return {
+    ...state,
+    workingOffset: { x, y },
+    template: state.template ? translateTemplate(state.template, dx, dy) : null,
+    editableTemplate: editable.isEditable
+      ? {
+          ...editable,
+          stones: translateStones(editable.stones, dx, dy),
+          originalTemplate: editable.originalTemplate ? translateTemplate(editable.originalTemplate, dx, dy) : null,
+        }
+      : editable,
   };
 }
 
@@ -453,7 +477,7 @@ function reduceEditor(state: EditorState, action: EditorAction): EditorState {
       const dx = isVerticalAlign(action.align) ? 0 : alignDelta(own, others, action.align);
       const dy = isVerticalAlign(action.align) ? alignDeltaY(own, others, action.align) : 0;
       if (dx === 0 && dy === 0) return state;
-      return editorReducer(state, { type: 'SET_WORKING_OFFSET', x: Math.round((state.workingOffset.x + dx) * 1e4) / 1e4, y: Math.round((state.workingOffset.y + dy) * 1e4) / 1e4 });
+      return editorReducer(state, { type: 'MOVE_WORKING', x: Math.round((state.workingOffset.x + dx) * 1e4) / 1e4, y: Math.round((state.workingOffset.y + dy) * 1e4) / 1e4 });
     }
 
     case 'TURN_PART_BY':
@@ -497,46 +521,51 @@ function reduceEditor(state: EditorState, action: EditorAction): EditorState {
     case 'UNDO_PARTS': {
       const past = state.partsHistory.past;
       if (past.length === 0) return state;
+      const back = state.partsHistory.workingPast[past.length - 1] ?? state.workingOffset;
+      const moved = withWorkingAt(state, back.x, back.y);
       return {
-        ...state,
+        ...moved,
         parts: past[past.length - 1]!,
-        partsHistory: { past: past.slice(0, -1), future: [state.parts, ...state.partsHistory.future], lastKey: null },
+        partsHistory: {
+          past: past.slice(0, -1),
+          workingPast: state.partsHistory.workingPast.slice(0, past.length - 1),
+          future: [state.parts, ...state.partsHistory.future],
+          workingFuture: [state.workingOffset, ...state.partsHistory.workingFuture],
+          lastKey: null,
+        },
       };
     }
 
     case 'REDO_PARTS': {
       const future = state.partsHistory.future;
       if (future.length === 0) return state;
+      const forward = state.partsHistory.workingFuture[0] ?? state.workingOffset;
+      const moved = withWorkingAt(state, forward.x, forward.y);
       return {
-        ...state,
+        ...moved,
         parts: future[0]!,
-        partsHistory: { past: [...state.partsHistory.past, state.parts], future: future.slice(1), lastKey: null },
+        partsHistory: {
+          past: [...state.partsHistory.past, state.parts],
+          workingPast: [...state.partsHistory.workingPast, state.workingOffset],
+          future: future.slice(1),
+          workingFuture: state.partsHistory.workingFuture.slice(1),
+          lastKey: null,
+        },
       };
     }
 
     case 'SET_PARTS':
-      return { ...state, parts: action.parts, workingOffset: action.workingOffset, partsHistory: { past: [], future: [], lastKey: null } };
+      return { ...state, parts: action.parts, workingOffset: action.workingOffset, partsHistory: { past: [], workingPast: [], future: [], workingFuture: [], lastKey: null } };
 
-    case 'SET_WORKING_OFFSET': {
-      // Move the piece being worked on by the difference, wherever its stones are (generated or already editable).
-      const dx = action.x - state.workingOffset.x;
-      const dy = action.y - state.workingOffset.y;
-      if (dx === 0 && dy === 0) return state;
-      const editable = state.editableTemplate;
-      return {
-        ...state,
-        workingOffset: { x: action.x, y: action.y },
-        template: state.template ? translateTemplate(state.template, dx, dy) : null,
-        editableTemplate: editable.isEditable
-          ? {
-              ...editable,
-              stones: translateStones(editable.stones, dx, dy),
-              originalTemplate: editable.originalTemplate ? translateTemplate(editable.originalTemplate, dx, dy) : null,
-            }
-          : editable,
-      };
+    case 'SET_WORKING_OFFSET':
+      return withWorkingAt(state, action.x, action.y);
+
+    case 'MOVE_WORKING': {
+      // Moving the piece being made is an Undo step of its own (the same key twice in a row, such as one drag, is one step).
+      if (action.x === state.workingOffset.x && action.y === state.workingOffset.y) return state;
+      return withWorkingAt(withPartsHistory(state, state.parts, action.key ?? null), action.x, action.y);
     }
-    
+
     case 'UPDATE_CANVAS':
       return { ...state, canvas: { ...state.canvas, ...action.updates } };
     

@@ -94,3 +94,6 @@ Combine functions (Weld, Unite, Subtract, Intersect, Exclude); a layout that loo
   enclosed object is simply picked, several are marked (dashed box round each, state `markedLayers`, shared with Shift-click in Layers so Group and
   Combine work on them). Dragging one marked object moves them all, arrow keys nudge them, Delete removes them, Escape lets go; each is one Undo step
   (actions MOVE_PARTS, REMOVE_PARTS, SET_MARKED_LAYERS). Stones of the piece being made are still picked by the same box as before.
+- 2026-12-18, phase 3 (Undo for the piece being made): moving the piece being made (drag, arrow keys, the Move right/down fields, Align) is now an
+  Undo step (action MOVE_WORKING; the parts history keeps the piece's offset beside each snapshot). Undoing "Add to canvas" also puts the next
+  piece back where it stood. Handles for the piece being made are still to do.
