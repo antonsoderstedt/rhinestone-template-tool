@@ -1,3 +1,4 @@
+import { rankDrawings, type Rating } from './portfolio';
 import type { RhinestoneTemplate, Stone, StoneSizeId } from '../types/index';
 import type { ArtworkLayers } from './layers';
 import { buildRegionField, sampleField } from './regionField';
@@ -26,6 +27,7 @@ export interface SizeJob {
   design?: Design;
   character?: boolean;
   scene?: boolean;
+  portfolio?: boolean;
   small: StoneSizeId;
   large: StoneSizeId;
   profile?: string;
@@ -85,7 +87,7 @@ function join(state: State, region: Region, choice: SizeChoice, pair: Pair, guid
   };
 }
 
-function assemble(state: State, regions: Region[], pair: Pair, profile?: string) {
+function assemble(state: Pick<State, "choices" | "dots" | "key">, regions: Region[], pair: Pair, profile?: string) {
   let focus = { x: 0, y: 0 }, bad = -1;
   const stones: Stone[] = [];
   const selections = state.choices.map((choice, i) => {
@@ -355,10 +357,13 @@ function propose(job: SizeJob, extra: number) {
     return { ...state, choices: arranged, dots: arranged.flatMap(c => c.dots) };
   }
   const finished = new Map<string, ReturnType<typeof assemble>>();
+  const drafts = new Map<string, Composed[]>();
   function build(s?: State) {
     if (!s) return;
     if (scene && finished.has(s.key)) return finished.get(s.key);
-    const result = assemble(job.compose ? compose(s) : s, regions, pair, job.profile);
+    const final = job.compose ? compose(s) : s;
+    if (job.portfolio) drafts.set(s.key, final.choices);
+    const result = assemble(final, regions, pair, job.profile);
     if (scene) finished.set(s.key, result);
     return result;
   }
@@ -400,7 +405,8 @@ function propose(job: SizeJob, extra: number) {
     const first = styledWinner(pool);
     return build(first && scene && !locks.length ? scene.prefer(first, pool) : first);
   }
-  const auto = select(ranked), required = select(ranked.filter(s => s.mask === 3));
+  let auto = select(ranked);
+  const required = select(ranked.filter(s => s.mask === 3));
   const parts = regions.map(({ part, colour, options }) => ({
     id: part.id, colour, role: part.role, holes: part.holes,
     options: options.map(({ dots, ...record }) => ({ ...record, count: dots.length }))
@@ -413,8 +419,25 @@ function propose(job: SizeJob, extra: number) {
     core: build(most('core')),
     detail: build(most('detail'))
   };
+  const proposals: Record<string,ReturnType<typeof assemble>> = {};
+  const ranking: Rating[] = [];
+  if (job.portfolio && scene && job.compose && auto && !locks.length) {
+    const others = new Map<string,Composed[]>();
+    for (const [key, draft] of Object.entries({required,...alternatives})) {
+      if (draft && draft !== auto) others.set(key,drafts.get(draft.signature)!);
+    }
+    const result=rankDrawings(drafts.get(auto.signature)!,others,regions,targets,
+      regions.map((_,i)=>!!copies[i]||copies.some(c=>c?.j===i)),pair,job.design??'balanced');
+    for (const [key, choices] of result.proposals) {
+      proposals[key] = key === 'base' ? auto : assemble({
+        choices, dots: choices.flatMap(c=>c.dots), key: 'portfolio/'+key
+      }, regions, pair, job.profile);
+    }
+    ranking.push(...result.ranking);
+    auto = proposals[ranking[0]!.key]!;
+  }
   return {
-    auto, required, alternatives, parts, runs, landmarks, spaces: scene?.spaces ?? [], warnings, conflicts: [...new Set(conflicts)],
+    auto, required, alternatives, ranking, proposals, parts, runs, landmarks, spaces: scene?.spaces ?? [], warnings, conflicts: [...new Set(conflicts)],
     reason: !auto ? 'no-valid-candidate' : !required ? 'no-valid-mix' : undefined
   };
 }

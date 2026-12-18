@@ -18,10 +18,10 @@ async function decode(r: Recipe): Promise<SizeSource> {
     return { type: 'raster', widthMm, image: { widthPx: w, heightPx: h, rgba: input.getImageData(0, 0, w, h).data } };
   } finally { bitmap.close(); }
 }
-export type Result = { spaces: Awaited<ReturnType<typeof compareSizes>>['spaces']; landmarks: Awaited<ReturnType<typeof compareSizes>>['landmarks']; choices: Record<string, AutoProject>; warnings: string[]; reference: AutoProject; elapsed: number };
-export type Request = Recipe & { comparison?: 'F' | 'G' | 'H' | 'I' | 'J' | 'K' | 'L' };
+export type Result = { ranking?: Awaited<ReturnType<typeof compareSizes>>['ranking']; spaces: Awaited<ReturnType<typeof compareSizes>>['spaces']; landmarks: Awaited<ReturnType<typeof compareSizes>>['landmarks']; choices: Record<string, AutoProject>; warnings: string[]; reference: AutoProject; elapsed: number };
+export type Request = Recipe & { comparison?: 'F' | 'G' | 'H' | 'I' | 'J' | 'K' | 'L' | 'M' };
 export async function compute({ comparison, design, ...sourceRecipe }: Request): Promise<Result> {
-  const recipe: Recipe = comparison && comparison !== 'K' && comparison !== 'L' ? sourceRecipe : { ...sourceRecipe, design: design ?? 'balanced' };
+  const recipe: Recipe = comparison && comparison !== 'K' && comparison !== 'L' && comparison !== 'M' ? sourceRecipe : { ...sourceRecipe, design: design ?? 'balanced' };
   const guided = comparison !== 'F';
   const t = performance.now();
   checkRecipe(recipe);
@@ -29,13 +29,14 @@ export async function compute({ comparison, design, ...sourceRecipe }: Request):
   const source = await decode(recipe);
   const artwork = await sizeLayers(source, guided);
   const [small, large] = recipe.pair;
-  const structure = comparison === undefined || comparison === 'J' || comparison === 'K' || comparison === 'L';
+  const structure = comparison === undefined || comparison === 'J' || comparison === 'K' || comparison === 'L' || comparison === 'M';
   const result = await compareSizes({ guided, compose: guided && comparison !== 'G',
-    balanceRows: structure || comparison === 'I', structure, design: recipe.design, character: !comparison || comparison === 'L', scene: !comparison,
+    balanceRows: structure || comparison === 'I', structure, design: recipe.design, character: !comparison || comparison === 'L' || comparison === 'M',
+    scene: !comparison || comparison === 'M', portfolio: !comparison,
     artwork, small, large, profile: recipe.profile });
   const holes = result.parts.flatMap(p => p.holes.filter(h => h.radius > 0).map(h => ({ ...h, part: p.id })));
   const choices: Record<string, AutoProject> = {};
-  for (const [name, v] of Object.entries({ auto: result.auto, required: result.required, ...result.alternatives })) {
+  for (const [name, v] of Object.entries({ auto: result.auto, required: result.required, ...result.alternatives, ...result.proposals })) {
     if (v) choices[name] = autoProject(recipe, v.template.stones, name, v.focus, holes);
   }
   if (!result.auto) throw Error(result.warnings.find(w => w.startsWith('Ett helt färglager')) ?? 'Ingen giltig placering hittades. Prova större bredd eller mindre stenar.');
@@ -45,5 +46,5 @@ export async function compute({ comparison, design, ...sourceRecipe }: Request):
   });
   const resolved = await generateAndResolveTemplate({ sourceTool: 'svg', generateTemplate: () => before.template });
   const reference = autoProject({ ...sourceRecipe, mode: 'auto' }, resolved.template?.stones ?? [], 'legacy');
-  return { choices, reference, spaces: result.spaces, landmarks: result.landmarks, warnings: result.warnings, elapsed: performance.now() - t };
+  return { choices, reference, ranking: result.ranking, spaces: result.spaces, landmarks: result.landmarks, warnings: result.warnings, elapsed: performance.now() - t };
 }

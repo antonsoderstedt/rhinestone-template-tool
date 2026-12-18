@@ -956,3 +956,10 @@ These must hold across all phases:
 - [x] Check L style parity across switches, return to Solid, linked focus, proof round trip and the role overlay. Verify mobile width and the linked test-point view in the comparison.
 - [x] Compare 46 synthetic inputs and eight private studies. Verify archived L and Solid geometry, retain the L106 Solid stop and include 15 M trial jobs.
 - [ ] Review role choices on new inputs, long narrow channels, physical samples and worker performance before rollout.
+
+## Auto N development checks (ADR 0102)
+
+- [x] Verify spacing statistics, asymmetric mass, connected support rows, continuing rows, distinct proposals, lock preservation, colour and size constraints. Run 36 negative controls.
+- [x] Keep M and Solid geometry and export status unchanged on the 46 frozen inputs and eight private studies. Verify all 54 selected N exports, including the 15 trial jobs. Preserve the L106 Solid stop.
+- [x] Inspect alternative selection, all three styles, comparison with M and Solid, shared zoom, role and omission overlays, navigation and 390 px width. Check the L103 counts against the editor at 96 mm.
+- [ ] Review K104 shape loss and judge alternative drawings on unseen inputs. Measure timing without concurrent test processes and verify physical cuts before rollout.

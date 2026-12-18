@@ -1222,3 +1222,11 @@ physical aspect ratio and report the interpreted mask for review.
 - Compare complete assignments with the requested size policy intact. Refine lines in priority order, retain landmark neighbours, and coordinate feasible fill runs with a shared origin, direction and phase.
 - Preserve repeats and explicit locks. Recheck the whole proposal after concurrent region changes. Keep minimum spacing, source ownership, opening and export checks active.
 - Keep read-only L and K comparisons in the selected style. Expose composition roles and sampled empty regions for inspection. Keep diagnostic colours out of the physical layers.
+
+## Auto N proposal selection (ADR 0102)
+
+- Keep M available with the same style, material and stone pair. Use the new selector only for unlocked free choice in the Auto pilot. Keep the legacy Solid workflow unchanged.
+- Compare complete layouts with separate hypotheses for row cadence, secondary support, contrast and available size assignments. Deduplicate equivalent geometry and retain M on ties.
+- Compare visible mass with sampled paint independently of absolute scale. Compare local spacing and continuity with fixed library medians for the original density class. Keep raw reference designs outside the repository.
+- Reject unsupported omissions and cuts through a continuing row. Check local grades, landmark protections, repeats, cross-part separation and complete template validation. Recheck the selected geometry after proof rounding.
+- Expose the cost breakdown and alternatives for inspection. Keep the F blind test separate. Report the same 46 M jobs and eight local studies with distinct columns for visual proxies and export outcomes.

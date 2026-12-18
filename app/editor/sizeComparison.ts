@@ -117,7 +117,13 @@ export async function compareSizes(job: SizeJob) {
     local: await validate(local,true), small: await validate(small,false), large: await validate(large,false),
     core: await validate(core,true), detail: await validate(detail,true)
   };
-  const winner = await validate(plan.auto,false);
+  const proposals: Record<string,Pick> = {};
+  for (const {key} of plan.ranking) {
+    const valid = await validate(plan.proposals[key],false);
+    if (valid) proposals[key] = valid;
+  }
+  const ranking = plan.ranking.filter(r=>proposals[r.key]);
+  const winner = ranking.length ? proposals[ranking[0]!.key] : await validate(plan.auto,false);
   const auto = job.guided ? winner ?? required ?? candidates.small ?? candidates.large ?? candidates.core ?? candidates.detail ?? candidates.local : winner;
-  return { ...plan, auto, required, alternatives:candidates };
+  return { ...plan, auto, required, ranking, proposals, alternatives:candidates };
 }
