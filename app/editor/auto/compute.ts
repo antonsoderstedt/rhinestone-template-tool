@@ -45,7 +45,8 @@ export function planArtwork(artwork: Awaited<ReturnType<typeof sizeLayers>>, rec
   const [small, large] = recipe.pair;
   const guided = comparison !== 'F';
   const structure = !comparison || ['J', 'K', 'L', 'M', 'N'].includes(comparison);
-  return compareSizes({ regional: !comparison && recipe.autoRows === 'regions',
+  return compareSizes({ continuous: !comparison && recipe.autoRows === 'continuous',
+    regional: !comparison && recipe.autoRows === 'regions',
     shapeAware: !comparison && recipe.autoRows === 'shape',
     adaptive: !comparison && recipe.autoRows === 'adaptive', guided, compose: guided && comparison !== 'G',
     balanceRows: structure || comparison === 'I', structure, design: recipe.design, character: !comparison || comparison === 'L' || comparison === 'M' || comparison === 'N',
@@ -61,7 +62,7 @@ export async function compute({ comparison, design, settings, ...sourceRecipe }:
   if (!recipe.source || recipe.source.length > 24000000 || recipe.width > 1000) throw Error('Kontrollera filen och välj en bredd upp till 1 000 mm.');
   const source = await decode(recipe);
   const artwork = await sizeLayers(source.type === 'raster' && settings ? { ...source, ...rasterOptions(settings) } : source,
-    guided, !comparison && (recipe.autoRows === 'shape' || recipe.autoRows === 'regions'));
+    guided, !comparison && (recipe.autoRows === 'shape' || recipe.autoRows === 'regions' || recipe.autoRows === 'continuous'));
   for (const layer of artwork.layers) {
     const role = settings?.layerRoles?.[layer.colour];
     if (role) layer.role = role;

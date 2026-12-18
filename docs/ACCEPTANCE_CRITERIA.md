@@ -1020,3 +1020,11 @@ These must hold across all phases:
 - [x] Keep the default upload setting. Switch Q to R and back in Chromium. Check agreement between editor and comparison results, persistence of the row mode and exact Q fallback.
 - [x] Compare ten drawings across SVG SS10, SVG SS6, SVG SS6 + SS10 and transparent PNG SS10 with balanced placement at 100 mm. Compare four modes per case. Check all 160 exported circle sets against resolved centres, hole diameters and the 0.508 mm clearance requirement.
 - [ ] Review unseen uploads and judge the transitions without the analysis overlay. Test physical cutting and transfer before changing the default.
+
+## Phase S – continuous rows
+
+- [x] Measure chains through consecutive triples. Test uneven spacing, a sharp turn, a disconnected row, a gentle curve, reversal and mixed diameters.
+- [x] Check improved row participation on the SS10 butterfly, cat and crown. Keep locked rim positions, symmetry, stock counts and spacing. Test partial symmetry on the SS6 star and exact fallback on a rectangle.
+- [x] Verify project reload, editor and comparison equivalence, and switching Q to R to S and back in Chromium. Preserve the default upload mode.
+- [x] Compare four modes across the 40 phase R cases at 100 mm in balanced placement. Check exported circles and minimum clearance for 160 SVGs. Check unchanged per-size counts and non-decreasing mirror matches between R and S.
+- [ ] Review unseen work at actual size, especially acute turns and narrow transitions. Calibrate and test cut before changing the default.
