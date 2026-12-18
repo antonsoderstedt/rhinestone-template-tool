@@ -397,7 +397,8 @@ test('uploaded artwork switches from P to Q and back with one size', async ({ pa
   expect(errors).toEqual([]);
 });
 
-test('uploaded artwork switches from Q to R to S to T and back with one size', async ({ page }) => {
+test('uploaded artwork switches from Q to R to S to T to U and back with one size', async ({ page }) => {
+  test.setTimeout(120000);
   const errors = watchErrors(page);
   await page.goto('/rhinestone/');
   await page.getByRole('button', { name: 'Artwork', exact: true }).first().click();
@@ -423,6 +424,23 @@ test('uploaded artwork switches from Q to R to S to T and back with one size', a
   await expect(count).toHaveText(localCount);
   await rows.selectOption('flowing');
   await expect(page.getByTestId('flow-result')).toContainText(/^T /, { timeout: 30000 });
+  await rows.selectOption('density');
+  const spacing = page.getByLabel('Target gap between visible stones');
+  await expect(spacing).toHaveValue('2.4');
+  await expect(page.getByTestId('density-result')).toContainText('U adjusted', { timeout: 30000 });
+  const airy = await count.innerText();
+  await page.getByRole('button', { name: 'Preview at actual size' }).click();
+  const preview = page.getByTestId('physical-stones');
+  await expect(preview.locator('circle').first()).toHaveAttribute('r', '1.4');
+  const width = (await preview.boundingBox())!.width;
+  await page.getByLabel('Screen scale').press('ArrowRight');
+  expect((await preview.boundingBox())!.width).toBeGreaterThan(width);
+  await page.keyboard.press('Escape');
+  await expect(count).toHaveText(airy);
+  await spacing.selectOption('1.4');
+  await expect(count).not.toHaveText(airy, { timeout: 30000 });
+  await rows.selectOption('flowing');
+  await expect(page.getByTestId('flow-result')).toBeVisible({ timeout: 30000 });
   await expect(count).toHaveText(/^\d+ × SS10$/);
   await rows.selectOption('continuous');
   await expect(page.getByTestId('continuous-result')).toBeVisible({ timeout: 30000 });

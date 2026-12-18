@@ -5,12 +5,13 @@ import dynamic from 'next/dynamic';
 import { isHeartPattern } from '@/src/lib/rhinestone-engine/artwork/heartRows';
 import { artworkShapes, isGalleryHeart } from '../../lib/artworkShapes';
 import { autoInventory } from '../auto/inventory';
-import { autoPairs, autoSingles } from '@/src/lib/rhinestone-engine/project/projectFormat';
+import { defaultVisualGap, visualGaps, autoPairs, autoSingles } from '@/src/lib/rhinestone-engine/project/projectFormat';
 import { autoEnabled } from '../auto/availability';
 const enabled = autoEnabled(process.env.NEXT_PUBLIC_RHINESTONE_AUTO);
 const AutoStudio = dynamic(() => import('../auto/AutoStudio'), { ssr: false });
 const startAuto = () => new Worker(new URL('../auto/worker.ts', import.meta.url), { type: 'module' });
 import { getTemplatePhysicalSize, validateAssetUpload, DEFAULT_ASSET_UPLOAD_MAX_SIZE_BYTES } from '@/src/lib/rhinestone-engine/index';
+import PhysicalStonePreview from '../controls/PhysicalStonePreview';
 import StoneProfileControl from '../controls/StoneProfileControl';
 import DensityControl from '../controls/DensityControl';
 import PhysicalDimensionsControl from '../controls/PhysicalDimensionsControl';
@@ -39,6 +40,8 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
   const inventory = autoInventory(svgTool);
   const counts: Record<string, number> = {};
   if (auto && state.template) for (const stone of state.template.stones) counts[stone.stoneSize] = (counts[stone.stoneSize] ?? 0) + 1;
+  const densityApplied = svgTool.autoRows === 'density' && state.template?.stones.some(
+    s => String(s.metadata?.layout).startsWith('density-'));
   const flowLayout = svgTool.autoRows === 'flowing' && state.template?.stones.find(
     stone => String(stone.metadata?.layout).startsWith('flow-'))?.metadata?.layout;
   const continuousRows = svgTool.autoRows === 'continuous' && state.template?.stones.some(
@@ -296,6 +299,7 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
                 {!authored && <option value="regions">{t('R · Local rows')}</option>}
                 {!authored && <option value="continuous">{t('S · Continuous rows')}</option>}
                 {!authored && <option value="flowing">{t('T · Adaptive curves')}</option>}
+                {!authored && <option value="density">{t('U · Visual density')}</option>}
                 {heart && <>
                   <option value="heartV" disabled={!single}>{t('P · V rows and arcs')}</option>
                   <option value="heart3" disabled={!single}>{t('P · Three outlines')}</option>
@@ -303,6 +307,22 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
                 </>}
               </select>
             </label>}
+            {svgTool.autoRows === 'density' && <>
+              <label className="block text-xs text-ink-secondary">{t('Target gap between visible stones')}
+                <select aria-label={t('Target gap between visible stones')} className="mt-1 w-full rounded-lg border border-border bg-surface p-2 text-sm text-ink"
+                  value={svgTool.visualGap ?? defaultVisualGap}
+                  onChange={event => dispatch({ type: 'UPDATE_SVG_TOOL', updates: { visualGap: event.target.value as typeof svgTool.visualGap } })}>
+                  {visualGaps.map(gap => <option key={gap} value={gap}>{gap} mm</option>)}
+                </select>
+              </label>
+              <p className="text-xs text-ink-secondary">{t('Applies to fills. Hole size and minimum clearance stay fixed.')}</p>
+              {state.template && !artworkInfo?.pending && !artworkInfo?.error &&
+                <p className="text-xs text-ink-secondary" data-testid="density-result">
+                  {densityApplied ? t('U adjusted row spacing. Actual gaps may vary.') : t('U kept the placement from T.')}
+                </p>}
+            </>}
+            {state.template && !artworkInfo?.pending && !artworkInfo?.error &&
+              <PhysicalStonePreview stones={state.template.stones} />}
             {svgTool.autoRows === 'flowing' && state.template && !artworkInfo?.pending && !artworkInfo?.error &&
               <p className="text-xs text-ink-secondary" data-testid="flow-result">
                 {!flowLayout ? t('T kept the placement from S.') :
@@ -393,7 +413,7 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
           imageInvert: svgTool.imageInvert, imageDetail: svgTool.imageDetail, layerRoles: svgTool.layerRoles,
           layerStoneColours: svgTool.layerStoneColours, preserveAspectRatio: svgTool.preserveAspectRatio,
           targetHeightMm: svgTool.targetHeightMm,
-        }} autoRows={svgTool.autoRows} initialPair={inventory.pair.join('+')} initialPolicy={inventory.mode} initialDesign={svgTool.artworkPlacement === 'classic' ? undefined : svgTool.artworkPlacement} start={startAuto} close={() => setPilot(false)} examples={[{
+        }} visualGap={svgTool.visualGap} autoRows={svgTool.autoRows} initialPair={inventory.pair.join('+')} initialPolicy={inventory.mode} initialDesign={svgTool.artworkPlacement === 'classic' ? undefined : svgTool.artworkPlacement} start={startAuto} close={() => setPilot(false)} examples={[{
           source, name: svgTool.imageFileName || svgTool.svgFileName || 'Auto', width: svgTool.targetWidthMm || 150,
         }]} />
       </dialog>}

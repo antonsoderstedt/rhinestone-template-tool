@@ -188,6 +188,7 @@ export function buildGeneratorStateFromEditorState(state: EditorState): Generato
         generatorId: 'svg-upload',
         artworkPlacement: state.svgTool.artworkPlacement,
         autoPair: state.svgTool.autoPair,
+        visualGap: state.svgTool.visualGap,
         autoRows: state.svgTool.autoRows,
         autoPolicy: state.svgTool.autoPolicy,
         uploadedSvgText: state.svgTool.uploadedSvgText,

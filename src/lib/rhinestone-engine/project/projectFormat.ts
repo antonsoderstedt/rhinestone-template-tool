@@ -120,7 +120,9 @@ export interface PolylineLogoProjectState {
 }
 
 export const artworkPlacements = ['classic','balanced','elegant','coverage'] as const;
-export const autoRows = ['curves', 'area', 'adaptive', 'shape', 'regions', 'continuous', 'flowing', 'heartV', 'heart3', 'heart1'] as const;
+export const visualGaps = ['1.4', '1.8', '2.0', '2.2', '2.4', '2.6', '2.8', '3.0'] as const;
+export const defaultVisualGap = '2.4';
+export const autoRows = ['curves', 'area', 'adaptive', 'shape', 'regions', 'continuous', 'flowing', 'density', 'heartV', 'heart3', 'heart1'] as const;
 export const autoSingles = ['SS6','SS8','SS10','SS12','SS16','SS20'] as const;
 export const autoPolicies = ['auto','both',...autoSingles] as const;
 export const autoPairs = [
@@ -130,6 +132,7 @@ export const autoPairs = [
 ] as const;
 export interface SvgUploadProjectState {
   artworkPlacement?: typeof artworkPlacements[number];
+  visualGap?: typeof visualGaps[number];
   autoRows?: typeof autoRows[number];
   autoPolicy?: typeof autoPolicies[number];
   autoPair?: typeof autoPairs[number];
@@ -335,6 +338,7 @@ const TEXT_SOURCE_ENUMS: Record<string, readonly string[]> = {
 const SVG_SOURCE_ENUMS: Record<string, readonly string[]> = {
   stoneSize: STONE_SIZE_IDS,
   artworkPlacement: artworkPlacements,
+  visualGap: visualGaps,
   autoRows,
   autoPolicy: autoPolicies,
   autoPair: autoPairs,
@@ -755,6 +759,7 @@ function validateSvgUpload(s: UnknownRecord): SvgUploadProjectState {
   return {
     generatorId: 'svg-upload',
     artworkPlacement: s.artworkPlacement === undefined ? undefined : requireEnum<typeof artworkPlacements[number]>(s, 'artworkPlacement', ctx, new Set(artworkPlacements)),
+    visualGap: s.visualGap === undefined ? undefined : requireEnum<typeof visualGaps[number]>(s, 'visualGap', ctx, new Set(visualGaps)),
     autoRows: s.autoRows === undefined ? undefined : requireEnum<typeof autoRows[number]>(s, 'autoRows', ctx, new Set(autoRows)),
     autoPolicy: s.autoPolicy === undefined ? undefined : requireEnum<typeof autoPolicies[number]>(s, 'autoPolicy', ctx, new Set(autoPolicies)),
     autoPair: s.autoPair === undefined ? undefined : requireEnum<typeof autoPairs[number]>(s, 'autoPair', ctx, new Set(autoPairs)),

@@ -62,7 +62,7 @@ function decodeFile(file: File) {
     const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(Error('Kunde inte läsa bilden.')); reader.readAsDataURL(file);
   });
 }
-type Props = { settings?: UploadSettings; autoRows?: Recipe['autoRows']; initialPolicy?: Recipe['mode']; initialDesign?: Recipe['design']; initialPair?: string; examples: Example[]; start: () => Worker; close?: () => void };
+type Props = { visualGap?: Recipe['visualGap']; settings?: UploadSettings; autoRows?: Recipe['autoRows']; initialPolicy?: Recipe['mode']; initialDesign?: Recipe['design']; initialPair?: string; examples: Example[]; start: () => Worker; close?: () => void };
 const mm = (x: number) => x.toLocaleString('sv-SE', { maximumFractionDigits: 2 });
 const errorText = (e: unknown) => e instanceof Error ? e.message : 'Kontrollera underlaget.';
 function Panel({ p, title, box, pick, selected, mode, focus, spaces }: { spaces?: Result['spaces']; p: AutoProject; title: string; box: string; pick?: (s: Stone) => void; selected?: string; mode: string; focus?: Point }) {
@@ -88,7 +88,7 @@ function Panel({ p, title, box, pick, selected, mode, focus, spaces }: { spaces?
     <div className="ae-count">{mode === 'scene' ? (spaces ? <><span><i style={{ background: '#fff1c1' }} />Huvudlinje</span><span><i style={{ background: '#ff906b' }} />Sekundär linje</span><span><i style={{ background: '#60bcae' }} />Fyllning</span><span>Streckat · utvalda tomrum</span></> : 'Referens utan rollindelning') : [...groups.entries()].sort().map(([k, n]) => <span key={k}><i style={{ background: mode === 'colour' ? k.split(' ')[1] : mode === 'mono' ? 'white' : k.startsWith(p.recipe.pair[0]) ? '#94deca' : '#ffae84' }} />{n} {k}</span>)}</div>
   </section>;
 }
-export default function AutoStudio({ settings, autoRows, examples, start, close, initialDesign = 'balanced', initialPair = 'SS6+SS10', initialPolicy = 'auto' }: Props) {
+export default function AutoStudio({ settings, visualGap, autoRows, examples, start, close, initialDesign = 'balanced', initialPair = 'SS6+SS10', initialPolicy = 'auto' }: Props) {
   const [client] = useState(() => studioClient(start));
   const [session, setSession] = useState<Session>(), [past, setPast] = useState<Session[]>([]);
   const [busy, setBusy] = useState(false), [message, setMessage] = useState(''), [mode, setMode] = useState('size');
@@ -160,7 +160,7 @@ export default function AutoStudio({ settings, autoRows, examples, start, close,
       if (file) item = { name: file.name, width: newWidth, source: await decodeFile(file) };
       if (rev !== revision.current) return;
       const sameSource = item.source === examples[0]?.source;
-      const r = await client.run({ ...item, autoRows: sameSource ? autoRows : 'curves', settings: sameSource ? settings : undefined,
+      const r = await client.run({ ...item, visualGap: sameSource ? visualGap : undefined, autoRows: sameSource ? autoRows : 'curves', settings: sameSource ? settings : undefined,
         design, width: newWidth, pair: newPair.split('+') as [StoneSizeId, StoneSizeId], mode: newMode, profile: 'magic-flock-cricut-maker' });
       if (rev !== revision.current) return;
       const best = selectOptions(r, newMode)[0];

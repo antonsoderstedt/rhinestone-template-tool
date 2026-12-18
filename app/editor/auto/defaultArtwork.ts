@@ -18,10 +18,10 @@ export async function generateArtwork(tool: SvgToolState, image?: RasterImage): 
   if (!source) throw new Error('Missing artwork.');
   const name = (image ? tool.imageFileName : tool.svgFileName) || 'Artwork';
   const { pair, mode } = autoInventory(tool);
-  const recipe: Recipe = { name, source, autoRows: tool.autoRows, pair, width, design, mode, profile: 'magic-flock-cricut-maker' };
+  const recipe: Recipe = { name, source, visualGap: tool.visualGap, autoRows: tool.autoRows, pair, width, design, mode, profile: 'magic-flock-cricut-maker' };
   const artwork = await sizeLayers(image ? {
     type: 'raster', image, widthMm: width, ...rasterOptions(tool)
-  } : { type: 'svg', svg: source, widthMm: width }, true, recipe.autoRows === 'shape' || recipe.autoRows === 'regions' || recipe.autoRows === 'continuous' || recipe.autoRows === 'flowing');
+  } : { type: 'svg', svg: source, widthMm: width }, true, recipe.autoRows === 'shape' || recipe.autoRows === 'regions' || recipe.autoRows === 'continuous' || recipe.autoRows === 'flowing' || recipe.autoRows === 'density');
   for (const layer of artwork.layers) {
     const role = tool.layerRoles?.[layer.colour];
     if (role) layer.role = role;

@@ -894,6 +894,7 @@ export default function EditorShell() {
           type: 'UPDATE_SVG_TOOL',
           updates: {
             artworkPlacement: project.generatorState.artworkPlacement ?? 'classic',
+            visualGap: project.generatorState.visualGap,
             autoRows: project.generatorState.autoRows ?? 'area',
             autoPolicy: project.generatorState.autoPolicy ?? 'auto',
             autoPair: project.generatorState.autoPair ?? 'SS6+SS10',

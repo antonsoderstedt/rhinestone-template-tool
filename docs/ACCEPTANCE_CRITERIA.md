@@ -1036,3 +1036,11 @@ These must hold across all phases:
 - [x] Check editor and comparison agreement and project reload for the 101.6 mm filled gallery heart. Switch Q, R, S, T and back for uploaded artwork in Chromium without changing the default mode.
 - [x] Compare the same 40 balanced placements at 100 mm as phase S. Add six gallery heart cases including 3, 4, 5 and 6 inch widths. Check all 184 SVG circle sets against resolved coordinates, selected diameters and the 0.508 mm minimum gap for the test profile.
 - [ ] Review unseen uploads and the six rhythm regressions. Calibrate, cut and transfer before any change of default.
+
+## Phase U – visual density
+
+- [x] Measure visible air with mixed diameters. Change the target independently of the hole profile. Test descending stone counts for the same 101.6 mm gallery heart at 1.4, 2.4 and 3.0 mm.
+- [x] Confirm single-size and mixed stock, clearance, exact T fallback on a small fill, project persistence, invalid input rejection and agreement between comparison and editor.
+- [x] Switch T to U, adjust the screen ruler and the visual gap, then switch back in Chromium. Screen calibration leaves the stone count unchanged.
+- [x] Compare 40 balanced uploads at 100 mm and six gallery cases. Check 202 SVG circle sets against resolved coordinates, selected stock and the 0.508 mm minimum edge gap. Review visible diameters and print scale in the comparison.
+- [ ] Check the 50 mm line on a physical screen and paper, calibrate the material, cut and transfer. Review pointed designs, especially the crown and star, before considering a default change.
