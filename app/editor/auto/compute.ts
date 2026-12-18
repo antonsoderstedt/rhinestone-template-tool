@@ -20,6 +20,17 @@ async function decode(r: Recipe): Promise<SizeSource> {
 }
 export type Result = { ranking?: Awaited<ReturnType<typeof compareSizes>>['ranking']; spaces: Awaited<ReturnType<typeof compareSizes>>['spaces']; landmarks: Awaited<ReturnType<typeof compareSizes>>['landmarks']; choices: Record<string, AutoProject>; warnings: string[]; reference: AutoProject; elapsed: number };
 export type Request = Recipe & { comparison?: 'F' | 'G' | 'H' | 'I' | 'J' | 'K' | 'L' | 'M' | 'N' };
+// The normal editor and the comparison studio must use the same release settings.
+export function planArtwork(artwork: Awaited<ReturnType<typeof sizeLayers>>, recipe: Recipe, comparison?: Request['comparison']) {
+  const [small, large] = recipe.pair;
+  const guided = comparison !== 'F';
+  const structure = !comparison || ['J', 'K', 'L', 'M', 'N'].includes(comparison);
+  return compareSizes({ guided, compose: guided && comparison !== 'G',
+    balanceRows: structure || comparison === 'I', structure, design: recipe.design, character: !comparison || comparison === 'L' || comparison === 'M' || comparison === 'N',
+    scene: !comparison || comparison === 'M' || comparison === 'N', portfolio: !comparison || comparison === 'N', rowPlan: !comparison,
+    artwork, small, large, profile: recipe.profile });
+}
+
 export async function compute({ comparison, design, ...sourceRecipe }: Request): Promise<Result> {
   const recipe: Recipe = comparison && comparison !== 'K' && comparison !== 'L' && comparison !== 'M' && comparison !== 'N' ? sourceRecipe : { ...sourceRecipe, design: design ?? 'balanced' };
   const guided = comparison !== 'F';
@@ -29,11 +40,7 @@ export async function compute({ comparison, design, ...sourceRecipe }: Request):
   const source = await decode(recipe);
   const artwork = await sizeLayers(source, guided);
   const [small, large] = recipe.pair;
-  const structure = comparison === undefined || comparison === 'J' || comparison === 'K' || comparison === 'L' || comparison === 'M' || comparison === 'N';
-  const result = await compareSizes({ guided, compose: guided && comparison !== 'G',
-    balanceRows: structure || comparison === 'I', structure, design: recipe.design, character: !comparison || comparison === 'L' || comparison === 'M' || comparison === 'N',
-    scene: !comparison || comparison === 'M' || comparison === 'N', portfolio: !comparison || comparison === 'N', rowPlan: !comparison,
-    artwork, small, large, profile: recipe.profile });
+  const result = await planArtwork(artwork, recipe, comparison);
   const holes = result.parts.flatMap(p => p.holes.filter(h => h.radius > 0).map(h => ({ ...h, part: p.id })));
   const choices: Record<string, AutoProject> = {};
   for (const [name, v] of Object.entries({ auto: result.auto, required: result.required, ...result.alternatives, ...result.proposals })) {

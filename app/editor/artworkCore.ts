@@ -24,6 +24,8 @@ export interface ArtworkLayerInfo {
 }
 
 export interface ArtworkInfo {
+  pending?: boolean;
+  error?: string;
   layers: ArtworkLayerInfo[];
   /** The artwork as drawn, to show behind the stones (empty for a picture). */
   source: PlacedShape[];

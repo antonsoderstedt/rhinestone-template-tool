@@ -119,7 +119,11 @@ export interface PolylineLogoProjectState {
   paddingMm: number;
 }
 
+export const artworkPlacements = ['classic','balanced','elegant','coverage'] as const;
+export const autoPairs = ['SS6+SS10','SS6+SS16','SS10+SS16'] as const;
 export interface SvgUploadProjectState {
+  artworkPlacement?: typeof artworkPlacements[number];
+  autoPair?: typeof autoPairs[number];
   generatorId: 'svg-upload';
   /**
    * Raw uploaded SVG text — only ever passed through the safe parser, never rendered.
@@ -321,6 +325,8 @@ const TEXT_SOURCE_ENUMS: Record<string, readonly string[]> = {
 };
 const SVG_SOURCE_ENUMS: Record<string, readonly string[]> = {
   stoneSize: STONE_SIZE_IDS,
+  artworkPlacement: artworkPlacements,
+  autoPair: autoPairs,
   renderMode: ['vector-layout', 'artwork-dots'],
   dimensionUnit: ['mm', 'in'],
   coverageMode: ['outline', 'fill', 'outline-fill', 'contour'],
@@ -376,6 +382,8 @@ function validateSavedSource(part: Record<string, unknown>): Pick<SavedPart, 'so
     }
     const isImage = typeof settings.uploadedImageDataUrl === 'string';
     if ((!isImage && typeof settings.uploadedSvgText !== 'string') || typeof settings.stoneSize !== 'string') return {};
+    if (given.layerRoles !== undefined) settings.layerRoles = parseLayerRoles(given.layerRoles, 'saved artwork');
+    if (given.layerStoneColours !== undefined) settings.layerStoneColours = parseLayerStoneColours(given.layerStoneColours, 'saved artwork');
     settings.assetKind = isImage ? 'image' : 'svg';
     return { source: { tool: 'svg', settings, origin: { x: origin.x, y: origin.y } } };
   }
@@ -735,6 +743,8 @@ function validateSvgUpload(s: UnknownRecord): SvgUploadProjectState {
     : (() => { throw new Error('[Project] generatorState.imageColorCount must be one of 1, 2, 3, or 4'); })();
   return {
     generatorId: 'svg-upload',
+    artworkPlacement: s.artworkPlacement === undefined ? undefined : requireEnum<typeof artworkPlacements[number]>(s, 'artworkPlacement', ctx, new Set(artworkPlacements)),
+    autoPair: s.autoPair === undefined ? undefined : requireEnum<typeof autoPairs[number]>(s, 'autoPair', ctx, new Set(autoPairs)),
     uploadedSvgText: svgText as string | null,
     assetKind,
     uploadedImageDataUrl: typeof s.uploadedImageDataUrl === 'string' || s.uploadedImageDataUrl === undefined || s.uploadedImageDataUrl === null ? s.uploadedImageDataUrl ?? undefined : (() => { throw new Error('[Project] generatorState.uploadedImageDataUrl must be a string, null, or undefined'); })(),

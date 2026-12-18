@@ -260,6 +260,9 @@ export default function EditorShell() {
     if (autosaveDecision === 'deciding') return;
     const requestId = ++generationRequestRef.current;
 
+    const auto = sourceTool === 'svg' && generationSvgTool.artworkPlacement && generationSvgTool.artworkPlacement !== 'classic'
+      && (generationSvgTool.uploadedSvgText || generationSvgTool.uploadedImageDataUrl);
+    const emptyInfo = { source: [], layers: [], warnings: [], feasibility: null, stoneSize: generationSvgTool.stoneSize };
     const generateTemplate = async () => {
       try {
         let template: RhinestoneTemplate | null = null;
@@ -286,7 +289,7 @@ export default function EditorShell() {
         if (requestId !== generationRequestRef.current) return;
         template = generationResult.template;
         const sizes = generationResult.sizes;
-        if (sourceTool === 'svg' && sizes && !sizes.complete) {
+        if (!auto && sourceTool === 'svg' && sizes && !sizes.complete) {
           const message = 'Final layout: ' + sizes.final.main + ' ' + sizes.main + ', ' +
             sizes.final.edge + ' ' + sizes.edge + '.' +
             (sizes.reason === 'spacing' ? ' The last spacing pass removed a size.' : '');
@@ -323,7 +326,9 @@ export default function EditorShell() {
         }
       } catch (err) {
         if (requestId !== generationRequestRef.current) return;
-        console.error('Template generation error:', err);
+        if (auto) {
+          setArtworkInfo({ ...emptyInfo, error: err instanceof Error ? err.message : String(err) });
+        } else console.error('Template generation error:', err);
         setOutlineFontStatus(replaceOutlineFontStatus({
           status: 'error',
           message: err instanceof Error ? err.message : String(err),
@@ -335,6 +340,16 @@ export default function EditorShell() {
       }
     };
 
+    if (sourceTool === 'svg' && (generationSvgTool.uploadedSvgText || generationSvgTool.uploadedImageDataUrl)) {
+      // A previous drawing must never be exportable under the next placement settings.
+      dispatch({ type: 'SET_TEMPLATE', template: null });
+      setArtworkInfo(auto ? { ...emptyInfo, pending: true } : null);
+    }
+    if (auto) {
+      // Coalesce edits in the size boxes before starting a layout.
+      const timer = setTimeout(() => void generateTemplate(), 180);
+      return () => clearTimeout(timer);
+    }
     void generateTemplate();
     // The dependencies are the exact settings that change what is generated, listed field by field on purpose: `state` as a whole changes
     // on every edit, and each edit would then start a new generation (see useStableValue above).
@@ -878,6 +893,8 @@ export default function EditorShell() {
         dispatch({
           type: 'UPDATE_SVG_TOOL',
           updates: {
+            artworkPlacement: project.generatorState.artworkPlacement ?? 'classic',
+            autoPair: project.generatorState.autoPair ?? 'SS6+SS10',
             assetKind: project.generatorState.assetKind ?? (project.generatorState.uploadedImageDataUrl ? 'image' : 'svg'),
             uploadedSvgText: project.generatorState.uploadedSvgText,
             svgFileName: project.generatorState.assetKind === 'svg' ? 'loaded.svg' : null,

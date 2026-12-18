@@ -9,11 +9,34 @@ test('a name becomes stones and exports as a Cricut-safe SVG', async ({ page }) 
   expect(svg).not.toMatch(/<use\b|<image\b|<canvas\b|<svg[^>]*>[\s\S]*<svg\b/);
 });
 
-test('an uploaded artwork gets the setup that suits it, and the other setups are one click away', async ({ page }) => {
+test('Auto exports the actual artwork dots through the regular editor', async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto('/rhinestone/');
   await page.getByRole('button', { name: 'Artwork', exact: true }).first().click();
   await page.locator('#artwork-upload-input').setInputFiles('tests/fixtures/artwork/synthetic/heart.svg');
+  await expect(page.getByTestId('auto-counts')).toBeVisible({ timeout: 30_000 });
+  const count = await page.locator('main svg.touch-none circle').count();
+  expect(count).toBeGreaterThan(50);
+  await page.getByRole('button', { name: /^Export$/ }).first().click();
+  const dialog = page.getByRole('dialog');
+  await dialog.waitFor();
+  const checkbox = dialog.locator('input[type=checkbox]').first();
+  if (await checkbox.count()) await checkbox.check();
+  const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: /^Download (uncalibrated )?SVG$/ }).click()]);
+  const svg = await readDownload(download);
+  expect(svg.match(/<circle\b/g)).toHaveLength(count);
+  expect(svg).toContain('data-unit="mm"');
+  expect(errors).toEqual([]);
+});
+
+test('artwork starts in Auto and Classic keeps the recommended setup and both hole sizes', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto('/rhinestone/');
+  await page.getByRole('button', { name: 'Artwork', exact: true }).first().click();
+  await page.locator('#artwork-upload-input').setInputFiles('tests/fixtures/artwork/synthetic/heart.svg');
+  await expect(page.getByRole('button', { name: 'Auto', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => page.locator('main svg.touch-none circle').count(), { timeout: 30_000 }).toBeGreaterThan(50);
+  await page.getByRole('button', { name: 'Classic', exact: true }).click();
   await expect.poll(() => page.locator('svg circle').count(), { timeout: 30_000 }).toBeGreaterThan(50);
 
   const radii = async () => new Set(await page.locator('main svg.touch-none circle').evaluateAll((circles) => circles.map((c) => c.getAttribute('r'))));
@@ -124,6 +147,9 @@ test('artwork that is too small for its stone gets a fix at export time, and the
   await page.goto('/rhinestone/');
   await page.getByRole('button', { name: 'Artwork', exact: true }).first().click();
   await page.locator('#artwork-upload-input').setInputFiles('tests/fixtures/artwork/smooch-wordmark.svg');
+  await expect(page.getByRole('button', { name: 'Auto', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => page.locator('main svg.touch-none circle').count(), { timeout: 30_000 }).toBeGreaterThan(50);
+  await page.getByRole('button', { name: 'Classic', exact: true }).click();
   await expect.poll(() => page.locator('svg circle').count(), { timeout: 30_000 }).toBeGreaterThan(50);
 
   // the tool sized it so the detail fits; making it small again leaves thin parts without stones
@@ -256,6 +282,9 @@ test('a big area can be filled in a pattern, the pattern is kept in the design, 
   await page.goto('/rhinestone/');
   await page.getByRole('button', { name: 'Artwork', exact: true }).first().click();
   await page.locator('#artwork-upload-input').setInputFiles('tests/fixtures/artwork/synthetic/heart.svg');
+  await expect(page.getByRole('button', { name: 'Auto', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => page.locator('main svg.touch-none circle').count(), { timeout: 30_000 }).toBeGreaterThan(50);
+  await page.getByRole('button', { name: 'Classic', exact: true }).click();
   await expect.poll(() => page.locator('svg circle').count(), { timeout: 30_000 }).toBeGreaterThan(50);
   await page.getByRole('button', { name: /^Solid/ }).click();
   await expect(page.getByRole('button', { name: /^Solid/ })).toHaveAttribute('aria-pressed', 'true');

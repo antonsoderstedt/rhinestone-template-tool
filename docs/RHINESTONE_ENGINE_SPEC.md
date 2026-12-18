@@ -1237,3 +1237,7 @@ physical aspect ratio and report the interpreted mask for review.
 - Respect protected channels and holes when assigning both regular and more open margins. Keep original landmarks and size constraints under review. Fall back to fitting uninterrupted portions of the planned row or to N.
 - Compare complete layouts against three fixed library profiles using the proportion of long connected paths and successive edge layers. Keep the underlying template coordinates local.
 - Provide the original N baseline in the same style, return to Solid, expose alternate layouts and row counts, and verify all selected physical layers after rounding. Keep the optional rollout, manual locks and blind review separate.
+
+## Default placement for Artwork (ADR 0104)
+
+The current default for new files is Auto O with balanced design and free choice within SS6 and SS10. The alternate pairs are SS6 with SS16 and SS10 with SS16. The normal worker shares the full release configuration with the comparison view. SVG width determines uniform scale. Raster sources retain threshold, smoothing, colour count and inversion settings. Apply layer selection before planning and colour overrides after selection. Reject invalid output and never silently substitute Classic. The earlier opt-in sections describe the history of the rollout. Classic remains available, including for projects saved without an explicit placement.

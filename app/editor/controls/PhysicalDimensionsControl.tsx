@@ -11,6 +11,7 @@ interface PhysicalDimensionsControlProps {
   widthMm: number | '';
   heightMm: number | '';
   preserveAspectRatio: boolean;
+  fixedRatio?: boolean;
   onWidthChange: (value: number | '') => void;
   onHeightChange: (value: number | '') => void;
   onPreserveAspectRatioChange: (value: boolean) => void;
@@ -26,6 +27,7 @@ export default function PhysicalDimensionsControl({
   widthMm,
   heightMm,
   preserveAspectRatio,
+  fixedRatio = false,
   onWidthChange,
   onHeightChange,
   onPreserveAspectRatioChange,
@@ -42,7 +44,7 @@ export default function PhysicalDimensionsControl({
   const store = (value: number | ''): number | '' => (value === '' || !inches ? value : Number((value * MM_PER_INCH).toFixed(3)));
   return (
     <div className="space-y-3">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <span className={editorFieldLabelClassName}>{t('Target Dimensions')}</span>
         {onUnitChange && (
           <div role="group" aria-label={t('Unit')} className="inline-flex rounded-lg border border-border bg-surface-raised p-0.5 text-xs">
@@ -62,7 +64,8 @@ export default function PhysicalDimensionsControl({
         <label className="flex items-center gap-1.5 ml-auto">
           <input
             type="checkbox"
-            checked={preserveAspectRatio}
+            disabled={fixedRatio}
+            checked={fixedRatio || preserveAspectRatio}
             onChange={(e) => onPreserveAspectRatioChange(e.target.checked)}
             className="h-4 w-4 rounded border-border bg-surface text-accent-600 focus:ring-2 focus:ring-accent-100"
           />

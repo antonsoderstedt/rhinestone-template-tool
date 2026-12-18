@@ -186,6 +186,8 @@ export function buildGeneratorStateFromEditorState(state: EditorState): Generato
       }
       return {
         generatorId: 'svg-upload',
+        artworkPlacement: state.svgTool.artworkPlacement,
+        autoPair: state.svgTool.autoPair,
         uploadedSvgText: state.svgTool.uploadedSvgText,
         assetKind: state.svgTool.assetKind,
         uploadedImageDataUrl: state.svgTool.uploadedImageDataUrl,

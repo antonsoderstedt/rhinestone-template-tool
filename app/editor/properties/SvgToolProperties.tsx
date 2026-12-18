@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import dynamic from 'next/dynamic';
+import { autoPairs } from '@/src/lib/rhinestone-engine/project/projectFormat';
 import { autoEnabled } from '../auto/availability';
 const enabled = autoEnabled(process.env.NEXT_PUBLIC_RHINESTONE_AUTO);
 const AutoStudio = dynamic(() => import('../auto/AutoStudio'), { ssr: false });
@@ -26,6 +27,9 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
   const { svgTool } = state;
   const [pilot, setPilot] = useState(false);
   const source = svgTool.assetKind === 'image' ? svgTool.uploadedImageDataUrl : svgTool.uploadedSvgText;
+  const auto = !!svgTool.artworkPlacement && svgTool.artworkPlacement !== 'classic';
+  const counts: Record<string, number> = {};
+  if (auto && state.template) for (const stone of state.template.stones) counts[stone.stoneSize] = (counts[stone.stoneSize] ?? 0) + 1;
   const lookThumbnails = useLookThumbnails(svgTool);
   // Why the last file was refused, shown under the file picker until a good file is loaded.
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -137,9 +141,21 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
     loadArtworkFile(fileItem.getAsFile());
   };
 
+  const lockedRatio = (auto && svgTool.assetKind === 'svg') || svgTool.preserveAspectRatio;
+  const dimensions = (
+    <PhysicalDimensionsControl
+      widthMm={svgTool.targetWidthMm}
+      heightMm={svgTool.targetHeightMm}
+      fixedRatio={auto && svgTool.assetKind === 'svg'}
+      preserveAspectRatio={lockedRatio}
+      onWidthChange={(val) => { setAutoSizeNote(null); dispatch({ type: 'UPDATE_SVG_TOOL', updates: linkedSize('width', val, sizes, lockedRatio, aspect) }); }}
+      onHeightChange={(val) => { setAutoSizeNote(null); dispatch({ type: 'UPDATE_SVG_TOOL', updates: linkedSize('height', val, sizes, lockedRatio, aspect) }); }}
+      onPreserveAspectRatioChange={(val) => dispatch({ type: 'UPDATE_SVG_TOOL', updates: val ? { preserveAspectRatio: true, ...sizeWhenLocking(sizes, aspect) } : { preserveAspectRatio: false } })}
+    />
+  );
   const sharedArtworkControls = (
     <>
-          <ArtworkLookControl
+          {!auto && <ArtworkLookControl
             thumbnails={lookThumbnails}
             setup={setupFromState(svgTool.coverageMode, svgTool.edgeStoneSize)}
             recommended={recommendedSetup}
@@ -153,7 +169,7 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
             interiorPattern={svgTool.interiorPattern}
             onInteriorPatternChange={(interiorPattern) => dispatch({ type: 'UPDATE_SVG_TOOL', updates: { interiorPattern } })}
             onRowCountChange={(rowCount) => dispatch({ type: 'UPDATE_SVG_TOOL', updates: { contourSettings: { ...svgTool.contourSettings, rowCount } } })}
-          />
+          />}
 
           {artworkInfo && artworkInfo.source.length > 0 && (
             <label className="flex items-center gap-2 text-sm text-ink-secondary">
@@ -182,10 +198,10 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
           )}
 
           {/* Stone Size */}
-          <StoneProfileControl
+          {!auto && <StoneProfileControl
             value={svgTool.stoneSize}
             onChange={(size) => dispatch({ type: 'UPDATE_SVG_TOOL', updates: { stoneSize: size } })}
-          />
+          />}
 
           {/* Target Dimensions */}
           {typeof scaledWidthMm === 'number' && typeof scaledHeightMm === 'number' && (
@@ -193,23 +209,16 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
               {t('Scaled to {width} × {height} mm — change below. Stone count: {count}.', { width: scaledWidthMm.toFixed(1), height: scaledHeightMm.toFixed(1), count: scaledStoneCount ?? 0 })}
             </p>
           )}
-          {autoSizeNote && autoSizeNote.reason !== 'default' && (
+          {!auto && autoSizeNote && autoSizeNote.reason !== 'default' && (
             <p className="rounded-xl border border-info-500/30 bg-info-500/10 px-3 py-2 text-xs text-info-700" data-testid="auto-size-note">
               {autoSizeNote.reason === 'grown' && t('Made {width} mm wide so the detail is wider than a {size} stone. Change the size below if you like.', { width: Math.round(autoSizeNote.widthMm), size: autoSizeNote.stoneSize })}
               {autoSizeNote.reason === 'smaller-stone' && t('This artwork is too fine for the stone you had chosen, so {size} stones are used at {width} mm. Change them below if you like.', { size: autoSizeNote.stoneSize, width: Math.round(autoSizeNote.widthMm) })}
               {autoSizeNote.reason === 'limit' && t('As big as the mat takes ({width} mm), and still too fine for {size} stones: some detail is lost.', { width: Math.round(autoSizeNote.widthMm), size: autoSizeNote.stoneSize })}
             </p>
           )}
-          <PhysicalDimensionsControl
-            widthMm={svgTool.targetWidthMm}
-            heightMm={svgTool.targetHeightMm}
-            preserveAspectRatio={svgTool.preserveAspectRatio}
-            onWidthChange={(val) => { setAutoSizeNote(null); dispatch({ type: 'UPDATE_SVG_TOOL', updates: linkedSize('width', val, sizes, svgTool.preserveAspectRatio, aspect) }); }}
-            onHeightChange={(val) => { setAutoSizeNote(null); dispatch({ type: 'UPDATE_SVG_TOOL', updates: linkedSize('height', val, sizes, svgTool.preserveAspectRatio, aspect) }); }}
-            onPreserveAspectRatioChange={(val) => dispatch({ type: 'UPDATE_SVG_TOOL', updates: val ? { preserveAspectRatio: true, ...sizeWhenLocking(sizes, aspect) } : { preserveAspectRatio: false } })}
-          />
+          {!auto && dimensions}
 
-          {artworkInfo && (
+          {!auto && artworkInfo && (
             <ArtworkAdvice
               info={artworkInfo}
               stoneSize={svgTool.stoneSize}
@@ -233,23 +242,61 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
           )}
 
           {/* Density */}
-          <DensityControl
+          {!auto && <DensityControl
             stoneSize={svgTool.stoneSize}
             densityPreset={svgTool.densityPreset}
             customSpacingMm={svgTool.customSpacingMm}
             onDensityChange={(preset) => dispatch({ type: 'UPDATE_SVG_TOOL', updates: { densityPreset: preset } })}
             onCustomSpacingChange={(val) => dispatch({ type: 'UPDATE_SVG_TOOL', updates: { customSpacingMm: val } })}
-          />
+          />}
     </>
   );
 
   return (
     <div className="space-y-4">
-      {enabled && source && <button type="button" className="w-full rounded-lg bg-teal-800 px-3 py-2 text-sm text-white"
-        onClick={() => setPilot(true)}>Auto · Jämför placeringar</button>}
+      {source && (enabled || auto) && (
+        <section className="space-y-2 rounded-xl border border-border bg-surface-sunken p-3">
+          <div role="group" aria-label={t('Stone placement')} className="flex gap-1">
+            {(['auto', 'classic'] as const).map(mode => (
+              <button key={mode} type="button" aria-pressed={auto === (mode === 'auto')}
+                className="flex-1 rounded-lg px-3 py-2 text-sm font-medium text-ink-secondary aria-pressed:bg-accent-500 aria-pressed:text-ink-inverse"
+                onClick={() => auto !== (mode === 'auto') && dispatch({ type: 'UPDATE_SVG_TOOL', updates: { artworkPlacement: mode === 'auto' ? 'balanced' : 'classic' } })}>
+                {mode === 'auto' ? 'Auto' : t('Classic')}
+              </button>
+            ))}
+          </div>
+          {auto && <>
+            {dimensions}
+            <label className="block text-xs text-ink-secondary">{t('Placement style')}
+              <select className="mt-1 w-full rounded-lg border border-border bg-surface p-2 text-sm text-ink"
+                value={svgTool.artworkPlacement}
+                onChange={event => dispatch({ type: 'UPDATE_SVG_TOOL', updates: { artworkPlacement: event.target.value as typeof svgTool.artworkPlacement } })}>
+                <option value="balanced">{t('Balanced')}</option>
+                <option value="elegant">{t('Elegant')}</option>
+                <option value="coverage">{t('Maximum coverage')}</option>
+              </select>
+            </label>
+            <label className="block text-xs text-ink-secondary">{t('Available stone sizes')}
+              <select className="mt-1 w-full rounded-lg border border-border bg-surface p-2 text-sm text-ink"
+                value={svgTool.autoPair ?? 'SS6+SS10'}
+                onChange={event => dispatch({ type: 'UPDATE_SVG_TOOL', updates: { autoPair: event.target.value as typeof svgTool.autoPair } })}>
+                {autoPairs.map(pair => <option key={pair} value={pair}>{pair.replace('+', ' + ')}</option>)}
+              </select>
+            </label>
+            <p className="text-xs text-ink-secondary">{t('Auto uses one or both sizes. Test cut before production.')}</p>
+            {artworkInfo?.pending ? <p role="status" className="text-sm text-ink">{t('Placing stones…')}</p> :
+              artworkInfo?.error ? <p role="alert" className="text-sm text-danger-600">{artworkInfo.error} {t('Try a wider design or switch to Classic.')}</p> :
+              state.template && <p className="text-sm font-medium text-ink" data-testid="auto-counts">
+                {Object.entries(counts).map(([size, n]) => n + ' × ' + size).join(' · ')}
+              </p>}
+          </>}
+          {enabled && <button type="button" className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-xs text-ink"
+            onClick={() => setPilot(true)}>{t('Compare placements')}</button>}
+        </section>
+      )}
       {enabled && pilot && source && <dialog className="ae-dialog" ref={el => { if (el && !el.open) el.showModal(); }}
         onCancel={() => setPilot(false)} aria-label="Auto">
-        <AutoStudio start={startAuto} close={() => setPilot(false)} examples={[{
+        <AutoStudio initialPair={svgTool.autoPair} initialDesign={svgTool.artworkPlacement === 'classic' ? undefined : svgTool.artworkPlacement} start={startAuto} close={() => setPilot(false)} examples={[{
           source, name: svgTool.imageFileName || svgTool.svgFileName || 'Auto', width: svgTool.targetWidthMm || 150,
         }]} />
       </dialog>}
@@ -275,7 +322,7 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
         />
         {/* The browser's own file button is in the browser's language; this one is ours. */}
         <span className="inline-flex w-fit cursor-pointer items-center rounded-md bg-accent-500 px-3 py-2 text-xs font-medium text-ink-inverse hover:bg-accent-600 peer-focus-visible:ring-2">
-          Choose a file
+          {t('Choose a file')}
         </span>
         <span className="text-xs text-ink-muted">{t('Supports SVG, PNG, JPG, WEBP, BMP, and GIF.')}</span>
         {uploadError && (

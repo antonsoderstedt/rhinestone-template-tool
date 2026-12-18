@@ -970,3 +970,10 @@ These must hold across all phases:
 - [x] Verify the original N and Solid geometry and export status against archives. Include six additional curve jobs and eight separate local studies. Check 60 O exports and preserve the L106 Solid stop.
 - [x] Verify N comparison in all styles, return to Solid, linked focus, alternative inspection, measured points, overlays, navigation and 390 px width. Match spiral counts to the editor at 170 mm.
 - [ ] Review the knot rhythm loss and the unchanged library studies on fresh inputs. Measure timing separately and test actual cutting and transfer before changing the default.
+
+## Default Artwork placement (ADR 0104)
+
+- [x] Verify Auto O geometry at the editor boundary on 60 archived inputs and check the regular spiral SVG against all 693 original centres.
+- [x] Check SVG and raster import, colour overrides, missing legacy settings, explicit Classic, serialization, invalid settings and rejected placements.
+- [x] Verify new Artwork export in Chromium and switching to Classic, including two-size export and pattern changes.
+- [ ] Evaluate unseen designs by eye and confirm the material with a physical test cut and transfer.

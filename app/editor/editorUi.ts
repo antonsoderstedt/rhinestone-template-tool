@@ -180,7 +180,7 @@ const TOOL_CANVAS_HINTS: Partial<Record<EditorTool, string>> = {
   'rhinestone-font': 'Pick a rhinestone font and type your word — stones are placed for you.',
   'svg-alphabet': 'Type a word in the panel on the right to compose it from the SVG alphabet.',
   'letter-stencil': 'Type a word in the panel on the right to spell it with letter stencils.',
-  svg: 'Upload artwork in the panel on the right to fill it with stones.',
+  svg: 'Use Artwork to place stones on an image.',
   'template-import': 'Import an existing SVG template to bring its stones in here.',
   grid: 'Set rows, columns and spacing in the panel on the right to get an even stone grid.',
 };

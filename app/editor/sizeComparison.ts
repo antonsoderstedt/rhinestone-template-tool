@@ -1,4 +1,4 @@
-/** Opt-in comparison path only. No project or normal editor preference changes. */
+/** Shared artwork preparation and validation for the editor and comparison view. */
 import { buildArtworkLayers, type ArtworkLayers } from '@/src/lib/rhinestone-engine/artwork/layers';
 import { buildRasterLayers, type RasterImage } from '@/src/lib/rhinestone-engine/artwork/rasterLayers';
 import { getMinimumEdgeSpacingMm } from '@/src/lib/rhinestone-engine/profiles/materialProfiles';
@@ -8,7 +8,7 @@ import { planSizes, type SizeJob } from '@/src/lib/rhinestone-engine/artwork/siz
 import { generateAndResolveTemplate } from './generateAndResolveTemplate';
 
 export type SizeSource = { widthMm: number } & (
-  { type: 'svg'; svg: string } | { type: 'raster'; image: RasterImage; colours?: number } | { type: 'text'; text: string; fontId: string }
+  { type: 'svg'; svg: string } | { type: 'raster'; image: RasterImage; colours?: number; detail?: number; threshold?: number; invert?: boolean; heightMm?: number } | { type: 'text'; text: string; fontId: string }
 );
 
 // Inspect the source before smoothing can delete pinholes or isolated accents.
@@ -60,7 +60,7 @@ export async function sizeLayers(source: SizeSource, guided = false): Promise<Ar
     if (!Number.isInteger(image.widthPx) || !Number.isInteger(image.heightPx) || image.widthPx <= 0 || image.heightPx <= 0 ||
       image.rgba.length !== 4 * image.widthPx * image.heightPx) throw new Error('Invalid RGBA dimensions.');
     const review = rasterReview(image, widthMm);
-    const layers = buildRasterLayers(sampleRaster(image), { widthMm, heightMm: widthMm * image.heightPx / image.widthPx, preserveAspectRatio: false, colorCount: source.colours ?? 1 });
+    const layers = buildRasterLayers(sampleRaster(image), { widthMm, heightMm: source.heightMm ?? widthMm * image.heightPx / image.widthPx, detail: source.detail, threshold: source.threshold, invert: source.invert, preserveAspectRatio: false, colorCount: source.colours ?? 1 });
     if (review.length) layers.warnings.push('Check isolated pixels (first locations in mm from image origin) ' + review.join(' / '));
     layers.warnings.push('Check fine details after raster sampling before cutting.');
     return layers;
