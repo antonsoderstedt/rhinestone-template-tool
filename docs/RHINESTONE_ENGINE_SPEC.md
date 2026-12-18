@@ -1182,3 +1182,9 @@ physical aspect ratio and report the interpreted mask for review.
 - Opt in through the existing Auto editor. Use SVG implicit closure only for fill. Keep the historical F planner accessible for read-only comparison. Preserve explicit size policies, original geometry locks and frozen lists.
 - Compare junction, contour and interior placements using pitch consistency, mask-aware reflection and area error. Retry visible clipped copies and conflicting borders without relaxing the final clearance. Qualify alternatives independently.
 - Report geometric overlap, missing proposals, material count and visual rhythm separately. Keep reconstructed template studies separate from both the F development bank and future independent trials.
+
+## Auto H row choice (ADR 0096)
+
+- Enable composition for a new Auto proposal. Preserve read-only G, F and Solid comparisons and exact frozen lists. The normal editor still defaults to Solid.
+- Qualify simplified rails, contour and grid alternatives, omission of crowded filler and edge adjustments against the G component. Preserve explicit locks, accents, openings, terminal support and required size sets. Reject excessive coverage loss, new isolation and cross-component interference. Retain the final exact clearance and SVG checks.
+- Report material count and close visible neighbours separately from overlap, reference distance and physical qualification. Display changes with a synchronised zoom and optional G outline on H.

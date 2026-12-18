@@ -2,6 +2,7 @@ import type { RhinestoneTemplate, Stone, StoneSizeId } from '../types/index';
 import type { ArtworkLayers } from './layers';
 import { buildRegionField, sampleField } from './regionField';
 import { analyseParts, type Part } from './partMap';
+import { composeChoice } from './composition';
 import { isometry } from './complexLayout';
 import { sizeCandidates, type SizeChoice } from './sizeCandidates';
 import { counts, assess, probes, spec, fits, type Dot, type Pair } from './sizeQuality';
@@ -13,6 +14,7 @@ export interface SizeJob {
   artwork: ArtworkLayers;
   /** Opt in to the G planner. Historical comparisons use the original planner. */
   guided?: boolean;
+  compose?: boolean;
   small: StoneSizeId;
   large: StoneSizeId;
   profile?: string;
@@ -30,7 +32,8 @@ export function recolourLocked(template: RhinestoneTemplate, colours: Record<str
 }
 
 type Region = { colour: string; part: Part; options: SizeChoice[] };
-type State = { choices: SizeChoice[]; dots: Dot[]; worst: number; error: number; key: string; mask: number };
+type Composed = ReturnType<typeof composeChoice>;
+type State = { choices: Composed[]; dots: Dot[]; worst: number; error: number; key: string; mask: number };
 function rank(a: State, b: State) {
   return a.worst - b.worst || a.error - b.error || Number(a.mask === 3) - Number(b.mask === 3) || a.dots.length - b.dots.length ||
     (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
@@ -80,9 +83,9 @@ function assemble(state: State, regions: Region[], pair: Pair, profile?: string)
     if (choice.grade.worst > bad) { bad = choice.grade.worst; focus = choice.grade.focus; }
     choice.dots.forEach((p, k) => stones.push({
       id: p.lockId ?? part.id + '-' + k, center: { x: p.x, y: p.y }, stoneSize: p.size.id, holeDiameterMm: p.size.holeDiameterMm,
-      metadata: { layerColour: colour, stoneColour: colour, partId: part.id, locked: p.fixed, placement: choice.method },
+      metadata: { layerColour: colour, stoneColour: colour, partId: part.id, locked: p.fixed, placement: choice.method, ...(choice.layout ? { layout: choice.layout } : {}) },
     }));
-    return { id: part.id, method: choice.method, counts: choice.after, grade: choice.grade };
+    return { id: part.id, method: choice.method, ...(choice.layout ? { layout: choice.layout } : {}), counts: choice.after, grade: choice.grade };
   });
   stones.sort((a, b) => a.center.y - b.center.y || a.center.x - b.center.x);
   if (new Set(stones.map(s => s.id)).size !== stones.length) throw new Error('Locked stone ID collides with generated geometry.');
@@ -216,7 +219,28 @@ function propose(job: SizeJob, extra: number) {
     }
   }
   const states = beam.filter(s => s.dots.length).sort(rank);
-  const build = (s?: State) => s ? assemble(s, regions, pair, job.profile) : undefined;
+  const cache = new Map<Dot[],Composed>();
+  // Keep equivalent copies together. A local draft must fit all components
+  // already selected, including later colours and locked geometry.
+  const repeated = regions.map((r,i) => job.compose && regions.some((a,j) =>
+    i!==j && a.colour===r.colour && isometry(r.part,a.part)));
+  function compose(state:State):State {
+    const choices=state.choices.slice();
+    for(const [i,choice] of choices.entries()){
+      if(repeated[i]||choice.method==='locked')continue;
+      let trial=cache.get(choice.dots);
+      if(!trial){
+        trial=composeChoice(regions[i]!.part,pair,choice);
+        cache.set(choice.dots,trial);
+      }
+      if(!trial.layout)continue;
+      if(choices.some((other,j)=>i!==j && trial.dots.some(p=>other.dots.some(q=>!fits(p,q,pair.gap+.00001)))))continue;
+      choices[i]=trial;
+    }
+    const dots=choices.flatMap(c=>c.dots);
+    return {...state,choices,dots};
+  }
+  const build = (s?: State) => s ? assemble(job.compose ? compose(s) : s, regions, pair, job.profile) : undefined;
   const groups = alignedRuns(regions, small.pitchMm);
   const runs = groups.map(group => group.map(i => regions[i]!.part.id));
   // Treat a change in edge treatment within a run as one local style

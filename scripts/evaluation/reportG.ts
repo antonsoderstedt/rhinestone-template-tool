@@ -7,7 +7,7 @@ import { negative } from './control';
 
 type Method = Row['auto'];
 type XY = number[];
-type Result = Pick<Row, 'name' | 'id' | 'group' | 'original' | 'box' | 'width'> & { solid: Method; f: Method; g: Method };
+type Result = Pick<Row, 'name' | 'id' | 'group' | 'original' | 'box' | 'width'> & { solid: Method; f?: Method; g: Method; h?: Method };
 function distance(a: XY[], b: XY[]) {
   if (!a.length || !b.length) return null;
   const oneWay = (src: XY[], dst: XY[]) => src.reduce((sum, p) => {
@@ -23,22 +23,29 @@ async function main() {
   const { jobs, digest } = await locked();
   const { digest: source, output } = JSON.parse(readFileSync(path, 'utf8')) as { digest: string; output: Result[] };
   if (source !== digest || jobs.some((j, i) => j.id !== output[i]?.id)) throw Error('Wrong bank');
+  const isH = Boolean(output[0]?.h);
+  if (output.some(r => !(isH ? r.h : r.f))) throw Error('Incomplete comparison');
   const library = refs ? JSON.parse(readFileSync(refs, 'utf8')) as { id: string; centres: XY[] }[] : [];
   mkdirSync(dir, { recursive: true });
-  const write = (suffix: string, content: string | Uint8Array) => writeFileSync(join(dir, 'Stenmotor-G' + suffix), content);
-  const controls = negative(true);
+  const write = (suffix: string, content: string | Uint8Array) => writeFileSync(join(dir, (isH ? 'Stenmotor-H' : 'Stenmotor-G') + suffix), content);
+  const controls = negative(true, isH);
   if (controls.length !== 12 || controls.some(r => !r.blocked)) throw Error('Control failed');
-  write('-prov.zip', kit(jobs.map((j, i) => ({ ...j, ...output[i]!, auto: output[i]!.g, winner: 'tie' }))));
-  const csv = [['id', 'grupp', 'motiv', 'mm', 'version', 'SS6', 'SS10', 'formprocent', 'utanför_procent', 'svg', 'avstånd_referens_mm', 'fel']];
+  write('-prov.zip', kit(jobs.map((j, i) => ({ ...j, ...output[i]!, auto: output[i]!.h ?? output[i]!.g, winner: 'tie' }))));
+  const csv = [['id', 'grupp', 'motiv', 'mm', 'version', 'SS6', 'SS10', 'formprocent', 'utanför_procent', 'svg', 'avstånd_referens_mm', 'fel', ...(isH ? ['nära_granne_under_1_2_mm', 'radval'] : [])]];
   const rows = output.map(r => {
     const ref = library.find(l => l.id === r.id)?.centres.map(([x, y]) => [x! + 10, y! + 10]);
-    function trim(k: 'solid' | 'f' | 'g') {
-      const v = r[k], err = ref ? distance(v.pts.map(([x, y]) => [x, y]), ref) : null;
+    function trim(k: 'solid' | 'f' | 'g' | 'h') {
+      const v = r[k]!, err = ref ? distance(v.pts.map(([x, y]) => [x, y]), ref) : null;
       const decimal = (n: number | null) => n?.toFixed(3).replace('.', ',') ?? '';
-      csv.push([r.id, r.group, r.name, String(r.width), k, String(v.small), String(v.large), decimal(v.score), decimal(v.spill), String(v.files), decimal(err), v.error]);
-      return { ...v, project: undefined, err, pts: v.pts.map(([x, y, d, c]) => [+x.toFixed(4), +y.toFixed(4), d, c]) };
+      // Cosmetic distance between visible disks, independent of the cut gap.
+      const close = isH ? v.pts.filter(([x, y, d], i) => v.pts.some(([a, b, e], j) =>
+        i !== j && (a - x) ** 2 + (b - y) ** 2 < ((e + d) / 2 + 1.2 - 1e-8) ** 2)).length : undefined;
+      csv.push([r.id, r.group, r.name, String(r.width), k, String(v.small), String(v.large), decimal(v.score), decimal(v.spill), String(v.files), decimal(err), v.error, ...(isH ? [String(close), v.layouts?.join(' ') ?? ''] : [])]);
+      return { ...v, project: undefined, err, close, pts: v.pts.map(([x, y, d, c]) => [+x.toFixed(4), +y.toFixed(4), d, c]) };
     }
-    return { ...r, solid: trim('solid'), f: trim('f'), g: trim('g'), ref };
+    const { id, group, name, width, original, box } = r;
+    return { id, group, name, width, original, box, solid: trim('solid'),
+      ...(isH ? { g: trim('g'), h: trim('h') } : { f: trim('f'), g: trim('g') }), ref };
   });
   write('.csv', '\ufeff' + csv.map(r => r.map(s => '"' + s.replaceAll('"', '""') + '"').join(';')).join('\r\n') + '\r\n');
   const base = readFileSync('scripts/evaluation/view.html', 'utf8');

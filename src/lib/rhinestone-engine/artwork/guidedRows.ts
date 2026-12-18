@@ -39,7 +39,7 @@ export function junctionPaths(paths: Polyline[]) {
   });
 }
 
-function neighbours(dots: Dot[]) {
+export function neighbours(dots: Dot[]) {
   const cells = new Map<string, Dot[]>();
   let step = 1;
   for (const p of dots) step = Math.max(step, 1.8 * p.size.pitchMm);

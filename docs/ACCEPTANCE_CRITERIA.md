@@ -913,3 +913,10 @@ These must hold across all phases:
 - [x] Verify G exports for all 60 development jobs, retain both regressions against Solid and report missing historical results separately.
 - [x] Exercise the read-only F comparison and an unavailable F proposal in the editor. Verify three-way zoom and 12 separate local reference comparisons.
 - [ ] Qualify on unseen inputs with independent scoring, paired operator timings, the browser performance gate and physical cards. Keep G opt-in.
+
+## Auto H development checks (ADR 0096)
+
+- [x] Test one and two curved rows, sub-pitch simplification, spacing, protected openings, locked positions, accents, interior support and isolated stones.
+- [x] Exercise the read-only G view and return to Solid while keeping H editable. Check the three-way report, linked zoom, overlay and separate reference study.
+- [x] Verify the 60 Auto H trial exports, all 12 rejection controls and the 12 preselected trial jobs. Preserve the earlier blind review.
+- [ ] Qualify on unseen designs with independent visual scoring, operator time, browser benchmarks and physical trials before default rollout.
