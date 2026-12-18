@@ -301,6 +301,8 @@ export interface EditorState {
   partsHistory: { past: DesignPart[][]; future: DesignPart[][]; lastKey: string | null };
   /** The object (a kept part's id, or 'working' for the piece being made) picked on the canvas; Delete removes it. */
   selectedObjectId: string | null;
+  /** Layers marked together (a drag box on the canvas, or Shift-click in Layers), by layer key: the part id, or the group id. */
+  markedLayers: string[];
   /** Which history the last change went to, so one Undo key undoes the most recent change of either kind. */
   lastUndoTarget: 'stones' | 'parts';
   
@@ -368,6 +370,9 @@ export type EditorAction =
   | { type: 'SET_STONES_COLOUR'; ids: string[]; colour: string | null }
   | { type: 'END_PARTS_STEP' }
   | { type: 'SET_SELECTED_OBJECT'; id: string | null }
+  | { type: 'SET_MARKED_LAYERS'; keys: string[] }
+  | { type: 'MOVE_PARTS'; ids: string[]; dx: number; dy: number; key?: string }
+  | { type: 'REMOVE_PARTS'; ids: string[] }
   /** One Undo / Redo for both histories: the most recent change, whether to stones or to the parts. */
   | { type: 'UNDO_ANY' }
   | { type: 'REDO_ANY' }

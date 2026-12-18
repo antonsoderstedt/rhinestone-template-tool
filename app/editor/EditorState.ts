@@ -71,7 +71,10 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
   const lastUndoTarget = partsChanged && !stonesChanged ? 'parts' : stonesChanged && !partsChanged ? 'stones' : next.lastUndoTarget;
   const picked = next.selectedObjectId;
   const selectedObjectId = picked !== null && picked !== 'working' && !next.parts.some((part) => part.id === picked) ? null : picked;
-  return lastUndoTarget === next.lastUndoTarget && selectedObjectId === next.selectedObjectId ? next : { ...next, lastUndoTarget, selectedObjectId };
+  // A mark on a layer that is gone (removed, combined, grouped into another) is dropped.
+  const alive = next.markedLayers.filter((key) => next.parts.some((part) => (part.groupId ?? part.id) === key));
+  const markedLayers = alive.length === next.markedLayers.length ? next.markedLayers : alive;
+  return lastUndoTarget === next.lastUndoTarget && selectedObjectId === next.selectedObjectId && markedLayers === next.markedLayers ? next : { ...next, lastUndoTarget, selectedObjectId, markedLayers };
 }
 
 function reduceEditor(state: EditorState, action: EditorAction): EditorState {
@@ -93,7 +96,25 @@ function reduceEditor(state: EditorState, action: EditorAction): EditorState {
     }
 
     case 'SET_SELECTED_OBJECT':
-      return state.selectedObjectId === action.id ? state : { ...state, selectedObjectId: action.id };
+      // Picking one object lets go of any marked set.
+      return state.selectedObjectId === action.id && state.markedLayers.length === 0 ? state : { ...state, selectedObjectId: action.id, markedLayers: [] };
+
+    case 'SET_MARKED_LAYERS':
+      return action.keys.length === state.markedLayers.length && action.keys.every((key, index) => key === state.markedLayers[index]) ? state : { ...state, markedLayers: action.keys };
+
+    case 'MOVE_PARTS': {
+      // Every layer in the set moves by the same distance (a group with its members); none moves if one is locked.
+      const ids = new Set(action.ids.flatMap((id) => groupMemberIds(state.parts, id)));
+      if (ids.size === 0 || [...ids].some((id) => isLockedPart(state, id))) return state;
+      const round = (value: number) => Math.round(value * 1e4) / 1e4;
+      return withPartsHistory(state, state.parts.map((part) => (ids.has(part.id) ? { ...part, offsetX: round(part.offsetX + action.dx), offsetY: round(part.offsetY + action.dy) } : part)), action.key ?? null);
+    }
+
+    case 'REMOVE_PARTS': {
+      const gone = new Set(action.ids.flatMap((id) => groupMemberIds(state.parts, id)));
+      if (gone.size === 0 || [...gone].some((id) => isLockedPart(state, id))) return state;
+      return { ...withPartsHistory(state, state.parts.filter((part) => !gone.has(part.id)), null), markedLayers: [] };
+    }
 
     case 'SET_ACTIVE_TOOL':
       return { ...state, activeTool: action.tool };
