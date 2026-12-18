@@ -32,7 +32,7 @@ describe('artwork quality does not regress', () => {
       if (now.strayStones > before.strayStones) regressions.push(`${label}: strays ${before.strayStones} -> ${now.strayStones}`);
       if (now.outsideStones > before.outsideStones) regressions.push(`${label}: outside ${before.outsideStones} -> ${now.outsideStones}`);
       // Area only means something for modes that fill; outline coverage for modes that draw the edge.
-      const fills = before.mode === 'fill' || before.mode === 'outline-fill';
+      const fills = before.mode === 'fill' || before.mode === 'outline-fill' || before.mode === 'art-solid' || before.mode === 'art-mixed';
       const edges = before.mode !== 'fill';
       if (fills && before.areaCoverage !== null && (now.areaCoverage ?? 0) < before.areaCoverage - COVERAGE_TOLERANCE) {
         regressions.push(`${label}: area ${before.areaCoverage} -> ${now.areaCoverage}`);

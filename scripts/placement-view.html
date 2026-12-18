@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="sv">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sten för sten · Solid och pilot B</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:32px 4vw 50px;max-width:1380px;color:#142530;background:#f6f5f0;font:16px/1.5 system-ui,sans-serif}
+header,nav,.bar,.cap{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid #bec6c4;padding-bottom:15px}
+small,.tag{font:650 12px/1.5 ui-monospace,monospace;letter-spacing:1.3px;text-transform:uppercase}
+.tag{color:#006457}h1{font:500 clamp(36px,4vw,60px)/1.08 Georgia,serif;margin:26px 0 12px;letter-spacing:-1.6px}
+p{margin:0 0 14px;max-width:78ch}nav{justify-content:start;gap:6px;margin:20px 0}
+button,select{cursor:pointer;background:white;color:inherit;font:inherit;font-size:14px;border:1px solid #c8d1cf;border-radius:20px;padding:8px 14px}
+button[aria-pressed=true]{background:#163743;color:white;border-color:#163743}
+button:hover,select:hover{border-color:#136556}
+.bar{margin:6px 0 12px;font-size:14px}.bar div{display:flex;gap:16px;flex-wrap:wrap}input{accent-color:#03645c}
+section{padding:20px 0;border-top:1px solid #bac9c6}h2{font-size:21px;margin:0 0 12px;letter-spacing:-.4px}
+h2 small{margin-right:12px;color:#267469}.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+article{background:white;border-radius:15px;overflow:hidden;border:1px solid #dfe4e0}.cap{padding:10px 16px;font-variant-numeric:tabular-nums;font-size:14px}
+article svg{background:#101f2a;width:100%;display:block;max-height:340px}
+article:nth-child(2) b{color:#006457}
+.note{font-size:15px;margin-top:12px;max-width:95ch}.meta{color:#4a5d64;font-size:14px}
+details{border-top:1px solid #bac9c6;padding:14px 0}summary{cursor:pointer;font-weight:650}details p{margin-top:12px}
+footer{padding-top:15px;border-top:1px solid #bac9c6}
+@media(max-width:710px){.pair{grid-template-columns:1fr;gap:9px}body{padding:20px 4vw}.cap{padding:8px 12px}nav button{font-size:13px;padding:7px 10px}.bar div{gap:6px}}
+@media print{section{break-inside:avoid}nav,.bar{display:none}*{print-color-adjust:exact}}
+</style>
+<header><small>Rhinestone Template Studio</small><span class="tag">Etapp A + B &nbsp; / &nbsp; Jämförelse</span></header>
+<h1>Sten för sten</h1>
+<p>Följ ett varv med blicken. Jämför avståndet mellan stenarna, hur raden möter sin början och om de två kopiorna ser likadana ut.</p>
+<nav aria-label="Välj motiv">
+<button aria-pressed="true">Ringpar</button><button>Oval</button><button>Band och Y</button><button>Smooch</button><button>Läppar</button><button>Alla prov</button>
+</nav>
+<div class="bar"><span id="status"></span><div><label><input id="colors" type="checkbox"> Färg per planerad rad</label><label><input id="source" type="checkbox"> Visa cirkel- och ovalband</label></div></div>
+<main></main>
+<details><summary>Så läser du jämförelsen</summary>
+<p>Varje prick visar ett skärhål i relativ skala. Vyerna i ett prov har samma utsnitt. Koordinaterna kommer från editorns sista avståndskontroll. Baslinjen för Solid verifieras med en kontrollsumma från Git-version 428b9eb. Piloten är avstängd i vanliga projekt.</p>
+<p>Minsta brygga är det kortaste avståndet mellan två hålkanter. Profilen kräver minst 0,508 mm. Rytmvariationen anger hur mycket centrumavstånden varierar längs en rad, inklusive skarven. För flera rader visas den högsta variationen. Provets band visas bara för cirklar och ovaler.</p>
+<p>Färgläget markerar radordning i piloten. För övriga prov används Solid. Ett varningsmeddelande kan alltså ha ändrats även när stenarna ligger kvar.</p>
+</details>
+<footer class="meta">Digitalt prov med Magic Flock och Cricut Maker. Kontrollera fysisk storlek och kalibrering före skärning.</footer>
+<script id="data" type="application/json">__PLACEMENT_DATA__</script>
+<script>
+const data=JSON.parse(document.getElementById('data').textContent);
+const byId=id=>document.getElementById(id);
+const fmt=(n,d=3)=>n.toLocaleString('sv-SE',{maximumFractionDigits:d});
+const names=['Tunt band','Två varv','Tre varv','Oval','Böjt band','Y-form','Smooch','Läppar'];
+const groups=[[1,2,3],[4],[5,6],[7],[8],[1,2,3,4,5,6,7,8]];
+let selected=0;
+function card(d,side,view,band) {
+  const x=d[side],j=d.job, planned=x.rows.length>0;
+  let dots=x.points.map(([cx,cy,hole,,row])=>{
+    const tint=byId('colors').checked && row ? ['#6be2ca','#ffbf80','#a6bafa'][+row.split('/').at(-1)] : '#f7f5eb';
+    return '<circle cx="'+cx+'" cy="'+cy+'" r="'+hole/2+'" fill="'+tint+'"/>';
+  }).join('');
+  const left=x.points.filter(p=>p[0]<10+j.widthMm/2).length;
+  const n=j.band ? left+' + '+(x.count-left)+' = '+x.count : fmt(x.count);
+  const title=side==='solid'?'Dagens Solid':planned?'Pilot B':'Pilot B · Solid används';
+  return '<article><div class="cap"><b>'+title+'</b><strong>'+n+' stenar</strong></div><svg role="img" aria-label="'+title+' för '+j.id+'" viewBox="'+view+'">'+band+dots+'</svg><div class="cap"><span>Minsta brygga '+fmt(x.minGapMm)+' mm</span><span>'+x.adjustment.adjustedStoneCount+' slutjusteringar</span></div></article>';
+}
+function render() {
+  const jobs=data.filter(d=>groups[selected].includes(+d.job.id.slice(1,3)));
+  byId('status').textContent=jobs.length+' av 12 prov · Standard · Samma skala inom varje par';
+  document.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===selected)));
+  document.querySelector('main').innerHTML=jobs.map(d=>{
+    const j=d.job,p=d.pilot,i=+j.id.slice(1,3),all=[...d.solid.points,...p.points];
+    const left=Math.min(10,...all.map(a=>a[0]-a[2]/2))-4,top=Math.min(10,...all.map(a=>a[1]-a[2]/2))-4;
+    const w=Math.max(j.widthMm+10,...all.map(a=>a[0]+a[2]/2))-left+4;
+    const h=Math.max(j.band ? 54+j.band : i===4 ? 56 : 0,...all.map(a=>a[1]+a[2]/2))-top+4;
+    const view=[left,top,w,h].join(' ');
+    let band='';
+    if(byId('source').checked) {
+      if(j.band) {
+        const c=32+j.band/2;
+        band=[c,c+60].map(x=>'<circle cx="'+x+'" cy="'+c+'" r="22" stroke-width="'+j.band+'"/>').join('');
+      }
+      if(i===4) band='<ellipse cx="52" cy="33" rx="40" ry="21" stroke-width="4"/>';
+      band='<g fill="none" stroke="#396074">'+band+'</g>';
+    }
+    const label=j.edge?j.main+' + '+j.edge:j.main;
+    let note='Båda körningarna har exakt samma hål, storlekar och koordinater.';
+    if(p.rows.length) {
+      note=j.band?'Varje ring har '+p.rows.slice(0,p.rows.length/2).map(r=>r.count).join(' + ')+' stenar, räknat utifrån.':'Samma antal stenar. Piloten fördelar dem efter båglängden och behåller ovalens båda axlar.';
+      note+=' Största rytmvariation '+fmt(100*Math.max(...p.rows.map(r=>r.cv)))+' %.';
+    }
+    if(p.singleRows.length) {
+      const rowName=i===1?'Vänstra ringen':'Ovalen';
+      note+=' '+rowName+' går från '+fmt(100*d.solid.singleRows[0].cv)+' % till '+fmt(100*p.singleRows[0].cv)+' % variation i centrumavstånd.';
+    }
+    if(p.sizes) note+=' Utfallet blev '+p.sizes.final.edge+' SS6 och '+p.sizes.final.main+' SS10. '+(p.sizes.reason==='uneven-fill'?'Motorn valde bort en ojämn blandning.':'Inga stora stenar fanns kvar efter placeringen.');
+    return '<section><h2><small>'+j.id+'</small>'+names[i-1]+(j.band?' · '+fmt(j.band)+' mm':'')+' <span class="meta"> &nbsp; '+label+' · '+fmt(j.widthMm)+' mm bredd</span></h2><div class="pair">'+card(d,'solid',view,band)+card(d,'pilot',view,band)+'</div><p class="note">'+note+'</p></section>';
+  }).join('');
+}
+document.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{selected=i;render()});
+byId('colors').onchange=byId('source').onchange=render;
+render();
+</script></html>

@@ -1076,3 +1076,27 @@ fixed order (biggest first, then position, each starting at its lowest-left poin
 `fillOutline(outline, { stoneSize, spacingMm? })` fills an outline with stones at the outline's own coordinates using the standard
 fill (offset grid, edge inset half a hole). `basicShapeOutline` makes the six starter shapes; `transformOutline` scales, turns and
 flips outlines. Stones are never combined, only refilled, so the minimum-gap rules hold by construction.
+
+## Closed-row comparison and reference imports (ADR 0090)
+
+The experimental pilot is opt-in. The default Solid algorithms retain their original placements.
+For a single visible colour with isolated native strokes, preserve source IDs, transform and
+analytic axes alongside the painted polylines. Plan one to three circular rows or one elliptical
+row. Centre rows in the stroke and reserve 0.002 mm of total width for coordinate rounding.
+Enumerate integer counts around perimeter divided by pitch, then try local phase fractions
+0, 1/2, 1/4 and 3/4. Space ellipses by inverting a 2,048-segment arc-length table. Check chords,
+rounded coordinates (0.001 mm), visible field, spacing within and across rows and occupancy.
+Use stable row and ordinal metadata independently of final y/x sorting. Reject the whole plan
+when unsupported. Revalidate locked coordinates and IDs through the editor spacing pass.
+
+The quality sweep measures the smallest distance between hole edges using both radii.
+The comparison additionally measures connected boundary pixels per visible layer, seam,
+maximum step divided by pitch, coefficient of variation and centreline coverage within
+0.65 pitch at sample intervals at most 0.1 pitch. Score each planned row separately.
+A marked circular opening is clear only if no hole reaches inside the protected disk.
+Report actual counts before and after spacing, including a deliberate small-only fallback,
+absent sizes and sizes removed during spacing. A mandatory mix must retain both sizes.
+
+Pre-placed SVG imports have separate checks for local class paint, inheritance, round subpaths
+and polygons, transformed ellipse axes, invalid input and duplicates. Limit the source to
+12 million characters, 50,000 stones and 128 group levels. Never execute embedded styles.

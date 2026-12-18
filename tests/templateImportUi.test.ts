@@ -311,7 +311,7 @@ describe('Template Creation from Import', () => {
 // ─── Deduplication ────────────────────────────────────────────────────────────
 
 describe('Template Import Deduplication', () => {
-  it('deduplicates overlapping stones within tolerance', () => {
+  it('keeps both colours and reports an overlap for review', () => {
     const svg = `
       <svg xmlns="http://www.w3.org/2000/svg" width="20mm" height="20mm" viewBox="0 0 20 20">
         <circle cx="10" cy="10" r="1" fill="red"/>
@@ -324,8 +324,8 @@ describe('Template Import Deduplication', () => {
       deduplicateTolerance: 0.01,
     });
 
-    // Should deduplicate to 1 stone
-    expect(result.stones.length).toBe(1);
+    expect(result.stones.map(s=>s.fill)).toEqual(['red','blue']);
+    expect(result.duplicates[0]?.kind).toBe('conflict');
   });
 
   it('keeps separate stones outside tolerance', () => {

@@ -853,3 +853,13 @@ These must hold across all phases:
 - [x] A quote from stones, flock and time with the owner's own prices; no price is invented (a part without a price has no cost and the quote is marked incomplete); stones are bought for the whole job, not per piece (tests/jobQuote.test.ts, tests/jobQuoteSettings.test.ts, e2e/rhinestone.spec.ts)
 - [ ] Presses per garment and a printable quote: not built
 
+
+## Placement comparison A and B (ADR 0090)
+
+- [x] Run all 12 reference jobs through editor spacing and verify the frozen Solid point hashes.
+- [x] T01–T03 match corresponding counts and translated points within 0.02 mm. T04 retains both axes.
+- [x] Seam included. Circular step CV at most 1%, oval at most 8%, maximum step at most 1.25 pitches, row coverage at least 98%. No locked row moves in the final pass.
+- [x] Verify mixed hole gaps against all pairs. Test missing seam stone, blocked opening, surviving mix, absent large size, deliberate fallback and mandatory mix.
+- [x] Verify classes, groups, compound paths, polygons, transformed ellipses, colour conflicts and unsafe SVG. Record external audit in ADR 0090.
+- [ ] Review the remaining 27 near-centre cases with the owner before changing any deduplication threshold.
+- [ ] Review the ring pairs and oval visually and perform physical calibration before promoting the pilot.

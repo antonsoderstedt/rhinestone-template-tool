@@ -31,7 +31,7 @@ export const FULL_MATRIX: Matrix = { widths: [120, 240], stoneSizes: ['SS6', 'SS
 /** What the regression test holds to the baseline: fewer runs, the same fixtures and modes. */
 export const QUICK_MATRIX: Matrix = { widths: [150], stoneSizes: ['SS6', 'SS10'] };
 /** The old generators, then the row-based artwork pipeline (`art-*`). */
-export type QualityMode = TemplateCoverageMode | 'art-outline' | 'art-rows' | 'art-solid';
+export type QualityMode = TemplateCoverageMode | 'art-outline' | 'art-rows' | 'art-solid' | 'art-mixed';
 export const MODES: QualityMode[] = ['outline', 'fill', 'outline-fill', 'contour', 'art-outline', 'art-rows', 'art-solid'];
 
 /** Issue codes that mean the layout cannot be cut as it is. */
@@ -108,11 +108,13 @@ export function runCase(
         name: 'quality',
         shapes: imported.shapes,
         stoneSize,
+        edgeStoneSize: mode === 'art-mixed' ? 'SS6' : undefined,
         look: mode === 'art-outline' ? 'outline' : mode === 'art-rows' ? 'rows' : 'solid',
         widthMm,
       });
       const readiness = checkExportReadiness(result.template);
-      const quality = measureMaskQuality({ field: result.silhouette, stones: result.template.stones, pitchMm: getRecommendedCenterDistance(stoneSize) });
+      const edgeOnly = mode === 'art-mixed' && result.template.stones.every(s=>s.stoneSize==='SS6');
+      const quality = measureMaskQuality({ field: result.silhouette, stones: result.template.stones, pitchMm: getRecommendedCenterDistance(edgeOnly?'SS6':stoneSize) });
       return {
         ...base,
         status: 'ok',
@@ -173,3 +175,5 @@ export function runMatrix(fixtures = loadFixtures(), matrix: Matrix = FULL_MATRI
 
 export const rowKey = (row: Pick<QualityRow, 'fixture' | 'widthMm' | 'stoneSize' | 'mode'>) =>
   `${row.fixture}|${row.widthMm}|${row.stoneSize}|${row.mode}`;
+
+export { comparePlacement, placementCases } from './placement';

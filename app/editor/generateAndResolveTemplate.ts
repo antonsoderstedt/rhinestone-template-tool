@@ -15,7 +15,23 @@ export interface SpacingAdjustmentSummary {
   tooDenseForStoneSize: boolean;
 }
 
+function sizeOutcome(before: RhinestoneTemplate, after: RhinestoneTemplate) {
+  const main = before.metadata?.stoneSize, edge = before.metadata?.edgeStoneSize;
+  if (typeof main !== 'string' || typeof edge !== 'string') return null;
+  const counts = (t: RhinestoneTemplate) => ({
+    main: t.stones.filter(s => s.stoneSize === main).length,
+    edge: t.stones.filter(s => s.stoneSize === edge).length,
+  });
+  const initial = counts(before), final = counts(after);
+  const complete = final.main > 0 && final.edge > 0;
+  const reason = complete ? 'both' :
+    (initial.main && !final.main) || (initial.edge && !final.edge) ? 'spacing' :
+      before.metadata?.fallbackLayers ? 'uneven-fill' : 'absent-after-layout';
+  return { main, edge, initial, final, complete, reason };
+}
+
 export interface GenerateAndResolveTemplateResult {
+  sizes?: ReturnType<typeof sizeOutcome>;
   template: RhinestoneTemplate | null;
   spacingAdjustment: SpacingAdjustmentSummary | null;
   validation: ReturnType<typeof validateRhinestoneTemplate> | null;
@@ -25,6 +41,7 @@ export interface GenerateAndResolveTemplateOptions {
   sourceTool: EditorTool;
   generateTemplate: () => Promise<RhinestoneTemplate | null> | RhinestoneTemplate | null;
   minGapMm?: number;
+  requireBothSizes?: boolean;
 }
 
 const AUTO_SPACING_SOURCE_TOOLS = new Set<EditorTool>([
@@ -60,29 +77,40 @@ export async function generateAndResolveTemplate(
 
   const template = shouldResolve
     ? resolveStoneSpacing(generatedTemplate, {
-        minGapMm,
-        strategy: 'nudge',
-      })
+      minGapMm,
+      strategy: 'nudge',
+    })
     : generatedTemplate;
 
   const validation = validateRhinestoneTemplate(template, { minGapMm });
+  const sizes = sizeOutcome(generatedTemplate, template);
+  if (options.requireBothSizes && !sizes?.complete) throw new Error('Both requested stone sizes must survive final spacing.');
+  if (generatedTemplate.metadata?.pilotStatus === 'closed-rows') {
+    const byId = new Map(template.stones.map(s => [s.id, s]));
+    if (!validation.valid || template.stones.length !== generatedTemplate.stones.length ||
+      generatedTemplate.stones.some(s => {
+        const p = byId.get(s.id);
+        return !p || p.center.x !== s.center.x || p.center.y !== s.center.y || p.holeDiameterMm !== s.holeDiameterMm;
+      })) throw new Error('Final spacing would change a locked row. Return to Solid.');
+  }
   const movedStoneCount = toNumber(template.metadata?.movedStoneCount);
   const removedStoneCount = toNumber(template.metadata?.removedStoneCount);
   const adjustedStoneCount = movedStoneCount + removedStoneCount;
 
   const spacingAdjustment = shouldResolve
     ? {
-        adjustedStoneCount,
-        movedStoneCount,
-        removedStoneCount,
-        maxDisplacementMm: toNumber(template.metadata?.maxDisplacementMm),
-        resolutionPasses: toNumber(template.metadata?.resolutionPasses),
-        tooDenseForStoneSize: Boolean(template.metadata?.tooDenseForStoneSize),
-      }
+      adjustedStoneCount,
+      movedStoneCount,
+      removedStoneCount,
+      maxDisplacementMm: toNumber(template.metadata?.maxDisplacementMm),
+      resolutionPasses: toNumber(template.metadata?.resolutionPasses),
+      tooDenseForStoneSize: Boolean(template.metadata?.tooDenseForStoneSize),
+    }
     : null;
 
   return {
     template,
+    sizes,
     spacingAdjustment,
     validation,
   };

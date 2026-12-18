@@ -15,6 +15,7 @@
     "curate:letter-assets": "tsx scripts/generate-letter-asset-curation.ts",
     "plan:letter-assets": "tsx scripts/generate-letter-asset-import-plan.ts",
     "quality": "tsx scripts/quality-report.ts",
+    "compare:placement": "tsx scripts/compare-placement.ts",
     "import:designs": "tsx scripts/import-design-bundle.ts",
     "build:fonts": "tsx scripts/build-font-library.ts",
     "deploy:cloudflare": "scripts/deploy-private.sh",

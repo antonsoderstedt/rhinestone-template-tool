@@ -51,6 +51,9 @@ export interface BuildLayersOptions {
 
 /** A shape of the artwork as drawn, after scaling and placing (mm). For showing the source behind the stones. */
 export interface PlacedShape {
+  sourceId?: string;
+  sourceMatrix?: readonly number[];
+  oval?: ImportedShape['oval'];
   polylines: Polyline[];
   fill: string | null;
   /** Fill opacity times the shape's opacity. */
@@ -181,6 +184,13 @@ export function buildArtworkLayers(shapes: readonly ImportedShape[], options: Bu
 
   const placedShapes: PlacedShape[] = placed.map(({ shape, polylines }) => ({
     polylines,
+    sourceId: shape.sourceId,
+    sourceMatrix: shape.sourceMatrix,
+    oval: shape.oval ? {
+      center:{x:(shape.oval.center.x-minX)*scale+origin.x,y:(shape.oval.center.y-minY)*scale+origin.y},
+      u:{x:shape.oval.u.x*scale,y:shape.oval.u.y*scale},
+      v:{x:shape.oval.v.x*scale,y:shape.oval.v.y*scale},
+    } : undefined,
     fill: shape.fill,
     fillOpacity: shape.fillOpacity * shape.opacity,
     fillRule: shape.fillRule,

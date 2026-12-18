@@ -285,6 +285,14 @@ export default function EditorShell() {
         });
         if (requestId !== generationRequestRef.current) return;
         template = generationResult.template;
+        const sizes = generationResult.sizes;
+        if (sourceTool === 'svg' && sizes && !sizes.complete) {
+          const message = 'Final layout: ' + sizes.final.main + ' ' + sizes.main + ', ' +
+            sizes.final.edge + ' ' + sizes.edge + '.' +
+            (sizes.reason === 'spacing' ? ' The last spacing pass removed a size.' : '');
+          setArtworkInfo(info => info && !info.warnings.includes(message)
+            ? { ...info, warnings: [...info.warnings, message] } : info);
+        }
 
         const spacingAdjustment = generationResult.spacingAdjustment;
         const adjustedStoneCount = spacingAdjustment?.adjustedStoneCount ?? 0;

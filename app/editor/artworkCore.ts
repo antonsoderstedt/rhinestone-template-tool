@@ -93,7 +93,7 @@ export interface ArtworkGeneration {
 export function generateSvgArtwork(
   svgTool: SvgToolState,
   shapesOverride?: readonly ImportedShape[],
-  overrides: { look?: ArtworkLook; analyse?: boolean; edgeStoneSize?: StoneSizeId | null } = {},
+  overrides: { pilot?: boolean; look?: ArtworkLook; analyse?: boolean; edgeStoneSize?: StoneSizeId | null } = {},
 ): ArtworkGeneration {
   const imported = shapesOverride ? null : getImportedArtwork(svgTool.uploadedSvgText ?? '');
   const shapes = shapesOverride ?? imported!.shapes;
@@ -117,6 +117,7 @@ export function generateSvgArtwork(
     customSpacingMm: custom,
     layerRoles: svgTool.layerRoles,
     layerStoneColours: svgTool.layerStoneColours,
+    pilot: overrides.pilot,
     analyse: overrides.analyse ?? true,
   });
 

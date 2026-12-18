@@ -1,0 +1,127 @@
+[
+  {
+    "id": "T01",
+    "file": "tests/fixtures/placement/T01.svg",
+    "widthMm": 107.6,
+    "main": "SS10",
+    "band": 3.6,
+    "sha256": "6539c60e92fd4d182fa2057ed9ce363513f3b3a7122b24ad01167370b5617608",
+    "baseline": "25100d73132830de9eef27f2a7210baa6d59a1e52363a7a7320e0814df55062e",
+    "originalWarnings": []
+  },
+  {
+    "id": "T02",
+    "file": "tests/fixtures/placement/T02.svg",
+    "widthMm": 111.5,
+    "main": "SS10",
+    "band": 7.5,
+    "sha256": "bed265554967c28d6224743f26eaed06dded9b237345e01e19db5923a2362ea7",
+    "baseline": "3fb474b7ae73615d44e74ad8b12cf21f45a5136bde3aa2ef4b03bb1281011045",
+    "originalWarnings": []
+  },
+  {
+    "id": "T03",
+    "file": "tests/fixtures/placement/T03.svg",
+    "widthMm": 116,
+    "main": "SS10",
+    "band": 12,
+    "sha256": "af1cfad2b8302234e852bc5ba7546d660c4c68424cf18d934985c601ebb31347",
+    "baseline": "9dbdc2945afa6616f37b3064bedc2b1e2f8fef59464883991c6029d3b44312e5",
+    "originalWarnings": []
+  },
+  {
+    "id": "T04",
+    "file": "tests/fixtures/placement/T04.svg",
+    "widthMm": 84,
+    "main": "SS10",
+    "sha256": "17e8f7a16392da7084b4bcd8d2df8447fe0bd8702efc424666dd69f411d6cfd7",
+    "baseline": "c8569d97a9ed3a7ea22729e35311d40862df5e904292b7e64253c3385c9a6c52",
+    "originalWarnings": []
+  },
+  {
+    "id": "T05",
+    "file": "tests/fixtures/placement/T05.svg",
+    "widthMm": 120,
+    "main": "SS10",
+    "sha256": "3b8f5312f1d64eb5da4f467ffe9dbc6b8b798964244b52c7aa14d89795d8305d",
+    "baseline": "e677d6a0bdedc8ddd091b1297e244e1414e494c101b6ebbe0cf721e3e429a65e",
+    "originalWarnings": []
+  },
+  {
+    "id": "T06",
+    "file": "tests/fixtures/placement/T06.svg",
+    "widthMm": 88,
+    "main": "SS10",
+    "sha256": "2be578e83b980415ceec5da3b81b42e2efed3599bf5bc69333cef230d6a30712",
+    "baseline": "ef71b4e4c81a005ab9b17dc49c496675919fdd7a36a189475b82644603bca3c6",
+    "originalWarnings": []
+  },
+  {
+    "id": "T07-SS6",
+    "file": "tests/fixtures/artwork/smooch-wordmark.svg",
+    "repo": true,
+    "widthMm": 350,
+    "main": "SS6",
+    "edge": null,
+    "sha256": "0445292b7a0e3dce660ac9b14a7d350d6fc8bf089968daffa560ba2dcd5d8900",
+    "baseline": "6c960ee755cd6ccb991dcfd45fcf7921ba49c9110bf3ef6e1a754a36c22ed56b",
+    "originalWarnings": []
+  },
+  {
+    "id": "T07-SS10",
+    "file": "tests/fixtures/artwork/smooch-wordmark.svg",
+    "repo": true,
+    "widthMm": 350,
+    "main": "SS10",
+    "edge": null,
+    "sha256": "0445292b7a0e3dce660ac9b14a7d350d6fc8bf089968daffa560ba2dcd5d8900",
+    "baseline": "920309dd142c9fd46f8bc0827ba9e00b83ba9d59e959e02a4bc1ab040fba07e4",
+    "originalWarnings": []
+  },
+  {
+    "id": "T07-mix",
+    "file": "tests/fixtures/artwork/smooch-wordmark.svg",
+    "repo": true,
+    "widthMm": 350,
+    "main": "SS10",
+    "edge": "SS6",
+    "sha256": "0445292b7a0e3dce660ac9b14a7d350d6fc8bf089968daffa560ba2dcd5d8900",
+    "baseline": "6f891d6c6e3b7af72eff8b1bd3336d17ed9e55728539ae585958d01a2ccb0a13",
+    "originalWarnings": []
+  },
+  {
+    "id": "T08-SS6",
+    "file": "tests/fixtures/artwork/smooch-lips.svg",
+    "repo": true,
+    "widthMm": 90.8,
+    "main": "SS6",
+    "edge": null,
+    "sha256": "9d053f7a905b23b7c52986cf41bf769972eb1a7a20357873bebcfa13e855c262",
+    "baseline": "a49c3d089d46e445a58bd89047cc19494a263105e3b1624959fd40759cc6bd0c",
+    "originalWarnings": []
+  },
+  {
+    "id": "T08-SS10",
+    "file": "tests/fixtures/artwork/smooch-lips.svg",
+    "repo": true,
+    "widthMm": 90.8,
+    "main": "SS10",
+    "edge": null,
+    "sha256": "9d053f7a905b23b7c52986cf41bf769972eb1a7a20357873bebcfa13e855c262",
+    "baseline": "8e593f1abac92bd7e3c4d1682219739ac7a8ba8ed7fcc370759ecd469df41649",
+    "originalWarnings": []
+  },
+  {
+    "id": "T08-mix",
+    "file": "tests/fixtures/artwork/smooch-lips.svg",
+    "repo": true,
+    "widthMm": 90.8,
+    "main": "SS10",
+    "edge": "SS6",
+    "sha256": "9d053f7a905b23b7c52986cf41bf769972eb1a7a20357873bebcfa13e855c262",
+    "baseline": "a49c3d089d46e445a58bd89047cc19494a263105e3b1624959fd40759cc6bd0c",
+    "originalWarnings": [
+      "Two sizes would look uneven on this shape (the large stones only fit in patches), so only the small stones are used. Choose Solid with one size if you prefer."
+    ]
+  }
+]
