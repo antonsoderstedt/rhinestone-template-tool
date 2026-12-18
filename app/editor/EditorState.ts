@@ -364,7 +364,7 @@ function reduceEditor(state: EditorState, action: EditorAction): EditorState {
       if (!part?.source || part.locked || state.editableTemplate.isEditable) return state;
       const next = withPartsHistory(state, state.parts.filter((candidate) => candidate.id !== part.id), null);
       const toolState = part.source.tool === 'svg'
-        ? { activeTool: 'svg' as const, svgTool: { ...state.svgTool, artworkPlacement: 'classic' as const, autoPair: 'SS6+SS10' as const, layerRoles: {}, layerStoneColours: {}, ...(part.source.settings as Partial<EditorState['svgTool']>) } }
+        ? { activeTool: 'svg' as const, svgTool: { ...state.svgTool, artworkPlacement: 'classic' as const, autoPolicy: 'auto' as const, autoPair: 'SS6+SS10' as const, layerRoles: {}, layerStoneColours: {}, ...(part.source.settings as Partial<EditorState['svgTool']>) } }
         : { activeTool: 'text' as const, textTool: { ...state.textTool, ...(part.source.settings as Partial<EditorState['textTool']>) } };
       return {
         ...next,

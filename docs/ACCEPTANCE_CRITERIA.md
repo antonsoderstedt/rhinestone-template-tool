@@ -977,3 +977,11 @@ These must hold across all phases:
 - [x] Check SVG and raster import, colour overrides, missing legacy settings, explicit Classic, serialization, invalid settings and rejected placements.
 - [x] Verify new Artwork export in Chromium and switching to Classic, including two-size export and pattern changes.
 - [ ] Evaluate unseen designs by eye and confirm the material with a physical test cut and transfer.
+
+## Auto stock and Artwork shapes (ADR 0105)
+
+- [x] Make all six single sizes and all 15 distinct pairs available in the main panel. Preserve free choice, Classic compatibility and saved stock. Reject invalid policies.
+- [x] Check single-size SVG uploads, mandatory pairs and impossible layouts. Verify that every guided shape has validated coordinates and a circle for each stone in the exported SVG.
+- [x] Check all 46 motifs at 100 mm in balanced placement across six singles and 15 mandatory pairs. Verify selected sizes and unchanged centres after spacing for all 966 cases.
+- [x] Verify a Zodiac shape in Chromium with both sizes, switch to SS12, change motifs and inspect the downloaded SVG.
+- [ ] Check the shapes on cut material, especially close crossings and the largest stone sizes.

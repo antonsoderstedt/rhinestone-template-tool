@@ -894,6 +894,7 @@ export default function EditorShell() {
           type: 'UPDATE_SVG_TOOL',
           updates: {
             artworkPlacement: project.generatorState.artworkPlacement ?? 'classic',
+            autoPolicy: project.generatorState.autoPolicy ?? 'auto',
             autoPair: project.generatorState.autoPair ?? 'SS6+SS10',
             assetKind: project.generatorState.assetKind ?? (project.generatorState.uploadedImageDataUrl ? 'image' : 'svg'),
             uploadedSvgText: project.generatorState.uploadedSvgText,

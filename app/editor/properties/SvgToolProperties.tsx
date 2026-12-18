@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import dynamic from 'next/dynamic';
-import { autoPairs } from '@/src/lib/rhinestone-engine/project/projectFormat';
+import { autoInventory } from '../auto/inventory';
+import { autoPairs, autoSingles } from '@/src/lib/rhinestone-engine/project/projectFormat';
 import { autoEnabled } from '../auto/availability';
 const enabled = autoEnabled(process.env.NEXT_PUBLIC_RHINESTONE_AUTO);
 const AutoStudio = dynamic(() => import('../auto/AutoStudio'), { ssr: false });
@@ -28,6 +29,9 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
   const [pilot, setPilot] = useState(false);
   const source = svgTool.assetKind === 'image' ? svgTool.uploadedImageDataUrl : svgTool.uploadedSvgText;
   const auto = !!svgTool.artworkPlacement && svgTool.artworkPlacement !== 'classic';
+  const policy = svgTool.autoPolicy ?? 'auto';
+  const single = policy !== 'auto' && policy !== 'both';
+  const inventory = autoInventory(svgTool);
   const counts: Record<string, number> = {};
   if (auto && state.template) for (const stone of state.template.stones) counts[stone.stoneSize] = (counts[stone.stoneSize] ?? 0) + 1;
   const lookThumbnails = useLookThumbnails(svgTool);
@@ -276,16 +280,44 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
                 <option value="coverage">{t('Maximum coverage')}</option>
               </select>
             </label>
-            <label className="block text-xs text-ink-secondary">{t('Available stone sizes')}
-              <select className="mt-1 w-full rounded-lg border border-border bg-surface p-2 text-sm text-ink"
-                value={svgTool.autoPair ?? 'SS6+SS10'}
-                onChange={event => dispatch({ type: 'UPDATE_SVG_TOOL', updates: { autoPair: event.target.value as typeof svgTool.autoPair } })}>
-                {autoPairs.map(pair => <option key={pair} value={pair}>{pair.replace('+', ' + ')}</option>)}
+            <label className="block text-xs text-ink-secondary">{t('Size selection')}
+              <select aria-label={t('Size selection')} className="mt-1 w-full rounded-lg border border-border bg-surface p-2 text-sm text-ink"
+                value={single ? 'one' : policy}
+                onChange={event => dispatch({ type: 'UPDATE_SVG_TOOL', updates: {
+                  autoPolicy: event.target.value === 'one' ? (inventory.pair.includes(svgTool.stoneSize) ? svgTool.stoneSize : inventory.pair[1]) :
+                    event.target.value === 'both' ? 'both' : 'auto',
+                }})}>
+                <option value="one">{t('One size')}</option>
+                <option value="both">{t('Two sizes')}</option>
+                <option value="auto">{t('Free choice')}</option>
               </select>
             </label>
-            <p className="text-xs text-ink-secondary">{t('Auto uses one or both sizes. Test cut before production.')}</p>
+            {single ? (
+              <div role="group" aria-label={t('Available stone sizes')} className="grid grid-cols-3 gap-1">
+                {autoSingles.map(size => (
+                  <button type="button" key={size} aria-pressed={policy === size}
+                    className="rounded-lg border border-border bg-surface py-2 text-xs font-medium text-ink aria-pressed:bg-accent-500 aria-pressed:text-ink-inverse"
+                    onClick={() => dispatch({ type: 'UPDATE_SVG_TOOL', updates: { autoPolicy: size } })}>{size}</button>
+                ))}
+              </div>
+            ) : (
+              <label className="block text-xs text-ink-secondary">{t('Available stone sizes')}
+                <select aria-label={t('Available stone sizes')} className="mt-1 w-full rounded-lg border border-border bg-surface p-2 text-sm text-ink"
+                  value={svgTool.autoPair ?? 'SS6+SS10'}
+                  onChange={event => dispatch({ type: 'UPDATE_SVG_TOOL', updates: { autoPair: event.target.value as typeof svgTool.autoPair } })}>
+                  {autoPairs.map(pair => <option key={pair} value={pair}>{pair.replace('+', ' + ')}</option>)}
+                </select>
+              </label>
+            )}
+            <p className="text-xs text-ink-secondary">{single ? t('Only {size}. Test cut before production.', { size: policy }) :
+              policy === 'both' ? t('Both sizes are required. Test cut before production.') :
+              t('Auto uses one or both sizes. Test cut before production.')}</p>
             {artworkInfo?.pending ? <p role="status" className="text-sm text-ink">{t('Placing stones…')}</p> :
-              artworkInfo?.error ? <p role="alert" className="text-sm text-danger-600">{artworkInfo.error} {t('Try a wider design or switch to Classic.')}</p> :
+              artworkInfo?.error ? <p role="alert" className="text-sm text-danger-600">{
+                artworkInfo.error === 'SIZE_UNAVAILABLE'
+                  ? t('No placement fits the selected sizes. Try a wider design or change the size selection.')
+                  : artworkInfo.error + ' ' + t('Try a wider design or switch to Classic.')
+              }</p> :
               state.template && <p className="text-sm font-medium text-ink" data-testid="auto-counts">
                 {Object.entries(counts).map(([size, n]) => n + ' × ' + size).join(' · ')}
               </p>}
@@ -296,7 +328,7 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
       )}
       {enabled && pilot && source && <dialog className="ae-dialog" ref={el => { if (el && !el.open) el.showModal(); }}
         onCancel={() => setPilot(false)} aria-label="Auto">
-        <AutoStudio initialPair={svgTool.autoPair} initialDesign={svgTool.artworkPlacement === 'classic' ? undefined : svgTool.artworkPlacement} start={startAuto} close={() => setPilot(false)} examples={[{
+        <AutoStudio initialPair={inventory.pair.join('+')} initialPolicy={inventory.mode} initialDesign={svgTool.artworkPlacement === 'classic' ? undefined : svgTool.artworkPlacement} start={startAuto} close={() => setPilot(false)} examples={[{
           source, name: svgTool.imageFileName || svgTool.svgFileName || 'Auto', width: svgTool.targetWidthMm || 150,
         }]} />
       </dialog>}
@@ -351,13 +383,15 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
         }}
       />
 
-      <ShapeGalleryPicker
+      <ShapeGalleryPicker artwork selectedSvg={svgTool.uploadedSvgText}
         selectedName={svgTool.assetKind === 'svg' ? svgTool.svgFileName : null}
         onPick={(shape) => {
           setUploadError(null);
+          setAutoSizeNote(null);
+          setRecommendedSetup(null);
           dispatch({
             type: 'UPDATE_SVG_TOOL',
-            updates: { assetKind: 'svg', uploadedSvgText: shape.svg, svgFileName: shape.label, uploadedImageDataUrl: null, imageFileName: null, densityPreset: 'airy' },
+            updates: { artworkPlacement: auto ? svgTool.artworkPlacement : undefined, assetKind: 'svg', uploadedSvgText: shape.svg, svgFileName: shape.label, uploadedImageDataUrl: null, imageFileName: null, densityPreset: 'airy' },
           });
         }}
       />

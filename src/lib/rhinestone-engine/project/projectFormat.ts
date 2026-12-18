@@ -120,9 +120,16 @@ export interface PolylineLogoProjectState {
 }
 
 export const artworkPlacements = ['classic','balanced','elegant','coverage'] as const;
-export const autoPairs = ['SS6+SS10','SS6+SS16','SS10+SS16'] as const;
+export const autoSingles = ['SS6','SS8','SS10','SS12','SS16','SS20'] as const;
+export const autoPolicies = ['auto','both',...autoSingles] as const;
+export const autoPairs = [
+  'SS6+SS8','SS6+SS10','SS6+SS12','SS6+SS16','SS6+SS20',
+  'SS8+SS10','SS8+SS12','SS8+SS16','SS8+SS20',
+  'SS10+SS12','SS10+SS16','SS10+SS20','SS12+SS16','SS12+SS20','SS16+SS20',
+] as const;
 export interface SvgUploadProjectState {
   artworkPlacement?: typeof artworkPlacements[number];
+  autoPolicy?: typeof autoPolicies[number];
   autoPair?: typeof autoPairs[number];
   generatorId: 'svg-upload';
   /**
@@ -326,6 +333,7 @@ const TEXT_SOURCE_ENUMS: Record<string, readonly string[]> = {
 const SVG_SOURCE_ENUMS: Record<string, readonly string[]> = {
   stoneSize: STONE_SIZE_IDS,
   artworkPlacement: artworkPlacements,
+  autoPolicy: autoPolicies,
   autoPair: autoPairs,
   renderMode: ['vector-layout', 'artwork-dots'],
   dimensionUnit: ['mm', 'in'],
@@ -744,6 +752,7 @@ function validateSvgUpload(s: UnknownRecord): SvgUploadProjectState {
   return {
     generatorId: 'svg-upload',
     artworkPlacement: s.artworkPlacement === undefined ? undefined : requireEnum<typeof artworkPlacements[number]>(s, 'artworkPlacement', ctx, new Set(artworkPlacements)),
+    autoPolicy: s.autoPolicy === undefined ? undefined : requireEnum<typeof autoPolicies[number]>(s, 'autoPolicy', ctx, new Set(autoPolicies)),
     autoPair: s.autoPair === undefined ? undefined : requireEnum<typeof autoPairs[number]>(s, 'autoPair', ctx, new Set(autoPairs)),
     uploadedSvgText: svgText as string | null,
     assetKind,
