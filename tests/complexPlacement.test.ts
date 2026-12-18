@@ -34,9 +34,13 @@ describe('part planning', () => {
     expect(loops.parts.filter(p => p.role === 'accent')).toHaveLength(2);
     expect(loops.stones.filter(s => s.kind === 'edge' && s.y < 18)).toHaveLength(2);
   });
-  it('distinguishes a pair from a cut wing and similar letters', () => {
+  it('copies an unobstructed pair of wings', () => {
     expect(planComplex(job('T09', 150)).parts.some(p => p.copyOf)).toBe(true);
+  });
+  it('does not mirror the cut wing', () => {
     expect(planComplex(job('T09-cut', 150)).parts.some(p => p.copyOf)).toBe(false);
+  });
+  it('preserves both letter openings in the wordmark', () => {
     const text = analyseParts(job('T07', 350));
     expect(text.flatMap(p => p.holes).length).toBeGreaterThanOrEqual(2);
   });
