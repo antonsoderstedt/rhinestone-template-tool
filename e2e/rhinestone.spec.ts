@@ -15,8 +15,15 @@ test('Auto exports the actual artwork dots through the regular editor', async ({
   await page.getByRole('button', { name: 'Artwork', exact: true }).first().click();
   await page.locator('#artwork-upload-input').setInputFiles('tests/fixtures/artwork/synthetic/heart.svg');
   await expect(page.getByTestId('auto-counts')).toBeVisible({ timeout: 30_000 });
-  const count = await page.locator('main svg.touch-none circle').count();
+  const rows = page.getByRole('combobox', { name: 'Stone rows' });
+  await expect(rows).toHaveValue('curves');
+  const circles = page.locator('main svg.touch-none circle');
+  const count = await circles.count();
   expect(count).toBeGreaterThan(50);
+  await rows.selectOption('area');
+  await expect.poll(() => circles.count(), { timeout: 30_000 }).toBeGreaterThan(count);
+  await rows.selectOption('curves');
+  await expect(circles).toHaveCount(count, { timeout: 30_000 });
   await page.getByRole('button', { name: /^Export$/ }).first().click();
   const dialog = page.getByRole('dialog');
   await dialog.waitFor();

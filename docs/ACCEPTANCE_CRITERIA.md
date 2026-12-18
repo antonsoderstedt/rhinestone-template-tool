@@ -985,3 +985,12 @@ These must hold across all phases:
 - [x] Check all 46 motifs at 100 mm in balanced placement across six singles and 15 mandatory pairs. Verify selected sizes and unchanged centres after spacing for all 966 cases.
 - [x] Verify a Zodiac shape in Chromium with both sizes, switch to SS12, change motifs and inspect the downloaded SVG.
 - [ ] Check the shapes on cut material, especially close crossings and the largest stone sizes.
+
+## Curve rows for uploads (ADR 0106)
+
+- [x] New artwork uploads start with curve rows. Keep area placement selectable and preserve prior project behaviour when the setting is absent.
+- [x] Reimport all 46 two-weight SVGs with changed IDs and colours. Compare centres and sizes to the authored plans for one size and a required mix.
+- [x] Check ignored and recoloured layers, holes, a thin raster ring and a tapering raster line. Check saved settings, invalid input and comparison geometry.
+- [x] Exercise all 46 drawings at 100 mm as modified SVG and 320 × 320 RGBA with SS10, required SS6 + SS10 and free choice. Validate 276 results through spacing and SVG circle counts.
+- [x] Switch from curves to area placement and back in Chromium. Check the regular SVG download against the preview.
+- [ ] Review unseen photographs, logos and line art and test the material with a physical cut and transfer.

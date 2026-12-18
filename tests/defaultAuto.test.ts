@@ -12,9 +12,25 @@ const source = '<svg xmlns="http://www.w3.org/2000/svg"><path fill="none" stroke
 const original = DEFAULT_EDITOR_STATE.svgTool;
 const uploaded = normalizeSvgToolUpdate(original, { uploadedSvgText: source });
 describe('Artwork in the editor', () => {
-  it('uses the verified Auto O winner, unchanged after final spacing', async () => {
+  it('uses curves on a new upload and preserves the setting on reload and in comparison', async () => {
+    const settings = { ...uploaded, targetWidthMm: 120, autoPolicy: 'SS6' as const, layerStoneColours: { '#173649': '#112233' } };
+    expect(settings.autoRows).toBe('curves');
+    const { template } = await generateSvgArtworkAsync(settings);
+    const result = await compute({ source, name: 'upload', width: 120, profile: 'magic-flock-cricut-maker',
+      pair: ['SS6', 'SS10'], mode: 'small', autoRows: 'curves', settings });
+    expect(template.stones).toEqual(result.choices.small!.stones);
+    expect(template.stones.every(s => s.metadata?.stoneColour === '#112233' && s.stoneSize === 'SS6')).toBe(true);
+    const saved = buildProjectFileFromEditorState({ ...DEFAULT_EDITOR_STATE, activeTool: 'svg', svgTool: settings });
+    const text = JSON.stringify(saved);
+    expect(parseRhinestoneProject(text).generatorState).toMatchObject({ autoRows: 'curves' });
+    expect(() => parseRhinestoneProject(text.replace('"curves"', '"invalid"'))).toThrow();
+    expect(normalizeSvgToolUpdate(settings, { uploadedSvgText: source, renderMode: 'vector-layout',
+      artworkPlacement: 'balanced' }).autoRows).toBe('area');
+  }, 20000);
+
+  it('uses the verified Auto O winner for area placement, unchanged after final spacing', async () => {
     expect(uploaded.artworkPlacement).toBe('balanced');
-    const generated = await generateSvgArtworkAsync({ ...uploaded, targetWidthMm: 170 });
+    const generated = await generateSvgArtworkAsync({ ...uploaded, autoRows: 'area', targetWidthMm: 170 });
     const final = await generateAndResolveTemplate({ sourceTool: 'svg', generateTemplate: () => generated.template });
     const comparison = await compute({ source, name: 'spiral', width: 170, profile: 'magic-flock-cricut-maker', pair: ['SS6', 'SS10'], mode: 'auto' });
     expect(final.validation?.valid).toBe(true);
@@ -41,7 +57,9 @@ describe('Artwork in the editor', () => {
     for (let i = 8; i < 24; i++)for (let j = 8; j < 24; j++) rgba.set([0, 0, 0, 255], 4 * (32 * i + j));
     const image = { rgba, widthPx: 32, heightPx: 32 };
     const result = await generateSvgArtworkAsync({ ...settings, layerStoneColours: { '#000000': '#336699' } }, image);
-    expect(result.template.metadata?.generatedBy).toBe('planSizes');
+    expect(result.template.metadata?.generatedBy).toBe('motifPlan');
+    const filled = await generateSvgArtworkAsync({ ...settings, autoRows: 'area' }, image);
+    expect(filled.template.metadata?.generatedBy).toBe('planSizes');
     expect(result.template.stones.length).toBeGreaterThan(0);
     expect(result.template.stones.every(s => s.metadata?.stoneColour === '#336699')).toBe(true);
     await expect(generateSvgArtworkAsync({ ...settings, layerRoles: { '#000000': 'ignore' } }, image)).rejects.toThrow();

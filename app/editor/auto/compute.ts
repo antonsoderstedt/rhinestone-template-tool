@@ -1,4 +1,7 @@
 import { artworkShapes } from '../../lib/artworkShapes';
+import type { SvgToolState } from '../EditorState';
+import { recolourLocked } from '@/src/lib/rhinestone-engine/artwork/sizePilot';
+import { uploadGuides } from '@/src/lib/rhinestone-engine/artwork/uploadGuides';
 import { motifPlan } from '@/src/lib/rhinestone-engine/artwork/motifPlan';
 import { sizeLayers, compareSizes, type SizeSource } from '../sizeComparison';
 import { generateAndResolveTemplate } from '../generateAndResolveTemplate';
@@ -21,10 +24,19 @@ async function decode(r: Recipe): Promise<SizeSource> {
   } finally { bitmap.close(); }
 }
 export type Result = { ranking?: Awaited<ReturnType<typeof compareSizes>>['ranking']; spaces: Awaited<ReturnType<typeof compareSizes>>['spaces']; landmarks: Awaited<ReturnType<typeof compareSizes>>['landmarks']; choices: Record<string, AutoProject>; warnings: string[]; reference: AutoProject; elapsed: number };
-export type Request = Recipe & { comparison?: 'F' | 'G' | 'H' | 'I' | 'J' | 'K' | 'L' | 'M' | 'N' };
+export type UploadSettings = Pick<SvgToolState, 'imageThreshold' | 'imageColorCount' | 'imageInvert' | 'imageDetail' |
+  'layerRoles' | 'layerStoneColours' | 'preserveAspectRatio' | 'targetHeightMm'>;
+
+export function rasterOptions(tool: UploadSettings) {
+  return { heightMm: tool.preserveAspectRatio ? undefined : tool.targetHeightMm || undefined, colours: tool.imageColorCount,
+    threshold: tool.imageThreshold, invert: tool.imageInvert, detail: tool.imageDetail };
+}
+
+export type Request = Recipe & { settings?: UploadSettings; comparison?: 'F' | 'G' | 'H' | 'I' | 'J' | 'K' | 'L' | 'M' | 'N' };
 // The normal editor and the comparison studio must use the same release settings.
 export function planArtwork(artwork: Awaited<ReturnType<typeof sizeLayers>>, recipe: Recipe, comparison?: Request['comparison']) {
-  if (!comparison && artworkShapes.some(s => s.svg === recipe.source)) return motifPlan(artwork,recipe);
+  if (!comparison && artworkShapes.some(s => s.svg === recipe.source)) return motifPlan(artwork, recipe);
+  if (!comparison && recipe.autoRows === 'curves') return motifPlan(artwork, recipe, uploadGuides(artwork, recipe));
   const [small, large] = recipe.pair;
   const guided = comparison !== 'F';
   const structure = !comparison || ['J', 'K', 'L', 'M', 'N'].includes(comparison);
@@ -34,20 +46,26 @@ export function planArtwork(artwork: Awaited<ReturnType<typeof sizeLayers>>, rec
     artwork, small, large, profile: recipe.profile });
 }
 
-export async function compute({ comparison, design, ...sourceRecipe }: Request): Promise<Result> {
+export async function compute({ comparison, design, settings, ...sourceRecipe }: Request): Promise<Result> {
   const recipe: Recipe = comparison && comparison !== 'K' && comparison !== 'L' && comparison !== 'M' && comparison !== 'N' ? sourceRecipe : { ...sourceRecipe, design: design ?? 'balanced' };
   const guided = comparison !== 'F';
   const t = performance.now();
   checkRecipe(recipe);
   if (!recipe.source || recipe.source.length > 24000000 || recipe.width > 1000) throw Error('Kontrollera filen och välj en bredd upp till 1 000 mm.');
   const source = await decode(recipe);
-  const artwork = await sizeLayers(source, guided);
+  const artwork = await sizeLayers(source.type === 'raster' && settings ? { ...source, ...rasterOptions(settings) } : source, guided);
+  for (const layer of artwork.layers) {
+    const role = settings?.layerRoles?.[layer.colour];
+    if (role) layer.role = role;
+  }
   const [small, large] = recipe.pair;
   const result = await planArtwork(artwork, recipe, comparison);
   const holes = result.parts.flatMap(p => p.holes.filter(h => h.radius > 0).map(h => ({ ...h, part: p.id })));
   const choices: Record<string, AutoProject> = {};
   for (const [name, v] of Object.entries({ auto: result.auto, required: result.required, ...result.alternatives, ...result.proposals })) {
-    if (v) choices[name] = autoProject(recipe, v.template.stones, name, v.focus, holes);
+    if (!v) continue;
+    const template = settings ? recolourLocked(v.template, settings.layerStoneColours) : v.template;
+    choices[name] = autoProject(recipe, template.stones, name, v.focus, holes);
   }
   if (!result.auto) throw Error(result.warnings.find(w => w.startsWith('Ett helt färglager')) ?? 'Ingen giltig placering hittades. Prova större bredd eller mindre stenar.');
   const before = createArtworkTemplate({

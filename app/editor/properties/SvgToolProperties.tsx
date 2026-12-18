@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import dynamic from 'next/dynamic';
+import { artworkShapes } from '../../lib/artworkShapes';
 import { autoInventory } from '../auto/inventory';
 import { autoPairs, autoSingles } from '@/src/lib/rhinestone-engine/project/projectFormat';
 import { autoEnabled } from '../auto/availability';
@@ -29,6 +30,7 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
   const [pilot, setPilot] = useState(false);
   const source = svgTool.assetKind === 'image' ? svgTool.uploadedImageDataUrl : svgTool.uploadedSvgText;
   const auto = !!svgTool.artworkPlacement && svgTool.artworkPlacement !== 'classic';
+  const authored = artworkShapes.some(shape => shape.svg === source);
   const policy = svgTool.autoPolicy ?? 'auto';
   const single = policy !== 'auto' && policy !== 'both';
   const inventory = autoInventory(svgTool);
@@ -271,6 +273,14 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
           </div>
           {auto && <>
             {dimensions}
+            {!authored && <label className="block text-xs text-ink-secondary">{t('Stone rows')}
+              <select aria-label={t('Stone rows')} className="mt-1 w-full rounded-lg border border-border bg-surface p-2 text-sm text-ink"
+                value={svgTool.autoRows ?? 'area'}
+                onChange={event => dispatch({ type: 'UPDATE_SVG_TOOL', updates: { autoRows: event.target.value === 'curves' ? 'curves' : 'area' } })}>
+                <option value="curves">{t('Follow lines like gallery shapes')}</option>
+                <option value="area">{t('Fill areas')}</option>
+              </select>
+            </label>}
             <label className="block text-xs text-ink-secondary">{t('Placement style')}
               <select className="mt-1 w-full rounded-lg border border-border bg-surface p-2 text-sm text-ink"
                 value={svgTool.artworkPlacement}
@@ -316,7 +326,9 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
               t('Auto uses one or both sizes. Test cut before production.')}</p>
             {artworkInfo?.pending ? <p role="status" className="text-sm text-ink">{t('Placing stones…')}</p> :
               artworkInfo?.error ? <p role="alert" className="text-sm text-danger-600">{
-                artworkInfo.error === 'SIZE_UNAVAILABLE'
+                artworkInfo.error === 'CURVES_UNAVAILABLE'
+                  ? t('No continuous rows fit. Increase the width, use smaller stones or choose Fill areas.')
+                  : artworkInfo.error === 'SIZE_UNAVAILABLE'
                   ? t('No placement fits the selected sizes. Try a wider design or change the size selection.')
                   : artworkInfo.error + ' ' + t('Try a wider design or switch to Classic.')
               }</p> :
@@ -330,7 +342,12 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
       )}
       {enabled && pilot && source && <dialog className="ae-dialog" ref={el => { if (el && !el.open) el.showModal(); }}
         onCancel={() => setPilot(false)} aria-label="Auto">
-        <AutoStudio initialPair={inventory.pair.join('+')} initialPolicy={inventory.mode} initialDesign={svgTool.artworkPlacement === 'classic' ? undefined : svgTool.artworkPlacement} start={startAuto} close={() => setPilot(false)} examples={[{
+        <AutoStudio settings={{
+          imageThreshold: svgTool.imageThreshold, imageColorCount: svgTool.imageColorCount,
+          imageInvert: svgTool.imageInvert, imageDetail: svgTool.imageDetail, layerRoles: svgTool.layerRoles,
+          layerStoneColours: svgTool.layerStoneColours, preserveAspectRatio: svgTool.preserveAspectRatio,
+          targetHeightMm: svgTool.targetHeightMm,
+        }} autoRows={svgTool.autoRows} initialPair={inventory.pair.join('+')} initialPolicy={inventory.mode} initialDesign={svgTool.artworkPlacement === 'classic' ? undefined : svgTool.artworkPlacement} start={startAuto} close={() => setPilot(false)} examples={[{
           source, name: svgTool.imageFileName || svgTool.svgFileName || 'Auto', width: svgTool.targetWidthMm || 150,
         }]} />
       </dialog>}
@@ -393,7 +410,7 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
           setRecommendedSetup(null);
           dispatch({
             type: 'UPDATE_SVG_TOOL',
-            updates: { artworkPlacement: auto ? svgTool.artworkPlacement : undefined, assetKind: 'svg', uploadedSvgText: shape.svg, svgFileName: shape.label, uploadedImageDataUrl: null, imageFileName: null, densityPreset: 'airy' },
+            updates: { autoRows: artworkShapes.some(s => s.svg === shape.svg) ? 'curves' : 'area', artworkPlacement: auto ? svgTool.artworkPlacement : undefined, assetKind: 'svg', uploadedSvgText: shape.svg, svgFileName: shape.label, uploadedImageDataUrl: null, imageFileName: null, densityPreset: 'airy' },
           });
         }}
       />

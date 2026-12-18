@@ -1,4 +1,6 @@
 import type { ArtworkLayers } from './layers';
+import type { Guide } from './uploadGuides';
+import { sampleField } from './regionField';
 import type { Polyline, PolylinePoint } from '../path/polyline';
 import type { Recipe } from '../project/autoProject';
 import type { Stone } from '../types/index';
@@ -34,7 +36,11 @@ function fitSpan(points: PolylinePoint[], size: Spec, factor: number) {
   const closed = dist(points[0]!, points.at(-1)!) < .001;
   const ideal = length / (size.pitchMm * factor);
   let count = Math.max(1, Math.min(Math.round(ideal), Math.floor(length / (size.minCentreDistanceMm + .002))));
-  for (; count >= (closed ? 3 : 1); count--) {
+  // A long imported curve can fold tightly back on itself. Bound the total
+  // sampling work rather than retrying tens of thousands of nearly equal rows.
+  let attempts = 0;
+  for (; count >= (closed ? 3 : 1); count -= attempts > 24 ? Math.ceil(count * .04) : 1) {
+    attempts++;
     const row = Array.from({ length: count + 1 }, (_, i) => snap(at(length * i / count)));
     if (row.every((p, i) => !i || dist(p, row[i - 1]!) >= size.minCentreDistanceMm + .001))
       return closed ? row.slice(0, -1) : row;
@@ -42,20 +48,32 @@ function fitSpan(points: PolylinePoint[], size: Spec, factor: number) {
   return [snap(at(length / 2))];
 }
 
-// Only called for authored gallery curves. Never interpret IDs, attributes
-// or layer order in an arbitrary uploaded drawing as placement instructions.
-export function motifPlan(artwork: ArtworkLayers, recipe: Recipe) {
+// The gallery supplies the two authored roles. Uploads infer them from geometry.
+export function motifPlan(artwork: ArtworkLayers, recipe: Recipe, inferred?: Guide[]) {
   const small = spec(recipe.pair[0], recipe.profile), large = spec(recipe.pair[1], recipe.profile);
   const gap = getMinimumEdgeSpacingMm(recipe.profile);
   const factor = recipe.design === 'elegant' ? 1.21 : recipe.design === 'coverage' ? .95 : 1;
   const colour = artwork.layers.find(l => l.role === 'stones')?.colour ?? '';
-  const paths = artwork.placedShapes?.map(shape => shape.polylines.flatMap(spans));
+  const guides: Guide[] = inferred ?? (artwork.placedShapes ?? []).map((shape, i) => ({
+    colour, lines: shape.polylines, detail: i > 0
+  }));
+  const paths = guides.map(g => ({ ...g, runs: g.lines.flatMap(spans) }));
+  if (inferred) {
+    let length = 0;
+    for (const { runs } of paths) for (const run of runs) {
+      length += sampler(run).length;
+      if (length > small.pitchMm * 60000) throw Error('Too many curves. Simplify the artwork.');
+    }
+  }
   function draw(main: Spec, detail: Spec) {
-    if (!paths || !colour || recipe.width < main.pitchMm * 6) return;
+    if (!paths.length || !colour || recipe.width < main.pitchMm * 6) return;
     const stones: Stone[] = [];
     const grid = new Map<string, Stone[]>(), cell = large.holeDiameterMm + gap + .002;
     const near = (x: number, y: number) => grid.get(x + ',' + y);
     function place(p: PolylinePoint, size: Spec, layer: number, run: number) {
+      const guide = paths[layer]!;
+      if (guide.field && sampleField(guide.field, p.x, p.y) < 0) return;
+      const colour = guide.colour;
       const col = Math.floor(p.x / cell), row = Math.floor(p.y / cell);
       for (let x = col - 1; x <= col + 1; x++)for (let y = row - 1; y <= row + 1; y++) {
         for (const s of near(x, y) ?? []) {
@@ -64,17 +82,21 @@ export function motifPlan(artwork: ArtworkLayers, recipe: Recipe) {
       }
       const stone: Stone = {
         id: 'row-' + stones.length, center: p, stoneSize: size.id, holeDiameterMm: size.holeDiameterMm,
-        metadata: { partId: 'curve-' + layer + '-' + run, layerColour: colour, stoneColour: colour, placement: 'curve', compositionRole: layer ? 'secondary' : 'main' }
+        metadata: { partId: 'curve-' + layer + '-' + run, layerColour: colour, stoneColour: colour, placement: 'curve', compositionRole: guide.detail ? 'secondary' : 'main' }
       };
       const bucket = near(col, row) ?? [];
       bucket.push(stone);
       grid.set(col + ',' + row, bucket);
       stones.push(stone);
     }
-    paths.forEach((runs, layer) => {
-      const size = layer ? detail : main;
+    paths.forEach(({ runs, detail: secondary }, layer) => {
+      const size = secondary ? detail : main;
       runs.forEach((ps, run) => fitSpan(ps, size, factor).forEach(p => place(p, size, layer, run)));
     });
+    if (inferred) {
+      const covered = new Set(stones.map(s => s.metadata?.layerColour));
+      if (artwork.layers.some(l => l.role === 'stones' && l.areaMm2 > 0 && !covered.has(l.colour))) return;
+    }
     if (stones.length < 6 || minimumHoleGap(stones) < gap) return;
     const n = stones.filter(s => s.stoneSize === small.id).length;
     if (main.id !== detail.id && (!n || n === stones.length)) return;
@@ -87,6 +109,7 @@ export function motifPlan(artwork: ArtworkLayers, recipe: Recipe) {
   }
   const required = draw(large, small);
   const alternatives = { small: draw(small, small), large: draw(large, large) };
-  const auto = (recipe.design === 'elegant' ? alternatives.small : required) ?? alternatives.small ?? alternatives.large;
+  const auto = (recipe.design === 'elegant' ? alternatives.small : required) ??
+    (inferred ? alternatives.large : undefined) ?? alternatives.small ?? alternatives.large;
   return { auto, required, alternatives, parts: [], spaces: [], landmarks: [], ranking: [], proposals: {}, warnings: artwork.warnings };
 }
