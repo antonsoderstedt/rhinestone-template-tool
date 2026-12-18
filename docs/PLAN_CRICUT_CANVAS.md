@@ -90,3 +90,7 @@ Combine functions (Weld, Unite, Subtract, Intersect, Exclude); a layout that loo
   moves together, a locked one stays) and Escape lets go of it. The tool settings drawer on the left can be folded to a thin strip and opened again.
 - 2026-12-17, phase 2 (drag to reorder): a row in Layers can be dragged onto another row and takes its place (a group moves as one; action
   MOVE_LAYER_TO, one Undo). The up/down buttons stay for keyboard use.
+- 2026-12-18, phase 3 (drag box on objects): in Select, dragging a box on the canvas marks every kept part (or group) it wholly encloses; one
+  enclosed object is simply picked, several are marked (dashed box round each, state `markedLayers`, shared with Shift-click in Layers so Group and
+  Combine work on them). Dragging one marked object moves them all, arrow keys nudge them, Delete removes them, Escape lets go; each is one Undo step
+  (actions MOVE_PARTS, REMOVE_PARTS, SET_MARKED_LAYERS). Stones of the piece being made are still picked by the same box as before.

@@ -75,7 +75,6 @@ function LayerName({ name, label, onRename, muted }: { name: string; label: stri
  */
 export default function LayersPanel({ state, dispatch, artworkInfo = null }: { state: EditorState; dispatch: React.Dispatch<EditorAction>; artworkInfo?: ArtworkInfo | null }) {
   const t = useT();
-  const [marked, setMarked] = useState<ReadonlySet<string>>(new Set());
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [shape, setShape] = useState<BasicShape>('circle');
   const [stoneSize, setStoneSize] = useState<StoneSizeId>('SS10');
@@ -85,6 +84,8 @@ export default function LayersPanel({ state, dispatch, artworkInfo = null }: { s
   const [dragging, setDragging] = useState<string | null>(null);
   const [dropOn, setDropOn] = useState<string | null>(null);
   const layers = layersOf(state.parts);
+  const marked: ReadonlySet<string> = new Set(state.markedLayers);
+  const setMarked = (keys: ReadonlySet<string>) => dispatch({ type: 'SET_MARKED_LAYERS', keys: [...keys] });
   const workingHas = (state.editableTemplate.isEditable ? state.editableTemplate.stones.length : state.template?.stones.length ?? 0) > 0;
   const pickedPart = state.parts.find((part) => part.id === state.selectedObjectId);
   const isPicked = (layer: Layer) => layer.members.some((part) => part.id === state.selectedObjectId);
@@ -291,7 +292,7 @@ export default function LayersPanel({ state, dispatch, artworkInfo = null }: { s
           );
         })}
       </ul>
-      <p className="mt-2 text-xs text-[var(--studio-ink-muted)]">{t('Click a layer to pick it on the canvas. Double click a name to rename it. Shift-click marks several layers to group. Drag a row to change the order.')}</p>
+      <p className="mt-2 text-xs text-[var(--studio-ink-muted)]">{t('Click a layer to pick it on the canvas. Double click a name to rename it. Shift-click marks several layers to group, and so does dragging a box round them on the canvas. Drag a row to change the order.')}</p>
     </section>
   );
 }

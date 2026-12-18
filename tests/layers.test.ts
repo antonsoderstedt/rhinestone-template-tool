@@ -293,3 +293,31 @@ describe('editing a text shape again', () => {
     expect(box(spread.parts[0]!.outline!).w).toBeCloseTo(box(state.parts[0]!.outline!).w * 1.5, 1);
   });
 });
+
+describe('layers marked together', () => {
+  it('a marked set moves and is removed as one Undo step each, and a locked layer keeps the lot still', () => {
+    let state = run(...three(), { type: 'SET_MARKED_LAYERS', keys: ['a', 'c'] });
+    expect(state.markedLayers).toEqual(['a', 'c']);
+    state = editorReducer(state, { type: 'MOVE_PARTS', ids: ['a', 'c'], dx: 3, dy: 2 });
+    expect(state.parts.map((p) => [p.id, p.offsetX, p.offsetY])).toEqual([['a', 3, 2], ['b', 20, 0], ['c', 43, 2]]);
+    state = editorReducer(state, { type: 'UNDO_ANY' });
+    expect(state.parts.map((p) => p.offsetX)).toEqual([0, 20, 40]);
+
+    const locked = editorReducer(editorReducer(state, { type: 'UPDATE_PART', id: 'c', updates: { locked: true } }), { type: 'MOVE_PARTS', ids: ['a', 'c'], dx: 5, dy: 0 });
+    expect(locked.parts.map((p) => p.offsetX)).toEqual([0, 20, 40]);
+    expect(editorReducer(locked, { type: 'REMOVE_PARTS', ids: ['a', 'c'] }).parts).toHaveLength(3);
+
+    const removed = editorReducer(state, { type: 'REMOVE_PARTS', ids: ['a', 'c'] });
+    expect(removed.parts.map((p) => p.id)).toEqual(['b']);
+    expect(removed.markedLayers).toEqual([]);
+    expect(editorReducer(removed, { type: 'UNDO_ANY' }).parts).toHaveLength(3);
+  });
+
+  it('picking one object lets go of the marks, and a mark on a layer that is gone is dropped', () => {
+    let state = run(...three(), { type: 'SET_MARKED_LAYERS', keys: ['a', 'b'] });
+    state = editorReducer(state, { type: 'REMOVE_PART', id: 'b' });
+    expect(state.markedLayers).toEqual(['a']);
+    state = editorReducer(state, { type: 'SET_SELECTED_OBJECT', id: 'c' });
+    expect(state.markedLayers).toEqual([]);
+  });
+});

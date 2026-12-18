@@ -191,6 +191,9 @@ export default function EditorCanvas({
     return boundsOfStones(objectPreview ? transformAbout(own, objectPreview.centre, { scale: objectPreview.scale, degrees: objectPreview.degrees }) : own);
   }, [state.selectedObjectId, state.parts, state.template, state.editableTemplate, objectPreview]);
 
+  // A dashed box round each layer marked together (drag box, or Shift-click in Layers).
+  const markedBoxes = useMemo(() => state.markedLayers.map((key) => boundsOfStones(partsStones(state.parts.filter((part) => (part.groupId ?? part.id) === key)))).filter((bounds): bounds is NonNullable<typeof bounds> => bounds !== null), [state.markedLayers, state.parts]);
+
   const selectedStones = useMemo(
     () => stones.filter((stone) => state.selectedStoneIds.has(stone.id)),
     [stones, state.selectedStoneIds],
@@ -954,6 +957,49 @@ export default function EditorCanvas({
     const part = state.parts.find((candidate) => candidate.id === partId);
     if (!svg || !transform || !part) return;
     e.stopPropagation();
+    // Dragging one of several layers marked together moves them all by the same distance, as one Undo step.
+    if (state.markedLayers.length > 1 && state.markedLayers.includes(part.groupId ?? part.id)) {
+      const moving = state.parts.filter((candidate) => state.markedLayers.includes(candidate.groupId ?? candidate.id));
+      const movingIds = moving.map((candidate) => candidate.id);
+      const movingSet = new Set(movingIds);
+      dispatch({ type: 'SET_SELECTED_STONES', ids: new Set() });
+      const origin = screenToMm(e.clientX, e.clientY, svg, transform);
+      const ownBounds = boundsOfStones(partsStones(moving));
+      const workingNow = state.editableTemplate.isEditable ? state.editableTemplate.stones : state.template?.stones ?? [];
+      const otherBounds = [
+        boundsOfStones(workingNow),
+        ...state.parts.filter((candidate) => !movingSet.has(candidate.id)).map((candidate) => boundsOfStones(partsStones([candidate]))),
+      ].filter((bounds): bounds is NonNullable<typeof bounds> => bounds !== null);
+      let applied = { x: 0, y: 0 };
+      dispatch({ type: 'END_PARTS_STEP' });
+      const moveSet = (event: PointerEvent) => {
+        const current = getCanvasTransform();
+        if (!current) return;
+        const point = screenToMm(event.clientX, event.clientY, svg, current);
+        let nextX = point.x - origin.x;
+        let nextY = point.y - origin.y;
+        if (!event.altKey && ownBounds) {
+          const moved = { minX: ownBounds.minX + nextX, maxX: ownBounds.maxX + nextX, minY: ownBounds.minY + nextY, maxY: ownBounds.maxY + nextY };
+          const snap = snapOffset(moved, otherBounds, PART_SNAP_MM);
+          nextX += snap.x;
+          nextY += snap.y;
+        }
+        nextX = Math.round(nextX * 10) / 10;
+        nextY = Math.round(nextY * 10) / 10;
+        dispatch({ type: 'MOVE_PARTS', ids: movingIds, dx: nextX - applied.x, dy: nextY - applied.y, key: 'move-marked' });
+        applied = { x: nextX, y: nextY };
+      };
+      const endSet = () => {
+        window.removeEventListener('pointermove', moveSet);
+        window.removeEventListener('pointerup', endSet);
+        window.removeEventListener('pointercancel', endSet);
+        dispatch({ type: 'END_PARTS_STEP' });
+      };
+      window.addEventListener('pointermove', moveSet);
+      window.addEventListener('pointerup', endSet);
+      window.addEventListener('pointercancel', endSet);
+      return;
+    }
     dispatch({ type: 'SET_SELECTED_OBJECT', id: partId });
     dispatch({ type: 'SET_SELECTED_STONES', ids: new Set() });
     const start = screenToMm(e.clientX, e.clientY, svg, transform);
@@ -1092,10 +1138,38 @@ export default function EditorCanvas({
 
     if (boxSelection) {
       if (boxSelection.hasExceededThreshold) {
+        // Kept parts the box wholly encloses are marked as objects (Shift adds to or takes from the marked ones); stones of the piece being made are picked as before.
+        const box = createSelectionBoxMm({ x: boxSelection.startMmX, y: boxSelection.startMmY }, { x: boxSelection.currentMmX, y: boxSelection.currentMmY });
+        const enclosed = new Set<string>();
+        for (const part of state.parts) {
+          if (part.hidden === true) continue;
+          const bounds = boundsOfStones(partsStones([part]));
+          if (bounds && bounds.minX >= box.left && bounds.maxX <= box.right && bounds.minY >= box.top && bounds.maxY <= box.bottom) enclosed.add(part.groupId ?? part.id);
+        }
+        // A group counts only when the box takes in all of it.
+        const wholeKeys = [...enclosed].filter((key) => state.parts.filter((part) => (part.groupId ?? part.id) === key && part.hidden !== true).every((part) => {
+          const bounds = boundsOfStones(partsStones([part]));
+          return bounds !== null && bounds.minX >= box.left && bounds.maxX <= box.right && bounds.minY >= box.top && bounds.maxY <= box.bottom;
+        }));
+        const pickedKey = state.parts.find((part) => part.id === state.selectedObjectId);
+        const before = new Set(state.markedLayers);
+        if (pickedKey) before.add(pickedKey.groupId ?? pickedKey.id);
+        let keys = wholeKeys;
+        if (boxSelection.shiftKey) {
+          const toggled = new Set(before);
+          for (const key of wholeKeys) { if (toggled.has(key)) toggled.delete(key); else toggled.add(key); }
+          keys = [...toggled];
+        }
+        if (keys.length === 1) {
+          dispatch({ type: 'SET_SELECTED_OBJECT', id: state.parts.find((part) => (part.groupId ?? part.id) === keys[0])!.id });
+        } else {
+          dispatch({ type: 'SET_SELECTED_OBJECT', id: null });
+          dispatch({ type: 'SET_MARKED_LAYERS', keys });
+        }
         dispatch({
           type: 'SET_SELECTED_STONES',
           ids: applyBoxSelection(
-            stones,
+            stones.filter((stone) => stone.metadata?.partId === undefined),
             { x: boxSelection.startMmX, y: boxSelection.startMmY },
             { x: boxSelection.currentMmX, y: boxSelection.currentMmY },
             state.selectedStoneIds,
@@ -1251,6 +1325,20 @@ export default function EditorCanvas({
         }
       }
 
+      // The layers marked together, with the picked one (which counts as marked).
+      const markedKeySet = new Set(state.markedLayers);
+      const pickedForMarks = state.parts.find((part) => part.id === state.selectedObjectId);
+      if (pickedForMarks) markedKeySet.add(pickedForMarks.groupId ?? pickedForMarks.id);
+      const markedPartIds = state.markedLayers.length > 0 ? state.parts.filter((part) => markedKeySet.has(part.groupId ?? part.id)).map((part) => part.id) : [];
+
+      // Arrow keys with layers marked together: they all move by the same step (one Undo step each press); a locked one keeps the lot still.
+      if (isNudgeKey(e.key) && state.selectedStoneIds.size === 0 && markedPartIds.length > 0 && !e.metaKey && !e.ctrlKey) {
+        const step = nudgeStep({ shift: e.shiftKey, alt: e.altKey });
+        e.preventDefault();
+        dispatch({ type: 'MOVE_PARTS', ids: markedPartIds, dx: e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0, dy: e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0 });
+        return;
+      }
+
       // Arrow keys with no stones picked: nudge the picked object (a group moves together), the same steps. A locked one stays.
       if (isNudgeKey(e.key) && state.selectedStoneIds.size === 0 && state.selectedObjectId !== null && !e.metaKey && !e.ctrlKey) {
         const step = nudgeStep({ shift: e.shiftKey, alt: e.altKey });
@@ -1277,6 +1365,11 @@ export default function EditorCanvas({
       if ((e.key === 'Delete' || e.key === 'Backspace') && state.selectedStoneIds.size > 0) {
         e.preventDefault();
         dispatch({ type: 'DELETE_STONES', stoneIds: Array.from(state.selectedStoneIds) });
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && markedPartIds.length > 0) {
+        // Delete takes away every layer marked together, as one Undo step.
+        e.preventDefault();
+        dispatch({ type: 'REMOVE_PARTS', ids: markedPartIds });
+        dispatch({ type: 'SET_SELECTED_OBJECT', id: null });
       } else if ((e.key === 'Delete' || e.key === 'Backspace') && state.selectedObjectId !== null) {
         // With no stones picked, Delete removes the picked object. The piece being made is kept as a part first and removed, so Undo brings it back.
         e.preventDefault();
@@ -1312,6 +1405,12 @@ export default function EditorCanvas({
         dispatch({ type: 'SET_SELECTED_STONES', ids: new Set() });
       }
       
+      // Escape with layers marked: let go of them.
+      if (e.key === 'Escape' && state.selectedStoneIds.size === 0 && state.markedLayers.length > 0) {
+        e.preventDefault();
+        dispatch({ type: 'SET_MARKED_LAYERS', keys: [] });
+      }
+
       // Escape with no stones picked: let go of the picked object.
       if (e.key === 'Escape' && state.selectedStoneIds.size === 0 && state.selectedObjectId !== null) {
         e.preventDefault();
@@ -1361,7 +1460,7 @@ export default function EditorCanvas({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [boxSelection, state.selectedStoneIds, state.selectedObjectId, state.parts, state.workingOffset.x, state.workingOffset.y, state.template, state.editableTemplate.isEditable, state.editableTemplate.stones, dispatch]);
+  }, [boxSelection, state.selectedStoneIds, state.selectedObjectId, state.markedLayers, state.parts, state.workingOffset.x, state.workingOffset.y, state.template, state.editableTemplate.isEditable, state.editableTemplate.stones, dispatch]);
 
   // Mouse wheel zoom
   useEffect(() => {
@@ -1712,6 +1811,10 @@ export default function EditorCanvas({
               </g>
             );
           })}
+
+          {!preview && markedBoxes.map((box, index) => (
+            <rect key={index} data-testid="marked-box" pointerEvents="none" x={box.minX - 1.5} y={box.minY - 1.5} width={box.maxX - box.minX + 3} height={box.maxY - box.minY + 3} fill="rgba(124,77,255,0.06)" stroke="#7c4dff" strokeWidth="0.3" strokeDasharray="1.2 0.8" />
+          ))}
 
           {selectionBox && !preview && (
             <g pointerEvents="none" data-testid="object-selection">

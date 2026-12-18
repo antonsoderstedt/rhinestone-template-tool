@@ -253,6 +253,7 @@ export const DEFAULT_EDITOR_STATE: EditorState = {
   designStoneColour: null,
   partsHistory: { past: [], future: [], lastKey: null },
   selectedObjectId: null,
+  markedLayers: [],
   lastUndoTarget: 'stones',
   template: null,
   editableTemplate: { ...DEFAULT_EDITABLE_TEMPLATE_STATE },
