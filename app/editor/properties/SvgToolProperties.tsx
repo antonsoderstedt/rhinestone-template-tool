@@ -2,6 +2,8 @@
 
 import { useState } from 'react';
 import dynamic from 'next/dynamic';
+import { autoEnabled } from '../auto/availability';
+const enabled = autoEnabled(process.env.NEXT_PUBLIC_RHINESTONE_AUTO);
 const AutoStudio = dynamic(() => import('../auto/AutoStudio'), { ssr: false });
 const startAuto = () => new Worker(new URL('../auto/worker.ts', import.meta.url), { type: 'module' });
 import { getTemplatePhysicalSize, validateAssetUpload, DEFAULT_ASSET_UPLOAD_MAX_SIZE_BYTES } from '@/src/lib/rhinestone-engine/index';
@@ -243,9 +245,9 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
 
   return (
     <div className="space-y-4">
-      {source && <button type="button" className="w-full rounded-lg bg-teal-800 px-3 py-2 text-sm text-white"
+      {enabled && source && <button type="button" className="w-full rounded-lg bg-teal-800 px-3 py-2 text-sm text-white"
         onClick={() => setPilot(true)}>Auto · Jämför placeringar</button>}
-      {pilot && source && <dialog className="ae-dialog" ref={el => { if (el && !el.open) el.showModal(); }}
+      {enabled && pilot && source && <dialog className="ae-dialog" ref={el => { if (el && !el.open) el.showModal(); }}
         onCancel={() => setPilot(false)} aria-label="Auto">
         <AutoStudio start={startAuto} close={() => setPilot(false)} examples={[{
           source, name: svgTool.imageFileName || svgTool.svgFileName || 'Auto', width: svgTool.targetWidthMm || 150,

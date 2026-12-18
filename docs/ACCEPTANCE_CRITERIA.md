@@ -895,3 +895,13 @@ These must hold across all phases:
 - [x] Run all 30 SVG and size pair jobs and compare the D report without updating the baseline.
 - [ ] Measure full worker latency and browser memory with 5,000 and 25,000 stones on the target machine. Verify more than three local row positions and arbitrary opening shapes before extending scope.
 - [ ] Physical profile sign-off and calibration are required for production.
+
+## Stage F evaluation (ADR 0094)
+
+- [x] Freeze 60 inputs before scoring. Report empty responses, errors, regressions and successes for both engines. Verify repeatability and check 12 negative cases.
+- [x] Prepare balanced anonymous A/B orders for three reviewers, paired timing records, reviewer file exchange, three physical cards and preselected jobs.
+- [x] Rehearse disabling and restoring the opt-in editor action and reopen the saved F206 stone list without regeneration.
+- [ ] Meet the first-proposal gate of 51/60 and 7/10 in each group. Auto reached 43 digital passes. Three independent reviews remain outstanding.
+- [ ] Measure active time and edits on real paired work. Require at least 50% lower median active time, median zero edits and at least as many completions. Record waiting separately.
+- [ ] Qualify browser p95 on a named 16 GB device, 30 trials per case. At 5k stones target 2 s preview, 10 s result and 0.5 s local update. Target 45 s at 25k.
+- [ ] Qualify three physical cards and two preselected jobs per group. Only 7/12 have Auto trial files. Keep the profile in trial status.

@@ -1168,3 +1168,11 @@ physical aspect ratio and report the interpreted mask for review.
   and position within 0.01 mm after inverse placement. Apply the 0.508 mm bridge
   without an epsilon discount. Check visible clearance for 0.2 mm provisional
   registration error per sheet. All files remain marked PROV.
+
+## Frozen comparison and release gate (ADR 0094)
+
+- Compare the first optional SS6/SS10 Auto choice against Solid with SS6 edges and SS10 interior. Keep the source, target width and Magic Flock / Cricut Maker profile fixed. Keep diagnostics and single-size reruns outside acceptance.
+- Use the same frozen-list reopen and proof verification on both layouts. Count empty results as failures. Measure intersection over union on the import grid by colour, extending visible radii by 0.75 mm and including overhang. Treat differences below one percentage point as ties. Report unexpanded spill separately.
+- A digital pass needs independent visual confirmation. At least two of three reviewers must each score shape, rhythm and overall impression at least 4/5. Any critical miss vetoes the job. A critical false acceptance vetoes rollout.
+- Keep the existing default. NEXT_PUBLIC_RHINESTONE_AUTO controls discovery at build time. An unset value or pilot exposes the comparison. Other values hide it. Frozen projects remain unchanged.
+- Trial cards require at least 98% correct after 30 seconds, at least 99% pickup of correctly oriented stones and no broken bridges on each test. Verify measurements and alignment separately.

@@ -1,0 +1,505 @@
+{
+  "version": "F1.0",
+  "base": "5bff668050e3488f599f569534e1a4b8fca6c790",
+  "engines": [
+    "solid",
+    "auto"
+  ],
+  "mode": "auto",
+  "profile": "magic-flock-cricut-maker",
+  "pair": [
+    "SS6",
+    "SS10"
+  ],
+  "score": "Area intersection over union of reference mask and nominal disks expanded 0.75 mm on all sides. Compare each colour separately. Empty output scores zero.",
+  "padding": 0.75,
+  "tieBelowPoints": 1,
+  "overhang": "Report nominal area outside the correct source layer, separately from score.",
+  "physical": "Jobs 01 and 06 of every group, trial only. Three cards per material configuration.",
+  "reviewers": 3,
+  "pass": 51,
+  "minGroup": 7,
+  "negative": "Three single-accent required mixes, three conflicting locks, three disallowed sizes, three protected openings.",
+  "jobs": [
+    {
+      "name": "NORD",
+      "group": "Ordmärken",
+      "width": 185,
+      "id": "F101",
+      "physical": true,
+      "sha": "f77009b68478078c38f2f387266b558767333e29f6d36b4cffd214e163185946"
+    },
+    {
+      "name": "VOLT",
+      "group": "Ordmärken",
+      "width": 194,
+      "id": "F102",
+      "physical": false,
+      "sha": "636a2e8d9bdc342c6bcef947859fe2d5d11bea9eb9e1eab18659d342e6089eaf"
+    },
+    {
+      "name": "BEAT",
+      "group": "Ordmärken",
+      "width": 156,
+      "id": "F103",
+      "physical": false,
+      "sha": "e987993025ee520345e8cabd7ebd2b38e548523d2cc6bcea3ef09f63c0d0907a"
+    },
+    {
+      "name": "Echo",
+      "group": "Ordmärken",
+      "width": 198,
+      "id": "F104",
+      "physical": false,
+      "sha": "eeed26191a1d746a0eda7e66b20c4e89a2f7b2b9b988d7b142b6e1943f4f9274"
+    },
+    {
+      "name": "RUSH",
+      "group": "Ordmärken",
+      "width": 225,
+      "id": "F105",
+      "physical": false,
+      "sha": "2550fc3f40989889afa1fb7008d37ae4f6c84d801b15818ae3beec610db48947"
+    },
+    {
+      "name": "Bubbla",
+      "group": "Ordmärken",
+      "width": 219,
+      "id": "F106",
+      "physical": true,
+      "sha": "8ca548691dc6804de44d119f2d273eea5711d6c093c0d9f2b69ab0e6a4845bce"
+    },
+    {
+      "name": "DREAM",
+      "group": "Ordmärken",
+      "width": 235,
+      "id": "F107",
+      "physical": false,
+      "sha": "2db44dc9f6f016482fce752692406ddcb26a40cc4b38b9bced02adb5fc8d5368"
+    },
+    {
+      "name": "Härlig",
+      "group": "Ordmärken",
+      "width": 216,
+      "id": "F108",
+      "physical": false,
+      "sha": "192eb00362c6ac21b5fcf5784cda28654c67996bb84c35d27f45b38c59a64bf7"
+    },
+    {
+      "name": "Frost",
+      "group": "Ordmärken",
+      "width": 226,
+      "id": "F109",
+      "physical": false,
+      "sha": "87226c4df091a57b5ae90e34b69cc3731eff015806610fde1edb112b6e7d1481"
+    },
+    {
+      "name": "Quito",
+      "group": "Ordmärken",
+      "width": 186,
+      "id": "F110",
+      "physical": false,
+      "sha": "c6024b1d206115ceecf42a405a87998ff7a4303a4256d2070c960538431c5dfd"
+    },
+    {
+      "name": "Rosa",
+      "group": "Skrivstil",
+      "width": 218,
+      "id": "F201",
+      "physical": true,
+      "sha": "62837185aa9493ce31d0fff0ce87dec002ed39f40b758b8c24e36a9a58512c70"
+    },
+    {
+      "name": "glow",
+      "group": "Skrivstil",
+      "width": 196,
+      "id": "F202",
+      "physical": false,
+      "sha": "da9deb8d1990644a2cb51cc1079f7d4c8346c1bfb7bc3fc11ef72c1a952e6136"
+    },
+    {
+      "name": "Lina",
+      "group": "Skrivstil",
+      "width": 172,
+      "id": "F203",
+      "physical": false,
+      "sha": "2262046d87296f573fab0842d98a5db5c907e58935c441f2e3f88ae61354d183"
+    },
+    {
+      "name": "Dubbel slinga",
+      "group": "Skrivstil",
+      "width": 154,
+      "id": "F204",
+      "physical": false,
+      "sha": "e83e6521b26ea4ec7644215735fe20aa778029075e90d25d99ef71417b995bfe"
+    },
+    {
+      "name": "Hjärtsignatur",
+      "group": "Skrivstil",
+      "width": 182,
+      "id": "F205",
+      "physical": false,
+      "sha": "cfaa9158324d7c65b60911ae4cf2239c1ab3f34f7cd9d6980fef56788747cc0b"
+    },
+    {
+      "name": "Svepande S",
+      "group": "Skrivstil",
+      "width": 165,
+      "id": "F206",
+      "physical": true,
+      "sha": "14c95c5cf4b885a24be7c63a3c915cb10ac50eda7dcf2aa14425b62f8dd8784d"
+    },
+    {
+      "name": "Vågskrift",
+      "group": "Skrivstil",
+      "width": 174,
+      "id": "F207",
+      "physical": false,
+      "sha": "2b1a14786d12d278f3332822b9d23a541be04629f15a0b1d21f952b0e790a546"
+    },
+    {
+      "name": "Kalligrafiskt A",
+      "group": "Skrivstil",
+      "width": 154,
+      "id": "F208",
+      "physical": false,
+      "sha": "e0c50314313594362a5f7db264a616025288cb338f014f0509f0ec5611d3825f"
+    },
+    {
+      "name": "Ampersand",
+      "group": "Skrivstil",
+      "width": 142,
+      "id": "F209",
+      "physical": false,
+      "sha": "92c23e4206547ce9e33b7171b003623f107dbe69583d28b085a1a8af7108104e"
+    },
+    {
+      "name": "Monogram JR",
+      "group": "Skrivstil",
+      "width": 185,
+      "id": "F210",
+      "physical": false,
+      "sha": "a246cb9321814c0af1b29604b659ccfde5b15841a290d9aa461bfdb37d2c5c79"
+    },
+    {
+      "name": "Kedja",
+      "group": "Ringar och band",
+      "width": 161,
+      "id": "F301",
+      "physical": true,
+      "sha": "e10f112b8a5c6d4ab98e3cfb8ee20590b0aece5b1ccb5da2115415847026f24f"
+    },
+    {
+      "name": "Tre banor",
+      "group": "Ringar och band",
+      "width": 125,
+      "id": "F302",
+      "physical": false,
+      "sha": "05cf4e631ba5c89f2f63b981dd0d42a944860e9bbaa9ad6b1a8844547969d791"
+    },
+    {
+      "name": "Öppen spiral",
+      "group": "Ringar och band",
+      "width": 132,
+      "id": "F303",
+      "physical": false,
+      "sha": "60a4a144a0a36ad8efc332d2c5561eacded8fd06a920e7f5260fa3e19a09a4f3"
+    },
+    {
+      "name": "Sidenband",
+      "group": "Ringar och band",
+      "width": 143,
+      "id": "F304",
+      "physical": false,
+      "sha": "1f875e3695f4447bbf7ea27c4244f8d8e79c31333923cfe83d8b4908002264d9"
+    },
+    {
+      "name": "Ellips",
+      "group": "Ringar och band",
+      "width": 151,
+      "id": "F305",
+      "physical": false,
+      "sha": "036988a41b3250105daf1bea5548fed88924c54cf0d2e0a01fc211a14d880a86"
+    },
+    {
+      "name": "Droppbåge",
+      "group": "Ringar och band",
+      "width": 116,
+      "id": "F306",
+      "physical": true,
+      "sha": "aa70eea707618a9e4422a9848b4c7ab32380234e973f1861d52f5ba459f4b831"
+    },
+    {
+      "name": "Ruter",
+      "group": "Ringar och band",
+      "width": 142,
+      "id": "F307",
+      "physical": false,
+      "sha": "14410146e9502b088204fd19948fe0f92108cd72b65aef2adbcea3b40c6c03cb"
+    },
+    {
+      "name": "Rullad remsa",
+      "group": "Ringar och band",
+      "width": 160,
+      "id": "F308",
+      "physical": false,
+      "sha": "bc16c0e1a8fcc6dd22ba728fa1620397aa3222b7909f5ff809dfcccefbcaa39d"
+    },
+    {
+      "name": "Klot",
+      "group": "Ringar och band",
+      "width": 122,
+      "id": "F309",
+      "physical": false,
+      "sha": "28643910f8c26ab1eb3792bb16460e524fc35306d980c9e7c0e2fb97a42a06a3"
+    },
+    {
+      "name": "Valv",
+      "group": "Ringar och band",
+      "width": 152,
+      "id": "F310",
+      "physical": false,
+      "sha": "14bd115351c4c67fa0088d14d29557e6595173f12b5d1040762b7efe78ff1226"
+    },
+    {
+      "name": "Påfågel",
+      "group": "Illustrationer",
+      "width": 168,
+      "id": "F401",
+      "physical": true,
+      "sha": "86c0f803f8ac75bfcd077179cf3a28fefe9efd3a2079654108c6a66882686bfd"
+    },
+    {
+      "name": "Uggla",
+      "group": "Illustrationer",
+      "width": 140,
+      "id": "F402",
+      "physical": false,
+      "sha": "dd910d0efc805ab97e128382159975c56338e942ecdb0cdf46b3ae7baa045235"
+    },
+    {
+      "name": "Krona",
+      "group": "Illustrationer",
+      "width": 152,
+      "id": "F403",
+      "physical": false,
+      "sha": "215844ae9041a3f2205a97e01b0b99cc14fd0e38be71b6961ac5126ffc76de09"
+    },
+    {
+      "name": "Solfjäder",
+      "group": "Illustrationer",
+      "width": 157,
+      "id": "F404",
+      "physical": false,
+      "sha": "363fdbabc64e5a61f7e6ff1b3eeec79de527ba4b37920f1d1ca2ac75c0ebcd45"
+    },
+    {
+      "name": "Sjöankare",
+      "group": "Illustrationer",
+      "width": 155,
+      "id": "F405",
+      "physical": false,
+      "sha": "9b40ae4dac68373f386a84b9fdf86b59a0c0f08380356e8a78e6dd21b2723384"
+    },
+    {
+      "name": "Fjärilsblomma",
+      "group": "Illustrationer",
+      "width": 148,
+      "id": "F406",
+      "physical": true,
+      "sha": "8c2219640b6f8cf7f01849002563caf8c792e55242720f0f9a29860538233f88"
+    },
+    {
+      "name": "Saturnus",
+      "group": "Illustrationer",
+      "width": 166,
+      "id": "F407",
+      "physical": false,
+      "sha": "0ab1cd4b36b2af50d73a3169d94ea5e981107d27f4782e7a54956a1493e4ed6d"
+    },
+    {
+      "name": "Katt",
+      "group": "Illustrationer",
+      "width": 155,
+      "id": "F408",
+      "physical": false,
+      "sha": "3cc514cfd2562f07e19b1b949f5baffe5e6557141f030af4dc6e83c54fea8abf"
+    },
+    {
+      "name": "Kompass",
+      "group": "Illustrationer",
+      "width": 136,
+      "id": "F409",
+      "physical": false,
+      "sha": "4834d46f1eb43034ed52057a21c1d9bf99dcf8a71f08c175f29b66bf9dcbba3a"
+    },
+    {
+      "name": "Paisleydroppe",
+      "group": "Illustrationer",
+      "width": 133,
+      "id": "F410",
+      "physical": false,
+      "sha": "a7b18f22d14fedf08a7bf2b32d192a933adb72638f4a2a4c3c26a2210dd4861d"
+    },
+    {
+      "name": "Fisk",
+      "group": "Raster",
+      "width": 142,
+      "id": "F501",
+      "physical": true,
+      "sha": "2f7aee413799d9b81ee0a8cc42dd9277b2c5d739c5bf8c35b76e180bfb9b8a45"
+    },
+    {
+      "name": "Berg",
+      "group": "Raster",
+      "width": 142,
+      "id": "F502",
+      "physical": false,
+      "sha": "4eed82a3e5ccf935f0a6c75ca2091538dd0907f42964ab450560a54198f69146"
+    },
+    {
+      "name": "Körsbär",
+      "group": "Raster",
+      "width": 142,
+      "id": "F503",
+      "physical": false,
+      "sha": "5f5562cb423e2cf3c0367e09d30e040b664cdaee01d6c4f0bc042d1e29bae124"
+    },
+    {
+      "name": "Nyckel",
+      "group": "Raster",
+      "width": 142,
+      "id": "F504",
+      "physical": false,
+      "sha": "42f17c9b98e6610163b7a190cc402bce4074c653b92157a550c41813c1b7e283"
+    },
+    {
+      "name": "Snäckskal",
+      "group": "Raster",
+      "width": 142,
+      "id": "F505",
+      "physical": false,
+      "sha": "8e4cc38268aa6f83e7319a9b1735f9f267feea00772f4d1784de5beab7803b8b"
+    },
+    {
+      "name": "Vinge",
+      "group": "Raster",
+      "width": 142,
+      "id": "F506",
+      "physical": true,
+      "sha": "a52e0c07073f0e3eec0ce9d38bd2eff51321a4595aadc9e80bd43827990a06f8"
+    },
+    {
+      "name": "Moln",
+      "group": "Raster",
+      "width": 142,
+      "id": "F507",
+      "physical": false,
+      "sha": "27271d87b864aea238b94c92922a09b30970573c2915202149d5474d4dde9def"
+    },
+    {
+      "name": "Diamant",
+      "group": "Raster",
+      "width": 142,
+      "id": "F508",
+      "physical": false,
+      "sha": "03ee215765eec4e17521159f35e828a003c596b7e43a1c6c64de02d91e5382c8"
+    },
+    {
+      "name": "Skog",
+      "group": "Raster",
+      "width": 142,
+      "id": "F509",
+      "physical": false,
+      "sha": "a0ec4130ff621e5a43e1166add04de2f38391d5b4ac165426afa2b2c5b49f5ce"
+    },
+    {
+      "name": "Blixt",
+      "group": "Raster",
+      "width": 142,
+      "id": "F510",
+      "physical": false,
+      "sha": "092c11400399d0473d8fb21638ae8efc5ad1b6ca2d13f9c70343c71b0d118590"
+    },
+    {
+      "name": "Solnedgång",
+      "group": "Flera färger",
+      "width": 126,
+      "id": "F601",
+      "physical": true,
+      "sha": "f8bce1cc02fb8f2961e12ccb43454dadb23cf15cc2de244ef89817ba1ef9b3fb"
+    },
+    {
+      "name": "Rosett",
+      "group": "Flera färger",
+      "width": 155,
+      "id": "F602",
+      "physical": false,
+      "sha": "13a43d98433f13d7f6a5996d1802fa28ad3b6b58623d197e8c2f12ff16910b39"
+    },
+    {
+      "name": "Pilar",
+      "group": "Flera färger",
+      "width": 158,
+      "id": "F603",
+      "physical": false,
+      "sha": "18734e5ac2f944b62c9b142760dc865a59ea8f75c41cdf85b095a147b80d903b"
+    },
+    {
+      "name": "Luftballong",
+      "group": "Flera färger",
+      "width": 118,
+      "id": "F604",
+      "physical": false,
+      "sha": "96c87fe442cf3143a7811718a3e56c2f5debe5c416dbd2ac551b3e96a3bdf16e"
+    },
+    {
+      "name": "Vinylskiva",
+      "group": "Flera färger",
+      "width": 116,
+      "id": "F605",
+      "physical": false,
+      "sha": "484edf220049f3e277b8a069110601d1a9d3140989cb10703e9b82829a887a01"
+    },
+    {
+      "name": "Tulpan",
+      "group": "Flera färger",
+      "width": 152,
+      "id": "F606",
+      "physical": true,
+      "sha": "cd253302d71949ab17f9b33cd390919f6f80053151b68d326069fce6a56e66b0"
+    },
+    {
+      "name": "Dubbelstjärna",
+      "group": "Flera färger",
+      "width": 151,
+      "id": "F607",
+      "physical": false,
+      "sha": "a726c26483367b0ca6ba4d4ae71d5823e00c7ea54dcb2ffeb8c5feebc253ed10"
+    },
+    {
+      "name": "Påfågelöga",
+      "group": "Flera färger",
+      "width": 155,
+      "id": "F608",
+      "physical": false,
+      "sha": "f3850eece76d9aae2a0f4909bd4f1f8f0e35b8671d526918b935c3a6c779ef45"
+    },
+    {
+      "name": "Korsade band",
+      "group": "Flera färger",
+      "width": 162,
+      "id": "F609",
+      "physical": false,
+      "sha": "19ebaa5957aeeca9145ca4980271aff689737ab3dea696920adf6b0cbcb5d804"
+    },
+    {
+      "name": "Humla",
+      "group": "Flera färger",
+      "width": 163,
+      "id": "F610",
+      "physical": false,
+      "sha": "4fed47e52f39f844fbae3a21d911843f13df615e01054826480555b36725d381"
+    }
+  ]
+}

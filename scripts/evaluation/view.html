@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="sv"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,"><title>Stenstudion · Förstaförslaget</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#153435;background:#f6f5ef;font:15px/1.5 system-ui,sans-serif}
+header,nav,.line,section,.row,.end{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{background:#153435;color:white;padding:16px max(4%,(100vw - 1300px)/2);justify-content:space-between}
+header b,small{font-size:11px;font-weight:700;letter-spacing:1.55px;text-transform:uppercase}header b{color:#bef3db}
+button,select,input,.button{font:inherit;border:1px solid #c9d4cd;color:inherit;background:white;border-radius:9px;padding:8px 13px;max-width:100%}
+button,.button,select,summary{cursor:pointer}button:hover,.button:hover,select:hover{border-color:#168472;color:#12695c}
+button:disabled{opacity:.42;cursor:default}nav button{background:transparent;color:#e5f6ef;border:1px solid transparent}nav button:hover,nav .on,.primary,.active{background:#a5edd0;color:#133534;border-color:transparent}
+main{width:min(92%,1300px);margin:26px auto 70px}
+h1,h2{font:normal clamp(30px,3.8vw,52px)/1.12 Georgia,serif;letter-spacing:-.03em;margin:8px 0}
+h2{font-size:29px}p{margin:7px 0 15px;max-width:86ch}small,summary,.good{color:#0a6e5d}.bad{color:#a3482e}
+section,.line{justify-content:space-between;margin:16px 0}.row{margin:8px 0}.end{justify-content:flex-end}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.trio{grid-template-columns:repeat(3,minmax(0,1fr))}
+article,details{border-radius:16px;background:#fff;padding:18px;border:1px solid #dfe4dd}details{margin:14px 0}
+article .line{margin:0 0 9px}article p:last-child{margin-bottom:0}
+.stat{font:36px/1.3 Georgia;display:block;font-variant-numeric:lining-nums}
+.view{display:grid;place-items:center;width:100%;height:clamp(225px,28vw,370px);padding:10px;border:0;background:#f5f6f4;border-radius:12px;cursor:zoom-in}
+.view img,.view svg,dialog img,dialog svg{height:100%;width:100%;min-height:0;object-fit:contain}
+.ref{width:min(320px,100%);height:132px;background:white}
+dialog{border:none;background:#f5f6f4;border-radius:16px;width:95vw;height:92vh;padding:38px}dialog::backdrop{background:#092423dc}dialog button{position:absolute;right:10px;top:10px}
+.votes{display:grid;grid-template-columns:auto repeat(5,1fr);align-items:center;gap:5px;margin:12px 0}.votes button{padding:5px}
+input[type=checkbox]{accent-color:#136556;width:17px;height:17px;vertical-align:middle}
+label{display:block}input[type=number]{width:100px}table{width:100%;border-collapse:collapse;white-space:nowrap;font-variant-numeric:tabular-nums}td,th{text-align:right;border-bottom:1px solid #dbe3da;padding:8px}
+td:first-child,th:first-child{text-align:left}.scroll{overflow:auto}tr:hover{background:#e8f4ec}
+footer{margin-top:24px;padding-top:16px;border-top:1px solid #c9d4cd;font-size:13px;color:#516c68}
+progress{accent-color:#198570;width:110px}.note{font-size:13px;color:#546965}
+@media(max-width:740px){main{margin-top:16px}.grid,.trio{grid-template-columns:1fr}nav{gap:2px}nav button{padding:6px 8px;font-size:13px}article{padding:12px}section{gap:5px}.ref{width:100%}td,th{padding:6px;font-size:14px}.votes button{padding:8px}.view{height:260px}}
+</style>
+<header><b>✧ &nbsp; Stenstudion &nbsp; / &nbsp; F</b><nav id="nav"></nav></header>
+<main><div id="app"></div>
+<footer><div class="row"><button onclick="backup()">Spara svar som JSON</button><label class="button">Läs in svar<input type="file" accept=".json" hidden onchange="restore(this)"></label><span id="status" role="status"></span></div>
+Svaren finns bara i den här webbläsaren om lokal lagring fungerar. Spara alltid en kopia efter passet. Varje bedömare använder ett eget nummer och en egen kopia av sidan. Samla deras filer här.</footer>
+</main><dialog id="zoom" onclick="this.close()"></dialog>
+<script>
+/*LIB*/
+const data=/*DATA*/;
+const {rows,diagnostic,controls,digest}=data, $=id=>document.getElementById(id);
+const key='trial-'+digest, engines=['solid','auto'], names={solid:'Solid',auto:'Auto'};
+const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;').replaceAll('>','&gt;');
+const num=n=>n==null?'–':n.toFixed(1).replace('.',','),delta=r=>r.auto.score-r.solid.score;
+const options=(a,i)=>a.map((s,k)=>'<option value="'+k+'" '+(k===i?'selected':'')+'>'+esc(s)+'</option>').join('');
+const stat=(title,n,line)=>'<article><small>'+title+'</small><span class="stat">'+n+'</span>'+line+'</article>';
+const variants=[rows,diagnostic,data.small,data.large];
+for(const list of variants.slice(2))list.forEach((r,i)=>r.original=rows[i].original);
+let db={},tab=0,who=0,pos=0,job=0,diag=0,idx=39;
+try{db=JSON.parse(localStorage.getItem(key)||'{}')}catch{}
+function save(){try{localStorage.setItem(key,JSON.stringify(db));$('status').textContent='Sparat lokalt'}catch{$('status').textContent='Lokal lagring saknas. Spara en JSON-fil.'}}
+function download(name,blob){const a=document.createElement('a');a.download=name;a.href=URL.createObjectURL(blob);a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+function backup(){download('F-svar-'+(who+1)+'.json',new Blob([JSON.stringify({digest,db})],{type:'application/json'}))}
+async function restore(el){
+ try{
+ const obj=JSON.parse(await el.files[0].text());
+ if(obj.digest!==digest||!obj.db||typeof obj.db!=='object')throw Error();
+ const entries=Object.entries(obj.db);
+ for(const [k,v] of entries){
+ if(!/^(v[012]F[1-6]\d\d(solid|auto)|tF[1-6]\d\d(solid|auto)|p[0-9]+|mF[1-6]\d\d|config)$/.test(k))throw Error();
+ if(k[0]==='v'&&(!Array.isArray(v.scores)||v.scores.length!==3||!v.scores.every(n=>Number.isInteger(n)&&n>=0&&n<=5)||typeof v.critical!=='boolean'))throw Error();
+ if(k[0]==='t'&&(![v.seconds,v.edits,v.wait].every(n=>Number.isFinite(n)&&n>=0)||typeof v.done!=='boolean'))throw Error();
+ if((k[0]==='p'||k[0]==='m')&&(!Array.isArray(v)||v.some(s=>s!==null&&typeof s!=='string')))throw Error();
+ if(k==='config'&&typeof v!=='string')throw Error();
+ }
+ if(entries.some(([k,v])=>db[k]&&JSON.stringify(db[k])!==JSON.stringify(v))&&!confirm('Ersätta motstridiga svar med svaren i filen?'))return;
+ Object.assign(db,obj.db);save();render();$('status').textContent='Inläst • '+entries.length+' poster';
+ }catch{alert('Kontrollera att filen är en svarskopia från samma prov.')}finally{el.value=''}
+}
+const orders=[79,80,81,501].map(seed=>scores.trialOrder(60,seed));
+const vote=(r,e,i)=>db['v'+i+r.id+e]||{scores:[0,0,0],critical:false};
+const complete=(r,e,i)=>!r[e].files||vote(r,e,i).scores.every(Boolean);
+const passed=(r,e)=>r[e].files?scores.verdict([0,1,2].map(i=>vote(r,e,i))):false;
+const done=i=>rows.filter(r=>engines.every(e=>complete(r,e,i))).length;
+const sub=(r,e)=>r[e].files?num(r[e].score)+' % · '+r[e].small+' SS6 / '+r[e].large+' SS10 · '+r[e].files+' SVG':'Stopp · '+esc(r[e].error.replace('Error: ',''));
+function picture(r,e){
+ if(!e)return '<img alt="Original" src="'+r.original+'">';
+ if(!r[e].pts.length)return '<span>Inget förslag</span>';
+ return '<svg role="img" aria-label="Stenplacering" viewBox="'+r.box.join(' ')+'">'+r[e].pts.map(([x,y,d,c])=>'<circle cx="'+x+'" cy="'+y+'" r="'+d/2+'" fill="'+c+'"/>').join('')+'</svg>';
+}
+function view(r,e){return '<button class="view '+(e?'':'ref')+'" title="Förstora" onclick="magnify(this)">'+picture(r,e)+'</button>'}
+function magnify(b){$('zoom').innerHTML='<button>Stäng ×</button>'+b.innerHTML;$('zoom').showModal()}
+function move(fn,i,n){return '<button aria-label="Föregående" onclick="'+fn+'-- ;render()" '+(!i?'disabled':'')+'>←</button><button class="primary" onclick="'+fn+'++ ;render()" '+(i===n-1?'disabled':'')+'>Nästa →</button>'}
+function answer(e,k,v){
+ const r=rows[orders[who][pos].index],a=vote(r,e,who);
+ if(k===3)a.critical=v;else a.scores[k]=v;
+ db['v'+who+r.id+e]=a;save();render();
+}
+function blind(){
+ const order=orders[who],{index,swap}=order[pos],r=rows[index];
+ const list=swap?['auto','solid']:engines;
+ return `<div class="line"><div class="row"><select aria-label="Bedömare" onchange="who=+this.value;pos=0;render()">${options(['Bedömare 1','Bedömare 2','Bedömare 3'],who)}</select>
+ <progress max="60" value="${done(who)}"></progress>${done(who)}/60 inkl. automatiska avslag</div>
+ <div class="row"><select aria-label="Motiv" onchange="pos=+this.value;render()">${options(order.map(({index},i)=>(i+1)+' · '+rows[index].name),pos)}</select>${move('pos',pos,60)}</div></div>
+ <section><div><small>${r.group} · ${r.width} mm · original</small><h1>${r.name}</h1>
+ Bedöm varje förslag för sig. Klicka på en bild för att förstora.</div>${view(r)}</section>
+ <div class="grid">${list.map((e,i)=>{
+ const v=vote(r,e,who);
+ return `<article><div class="line"><b>Förslag ${'AB'[i]}</b><span class="note">${complete(r,e,who)?'Avgjort':'Bedöm tre egenskaper'}</span></div>${view(r,e)}
+ ${r[e].files?`<div class="votes">${['Form','Rytm','Helhet'].map((s,k)=>'<b>'+s+'</b>'+[1,2,3,4,5].map(n=>'<button aria-label="'+s+' '+n+' förslag '+'AB'[i]+'" aria-pressed="'+(v.scores[k]===n)+'" class="'+(v.scores[k]===n?'active':'')+'" onclick="answer(\''+e+'\','+k+','+n+')">'+n+'</button>').join('')).join('')}</div>
+ <label><input type="checkbox" ${v.critical?'checked':''} onchange="answer('${e}',3,this.checked)"> Kritisk miss, t.ex. förlorad bokstav eller öppning</label>`:'<p class="bad">Digitalt underkänt. Ingen bedömning behövs.</p>'}</article>`
+ }).join('')}</div>
+ <p class="note">1 oanvändbart · 2 stora ändringar · 3 lokal rättning · 4 direkt användbart · 5 föredömligt även i förstoring. Tomma svar räknas automatiskt som underkända. Vänta med att öppna resultatet tills du bedömt alla motiv.</p>`;
+}
+function detail(n,extra=false){idx=n;diag=+extra;tab=2;render();scrollTo(0,0)}
+const link=(r,extra=false)=>'<button onclick="detail('+(extra?diagnostic:rows).indexOf(r)+','+extra+')">'+r.id+' · '+r.name+'</button>';
+const table=(heads,lines)=>'<div class="scroll"><table><thead><tr>'+heads.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+lines.map(l=>'<tr>'+l.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+const valid=(rs,e)=>rs.filter(r=>r[e].files).length;
+const pairs=rs=>rs.filter(r=>r.auto.files&&r.solid.files);
+const wins=(rs,k)=>pairs(rs).filter(r=>r.winner===k).length;
+const med=rs=>num(scores.median(pairs(rs).map(delta)));
+const groups=['Alla',...new Set(rows.map(r=>r.group))];
+const byGroup=g=>g==='Alla'?rows:rows.filter(r=>r.group===g);
+function results(){
+ const ok=pairs(rows),stops=rows.filter(r=>r.solid.files&&!r.auto.files);
+ const rank=ok.slice().sort((a,b)=>delta(b)-delta(a));
+ const show=rs=>rs.map(r=>link(r)+' '+(delta(r)>0?'+':'')+num(delta(r))).join(' &nbsp; ');
+ const graded=rows.filter(r=>engines.every(e=>passed(r,e)!==null));
+ return `<small>F1 · Fryst provbank · 60 nya, syntetiska motiv</small><h1>Behåll Auto som tillval</h1>
+ <p>Auto följer formen bättre på flera illustrationer men ger färre färdiga mallar. Redan de digitala stoppen gör att målet på 51 av 60 inte kan nås.</p>
+ <div class="grid trio">${stat('Digital kontroll',valid(rows,'auto')+' / 60','Auto · Solid klarade '+valid(rows,'solid'))}
+ ${stat('Form på '+ok.length+' giltiga par',wins(rows,'auto')+' · '+wins(rows,'tie')+' · '+wins(rows,'solid'),'Auto bättre · jämnt · Solid bättre')}
+ ${stat('Median i giltiga par','+'+med(rows)+' pp','Skillnad i formöverlapp, Auto minus Solid')}</div>
+ <article style="margin-top:16px">${table(['Motiv','Solid ✓','Auto ✓','Auto bäst','Jämnt','Solid bäst','Median Δ'],groups.map(g=>{const rs=byGroup(g);return [g,valid(rs,'solid'),valid(rs,'auto'),wins(rs,'auto'),wins(rs,'tie'),wins(rs,'solid'),med(rs)]}))}
+ <p class="note">✓ = första förslaget klarade sparning, återläsning och kontroll av SVG. De fyra sista kolumnerna gäller enbart giltiga par. Streck betyder att jämförelse saknas. Varje grupp innehåller tio motiv.</p></article>
+ <section><h2>Granska skillnaderna</h2></section><article>
+ <small>Största förbättringarna · procentenheter</small><div class="row">${show(rank.slice(0,3))}</div>
+ <small>Största försämringarna · procentenheter</small><div class="row">${show(rank.slice(-3).reverse())}</div>
+ <small>Solid klarade, Auto stoppade</small><div class="row">${stops.map(r=>link(r)).join('')}</div>
+ <p>Solnedgång, Luftballong och Humla saknade giltig kandidat. Fisk och Vinylskiva stoppades vid slutkontrollen av låsta rader. Minsta beräknade hålgap var i båda fallen 0,5079999999999947 mm vid gränsen 0,508 mm.</p></article>
+ <details open><summary>Vilken skillnad gör valet av stenstorlek?</summary>
+ <p>I huvudprovets 43 giltiga par använde Auto 6 329 stora stenar av 15 752, Solid 2 786 av 16 946. Vi körde därför om alla 60 jobben med en låst storlek i taget. Raderna nedan är separata kontroller. Du kan växla storlek på samma motiv under Jämför.</p>
+ ${table(['Läge','Solid ✓','Auto ✓','Giltiga par','Auto bäst','Jämnt','Solid bäst','Median Δ'],[rows,data.small,data.large].map((rs,i)=>[['Huvudprov','Bara SS6','Bara SS10'][i],valid(rs,'solid'),valid(rs,'auto'),pairs(rs).length,wins(rs,'auto'),wins(rs,'tie'),wins(rs,'solid'),med(rs)]))}
+ <p>Med låst storlek ligger medianen nära noll. Det talar för att valet av storlek är en viktig del av Autos försprång. Provet visar inte hur handplacerade raderna upplevs.</p><p class="note">Skillnader under 1 procentenhet räknas som jämna. Utan den extra mätmarginalen på 0,75 mm blir huvudprovets median för giltiga par ${num(scores.median(data.sensitivity.map(x=>x.nominal[1]-x.nominal[0])))} procentenheter till Autos fördel.</p>
+ </details>
+ <details><summary>12 gemensamma missar · separat kontroll av text</summary>
+ <p>SVG-filerna med bokstäver fylldes i webbläsaren men saknade explicit Z som avslutar varje kontur. Båda motorerna läste tomma ytor. Med enbart Z tillagt klarade Solid ${valid(diagnostic,'solid')}/12 och Auto ${valid(diagnostic,'auto')}/12. Detta ändrar inga poäng i huvudprovet.</p>
+ ${table(['Separat kontroll','Solid %','Auto %'],diagnostic.map(r=>[link(r,true),num(r.solid.score),num(r.auto.score)]))}</details>
+ <details open><summary>Bedömning · ${graded.length} av 60 par avgjorda inklusive automatiska avslag</summary>
+ <p>För godkänt krävs digital kontroll och minst två av tre bedömare som var för sig ger minst 4 på alla tre egenskaper. En kritisk miss räcker för underkänt. Målet är minst 51 totalt och 7 per grupp. Ett godkänt kritiskt fel stoppar standardbytet.</p>
+ ${table(['Grupp','Solid godkänd','Auto godkänd','Väntar Solid','Väntar Auto'],groups.map(g=>{const rs=byGroup(g);return [g,...[true,null].flatMap(v=>engines.map(e=>rs.filter(r=>passed(r,e)===v).length))]}))}</details>
+ <details><summary>Så räknas formen och exporten</summary>
+ <p>Vi jämför dagens Solid med SS6 längs kanten och SS10 inuti mot Auto med fritt val mellan samma storlekar. Samma källa och bredd. Inga manuella omval. Båda stenlistorna granskas genom samma provexport på 280 mm matta. Det här mäter den gemensamma tekniska kontrollen av stenlistorna. Hela arbetsflödet mäts separat.</p>
+ <p>Vi mäter skärningsytan delad med den sammanlagda ytan av motivets tolkade mask och synliga stenskivor med 0,75 mm extra radie. Färger räknas separat. Skillnader under 1 procentenhet räknas som jämna. Om svar saknas blir värdet noll. Andelen utanför använder nominell diameter utan tillägg. Måttet påverkas av täthet, storlek och hur bilden lästes in. Det bedömer varken rytm eller hantverk.</p>
+ <p>Maskinerna kördes i Node med Sharp för raster. Tider i CSV gäller en beräkning efter gemensam import, utan slutexport. De mäter varken mänsklig tid eller webbläsarens prestanda. Formell prestandamätning och fysisk provning kvarstår. Nya motiv skapades för provet. Typsnittsfamiljer kan överlappa med tidigare övningsmaterial.</p>
+ <p style="overflow-wrap:anywhere">F1.0 · SHA-256 ${digest}</p></details>
+ <details><summary>Negativa kontroller · ${controls.filter(x=>x.blocked).length}/12 stoppade av rätt skäl</summary>
+ ${table(['Fall','Utfall','Orsak'],controls.map(x=>[x.name,x.blocked?'Stopp':'Fel',esc(x.reason)]))}</details>`;
+}
+function compare(){
+ const list=variants[diag],r=list[idx];
+ return `<div class="line"><select aria-label="Prov" onchange="detail(+this.value===1?0:rows.findIndex(x=>x.id==='${r.id}'),+this.value)">${options(['Huvudprov','Separat kontroll · Z','Bara SS6','Bara SS10'],+diag)}</select><div class="row"><select aria-label="Motiv" onchange="idx=+this.value;render()">${options(list.map(r=>r.id+' · '+r.name),idx)}</select>${move('idx',idx,list.length)}</div></div>
+ <section><div><small>${r.group} · ${r.width} mm · ${diag?'utanför huvudprovet':r.id}</small><h1>${r.name}</h1>
+ ${pairs([r]).length?'Skillnad i formöverlapp för Auto &nbsp; '+(delta(r)>0?'+':'')+num(delta(r))+' procentenheter':'Fullständigt par saknas'}</div>${view(r)}</section>
+ <div class="grid">${engines.map(e=>`<article><div class="line"><h2>${names[e]}</h2>${r[e].count} stenar</div>${view(r,e)}<p>${sub(r,e)}</p>
+ <span class="note">Synlig stenyta utanför rätt lager · ${num(r[e].spill)} %</span></article>`).join('')}</div>
+ <p class="note">Båda förslagen visas i samma skala. Klicka på motivet för att förstora. Originalet visas separat ovanför. Formöverlapp visar hur väl stenarna täcker motivet med en marginal på 0,75 mm.</p>
+ <button onclick="tab=1;render()">Till resultatet</button>`;
+}
+function record(e,id){
+ const f=$(e),v=[...f.querySelectorAll('input')].map(i=>+i.value);
+ if(!f.reportValidity())return;
+ db['t'+id+e]={seconds:v[0],wait:v[1],edits:v[2],done:f.querySelector('select').value==='1'};
+ save();render();
+}
+function source(i){
+ const r=rows[i],svg=r.source.startsWith('<');
+ if(svg)download(r.id+'.svg',new Blob([r.source],{type:'image/svg+xml'}));
+ else {const a=document.createElement('a');a.href=r.source;a.download=r.id+(r.source.startsWith('data:image/png')?'.png':'.jpg');a.click()}
+}
+function times(){
+ const order=orders[3],{index,swap}=order[job],r=rows[index];
+ const pairs=rows.map(r=>({solid:db['t'+r.id+'solid'],auto:db['t'+r.id+'auto']})).filter(x=>x.solid&&x.auto);
+ const t=scores.paired(pairs);
+ const wait=e=>num(scores.median(pairs.filter(x=>x.solid.done&&x.auto.done).map(x=>x[e].wait)));
+ return `<small>F1 · Samma operatör i hela serien</small><h1>Aktiv arbetstid</h1>
+ <p>Ta tid i den riktiga editorn från import till färdig provfil. Börja med den första rutan och börja om från originalet för nästa motor. Pausa vid beräkning och registrera väntan separat. Räkna varje flyttad, tillagd eller borttagen sten. Registrera även avbrott.</p>
+ <div class="line"><div class="row"><select aria-label="Jobb" onchange="job=+this.value;render()">${options(order.map(x=>rows[x.index].id+' · '+rows[x.index].name),job)}</select>${move('job',job,60)}</div>
+ <button onclick="source(${index})">Hämta originalet</button></div>
+ <h2>${r.name} · ${r.width} mm</h2><div class="grid">${(swap?['auto','solid']:engines).map((e,i)=>{
+ const v=db['t'+r.id+e];
+ return `<article><form id="${e}" onsubmit="event.preventDefault();record('${e}','${r.id}')"><b>${i+1} · ${names[e]}</b> · ${e==='auto'?'Fritt val SS6 / SS10':'SS6 kant, SS10 fyllning'}
+ ${['Aktiva sekunder','Väntan i sekunder','Stenändringar'].map((l,k)=>'<label class="line">'+l+'<input type="number" step="'+(k===2?1:.1)+'" min="0" required value="'+([v?.seconds,v?.wait,v?.edits][k]??'')+'"></label>').join('')}
+ <div class="line"><select aria-label="Utfall" required><option value="">Välj utfall</option>${options(['Avbrutet','Slutfört'],v?+v.done:-1)}</select><button class="primary">${v?'Uppdatera':'Spara'}</button></div></form></article>`
+ }).join('')}</div>
+ <p>${pairs.length}/60 registrerade par · ${t.pairs} slutförda par · Solid ${t.solid} klara, Auto ${t.auto} klara bland registrerade par.</p>
+ <p>Median i slutförda par för Solid / Auto &nbsp; ${num(t.old)} / ${num(t.fresh)} s aktivt · ${wait('solid')} / ${wait('auto')} s väntan. Minskning ${num(t.reduction)} % · Auto ${num(t.edits)} stenändringar i median.</p>
+ <b>${t.pass?'Tidsmålet uppnått':'Tidsmålet ej visat'}</b> · Minst 50 % kortare median, noll ändringar i median och minst lika många slutförda jobb.`;
+}
+function field(key,i,text=''){
+ const val=db[key]?.[i]??'';
+ return '<input aria-label="'+text+'" type="'+(text?'text':'number')+'" min="0" value="'+esc(val)+'" onchange="(db[\''+key+'\']??=[] )['+i+']=this.value;save();render()">';
+}
+function material(){
+ const cards=Array.from({length:6},(_,i)=>{
+ const id='p'+i,values=db[id]||[];
+ const complete=[0,1,2,3,4].every(n=>values[n]?.trim());
+ const pass=scores.physicalPass(120,...[0,1,2,3].map(n=>Number(values[n])));
+ return ['P06-'+(1+Math.floor(i/2))+' · '+(i%2?'SS10':'SS6'),...[0,1,2,3].map(n=>field(id,n)),field(id,4,'Import, skärning, passning'),complete?pass?'Antal OK':'Underkänt':'Ej färdigt'];
+ });
+ return `<small>F2 · Magic Flock / Cricut Maker · SS6 och SS10</small><h1>Fysisk provning</h1>
+ <p class="bad">Provstatus kvarstår. Endast ${valid(rows.filter(r=>r.physical),'auto')} av 12 förvalda Auto-jobb har skärfiler. Övriga får inte bytas ut. Inga profiler godkänns automatiskt.</p>
+ <p>Använd provpaketet. Mät bredd och höjd efter import och skärning. Kontrollera passning och avvikelser manuellt. Kör tre kort med samma inställningar, 120 hål per storlek på varje kort. Använd en separat svarskopia per konfiguration.</p>
+ <label>Maskin, materialparti, blad, tryck och uppmätta stendiametrar<input style="width:100%" value="${esc(db.config)}" onchange="db.config=this.value;save()"></label>
+ <h2>Provkort</h2><p>Minst 98 % rättvända efter 30 s, minst 99 % av dessa upptagna, inga trasiga bryggor.</p>
+ ${table(['Kort','Rättvända','Lyfta','Skador','Sekunder','Mått och passning','Kontroll'],cards)}
+ <h2>Förvalda jobb</h2>${table(['Motiv','Status','Mått före och efter, borstning, lyft, passning och utfall'],rows.filter(r=>r.physical).map(r=>[r.id+' · '+r.name,r.auto.files?'PROV':'Stopp',r.auto.files?field('m'+r.id,0,'Protokoll'):'–']))}`;
+}
+function render(){
+ $('nav').innerHTML=['Blindtest','Resultat','Jämför','Tid','Provkort'].map((n,i)=>'<button class="'+(tab===i?'on':'')+'" onclick="tab='+i+';render()">'+n+'</button>').join('');
+ $('app').innerHTML=[blind,results,compare,times,material][tab]();
+}
+render();
+</script></html>
