@@ -45,13 +45,13 @@ describe('onboarding guide persistence', () => {
 });
 
 describe('first-run copy', () => {
-  it('canvas hints point to the panel on the right and never tell the user to press Generate', () => {
+  it('canvas hints remain accurate when panels move or collapse and explain automatic generation', () => {
     for (const tool of ['text', 'svg-alphabet', 'letter-stencil', 'svg', 'grid'] as const) {
       const hint = getCanvasHint(tool);
-      expect(hint, tool).not.toMatch(/on the left/i);
+      expect(hint, tool).not.toMatch(/on the (left|right)/i);
       expect(hint, tool).not.toMatch(/\bGenerate\b/);
     }
-    expect(getCanvasHint('text')).toMatch(/on the right/);
+    expect(getCanvasHint('text')).toMatch(/updates as you type/i);
   });
 
   it('starts with neutral sample text, not a personal or brand word', () => {
