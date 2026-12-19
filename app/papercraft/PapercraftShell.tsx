@@ -8,6 +8,9 @@ import { fillHoles, flipFaces, longestSide, meshOfRecipe, moveBuildPart, reportS
 import { useStudioTheme } from '../lib/studioTheme';
 import MobileStudioBar from '../components/MobileStudioBar';
 import { useT } from '../lib/i18n';
+import { createWorkspaceBackup } from '../lib/workspaceBackup';
+import { downloadJson } from '../lib/projectUtils';
+import DraftFailure from './DraftFailure';
 import ModelPanel from './ModelPanel';
 import EditBar from './EditBar';
 import { MAX_EDIT_VERTICES, useModelEdit } from './useModelEdit';
@@ -98,15 +101,16 @@ export default function PapercraftShell() {
   const currentText = useMemo(
     () => snapshotText({ ...state, view: 'pattern', selectedPartId: null, fold: 1 }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state.projectName, state.source, state.size, state.paper, state.pattern, state.cover, state.edits],
+    [state.projectName, state.source, state.size, state.paper, state.pattern, state.cover, state.edits, state.layout, state.detailPct, state.colourParts],
   );
   const dirty = activeId === null || currentText !== savedText;
   const canSave = canSavePapercraft(state);
 
-  // The work in progress is kept for the next visit (not a saved design, and not synced).
+  const [draftFailed, setDraftFailed] = useState(false);
+  // Commit before navigation. A cancelled debounce used to lose the last edit.
   useEffect(() => {
-    const id = window.setTimeout(() => writePapercraftDraft({ activeId, snapshotText: currentText }), 800);
-    return () => window.clearTimeout(id);
+    const ok = writePapercraftDraft({ activeId, snapshotText: currentText });
+    queueMicrotask(() => setDraftFailed(!ok));
   }, [activeId, currentText]);
 
   const saveDesign = useCallback(() => {
@@ -122,7 +126,7 @@ export default function PapercraftShell() {
     const ok = writeWorkspaceVault({
       ...vault,
       papercraftDesigns: existing ? vault.papercraftDesigns.map((d) => (d.designId === entry.designId ? entry : d)) : [entry, ...vault.papercraftDesigns],
-    });
+    }, vault);
     if (!ok) {
       setToast(t('Could not save: the browser has no room left. Delete a saved design or a file in the Library, then try again.'));
       return;
@@ -328,6 +332,9 @@ export default function PapercraftShell() {
 
   return (
     <div data-theme={theme} className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[var(--studio-bg)] text-[var(--studio-ink)]">
+      {draftFailed && <DraftFailure download={canSave ? () => downloadJson('papercraft.backup.json', JSON.stringify(createWorkspaceBackup({
+        createdAt: new Date().toISOString(), rhinestoneDesigns: [], htvDesigns: [], papercraftDesigns: [buildPapercraftDesignEntry(state)],
+      }))) : undefined} />}
       <PapercraftTopbar
         projectName={state.projectName}
         view={view}

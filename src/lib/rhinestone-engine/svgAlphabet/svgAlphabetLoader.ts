@@ -14,6 +14,21 @@ import type { StoneSizeId } from '../types/index';
 
 const glyphCache = new Map<string, Promise<string | null>>();
 
+const staticPacks = new Map<string, Promise<Record<string, unknown> | null>>();
+
+async function staticGlyph(id: SvgAlphabetId, character: string, size?: StoneSizeId) {
+  if (!size) return null;
+  const url = withBasePath(`/font-library/alphabets/${encodeURIComponent(id)}-${size}.json`);
+  let pending = staticPacks.get(url);
+  if (!pending) {
+    pending = fetch(url).then(async response => response.ok ? response.json() : null).catch(() => null);
+    staticPacks.set(url, pending);
+  }
+  const pack = await pending;
+  const value = pack?.[character];
+  return typeof value === 'string' && /<svg[\s>]/i.test(value) ? value : null;
+}
+
 async function loadGlyphSvgOnce(alphabetId: SvgAlphabetId, character: string, targetStoneSizeId?: StoneSizeId): Promise<string | null> {
   if (typeof window === 'undefined') {
     const { getSvgAlphabetDefinition } = await import('./svgAlphabetRegistry');
@@ -24,9 +39,10 @@ async function loadGlyphSvgOnce(alphabetId: SvgAlphabetId, character: string, ta
 
   const query = targetStoneSizeId ? `?size=${encodeURIComponent(targetStoneSizeId)}` : '';
   const url = withBasePath(`/api/svg-alphabets/${encodeURIComponent(alphabetId)}/${encodeURIComponent(character)}${query}`);
-  const response = await fetch(url);
-  if (!response.ok) return null;
-  return await response.text();
+  const response = await fetch(url).catch(() => null);
+  const text = response?.ok ? await response.text() : null;
+  if (text && /<svg[\s>]/i.test(text) && !/<html[\s>]/i.test(text)) return text;
+  return staticGlyph(alphabetId, character, targetStoneSizeId);
 }
 
 export const defaultSvgAlphabetGlyphLoader: SvgAlphabetGlyphLoader = {
@@ -42,4 +58,5 @@ export const defaultSvgAlphabetGlyphLoader: SvgAlphabetGlyphLoader = {
 
 export function clearSvgAlphabetGlyphCacheForTests() {
   glyphCache.clear();
+  staticPacks.clear();
 }

@@ -45,13 +45,18 @@ jobs:
       - name: Build static site
         run: npm run build
 
+      - name: Exclude local and private libraries from the public artifact
+        run: |
+          mkdir -p public-site
+          rsync -a --exclude='/fonts/rhinestone/' --exclude='/fonts/rhinestone-library/' --exclude='/fonts/workspace-installed/' --exclude='/font-library/' out/ public-site/
+
       - name: Do not run the site through Jekyll
-        run: touch out/.nojekyll
+        run: touch public-site/.nojekyll
 
       - name: Upload site
         uses: actions/upload-pages-artifact@v3
         with:
-          path: out
+          path: public-site
 
   deploy:
     needs: build

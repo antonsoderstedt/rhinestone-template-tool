@@ -1,18 +1,14 @@
-import { existsSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { getRhinestoneFontDefinition, type RhinestoneFontId } from '../../src/lib/rhinestone-engine/rhinestoneFont/rhinestoneFontRegistry';
+import { resolveRhinestoneFontFilePath } from '../../src/lib/rhinestone-engine/rhinestoneFont/fontLibraryPath';
+import { getSvgAlphabetDefinition, type SvgAlphabetId } from '../../src/lib/rhinestone-engine/svgAlphabet/svgAlphabetRegistry';
+import { hasAlphabetSource } from '../../src/lib/rhinestone-engine/svgAlphabet/svgAlphabetPath';
+import type { StoneSizeId } from '../../src/lib/rhinestone-engine/types/index';
 
-/**
- * The vendor letter/font library (`LETTER UTVALDA`, `FONT GENERATED CHATGPT`) is large, licensed material that is
- * not in the repository. It lives on the developer's machine, in the same places the loaders search
- * (`src/lib/rhinestone-engine/rhinestoneFont/fontLibraryPath.ts`, `svgAlphabet/svgAlphabetPath.ts`).
- * Tests that read real library files use `it.skipIf(!HAS_LETTER_LIBRARY)` so CI, which has no library, skips them
- * instead of failing; on a machine that has the library they run as before.
- */
-const LIBRARY_ROOTS = [
-  ...(process.env.RHINESTONE_FONT_LIBRARY_DIR ?? '').split(delimiter),
-  join(homedir(), 'Desktop', 'LETTER UTVALDA'),
-  join(process.cwd(), 'public', 'fonts', 'rhinestone-library'),
-];
+// Skip only the fixture actually absent. The separate library inventory reports every absent source.
+export function hasFont(id: RhinestoneFontId, ...sizes: StoneSizeId[]) {
+  return sizes.every(size => resolveRhinestoneFontFilePath(getRhinestoneFontDefinition(id), size) !== null);
+}
 
-export const HAS_LETTER_LIBRARY = LIBRARY_ROOTS.some((root) => typeof root === 'string' && root.length > 0 && existsSync(root));
+export function hasAlphabet(id: SvgAlphabetId, size: StoneSizeId = 'SS10') {
+  return hasAlphabetSource(getSvgAlphabetDefinition(id), size);
+}

@@ -1,0 +1,44 @@
+import { writeStorageItem } from '../storageQuota';
+import { itemKey, type SyncKind } from './syncPlan';
+
+const DELETE_PREFIX = 'rt-delete-intent:';
+const CONFLICT_PREFIX = 'rt-sync-conflict:';
+
+function put(key: string, value: string): boolean {
+  try {
+    return writeStorageItem(globalThis.localStorage, key, value) === 'ok' && localStorage.getItem(key) === value;
+  } catch {
+    return false;
+  }
+}
+
+/** Record an explicit, successful user action only. Missing data can never authorize a deletion. */
+export function markSyncDeletion(kind: SyncKind, id: string): boolean {
+  return put(DELETE_PREFIX + itemKey(kind,id), new Date().toISOString());
+}
+
+export function deletionFor(key: string) {
+  return globalThis.localStorage?.getItem(DELETE_PREFIX + key) ?? null;
+}
+
+export function clearDeletion(key: string, stamp: string) {
+  if (deletionFor(key) === stamp) globalThis.localStorage.removeItem(DELETE_PREFIX + key);
+}
+
+/** Keep an independent local copy before any conflicting update. No storage room means no overwrite. */
+export function preserveConflict(key: string, updatedAt: string, data: string): boolean {
+  const name = CONFLICT_PREFIX + key + ':' + updatedAt;
+  const existing = globalThis.localStorage?.getItem(name);
+  if (existing === data) return true;
+  return put(existing ? name + ':' + new Date().toISOString() : name, data);
+}
+
+export function savedConflicts(): Record<string,string> {
+  const result: Record<string,string> = {};
+  const store = globalThis.localStorage;
+  for (let i=0; i<store.length; i++) {
+    const key = store.key(i);
+    if (key?.startsWith(CONFLICT_PREFIX)) result[key.slice(CONFLICT_PREFIX.length)] = store.getItem(key) ?? '';
+  }
+  return result;
+}

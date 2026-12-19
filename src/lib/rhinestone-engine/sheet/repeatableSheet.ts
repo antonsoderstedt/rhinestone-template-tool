@@ -19,6 +19,7 @@ export const DEFAULT_SHEET_MM = 290;
 export const MAX_SHEET_MM = 620;
 
 export interface CreateSheetOptions {
+  holeDiameterMm?: number;
   stoneSize: StoneSizeId;
   pattern: SheetPattern;
   densityPreset?: DensityPreset;
@@ -54,7 +55,8 @@ const ORIGIN = 10;
 const round = (v: number) => Math.round(v * 1e4) / 1e4;
 
 function resolve(options: CreateSheetOptions) {
-  const hole = getRecommendedHoleDiameter(options.stoneSize, options.materialProfileId);
+  const hole = options.holeDiameterMm ?? getRecommendedHoleDiameter(options.stoneSize, options.materialProfileId);
+  if (!Number.isFinite(hole) || hole <= 0) throw new RangeError('Invalid hole diameter');
   const minCentre = getMinimumCenterDistance(hole / 2, hole / 2, options.materialProfileId);
   const pitch = Math.max(
     minCentre,
@@ -128,8 +130,8 @@ export function createRepeatableSheet(options: CreateSheetOptions): RepeatableSh
       heightMm: h - 2 * margin,
       stoneSize: options.stoneSize,
       pattern: 'scatter',
-      densityPreset: options.densityPreset ?? 'airy',
-      customSpacingMm: options.customSpacingMm,
+      densityPreset: 'custom',
+      customSpacingMm: pitch,
       seed: options.seed,
       marginMm: 0,
       materialProfileId: options.materialProfileId,

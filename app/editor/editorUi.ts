@@ -176,13 +176,13 @@ export function getToolShortcutLabel(tool: EditorTool): string | null {
 const TOOL_CANVAS_HINTS: Partial<Record<EditorTool, string>> = {
   select: 'Click a stone to select it, drag a box to select several, or drag a stone to move it. Cmd/Ctrl+A selects the whole design.',
   manual: 'Click or drag to place stones. Hold Space/middle mouse or use wheel to pan. Ctrl/Cmd + wheel zooms.',
-  text: 'Type your text in the panel on the right. The design updates as you type.',
+  text: 'Type your text. The design updates as you type.',
   'rhinestone-font': 'Pick a rhinestone font and type your word — stones are placed for you.',
-  'svg-alphabet': 'Type a word in the panel on the right to compose it from the SVG alphabet.',
-  'letter-stencil': 'Type a word in the panel on the right to spell it with letter stencils.',
+  'svg-alphabet': 'Type a word to compose it from the SVG alphabet.',
+  'letter-stencil': 'Type a word to spell it with letter stencils.',
   svg: 'Use Artwork to place stones on an image.',
   'template-import': 'Import an existing SVG template to bring its stones in here.',
-  grid: 'Set rows, columns and spacing in the panel on the right to get an even stone grid.',
+  grid: 'Set rows, columns and spacing to get an even stone grid.',
 };
 
 /** Short, plain-language meanings for terms beginners meet in the studio. */

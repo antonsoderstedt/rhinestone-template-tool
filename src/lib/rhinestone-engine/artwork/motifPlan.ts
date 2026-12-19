@@ -1,5 +1,6 @@
 import type { ArtworkLayers } from './layers';
 import type { Guide } from './uploadGuides';
+import { traceRowGaps, type RowTrace } from './rowGap';
 import { sampleField } from './regionField';
 import type { Polyline, PolylinePoint } from '../path/polyline';
 import type { Recipe } from '../project/autoProject';
@@ -57,6 +58,9 @@ export function motifPlan(artwork: ArtworkLayers, recipe: Recipe, inferred?: Gui
   const guides: Guide[] = inferred ?? (artwork.placedShapes ?? []).map((shape, i) => ({
     colour, lines: shape.polylines, detail: i > 0
   }));
+  const sourceParts = new Map<string, NonNullable<Guide['sourcePart']>>();
+  for (const g of guides) if (g.sourcePart) sourceParts.set(g.sourcePart.id,g.sourcePart);
+  const parts=[...sourceParts.values()];
   const paths = guides.map(g => ({ ...g, runs: g.lines.flatMap(spans) }));
   if (inferred) {
     let length = 0;
@@ -68,11 +72,14 @@ export function motifPlan(artwork: ArtworkLayers, recipe: Recipe, inferred?: Gui
   function draw(main: Spec, detail: Spec) {
     if (!paths.length || !colour || recipe.width < main.pitchMm * 6) return;
     const stones: Stone[] = [];
+    const intended: RowTrace[] = [];
     const grid = new Map<string, Stone[]>(), cell = large.holeDiameterMm + gap + .002;
     const near = (x: number, y: number) => grid.get(x + ',' + y);
     function place(p: PolylinePoint, size: Spec, layer: number, run: number) {
       const guide = paths[layer]!;
       if (guide.field && sampleField(guide.field, p.x, p.y) < 0) return;
+      if (guide.branch && guide.field && sampleField(guide.field,p.x,p.y)<size.holeDiameterMm/2) return;
+      if (guide.sourcePart?.holes.some(h=>dist(h,p)<h.radius+size.visible/2)) return;
       const colour = guide.colour;
       const col = Math.floor(p.x / cell), row = Math.floor(p.y / cell);
       for (let x = col - 1; x <= col + 1; x++)for (let y = row - 1; y <= row + 1; y++) {
@@ -82,17 +89,25 @@ export function motifPlan(artwork: ArtworkLayers, recipe: Recipe, inferred?: Gui
       }
       const stone: Stone = {
         id: 'row-' + stones.length, center: p, stoneSize: size.id, holeDiameterMm: size.holeDiameterMm,
-        metadata: { partId: 'curve-' + layer + '-' + run, layerColour: colour, stoneColour: colour, placement: 'curve', compositionRole: guide.detail ? 'secondary' : 'main' }
+        metadata: { partId: guide.sourcePart?.holes.length ? guide.sourcePart.id : 'curve-' + layer + '-' + run, layerColour: colour, stoneColour: colour, placement: 'curve', compositionRole: guide.detail ? 'secondary' : 'main' }
       };
       const bucket = near(col, row) ?? [];
       bucket.push(stone);
       grid.set(col + ',' + row, bucket);
       stones.push(stone);
     }
-    paths.forEach(({ runs, detail: secondary }, layer) => {
+    paths.forEach(({ runs, field, branch, detail: secondary }, layer) => {
       const size = secondary ? detail : main;
-      runs.forEach((ps, run) => fitSpan(ps, size, factor).forEach(p => place(p, size, layer, run)));
+      runs.forEach((ps, run) => {
+        const trace = {points:ps,pitch:size.pitchMm*factor,field,branch};
+        intended.push(trace);
+        if (!branch || branch.widthMm >= size.holeDiameterMm) {
+          fitSpan(ps, size, factor).forEach(p => place(p, size, layer, run));
+        }
+      });
     });
+    const centres=stones.map(s=>s.center);
+    const {focus,branchLoss}=traceRowGaps(intended,centres);
     if (inferred) {
       const covered = new Set(stones.map(s => s.metadata?.layerColour));
       if (artwork.layers.some(l => l.role === 'stones' && l.areaMm2 > 0 && !covered.has(l.colour))) return;
@@ -105,11 +120,17 @@ export function motifPlan(artwork: ArtworkLayers, recipe: Recipe, inferred?: Gui
         generatedBy: 'motifPlan', pilotStatus: 'sizes', stoneSize: large.id, edgeStoneSize: small.id, materialProfileId: recipe.profile
       }
     });
-    return { template, counts: { small: n, large: stones.length - n }, focus: stones[0]!.center };
+    return { template, counts: { small: n, large: stones.length - n }, focus, branchLoss };
   }
   const required = draw(large, small);
   const alternatives = { small: draw(small, small), large: draw(large, large) };
-  const auto = (recipe.design === 'elegant' ? alternatives.small : required) ??
+  let auto = (recipe.design === 'elegant' ? alternatives.small : required) ??
     (inferred ? alternatives.large : undefined) ?? alternatives.small ?? alternatives.large;
-  return { auto, required, alternatives, parts: [], spaces: [], landmarks: [], ranking: [], proposals: {}, warnings: artwork.warnings };
+  if (auto?.branchLoss && alternatives.small && !alternatives.small.branchLoss) auto=alternatives.small;
+  const chosen=recipe.mode==='auto' ? auto : recipe.mode==='both' ? required : alternatives[recipe.mode];
+  const warnings=[...artwork.warnings];
+  const loss=chosen?.branchLoss;
+  if (loss) warnings.push('Branch missing near '+loss.x.toFixed(1)+', '+loss.y.toFixed(1)+' mm ('+
+    loss.widthMm.toFixed(1)+' mm wide). Increase the artwork width or use smaller stones.');
+  return { auto, required, alternatives, parts, spaces: [], landmarks: [], ranking: [], proposals: {}, warnings };
 }

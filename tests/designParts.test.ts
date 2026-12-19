@@ -344,6 +344,8 @@ describe('parts in the reducer: turn by angle, spread, vertical align, take back
   it('aligns a part vertically with the piece being worked on', () => {
     let state = withOnePart();
     state = reduce({ ...state, activeTool: 'grid' }, { type: 'SET_TEMPLATE', template: makeTemplate({ id: 't2', name: 't2', stones: [stone('w', 10, 50), stone('x', 10, 70)] }) });
+    expect(reduce(state, { type: 'ALIGN_PART', id: 'p1', align: 'top' })).toBe(state);
+    state = reduce(state, { type: 'SET_TEMPLATE', template: makeTemplate({ id: 't3', name: 't3', stones: [stone('w', 60, 50), stone('x', 60, 70)] }) });
     state = reduce(state, { type: 'ALIGN_PART', id: 'p1', align: 'top' });
     // Top edge of the part (y 10 - 1.5) moves to the top edge of the working piece (y 50 - 1.5).
     expect(state.parts[0]!.offsetY).toBe(40);

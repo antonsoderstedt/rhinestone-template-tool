@@ -281,6 +281,7 @@ export function htvReducer(state: HtvState, action: HtvAction): HtvState {
       return { ...state, selectedLayerIds: new Set(action.ids) };
 
     case 'UPDATE_CANVAS':
+      if ((Object.keys(action.updates) as (keyof HtvState['canvas'])[]).every(key => Object.is(state.canvas[key], action.updates[key]))) return state;
       return { ...state, canvas: { ...state.canvas, ...action.updates } };
 
     case 'UPDATE_GARMENT': {

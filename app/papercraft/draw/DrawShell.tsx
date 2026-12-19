@@ -40,6 +40,7 @@ import { createZip } from '../../lib/zip';
 import { downloadExportFile, exportBaseName } from '../papercraftExport';
 import DrawCanvas from './DrawCanvas';
 import DrawCatalogPanel from './DrawCatalogPanel';
+import DraftFailure from '../DraftFailure';
 import { readDrawDraft, writeDrawDraft } from './drawDraft';
 import { drawReducer, initialDrawState } from './drawState';
 import { DEFAULT_TOOL_OPTIONS, type DrawTool, type ToolOptions } from './drawTools';
@@ -78,16 +79,19 @@ export default function DrawShell() {
   // Only what is on this page can be selected.
   const selection = state.selection.filter(onPage);
 
+  const [ready, setReady] = useState(false);
+  const [draftFailed, setDraftFailed] = useState(false);
   // The drawing of the last visit comes back (read after load: the first render is the same on the server and in the browser).
   useEffect(() => {
     const draft = readDrawDraft();
-    if (draft && draft.items.length > 0) dispatch({ type: 'REPLACE', doc: draft });
+    if (draft) dispatch({ type: 'REPLACE', doc: draft });
+    queueMicrotask(() => setReady(true));
   }, []);
   useEffect(() => {
-    if (state.pending) return undefined;
-    const id = window.setTimeout(() => writeDrawDraft(doc), 600);
-    return () => window.clearTimeout(id);
-  }, [doc, state.pending]);
+    if (state.pending || !ready) return;
+    const ok = writeDrawDraft(doc);
+    queueMicrotask(() => setDraftFailed(!ok));
+  }, [doc, ready, state.pending]);
 
   const problems = useMemo(() => drawProblems(doc), [doc]);
   const selectedItems = doc.items.filter((i) => i.page === page && selection.includes(i.id));
@@ -175,6 +179,7 @@ export default function DrawShell() {
 
   return (
     <div data-theme={theme} className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[var(--studio-bg)] text-[var(--studio-ink)]">
+      {draftFailed && <DraftFailure download={() => downloadExportFile({ fileName: `${base}.drawing.json`, mime: 'application/json', data: JSON.stringify(serializeDoc(doc)) })} />}
       <section aria-label={t('Project actions')} className="border-b border-[var(--studio-border)] bg-[var(--studio-surface)]">
         <div className="flex flex-wrap items-center gap-3 px-3 py-2">
           <Link href="/papercraft" className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--studio-ink-secondary)] hover:text-[var(--studio-ink)]">

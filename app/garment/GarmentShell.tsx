@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Download, Shirt } from 'lucide-react';
 import {
   DEFAULT_SHEET_MM,
@@ -19,7 +19,6 @@ import {
   createRepeatableSheet,
   getGarment,
   getZoneShape,
-  getRecommendedHoleDiameter,
   layoutSheetsOnZone,
   packsFor,
   shapeWithOwnMeasures,
@@ -30,7 +29,8 @@ import {
 } from '@/src/lib/rhinestone-engine/index';
 import { WorkspaceHero, WorkspaceMetricCard, WorkspacePage, WorkspaceSurface, workspaceInputClassName, workspaceSelectClassName } from '../components/workspace/WorkspaceChrome';
 import { useT } from '../lib/i18n';
-import { readActiveCalibrationProfile } from '../lib/workspaceVault';
+import { useActiveCalibration } from '../lib/useActiveCalibration';
+import { measuredHoles, coversTemplate } from '@/src/lib/rhinestone-engine/profiles/productionCalibration';
 import GarmentPhotoPanel from './GarmentPhotoPanel';
 import SheetPreview from './SheetPreview';
 import { labelAt, outlinePath, seamVerdict, stonesPath, viewBoxFor } from './garmentView';
@@ -72,13 +72,9 @@ export default function GarmentShell() {
   const [mirrored, setMirrored] = useState(false);
   const [turned, setTurned] = useState(false);
   const [fewestNote, setFewestNote] = useState<{ from: number; to: number } | null>(null);
-  const [calibrated, setCalibrated] = useState(false);
+  const profile = useActiveCalibration();
+  const holeDiameterMm = measuredHoles(profile).get(stoneSize);
   const [quantities, setQuantities] = useState<Partial<Record<GarmentSize, number>>>({ M: 10 });
-
-  // the active calibration is in the browser's storage, so it is read after the page has loaded
-  useEffect(() => {
-    queueMicrotask(() => setCalibrated(Boolean(readActiveCalibrationProfile()?.approvedAt)));
-  }, []);
 
   const garment = getGarment(garmentId);
   const activeZoneId = garment.zones.some((z) => z.id === zoneId) ? zoneId : garment.zones[0]!.id;
@@ -86,13 +82,14 @@ export default function GarmentShell() {
 
   const built = useMemo(() => {
     try {
-      const sheet = createRepeatableSheet({ stoneSize, pattern, densityPreset: density, seed, widthMm: sheetW, heightMm: sheetH });
+      const sheet = createRepeatableSheet({ holeDiameterMm, stoneSize, pattern, densityPreset: density, seed, widthMm: sheetW, heightMm: sheetH });
       return { sheet, error: null as string | null };
     } catch (e) {
       return { sheet: null, error: e instanceof Error ? e.message : String(e) };
     }
-  }, [stoneSize, pattern, density, seed, sheetW, sheetH]);
+  }, [stoneSize, pattern, density, seed, sheetW, sheetH, holeDiameterMm]);
   const sheet = built.sheet;
+  const calibrated = !!sheet && coversTemplate(sheet.template, profile, sheet.materialProfileId);
 
   const baseShape = getZoneShape(garmentId, activeZoneId, size);
   const shape = Number(ownW) > 0 && Number(ownH) > 0 ? shapeWithOwnMeasures(baseShape, Math.min(Number(ownW), 2000), Math.min(Number(ownH), 2000)) : baseShape;
@@ -105,7 +102,7 @@ export default function GarmentShell() {
   const garmentCount = sheet ? countGarment(garmentId, size, sheet, undefined, { turnAlternate: turned }) : null;
   const run = sheet ? countSizeRun(garmentId, quantities, sheet, undefined, { turnAlternate: turned }) : null;
 
-  const holeRadius = sheet ? getRecommendedHoleDiameter(sheet.stoneSize, sheet.materialProfileId) / 2 : 1.7;
+  const holeRadius = (sheet?.template.stones[0]?.holeDiameterMm ?? 3.4) / 2;
   const box = viewBoxFor(shape.widthMm, shape.heightMm);
   const allPoints = layout ? layout.presses.flatMap((p) => p.points) : [];
   const verdict = seam ? seamVerdict(seam.ok, seam.meanGapRatio) : null;

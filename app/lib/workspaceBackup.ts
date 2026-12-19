@@ -287,6 +287,8 @@ export function mergeWorkspaceBackup(
     } else if (incoming.updatedAt > current.updatedAt) {
       profilesById.set(incoming.id, incoming);
       summary.updatedCalibration += 1;
+    } else {
+      summary.keptNewer += 1;
     }
   }
 

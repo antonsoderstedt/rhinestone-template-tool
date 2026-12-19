@@ -15,6 +15,9 @@ export default function SyncStatusPill({ className = '' }: { className?: string 
   const view =
     sync.phase === 'syncing' ? { icon: RefreshCw, spin: true, text: t('Syncing…'), tone: 'text-sky-300' }
     : sync.phase === 'ok' ? { icon: CloudCheck, spin: false, text: t('Synced {time}', { time }), tone: 'text-emerald-300' }
+    : sync.phase === 'conflict' ? { icon: TriangleAlert, spin: false, text: t('Sync conflict. Check backups in My Designs.'), tone: 'text-amber-300' }
+    : sync.phase === 'damaged' ? { icon: TriangleAlert, spin: false, text: t('Sync paused. Check local data in My Designs.'), tone: 'text-red-300' }
+    : sync.phase === 'pending' ? { icon: RefreshCw, spin: false, text: t('Waiting for another tab'), tone: 'text-amber-300' }
     : sync.phase === 'partial' ? { icon: TriangleAlert, spin: false, text: t('Some items did not sync'), tone: 'text-amber-300' }
     : sync.phase === 'offline' ? { icon: CloudOff, spin: false, text: t('Offline, sync paused'), tone: 'text-zinc-400' }
     : sync.phase === 'signin' ? { icon: CloudOff, spin: false, text: t('Sign in again to sync'), tone: 'text-amber-300' }

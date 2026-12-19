@@ -44,6 +44,7 @@ function getWorker(): Worker | null {
       else item.reject(new Error(message.message));
     };
     created.onerror = () => {
+      if(worker!==created)return;
       workerBroken = true;
       worker = null;
       created.terminate();
@@ -58,6 +59,13 @@ function getWorker(): Worker | null {
 }
 
 export function generateSvgArtworkAsync(svgTool: SvgToolState, image?: RasterImage): Promise<ArtworkGeneration> {
+  if(worker && pending.size){
+    const stale=worker;
+    worker=null;
+    stale.terminate();
+    for(const job of pending.values())job.reject(new DOMException('Superseded artwork','AbortError'));
+    pending.clear();
+  }
   const active = getWorker();
   if (!active) return local(svgTool, image);
   return new Promise<ArtworkGeneration>((resolve, reject) => {

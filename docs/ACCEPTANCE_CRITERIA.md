@@ -1075,3 +1075,13 @@ These must hold across all phases:
 - [x] Extract dark contours from eligible single-colour raster uploads in Y. Share preparation between editor and comparison. Save the option and gap and check switching from X to Y and back in the browser.
 - [x] Compare area, X and Y across 34 existing illustrations and 26 uniform-width icons, including 12 additional cases after tuning. Repeat six with both sizes. Validate all 178 successful SVG exports. Report misses separately.
 - [ ] Verify contour continuity and detail recognition with human reviewers and test cuts before considering a default change.
+
+## Plan v2 — test branch
+
+- [x] Check measured SS10 and unrelated SS20 against the editor export. A different material, pending recheck or unknown diameter cannot authorize a production export.
+- [x] Confirm 126 stones after addition and reload. Verify undo across layers and individual stones. Preserve ID, colour and hole metadata.
+- [x] Verify mixed stock, imported dimensions, split sheet reassembly, SVG colours and PDF legend pagination.
+- [x] Confirm continuous strokes across vector segmentation, drawing order and equivalent shapes. Check whole-gallery readback and protected ring openings.
+- [x] Keep all 27 dots at 351 mm with approved ring adjustment. Refuse an undersized pattern without silently losing dots.
+- [ ] Conduct the independent preference test, novice tasks, Safari on a real device and material test cuts.
+- [ ] Confirm missing private assets and usage rights, production access, backups and recovery with a responsible operator. Decide rollout separately.

@@ -46,32 +46,12 @@ export function getNavStatusClassName(status: string): string {
 
 export function getModeMeta(pathname: string, activeCalibrationProfile: ReturnType<typeof readActiveCalibrationProfile> | null) {
   if (pathname.startsWith('/htv')) {
-    if (!activeCalibrationProfile) {
-      return {
-        studioLabel: 'HTV Studio',
-        status: 'Warning',
-        statusText: 'Calibration required before production',
-        statusClassName: 'border-amber-200 bg-amber-50 text-amber-700',
-        icon: AlertTriangle,
-      };
-    }
-
-    if (!activeCalibrationProfile.approvedAt) {
-      return {
-        studioLabel: 'HTV Studio',
-        status: 'Warning',
-        statusText: `Pending calibration: ${activeCalibrationProfile.name}`,
-        statusClassName: 'border-amber-200 bg-amber-50 text-amber-700',
-        icon: AlertTriangle,
-      };
-    }
-
     return {
       studioLabel: 'HTV Studio',
-      status: 'Ready',
-      statusText: `Production ready: ${activeCalibrationProfile.name}`,
-      statusClassName: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-      icon: CheckCircle2,
+      status: 'Check material',
+      statusText: 'Check the material and press settings before cutting.',
+      statusClassName: 'border-amber-200 bg-amber-50 text-amber-700',
+      icon: Shirt,
     };
   }
 
@@ -106,7 +86,7 @@ export function getModeMeta(pathname: string, activeCalibrationProfile: ReturnTy
       };
     }
 
-    if (!activeCalibrationProfile.approvedAt) {
+    if (!activeCalibrationProfile.approvedAt || activeCalibrationProfile.recheckRequestedAt) {
       return {
         studioLabel: 'Rhinestone Studio',
         status: 'Warning',
@@ -118,8 +98,8 @@ export function getModeMeta(pathname: string, activeCalibrationProfile: ReturnTy
 
     return {
       studioLabel: 'Rhinestone Studio',
-      status: 'Ready',
-      statusText: `Production ready: ${activeCalibrationProfile.name}`,
+      status: 'Profile active',
+      statusText: 'Check the sizes used in Export.',
       statusClassName: 'border-emerald-200 bg-emerald-50 text-emerald-700',
       icon: CheckCircle2,
     };
@@ -210,20 +190,20 @@ export default function GlobalTopNav() {
   const StatusIcon = modeMeta.icon;
 
   return (
-    <header data-focus-surface="dark" className={`sticky top-0 z-50 border-b border-zinc-200/80 bg-[#1b1a1d]/95 text-zinc-200 backdrop-blur-xl ${studioRoute ? 'max-lg:hidden' : ''}`}>
-      <div className="mx-auto flex w-full max-w-[1600px] items-center justify-between gap-3 px-3 py-1.5 md:px-5">
-        <Link href="/" className="flex shrink-0 items-center gap-3">
+    <header data-focus-surface="dark" className={`sticky top-0 z-50 border-b border-zinc-200/80 bg-[#1b1a1d]/95 text-zinc-200 backdrop-blur-xl `}>
+      <div className="mx-auto flex w-full max-w-[2000px] items-center justify-between gap-3 px-3 py-1.5 md:px-5">
+        <Link href="/" className="flex min-w-0 items-center gap-3">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-violet-400/40 bg-violet-500/20 text-xs font-black text-violet-100 shadow-md shadow-black/20">
             {t('RT')}
           </div>
           {/* The name has no room next to nine menu items: only the logo there. */}
-          <div className="min-w-0 max-xl:max-w-[16rem] xl:hidden">
+          <div className="min-w-0 max-w-[16rem] lg:hidden">
             <div className="text-xs font-medium tracking-[0.18em] text-zinc-400 uppercase">{t('Rhinestone OS')}</div>
             <div className="truncate text-sm font-medium text-zinc-200">{t('Rhinestone and HTV templates')}</div>
           </div>
         </Link>
 
-        <nav aria-label={t('Main')} className={`hidden items-center gap-1 rounded-lg border border-white/10 bg-white/[0.03] p-1 shadow-sm xl:flex ${studioRoute ? '!hidden' : ''}`}>
+        <nav aria-label={t('Main')} className={`hidden items-center gap-1 rounded-lg border border-white/10 bg-white/[0.03] p-1 shadow-sm ${studioRoute ? '' : 'min-[1860px]:flex'}`}>
           {NAV_ITEMS.map((item) => {
             const active = isActive(pathname, item.href);
             const Icon = item.icon;
@@ -253,7 +233,7 @@ export default function GlobalTopNav() {
           onClick={() => setMenuOpenFor(menuOpen ? null : pathname)}
           aria-expanded={menuOpen}
           aria-controls="global-nav-menu"
-          className="inline-flex h-11 shrink-0 items-center gap-2 rounded-md border border-white/10 bg-white/5 px-3 text-sm font-medium text-zinc-200 transition hover:bg-white/10 xl:hidden"
+          className={`inline-flex h-11 shrink-0 items-center gap-2 rounded-md border border-white/10 bg-white/5 px-3 text-sm font-medium text-zinc-200 transition hover:bg-white/10 ${studioRoute ? '' : 'min-[1860px]:hidden'}`}
         >
           {menuOpen ? <X className="h-4 w-4" aria-hidden="true" /> : <Menu className="h-4 w-4" aria-hidden="true" />}
           {t('Menu')}
@@ -282,8 +262,9 @@ export default function GlobalTopNav() {
       </div>
 
       {menuOpen && (
-        <nav id="global-nav-menu" aria-label={t('Main')} className="border-t border-white/10 bg-[#121215] px-3 py-2 xl:hidden">
-          <ul className="mx-auto grid max-w-[1600px] gap-1 sm:grid-cols-2">
+        <nav id="global-nav-menu" aria-label={t('Main')} className="absolute inset-x-0 max-h-[80dvh] overflow-y-auto border-t border-white/10 bg-[#121215] px-3 py-2">
+          <div className="flex items-center justify-between py-2 lg:hidden"><UnitSwitch /><LanguageSwitch /></div>
+          <ul className="mx-auto grid max-w-[2000px] gap-1 sm:grid-cols-2">
             {NAV_ITEMS.map((item) => {
               const active = isActive(pathname, item.href);
               const Icon = item.icon;

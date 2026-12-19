@@ -35,7 +35,7 @@ export default function AdminPage() {
           description={t('Upload and manage the templates the studios can use, see how the site is used, choose what is tracked, and set the title and description. Only you can open this page: it is behind your Cloudflare Access login.')}
           tone="neutral"
         />
-        <div role="tablist" aria-label={t('Admin sections')} className="flex gap-2 border-b border-border/70">
+        <div role="tablist" aria-label={t('Admin sections')} className="flex flex-wrap gap-2 border-b border-border/70">
           {tabs.map((item) => (
             <button
               key={item.id}
@@ -45,7 +45,7 @@ export default function AdminPage() {
               aria-selected={tab === item.id}
               aria-controls={`admin-panel-${item.id}`}
               onClick={() => setTab(item.id)}
-              className={`-mb-px rounded-t-xl border-b-2 px-5 py-3 text-sm font-semibold transition ${tab === item.id ? 'border-accent-500 text-ink' : 'border-transparent text-ink-secondary hover:text-ink'}`}
+              className={`-mb-px rounded-t-xl border-b-2 px-3 py-3 sm:px-5 text-sm font-semibold transition ${tab === item.id ? 'border-accent-500 text-ink' : 'border-transparent text-ink-secondary hover:text-ink'}`}
             >
               {item.name}
             </button>

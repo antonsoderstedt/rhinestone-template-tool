@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { autoProject, localChoice, change, openProject, protect, assertValid, type Recipe } from '@/src/lib/rhinestone-engine/project/autoProject';
+import { accentLine,autoProject, localChoice, change, openProject, protect, assertValid, type Recipe } from '@/src/lib/rhinestone-engine/project/autoProject';
 import { proof, verifyProof } from '@/src/lib/rhinestone-engine/exportQa/autoProof';
 import { studioClient } from '@/app/editor/auto/client';
 import { compute } from '@/app/editor/auto/compute';
@@ -100,4 +100,41 @@ describe('Auto pilot', () => {
     const b = openProject(JSON.stringify(a));
     expect(verifyProof(b, proof(b, 105)).count).toBe(p.stones.length);
   }, 20000);
+});
+
+it('replaces twice even if a candidate reuses a locked neighbour ID',()=>{
+  const p=protect(sample(),'s3','part');
+  const q=sample();
+  q.stones[0]!.id='s3';
+  const a=localChoice(p,q,'s1');
+  const b=localChoice(a,q,'s1');
+  expect(a.stones).toEqual(b.stones);
+  expect(b.stones.find(s=>s.id==='s3')).toEqual(p.stones[3]);
+  expect(openProject(JSON.stringify(b))).toEqual(b);
+});
+it('keeps reference on the same single size as Auto',async()=>{
+  const source='<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="48" stroke="black" stroke-width="16" fill="none"/></svg>';
+  const r=await compute({...recipe,source,mode:'small',autoRows:'curves'});
+  expect(new Set(r.reference.stones.map(s=>s.stoneSize))).toEqual(new Set(['SS6']));
+  expect(r.reference.recipe.mode).toBe('small');
+});
+it('uses a long mat for one long part and retains every ID',()=>{
+ const p=sample();
+ p.stones=Array.from({length:75},(_,i)=>({...p.stones[0]!,id:'k'+i,center:{x:4*i,y:3}}));
+ p.recipe={...recipe,mode:'small'};
+ expect(proof(p,280).files.length).toBeGreaterThan(1);
+ const pack=proof(p,292.1,false,596.9,5);
+ expect(pack.files.length).toBe(1);
+ expect(verifyProof(p,pack).count).toBe(75);
+});
+
+it('locally fits a marked line, pins endpoints, preserves neighbours and refuses locked edits',()=>{
+ const original=sample();
+ const next=accentLine(original,'s0','s2');
+ expect(next.stones.find(s=>s.id==='s1')!.center.x).toBe(6.5);
+ expect(next.stones.find(s=>s.id==='s4')).toEqual(original.stones[4]);
+ expect(next.geometry).toContain('s1');
+ expect(()=>accentLine(protect(original,'s1','stone'),'s0','s2')).toThrow();
+ expect(()=>accentLine(original,'s0','s4')).toThrow();
+ expect(openProject(JSON.stringify(next))).toEqual(next);
 });

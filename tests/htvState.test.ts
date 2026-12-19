@@ -197,3 +197,8 @@ describe('createHtvTextLayer', () => {
     expect(restored.garment.type).toBe('tee');
   });
 });
+
+it('stops redundant fit-to-view updates from scheduling another render', () => {
+  const state = freshState();
+  expect(htvReducer(state, { type: 'UPDATE_CANVAS', updates: { ...state.canvas } })).toBe(state);
+});

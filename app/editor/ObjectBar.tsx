@@ -3,7 +3,10 @@
 import { useState } from 'react';
 import { AlignHorizontalJustifyCenter, AlignVerticalJustifyCenter, ChevronDown, ChevronUp, Copy, Eye, FlipHorizontal2, FlipVertical2, Link2, Link2Off, Lock, LockOpen, RotateCw, Trash2 } from 'lucide-react';
 import type { EditorAction, EditorState } from './EditorState';
-import { boundsOfStones, groupMemberIds, nextPartId, partsStones } from './designParts';
+import { boundsOfStones, groupMemberIds, factorForSpan, minScaleFactor, holeSpan, partsStones } from './designParts';
+import { suggestName } from './DesignPartsPanel';
+import { MM_PER_INCH, formatSize, useUnit } from '../lib/units';
+import { getMinimumEdgeSpacingMm } from '@/src/lib/rhinestone-engine/profiles/materialProfiles';
 import { useT } from '../lib/i18n';
 
 const button = 'inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[var(--studio-ink-secondary)] hover:bg-[var(--studio-hover-overlay)] hover:text-[var(--studio-ink)] focus:outline-none focus:ring-2 focus:ring-violet-400 disabled:cursor-not-allowed disabled:opacity-40';
@@ -14,7 +17,7 @@ function CommitField({ label, value, unit, disabled, onCommit }: { label: string
   const commit = () => {
     const parsed = Number(draft?.replace(',', '.'));
     setDraft(null);
-    if (draft !== null && Number.isFinite(parsed) && String(parsed) !== value) onCommit(parsed);
+    if (draft?.trim() && Number.isFinite(parsed) && parsed !== Number(value)) onCommit(parsed);
   };
   return (
     <label className="inline-flex shrink-0 items-center gap-1 text-xs text-[var(--studio-ink-muted)]">
@@ -29,11 +32,15 @@ function CommitField({ label, value, unit, disabled, onCommit }: { label: string
         onChange={(event) => setDraft(event.target.value)}
         onBlur={commit}
         onKeyDown={(event) => {
-          if (event.key === 'Enter') event.currentTarget.blur();
+          if (event.key === 'Enter') {
+            // The resulting dialog focuses Cancel. Do not let this Enter activate that button too.
+            event.preventDefault();
+            event.currentTarget.blur();
+          }
           if (event.key === 'Escape') setDraft(null);
           event.stopPropagation();
         }}
-        className="w-14 rounded border border-[var(--studio-border)] bg-[var(--studio-well)] px-1.5 py-0.5 text-xs text-[var(--studio-ink)] disabled:opacity-40"
+        className="w-[5.5rem] tabular-nums rounded border border-[var(--studio-border)] bg-[var(--studio-well)] px-1.5 py-0.5 text-xs text-[var(--studio-ink)] disabled:opacity-40"
       />
       {unit}
     </label>
@@ -44,13 +51,13 @@ function Divider() {
   return <span aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-[var(--studio-border)]" />;
 }
 
-/**
- * The bar for the picked object, as in Cricut: its name and size, then Align, Rotate, Flip, Arrange, Duplicate, Lock, Hide and
- * Delete. Shown only while an object is picked. A group is moved, ordered, locked, hidden and deleted as one; turning,
- * flipping and aligning work on a single part (a group would turn each member on its own middle).
- */
-export default function ObjectBar({ state, dispatch }: { state: EditorState; dispatch: React.Dispatch<EditorAction> }) {
+export default function ObjectBar({ state, dispatch: send }: { state: EditorState; dispatch: React.Dispatch<EditorAction> }) {
   const t = useT();
+  const unit = useUnit();
+  const k = unit === 'in' ? MM_PER_INCH : 1;
+  const show = (mm: number) => String(Number((mm / k).toFixed(unit === 'mm' ? 3 : 4)));
+  const dispatch = (action: EditorAction) => send({ ...action, feedback: true });
+  const [sizeError, setSizeError] = useState<string | null>(null);
   const [lockRatio, setLockRatio] = useState(true);
   const id = state.selectedObjectId;
   if (!id) return null;
@@ -58,57 +65,72 @@ export default function ObjectBar({ state, dispatch }: { state: EditorState; dis
   const working = id === 'working';
   const part = working ? null : state.parts.find((candidate) => candidate.id === id) ?? null;
   if (!working && !part) return null;
+  const source = part?.source ?? part?.originalSource;
   const members = part ? groupMemberIds(state.parts, part.id) : [];
   const grouped = members.length > 1;
   const locked = part ? state.parts.filter((candidate) => members.includes(candidate.id)).some((candidate) => candidate.locked) : false;
-  const bounds = working
-    ? boundsOfStones(state.editableTemplate.isEditable ? state.editableTemplate.stones : state.template?.stones ?? [])
-    : boundsOfStones(partsStones(state.parts.filter((candidate) => members.includes(candidate.id))));
+  const pieces = state.parts.filter(candidate => members.includes(candidate.id));
+  const live = state.editableTemplate.isEditable ? state.editableTemplate.stones : state.template?.stones ?? [];
+  const stones = working ? live : partsStones(pieces);
+  const bounds = boundsOfStones(stones);
   const name = working ? t('Current piece') : grouped ? part!.groupName ?? t('Group') : part!.name;
   const width = bounds ? bounds.maxX - bounds.minX : 0;
   const height = bounds ? bounds.maxY - bounds.minY : 0;
-  // Stone sizes do not change when an object is scaled, only the distances between the centres: the part of the size that
-  // does not scale is the bounds minus the span of the centres, so a typed size is turned into a factor for the span alone.
-  const centres = part ? state.parts.filter((candidate) => members.includes(candidate.id)).flatMap((candidate) => candidate.stones.map((stone) => ({ x: stone.center.x + candidate.offsetX, y: stone.center.y + candidate.offsetY }))) : [];
-  const spanX = centres.length ? Math.max(...centres.map((c) => c.x)) - Math.min(...centres.map((c) => c.x)) : 0;
-  const spanY = centres.length ? Math.max(...centres.map((c) => c.y)) - Math.min(...centres.map((c) => c.y)) : 0;
-  const factorFor = (target: number, total: number, span: number) => (span > 0 ? (target - (total - span)) / span : null);
-  const size = bounds ? `${width.toFixed(1)} × ${height.toFixed(1)} mm` : '';
+  const size = bounds ? formatSize(width, height, unit) : '';
   const single = part !== null && !grouped && !locked;
-
-  const remove = () => {
-    if (part) {
-      dispatch({ type: 'REMOVE_PART', id: part.id });
+  const refill = pieces.some(piece => piece.outline);
+  const minScale = refill ? 0 : minScaleFactor(stones, getMinimumEdgeSpacingMm());
+  const minWidth = Math.ceil(holeSpan(stones, 'x', minScale) / k * 1000) / 1000;
+  const move = (dx: number, dy: number) => dispatch(working
+    ? { type: 'MOVE_WORKING', x: state.workingOffset.x + dx, y: state.workingOffset.y + dy }
+    : { type: 'MOVE_PARTS', ids: members, dx, dy });
+  const transform = (params: { scale?: number; scaleX?: number; scaleY?: number; degrees?: number; flip?: 'horizontal' | 'vertical' }) => {
+    setSizeError(null);
+    const change: EditorAction = working
+      ? { type: 'KEEP_WORKING', name: suggestName(state), ...params }
+      : { type: 'TRANSFORM_OBJECT', id, ...params };
+    dispatch(change);
+  };
+  const resize = (axis: 'x' | 'y', target: number) => {
+    const factor = factorForSpan(stones, axis, target * k);
+    if (!factor || (lockRatio && factor < minScale - 1e-8)) {
+      setSizeError(id);
       return;
     }
-    // The piece being made is kept as a part first and removed, so Undo brings it back (same as the Delete key).
-    const stones = state.editableTemplate.isEditable ? state.editableTemplate.stones : state.template?.stones ?? [];
-    if (stones.length === 0) return;
-    const partId = nextPartId(state.parts);
-    dispatch({ type: 'ADD_PART', part: { id: partId, name: 'Deleted', offsetX: 0, offsetY: 0, stones: stones.map((stone) => ({ ...stone, metadata: undefined })) as never } });
-    dispatch({ type: 'REMOVE_PART', id: partId });
-    if (state.editableTemplate.isEditable) dispatch({ type: 'DISCARD_EDITABLE_CHANGES' });
-    dispatch({ type: 'SET_TEMPLATE', template: null });
-    dispatch({ type: 'SET_SELECTED_OBJECT', id: null });
+    transform(lockRatio ? { scale: factor } : axis === 'x' ? { scaleX: factor } : { scaleY: factor });
   };
-
+  const remove = () => dispatch(part ? { type: 'REMOVE_PART', id } : { type: 'DELETE_WORKING' });
   return (
-    <div role="toolbar" aria-label={t('Selected object')} data-testid="object-bar" className="flex shrink-0 items-center gap-0.5 overflow-x-auto border-b border-[var(--studio-border)] bg-[var(--studio-surface)] px-2 py-1">
+    <div key={id + unit} role="toolbar" aria-label={t('Selected object')} data-testid="object-bar" className="flex max-h-[20dvh] flex-wrap shrink-0 items-center overflow-y-auto gap-1 border-b border-[var(--studio-border)] bg-[var(--studio-surface)] px-2 py-1">
+      {locked && <span className="text-xs">{t('Locked: it cannot be moved or changed. Click to unlock.')}</span>}
+      {sizeError === id && <span role="alert" className="text-xs font-semibold">{t('Invalid size')}</span>}
       <span className="mr-1 max-w-[10rem] shrink-0 truncate text-xs font-semibold text-[var(--studio-ink)]" title={name}>{name}</span>
-      {part && !locked && bounds ? (
+      {!locked && bounds ? (
         <>
-          <CommitField label={t('W')} unit="mm" value={width.toFixed(1)} onCommit={(next) => { const factor = factorFor(next, width, spanX); if (factor !== null && factor > 0) dispatch({ type: 'TRANSFORM_OBJECT', id: part.id, ...(lockRatio ? { scale: factor } : { scaleX: factor }) }); }} />
+          <CommitField label={t('W')} unit={unit} value={show(width)} onCommit={next => resize('x', next)} />
           <button type="button" className={button} aria-pressed={lockRatio} title={lockRatio ? t('Width and height change together (click to change them one at a time)') : t('Width and height change one at a time (click to keep the proportions)')} aria-label={t('Keep proportions')} onClick={() => setLockRatio(!lockRatio)}>
             {lockRatio ? <Link2 className="h-4 w-4" aria-hidden="true" /> : <Link2Off className="h-4 w-4" aria-hidden="true" />}
           </button>
-          <CommitField label={t('H')} unit="mm" value={height.toFixed(1)} onCommit={(next) => { const factor = factorFor(next, height, spanY); if (factor !== null && factor > 0) dispatch({ type: 'TRANSFORM_OBJECT', id: part.id, ...(lockRatio ? { scale: factor } : { scaleY: factor }) }); }} />
-          <CommitField label={t('Rotate')} unit="°" value="0" onCommit={(next) => dispatch({ type: 'TRANSFORM_OBJECT', id: part.id, degrees: next })} />
+          <CommitField label={t('H')} unit={unit} value={show(height)} onCommit={next => resize('y', next)} />
+          <CommitField label="X" unit={unit} value={show(bounds.minX)} onCommit={next => move(next * k - bounds.minX, 0)} />
+          <CommitField label="Y" unit={unit} value={show(bounds.minY)} onCommit={next => move(0, next * k - bounds.minY)} />
+          <CommitField label={t('Rotate')} unit="°" value="0" onCommit={degrees => transform({ degrees })} />
+          {!refill && lockRatio && <span className="text-xs text-[var(--studio-ink-muted)]">{t('Minimum width')} {minWidth} {unit}</span>}
           <span className="sr-only" data-testid="object-bar-size">{size}</span>
         </>
       ) : (
         <span className="mr-1 shrink-0 text-xs text-[var(--studio-ink-muted)]" data-testid="object-bar-size">{size}</span>
       )}
       <Divider />
+          <button type="button" className={button} disabled={locked} title={t('Rotate a quarter turn')} aria-label={t('Rotate a quarter turn')} onClick={() => transform({ degrees: 90 })}>
+            <RotateCw className="h-4 w-4" aria-hidden="true" />
+          </button>
+          <button type="button" className={button} disabled={locked} title={t('Flip left to right')} aria-label={t('Flip left to right')} onClick={() => transform({ flip: 'horizontal' })}>
+            <FlipHorizontal2 className="h-4 w-4" aria-hidden="true" />
+          </button>
+          <button type="button" className={button} disabled={locked} title={t('Flip top to bottom')} aria-label={t('Flip top to bottom')} onClick={() => transform({ flip: 'vertical' })}>
+            <FlipVertical2 className="h-4 w-4" aria-hidden="true" />
+          </button>
       {working ? (
         <>
           <button type="button" className={button} title={t('Centre this piece')} aria-label={t('Centre this piece')} onClick={() => dispatch({ type: 'ALIGN_WORKING', align: 'center' })}>
@@ -127,16 +149,6 @@ export default function ObjectBar({ state, dispatch }: { state: EditorState; dis
             <AlignVerticalJustifyCenter className="h-4 w-4" aria-hidden="true" />
           </button>
           <Divider />
-          <button type="button" className={button} disabled={!single} title={t('Rotate a quarter turn')} aria-label={t('Rotate a quarter turn')} onClick={() => dispatch({ type: 'TRANSFORM_PART', id: part!.id, op: 'rotate-cw' })}>
-            <RotateCw className="h-4 w-4" aria-hidden="true" />
-          </button>
-          <button type="button" className={button} disabled={!single} title={t('Flip left to right')} aria-label={t('Flip left to right')} onClick={() => dispatch({ type: 'TRANSFORM_PART', id: part!.id, op: 'flip-horizontal' })}>
-            <FlipHorizontal2 className="h-4 w-4" aria-hidden="true" />
-          </button>
-          <button type="button" className={button} disabled={!single} title={t('Flip top to bottom')} aria-label={t('Flip top to bottom')} onClick={() => dispatch({ type: 'TRANSFORM_PART', id: part!.id, op: 'flip-vertical' })}>
-            <FlipVertical2 className="h-4 w-4" aria-hidden="true" />
-          </button>
-          <Divider />
           <button type="button" className={button} title={t('Bring forward')} aria-label={t('Bring forward')} onClick={() => dispatch({ type: 'MOVE_LAYER', id: part!.id, direction: 'up' })}>
             <ChevronUp className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -146,9 +158,9 @@ export default function ObjectBar({ state, dispatch }: { state: EditorState; dis
           <button type="button" className={button} title={t('Duplicate')} aria-label={t('Duplicate')} onClick={() => dispatch({ type: 'DUPLICATE_PART', id: part!.id })}>
             <Copy className="h-4 w-4" aria-hidden="true" />
           </button>
-          {part!.source && (
-            <button type="button" className={button} disabled={locked || state.editableTemplate.isEditable} title={state.editableTemplate.isEditable ? t('Finish or discard the stone edits first.') : (part!.source.tool === 'svg' ? t('Take this shape back to the Artwork tool to change the artwork.') : t('Take this shape back to the Text tool to change the text.'))} onClick={() => dispatch({ type: 'EDIT_PART_SOURCE', id: part!.id })}>
-              {part!.source.tool === 'svg' ? t('Edit artwork') : t('Edit text')}
+          {source && (
+            <button type="button" className={button} disabled={locked || state.editableTemplate.isEditable || live.length > 0} title={state.editableTemplate.isEditable ? t('Finish or discard the stone edits first.') : (source.tool === 'svg' ? t('Take this shape back to the Artwork tool to change the artwork.') : t('Take this shape back to the Text tool to change the text.'))} onClick={() => { if (window.confirm(t('Editing the original replaces transformed or manually edited stones. Continue?'))) dispatch({ type: 'EDIT_PART_SOURCE', id, confirmed: true }); }}>
+              {source.tool === 'svg' ? t('Edit artwork') : t('Edit text')}
             </button>
           )}
           <Divider />

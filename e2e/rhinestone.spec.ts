@@ -15,6 +15,8 @@ test('Auto exports the actual artwork dots through the regular editor', async ({
   await page.getByRole('button', { name: 'Artwork', exact: true }).first().click();
   await page.locator('#artwork-upload-input').setInputFiles('tests/fixtures/artwork/synthetic/heart.svg');
   await expect(page.getByTestId('auto-counts')).toBeVisible({ timeout: 30_000 });
+  const advanced=page.getByText('Advanced comparison',{exact:true});
+  if(await advanced.count()) await advanced.click();
   const rows = page.getByRole('combobox', { name: 'Stone rows' });
   await expect(rows).toHaveValue('curves');
   const circles = page.locator('main svg.touch-none circle');
@@ -363,6 +365,8 @@ test('the filled heart switches between the original and P rows without changing
   const gallery = page.getByRole('group', { name: 'Ready-made shapes' });
   await gallery.getByRole('button', { name: 'Filled shapes', exact: true }).click();
   await gallery.getByRole('button', { name: 'Heart', exact: true }).click();
+  const advanced=page.getByText('Advanced comparison',{exact:true});
+  if(await advanced.count()) await advanced.click();
   const rows = page.getByRole('combobox', { name: 'Stone rows' });
   await expect(rows).toHaveValue('area');
   await page.getByRole('combobox', { name: 'Size selection' }).selectOption('one');
@@ -381,6 +385,8 @@ test('uploaded artwork switches from P to Q and back with one size', async ({ pa
   await page.goto('/rhinestone/');
   await page.getByRole('button', { name: 'Artwork', exact: true }).first().click();
   await page.locator('#artwork-upload-input').setInputFiles('tests/fixtures/artwork/synthetic/heart.svg');
+  const advanced=page.getByText('Advanced comparison',{exact:true});
+  if(await advanced.count()) await advanced.click();
   const rows = page.getByRole('combobox', { name: 'Stone rows' });
   await expect(rows).toHaveValue('curves');
   await page.getByRole('combobox', { name: 'Size selection' }).selectOption('one');
@@ -406,6 +412,8 @@ test('uploaded artwork switches from Q to R to S to T to U to V to W to X to Y a
     name: 'butterfly.svg', mimeType: 'image/svg+xml',
     buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><path d="M50 44C22 0 0 4 7 28Q10 45 26 52C1 65 17 106 40 83L50 71L60 83C83 106 99 65 74 52Q90 45 93 28C100 4 78 0 50 44Z"/></svg>')
   });
+  const advanced=page.getByText('Advanced comparison',{exact:true});
+  if(await advanced.count()) await advanced.click();
   const rows = page.getByRole('combobox', { name: 'Stone rows' });
   await expect(rows).toHaveValue('curves');
   await page.getByRole('combobox', { name: 'Size selection' }).selectOption('one');

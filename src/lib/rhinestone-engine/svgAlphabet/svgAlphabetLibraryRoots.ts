@@ -1,4 +1,5 @@
-import { existsSync } from 'node:fs';
+import { listSvgAlphabets } from './svgAlphabetRegistry';
+import { hasAlphabetSource } from './svgAlphabetPath';
 import { homedir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,5 +20,5 @@ export function getSvgAlphabetLibraryRoots(): string[] {
 }
 
 export function isSvgAlphabetLibraryAvailable(): boolean {
-  return getSvgAlphabetLibraryRoots().some((root) => existsSync(root));
+  return listSvgAlphabets().some(definition => definition.supportedTargetStoneSizeIds.some(size => hasAlphabetSource(definition, size)));
 }

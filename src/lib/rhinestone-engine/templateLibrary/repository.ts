@@ -51,18 +51,24 @@ function getBrowserStorage(): Storage | null {
 export class LocalStorageTemplateLibraryRepository implements TemplateLibraryRepository {
   constructor(private readonly storageKey = DEFAULT_TEMPLATE_LIBRARY_STORAGE_KEY) {}
 
-  private readRecord(): TemplateLibraryRecord {
+  private readRecord(forWrite = false): TemplateLibraryRecord {
     const storage = getBrowserStorage();
     if (!storage) {
       return normalizeRecord(null);
     }
 
     const raw = storage.getItem(this.storageKey);
-    if (!raw) return normalizeRecord(null);
+    if (raw === null) return normalizeRecord(null);
 
     try {
-      return normalizeRecord(JSON.parse(raw) as TemplateLibraryRecord);
+      const record = JSON.parse(raw) as TemplateLibraryRecord;
+      if (record?.version !== 1 || !Array.isArray(record.userTemplates) ||
+          record.userTemplates.some(entry => typeof entry?.templateId !== 'string' || !entry?.snapshot?.project)) {
+        throw new Error('Invalid template library');
+      }
+      return normalizeRecord(record);
     } catch {
+      if (forWrite) throw new Error('Library unreadable. Keep a project file and restore a backup.');
       return normalizeRecord(null);
     }
   }
@@ -74,7 +80,9 @@ export class LocalStorageTemplateLibraryRepository implements TemplateLibraryRep
     }
 
     try {
-      storage.setItem(this.storageKey, JSON.stringify(record));
+      const raw = JSON.stringify(record);
+      storage.setItem(this.storageKey, raw);
+      if (storage.getItem(this.storageKey) !== raw) throw new Error('Library write not confirmed.');
     } catch (error) {
       const name = (error as { name?: string } | null)?.name;
       if (name === 'QuotaExceededError' || name === 'NS_ERROR_DOM_QUOTA_REACHED') {
@@ -99,7 +107,7 @@ export class LocalStorageTemplateLibraryRepository implements TemplateLibraryRep
       throw new Error('Built-in templates are immutable and cannot be overwritten.');
     }
 
-    const record = this.readRecord();
+    const record = this.readRecord(true);
     const nextEntry = structuredClone(entry);
     const index = record.userTemplates.findIndex((item) => item.templateId === nextEntry.templateId);
     if (index >= 0) {
@@ -112,19 +120,20 @@ export class LocalStorageTemplateLibraryRepository implements TemplateLibraryRep
   }
 
   async rename(templateId: string, nextName: string): Promise<TemplateLibraryEntry> {
-    const record = this.readRecord();
+    const record = this.readRecord(true);
     const entry = record.userTemplates.find((item) => item.templateId === templateId);
     if (!entry) {
       throw new Error('Only user templates can be renamed.');
     }
     entry.name = nextName;
+    entry.snapshot.project.projectName = nextName;
     entry.updatedAt = new Date().toISOString();
     this.writeRecord(record);
     return structuredClone(entry);
   }
 
   async duplicate(templateId: string, nextTemplateId: string, nextName: string): Promise<TemplateLibraryEntry> {
-    const record = this.readRecord();
+    const record = this.readRecord(true);
     const source = [...record.builtInTemplates, ...record.userTemplates].find((item) => item.templateId === templateId);
     if (!source) {
       throw new Error(`Template ${templateId} was not found.`);
@@ -133,6 +142,7 @@ export class LocalStorageTemplateLibraryRepository implements TemplateLibraryRep
     const clone = structuredClone(source);
     clone.templateId = nextTemplateId;
     clone.name = nextName;
+    clone.snapshot.project.projectName = nextName;
     clone.builtIn = false;
     clone.readOnly = false;
     clone.favorite = false;
@@ -144,7 +154,7 @@ export class LocalStorageTemplateLibraryRepository implements TemplateLibraryRep
   }
 
   async delete(templateId: string): Promise<void> {
-    const record = this.readRecord();
+    const record = this.readRecord(true);
     const index = record.userTemplates.findIndex((item) => item.templateId === templateId);
     if (index === -1) {
       throw new Error('Built-in templates cannot be deleted.');
@@ -154,7 +164,7 @@ export class LocalStorageTemplateLibraryRepository implements TemplateLibraryRep
   }
 
   async favorite(templateId: string, favorite: boolean): Promise<TemplateLibraryEntry> {
-    const record = this.readRecord();
+    const record = this.readRecord(true);
     const entry = record.userTemplates.find((item) => item.templateId === templateId)
       ?? record.builtInTemplates.find((item) => item.templateId === templateId);
     if (!entry) {
@@ -207,6 +217,7 @@ export class InMemoryTemplateLibraryRepository implements TemplateLibraryReposit
       throw new Error('Only user templates can be renamed.');
     }
     entry.name = nextName;
+    entry.snapshot.project.projectName = nextName;
     entry.updatedAt = new Date().toISOString();
     return structuredClone(entry);
   }
@@ -220,6 +231,7 @@ export class InMemoryTemplateLibraryRepository implements TemplateLibraryReposit
     const clone = structuredClone(source);
     clone.templateId = nextTemplateId;
     clone.name = nextName;
+    clone.snapshot.project.projectName = nextName;
     clone.builtIn = false;
     clone.readOnly = false;
     clone.favorite = false;

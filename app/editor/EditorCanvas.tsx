@@ -6,7 +6,7 @@ import { visibleStonesForView } from './visibleStones';
 import { applyDesignColour, gemShades, stoneColourOf } from './stoneColours';
 import { describeDesignForScreenReader } from './editorUi';
 import { suggestName } from './DesignPartsPanel';
-import { MAX_OBJECT_SCALE, MIN_OBJECT_SCALE, PART_SNAP_MM, boundsOfStones, groupMemberIds, minScaleFactor, nextPartId, partsStones, snapOffset, transformAbout } from './designParts';
+import { MAX_OBJECT_SCALE, MIN_OBJECT_SCALE, PART_SNAP_MM, boundsOfStones, groupMemberIds, minScaleFactor, partsStones, snapOffset, transformAbout } from './designParts';
 import { getMinimumEdgeSpacingMm } from '@/src/lib/rhinestone-engine/profiles/materialProfiles';
 import { useRef, useMemo, useState, useEffect, useCallback } from 'react';
 import { getRecommendedCenterDistance, getStoneSizeProfile } from '@/src/lib/rhinestone-engine/index';
@@ -14,7 +14,7 @@ import { EditorAction, EditorState, EditableStone, ManualDrawMode } from './Edit
 import { calculateCanvasWorkspaceBounds, calculateFitViewTransform, clampCanvasPan, calculateDisplayedCanvasViewBox, expandViewBoxToAspect, MAX_CANVAS_ZOOM, MIN_CANVAS_ZOOM, screenToMm, snapToGrid, isPointNearStone, interpolateLinePointsAtSpacing, CanvasTransform } from './canvasCoordinates';
 import { findNearestValidStonePosition, wouldCollide } from './collisionDetection';
 import { isIgnoredKeyboardTarget } from './editorDomGuards';
-import { isActivatableControl } from '../lib/studioShortcuts';
+import { isActivatableControl, isModalOpen } from '../lib/studioShortcuts';
 import { useTouchViewGestures } from '../lib/touchGestures';
 import { findSnapCandidates, type SnapGuideLine } from './alignmentGuides';
 import { MAX_CELL_STONES, freeSlotsNear, snapToFreeSlot, typicalPitch } from './stoneCells';
@@ -22,6 +22,7 @@ import { applyBoxSelection, BOX_SELECTION_DRAG_THRESHOLD_PX, createSelectionBoxM
 import { CanvasToolbar } from './canvas/CanvasToolbar';
 import { CanvasRulers } from './canvas/CanvasRulers';
 import { CanvasStatus } from './canvas/CanvasStatus';
+import { formatSize, formatLength, useUnit } from '../lib/units';
 import { useT } from '../lib/i18n';
 import { FIT_TO_SCREEN_MARGIN, FIT_TO_SCREEN_PADDING_MM, GemGradient, RULER_BAND_PX, RULER_TARGET_LABEL_COUNT, SELECTION_MEASURE_OFFSET_MM, STONE_STROKE_MM, gemId, getStoneCanvasColor, pickNiceRulerStep, polylineToPathData } from './canvas/canvasHelpers';
 import { PreviewFlockPicker } from './canvas/PreviewFlockPicker';
@@ -46,6 +47,7 @@ export default function EditorCanvas({
   artworkSource = null,
 }: EditorCanvasProps) {
   const t = useT();
+  const unit = useUnit();
   const containerRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -78,7 +80,7 @@ export default function EditorCanvas({
       rawDispatch({ type: 'UPDATE_CANVAS', updates: { ...action.updates, panX: view.panX, panY: view.panY } });
       return;
     }
-    rawDispatch(action);
+    rawDispatch({ ...action, feedback: true });
   }, [clampView, rawDispatch]);
   const onManualViewChange = useCallback(
     (view: { zoom: number; panX: number; panY: number }) => rawOnManualViewChange?.(clampView(view)),
@@ -163,8 +165,9 @@ export default function EditorCanvas({
   // Once any stone has a colour the canvas shows the colours, so the design reads like the real thing.
   const showStoneColours = useMemo(() => stones.some((stone) => stoneColourOf(stone) !== null), [stones]);
   // The preview (plan 1.1) shows the finished pressing: shiny stones, no grid, on the colour of the flock.
-  const preview = state.canvas.preview;
-  const realistic = state.canvas.realisticStones || preview;
+  const [contrast, setContrast] = useState(false);
+  const preview = state.canvas.preview && !contrast;
+  const realistic = !contrast && (state.canvas.realisticStones || preview);
   const gridShown = state.canvas.showGrid && !preview;
   // The colours in use, each drawn with its own gradient so a stone looks like a stone that catches the light.
   // In the preview a stone with no colour of its own is a clear crystal, as it will be, not the purple of the working view.
@@ -1333,7 +1336,7 @@ export default function EditorCanvas({
   // Keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (isIgnoredKeyboardTarget(e.target)) return;
+      if (e.defaultPrevented || isModalOpen() || isIgnoredKeyboardTarget(e.target)) return;
       
       // Arrow keys: nudge the selected stones (Shift = 5 mm, Alt = 0.1 mm). A move into another stone is refused, as a drag is.
       if (isNudgeKey(e.key) && state.selectedStoneIds.size > 0 && state.editableTemplate.isEditable && !e.metaKey && !e.ctrlKey) {
@@ -1378,7 +1381,7 @@ export default function EditorCanvas({
             const moving = picked.groupId ? state.parts.filter((part) => part.groupId === picked.groupId) : [picked];
             if (!moving.some((part) => part.locked)) {
               if (!e.repeat) dispatch({ type: 'END_PARTS_STEP' });
-              for (const part of moving) dispatch({ type: 'UPDATE_PART', id: part.id, updates: { offsetX: round(part.offsetX + dx), offsetY: round(part.offsetY + dy) } });
+              dispatch({ type: 'MOVE_PARTS', ids: [picked.id], dx, dy, key: 'nudge' });
             }
           }
         }
@@ -1395,24 +1398,11 @@ export default function EditorCanvas({
         dispatch({ type: 'REMOVE_PARTS', ids: markedPartIds });
         dispatch({ type: 'SET_SELECTED_OBJECT', id: null });
       } else if ((e.key === 'Delete' || e.key === 'Backspace') && state.selectedObjectId !== null) {
-        // With no stones picked, Delete removes the picked object. The piece being made is kept as a part first and removed, so Undo brings it back.
         e.preventDefault();
         const id = state.selectedObjectId;
-        if (id === 'working') {
-          const working = state.editableTemplate.isEditable ? state.editableTemplate.stones : state.template?.stones ?? [];
-          if (working.length > 0) {
-            const partId = nextPartId(state.parts);
-            dispatch({ type: 'ADD_PART', part: { id: partId, name: 'Deleted', offsetX: 0, offsetY: 0, stones: working.map((stone) => ({ ...stone, metadata: undefined })) as never } });
-            dispatch({ type: 'REMOVE_PART', id: partId });
-            if (state.editableTemplate.isEditable) dispatch({ type: 'DISCARD_EDITABLE_CHANGES' });
-            dispatch({ type: 'SET_TEMPLATE', template: null });
-          }
-        } else {
-          dispatch({ type: 'REMOVE_PART', id });
-        }
-        dispatch({ type: 'SET_SELECTED_OBJECT', id: null });
+        dispatch(id === 'working' ? { type: 'DELETE_WORKING' } : { type: 'REMOVE_PART', id });
       }
-      
+
       // Escape: cancel box selection before clearing selection
       if (e.key === 'Escape' && boxSelection) {
         e.preventDefault();
@@ -1442,13 +1432,13 @@ export default function EditorCanvas({
       }
 
       // Cmd/Ctrl+D: duplicate
-      if ((e.metaKey || e.ctrlKey) && e.key === 'd' && state.selectedStoneIds.size > 0) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'd' && state.selectedStoneIds.size > 0) {
         e.preventDefault();
         dispatch({ type: 'DUPLICATE_STONES', stoneIds: Array.from(state.selectedStoneIds) });
       }
       
       // Cmd/Ctrl+C: copy
-      if ((e.metaKey || e.ctrlKey) && e.key === 'c' && state.selectedStoneIds.size > 0) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'c' && state.selectedStoneIds.size > 0) {
         e.preventDefault();
         dispatch({ type: 'COPY_STONES', stoneIds: Array.from(state.selectedStoneIds) });
       }
@@ -1464,19 +1454,19 @@ export default function EditorCanvas({
       }
       
       // Cmd/Ctrl+V: paste
-      if ((e.metaKey || e.ctrlKey) && e.key === 'v') {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'v') {
         e.preventDefault();
         dispatch({ type: 'PASTE_STONES' });
       }
       
       // Cmd/Ctrl+Z: undo
-      if ((e.metaKey || e.ctrlKey) && e.key === 'z' && !e.shiftKey) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
         e.preventDefault();
         dispatch({ type: 'UNDO_ANY' });
       }
       
       // Cmd/Ctrl+Shift+Z or Cmd/Ctrl+Y: redo
-      if (((e.metaKey || e.ctrlKey) && e.key === 'z' && e.shiftKey) || ((e.metaKey || e.ctrlKey) && e.key === 'y')) {
+      if (((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && e.shiftKey) || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'y')) {
         e.preventDefault();
         dispatch({ type: 'REDO_ANY' });
       }
@@ -1595,14 +1585,25 @@ export default function EditorCanvas({
 
   return (
     <div ref={containerRef} className="relative min-h-0 flex-1 overflow-hidden bg-[var(--studio-surface)]">
-      <div className="absolute left-4 top-4 z-10 max-w-[min(360px,calc(100%-2rem))] rounded-md max-lg:hidden border border-[var(--studio-border)] bg-[var(--studio-well)]/90 px-3 py-2 shadow-md backdrop-blur-sm">
+      {state.activeTool !== 'manual' && !state.selectedStoneIds.size && <div className="pointer-events-none absolute bottom-2 left-2 z-10 max-w-[min(360px,calc(100%-2rem))] rounded-md max-lg:hidden border border-[var(--studio-border)] bg-[var(--studio-well)]/90 px-3 py-2 shadow-md backdrop-blur-sm">
         <div className="text-xs font-medium uppercase tracking-[0.18em] text-[var(--studio-ink-subtle)]">{t('Canvas')}</div>
         <div className="mt-1 text-xs text-[var(--studio-ink-muted)]">
           {hasCanvasContent ? `${t('{n} stones', { n: stones.length })} · ${state.canvas.showGrid ? t('grid on') : t('grid off')}` : t('Pick a source or draw directly to start')}
         </div>
-      </div>
+      </div>}
 
       <CanvasToolbar
+        contrast={contrast}
+        onContrast={() => setContrast(value => !value)}
+        onActualSize={ratio => {
+          const rect = viewportRef.current?.getBoundingClientRect();
+          if (!rect) return;
+          const base = Math.min(rect.width / workspaceBounds.width, rect.height / workspaceBounds.height);
+          const zoom = Math.min(MAX_CANVAS_ZOOM, Math.max(MIN_CANVAS_ZOOM, ratio / base));
+          const view = { zoom, panX: state.canvas.panX, panY: state.canvas.panY };
+          dispatch({ type: 'UPDATE_CANVAS', updates: view });
+          onManualViewChange(view);
+        }}
         onZoomIn={handleZoomIn}
         onZoomOut={handleZoomOut}
         onZoomReset={handleZoomReset}
@@ -1617,13 +1618,13 @@ export default function EditorCanvas({
         onToggleRulers={() => dispatch({ type: 'UPDATE_CANVAS', updates: { showRulers: !state.canvas.showRulers } })}
         showStoneCells={state.canvas.showStoneCells}
         onToggleStoneCells={() => dispatch({ type: 'UPDATE_CANVAS', updates: { showStoneCells: !state.canvas.showStoneCells } })}
-        preview={state.canvas.preview}
-        onTogglePreview={() => dispatch({ type: 'UPDATE_CANVAS', updates: { preview: !state.canvas.preview } })}
+        preview={preview}
+        onTogglePreview={() => { setContrast(false); dispatch({ type: 'UPDATE_CANVAS', updates: { preview: !preview } }); }}
       />
-      {state.canvas.preview && <PreviewFlockPicker value={state.canvas.flockColour} onChange={(flockColour) => dispatch({ type: 'UPDATE_CANVAS', updates: { flockColour } })} />}
+      {preview && <PreviewFlockPicker value={state.canvas.flockColour} onChange={(flockColour) => dispatch({ type: 'UPDATE_CANVAS', updates: { flockColour } })} />}
 
       {/* SVG Canvas */}
-      <div className="h-full w-full p-4 lg:p-8">
+      <div className="h-full w-full p-1 max-lg:pt-14 lg:pr-14">
         <div
           className="grid h-full w-full overflow-hidden rounded-lg border border-[var(--studio-border-strong)] bg-[var(--studio-bg)] shadow-2xl shadow-black/30"
           style={{
@@ -1649,6 +1650,7 @@ export default function EditorCanvas({
               style={{
                 width: '100%',
                 height: '100%',
+                backgroundColor: contrast ? '#101217' : undefined,
                 cursor: panning || panState ? 'grab' :
                         state.activeTool === 'manual' ? (hoverCollision ? 'not-allowed' : 'crosshair') :
                         state.activeTool === 'select' ? 'default' :
@@ -1769,7 +1771,7 @@ export default function EditorCanvas({
             }
             
             const r = stone.holeDiameterMm / 2;
-            const baseColor = canvasColourOf(stone);
+            const baseColor = contrast ? '#ffffff' : canvasColourOf(stone);
             
             const isHovered = hoveredStoneId === stone.id;
             // A stone of a kept part is dragged as a whole (see startPartDrag); it is not edited stone by stone.
@@ -1813,7 +1815,7 @@ export default function EditorCanvas({
                   cy={displayY}
                   r={r - STONE_STROKE_MM / 2}
                   fill={isPendingErase ? 'rgba(228,69,59,0.18)' : realistic ? `url(#${gemId(baseColor)})` : baseColor}
-                  fillOpacity={isPendingErase ? 0.18 : realistic ? 1 : showStoneColours ? 0.95 : isSelected ? 0.6 : isRecentlyPlaced ? 0.6 : 0.5}
+                  fillOpacity={isPendingErase ? 0.18 : realistic || contrast ? 1 : showStoneColours ? 0.95 : isSelected ? 0.6 : isRecentlyPlaced ? 0.6 : 0.5}
                   stroke={
                     isPendingErase
                       ? '#e4453b'
@@ -1843,7 +1845,7 @@ export default function EditorCanvas({
           {selectionBox && !preview && (
             <g pointerEvents="none" data-testid="object-selection">
               <rect x={selectionBox.minX - 1.5} y={selectionBox.minY - 1.5} width={selectionBox.maxX - selectionBox.minX + 3} height={selectionBox.maxY - selectionBox.minY + 3} fill="none" stroke="#7c4dff" strokeWidth="0.3" strokeDasharray="1.2 0.8" />
-              <text x={selectionBox.minX - 1.5} y={selectionBox.maxY + 5} fontSize="3" fill="#7c4dff">{`${(selectionBox.maxX - selectionBox.minX).toFixed(1)} × ${(selectionBox.maxY - selectionBox.minY).toFixed(1)} mm`}</text>
+              <text x={selectionBox.minX - 1.5} y={selectionBox.maxY + 5} fontSize="3" fill="#7c4dff">{formatSize(selectionBox.maxX - selectionBox.minX, selectionBox.maxY - selectionBox.minY, unit)}</text>
             </g>
           )}
 
@@ -1944,7 +1946,7 @@ export default function EditorCanvas({
                 fontSize="6"
                 fill="#5024be"
               >
-                {selectionBounds.width.toFixed(1)} mm
+                {formatLength(selectionBounds.width, unit)}
               </text>
 
               <line
@@ -1979,7 +1981,7 @@ export default function EditorCanvas({
                 fill="#5024be"
                 transform={`rotate(-90 ${selectionBounds.minX - SELECTION_MEASURE_OFFSET_MM - 2} ${(selectionBounds.minY + selectionBounds.maxY) / 2})`}
               >
-                {selectionBounds.height.toFixed(1)} mm
+                {formatLength(selectionBounds.height, unit)}
               </text>
             </g>
           )}

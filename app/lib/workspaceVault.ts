@@ -181,6 +181,15 @@ export function isPapercraftEntry(value: unknown): value is PapercraftDesignEntr
   return typeof e.designId === 'string' && e.designId.length > 0 && typeof e.name === 'string' && typeof e.updatedAt === 'string' && typeof e.createdAt === 'string' && deserializePapercraft(e.snapshot) !== null;
 }
 
+function validMeasurement(value: CalibrationProfileOverride): boolean {
+  return typeof value?.stoneSize === 'string' && value.stoneSize.length > 0 &&
+    Number.isFinite(value.holeDiameterMm) && value.holeDiameterMm > 0;
+}
+
+function validMeasurements(profile: CalibrationProfile): boolean {
+  return Array.isArray(profile?.overrides) && profile.overrides.every(validMeasurement);
+}
+
 function normalizeVault(raw: Partial<WorkspaceVault> | null | undefined): WorkspaceVault {
   // Imported library fonts used to be copied in here (thousands of them, about 4 MB). They now come from the font library's
   // catalog, so any copies left by an older version are dropped.
@@ -217,16 +226,16 @@ function normalizeVault(raw: Partial<WorkspaceVault> | null | undefined): Worksp
           materialProfileId: typeof profile.materialProfileId === 'string' ? profile.materialProfileId : 'magic-flock-cricut-maker',
           createdAt: typeof profile.createdAt === 'string' ? profile.createdAt : new Date().toISOString(),
           updatedAt: typeof profile.updatedAt === 'string' ? profile.updatedAt : new Date().toISOString(),
-          approvedAt: typeof profile.approvedAt === 'string' ? profile.approvedAt : undefined,
+          approvedAt: typeof profile.approvedAt === 'string' && Number.isFinite(Date.parse(profile.approvedAt)) &&
+            typeof profile.materialProfileId === 'string' && validMeasurements(profile) && profile.overrides.length
+            ? profile.approvedAt : undefined,
           recheckRequestedAt: typeof profile.recheckRequestedAt === 'string' ? profile.recheckRequestedAt : undefined,
           overrides: Array.isArray(profile.overrides)
             ? profile.overrides
-                .filter((override): override is CalibrationProfileOverride => !!override && typeof override === 'object')
-                .map((override) => ({
-                  stoneSize: typeof override.stoneSize === 'string' ? override.stoneSize : 'SS10',
-                  holeDiameterMm: typeof override.holeDiameterMm === 'number' && Number.isFinite(override.holeDiameterMm) && override.holeDiameterMm > 0
-                    ? override.holeDiameterMm
-                    : 3.43,
+                .filter(validMeasurement)
+                .map(override => ({
+                  stoneSize: override.stoneSize,
+                  holeDiameterMm: override.holeDiameterMm,
                   notes: typeof override.notes === 'string' ? override.notes : undefined,
                 }))
             : [],
@@ -289,29 +298,50 @@ export function readWorkspaceSettings(): WorkspaceSettings {
   return readWorkspaceVault().settings;
 }
 
-export function readWorkspaceVault(): WorkspaceVault {
-  const storage = getStorage();
-  if (!storage) return normalizeVault(null);
-
-  const raw = storage.getItem(WORKSPACE_VAULT_STORAGE_KEY);
-  if (!raw) return normalizeVault(null);
-
+/** Missing data is a first visit. A read failure must never authorize writes or a deletion. */
+export function inspectWorkspaceVault(): { status: 'empty' | 'ok' | 'damaged' | 'unavailable'; vault: WorkspaceVault } {
+  const empty = normalizeVault(null);
   try {
-    const parsed = JSON.parse(raw) as WorkspaceVault;
+    const storage = getStorage();
+    if (!storage) return { status: 'unavailable', vault: empty };
+    const raw = storage.getItem(WORKSPACE_VAULT_STORAGE_KEY);
+    if (raw === null) return { status: 'empty', vault: empty };
+    const parsed = JSON.parse(raw);
+    if (parsed?.version !== 1) return { status: 'damaged', vault: empty };
+    for (const key of ['assets','uploadedFonts','htvDesigns','papercraftDesigns','fontPreferences','designPreferences','calibrationProfiles']) {
+      if (key in parsed && !Array.isArray(parsed[key])) return { status: 'damaged', vault: empty };
+    }
     const normalized = normalizeVault(parsed);
-    // Free the space the old copies of the library fonts took, once.
-    if (Array.isArray(parsed.uploadedFonts) && parsed.uploadedFonts.length > normalized.uploadedFonts.length) writeWorkspaceVault(normalized);
-    return normalized;
+    if (normalized.papercraftDesigns.length !== (parsed.papercraftDesigns?.length ?? 0) ||
+        normalized.calibrationProfiles.length !== (parsed.calibrationProfiles?.length ?? 0) ||
+        parsed.calibrationProfiles?.some((p: CalibrationProfile) => !validMeasurements(p))) {
+      return { status: 'damaged', vault: normalized };
+    }
+    return { status: 'ok', vault: normalized };
   } catch {
-    return normalizeVault(null);
+    return { status: 'damaged', vault: empty };
   }
 }
 
-/** Saves the vault. Returns false when the browser's storage is full (or refuses), instead of throwing in the middle of a click. */
-export function writeWorkspaceVault(vault: WorkspaceVault): boolean {
-  const storage = getStorage();
-  if (!storage) return false;
-  return writeStorageItem(storage, WORKSPACE_VAULT_STORAGE_KEY, JSON.stringify(vault)) === 'ok';
+export function readWorkspaceVault(): WorkspaceVault {
+  return inspectWorkspaceVault().vault;
+}
+
+/** Pass expected when the caller edits a snapshot that may have gone stale in another tab. */
+export function writeWorkspaceVault(vault: WorkspaceVault, expected?: WorkspaceVault): boolean {
+  try {
+    const storage = getStorage();
+    if (!storage) return false;
+    const current = inspectWorkspaceVault();
+    if (current.status === 'damaged' || current.status === 'unavailable') return false;
+    if (expected && JSON.stringify(current.vault) !== JSON.stringify(normalizeVault(expected))) return false;
+    if (!vault.calibrationProfiles.every(validMeasurements)) return false;
+    const data = JSON.stringify(vault);
+    return writeStorageItem(storage, WORKSPACE_VAULT_STORAGE_KEY, data) === 'ok'
+      && storage.getItem(WORKSPACE_VAULT_STORAGE_KEY) === data;
+  } catch {
+    return false;
+  }
 }
 
 export function readActiveCalibrationProfileId(): string | null {
@@ -327,14 +357,17 @@ export function readActiveCalibrationProfile(): CalibrationProfile | null {
   return readWorkspaceVault().calibrationProfiles.find((profile) => profile.id === activeId) ?? null;
 }
 
-export function setActiveCalibrationProfile(profileId: string | null): void {
-  const storage = getStorage();
-  if (!storage) return;
-  if (profileId && profileId.trim().length > 0) {
-    storage.setItem(ACTIVE_CALIBRATION_PROFILE_STORAGE_KEY, profileId);
-    return;
+export function setActiveCalibrationProfile(profileId: string | null): boolean {
+  try {
+    const storage = getStorage();
+    if (!storage) return false;
+    const value = profileId?.trim() ? profileId : null;
+    if (value) storage.setItem(ACTIVE_CALIBRATION_PROFILE_STORAGE_KEY, value);
+    else storage.removeItem(ACTIVE_CALIBRATION_PROFILE_STORAGE_KEY);
+    return storage.getItem(ACTIVE_CALIBRATION_PROFILE_STORAGE_KEY) === value;
+  } catch {
+    return false;
   }
-  storage.removeItem(ACTIVE_CALIBRATION_PROFILE_STORAGE_KEY);
 }
 
 export function isApprovedCalibrationProfileActive(): boolean {

@@ -167,3 +167,35 @@ describe('mergeWorkspaceBackup', () => {
     expect(reparsed.skippedCount).toBe(1);
   });
 });
+
+it('reports actual writes after quota failure and retries a mixed backup without duplicates',async()=>{
+  const {restoreWorkspaceBackup} = await import('../app/lib/restoreWorkspaceBackup');
+  const {EMPTY_WORKSPACE_VAULT}=await import('../app/lib/workspaceVault');
+  const time='2026-03-01T12:00:00Z';
+  const backup=createWorkspaceBackup({
+    createdAt:time,rhinestoneDesigns:[rhinestoneEntry('first','First'),rhinestoneEntry('second','Second')],
+    htvDesigns:[htvEntry('one','One')],
+    calibrationProfiles:[{id:'p',name:'P',createdAt:time,updatedAt:time,approvedAt:time,materialProfileId:'magic-flock-cricut-maker',overrides:[]}],
+  });
+  const items = new Map<string,TemplateLibraryEntry>();
+  let vault=structuredClone(EMPTY_WORKSPACE_VAULT);
+  let fail=true;
+  const ops={
+    read:()=>vault,write:(v:typeof vault)=>{if(fail)return false;vault=v;return true},
+    repository:{
+      get:async(id:string)=>items.get(id)??null,
+      save:async(e:TemplateLibraryEntry)=>{if(fail&&items.size)throw Error('quota');items.set(e.templateId,e);return e}
+    }
+  };
+  const partial=await restoreWorkspaceBackup(backup,ops);
+  expect(partial.failed).toHaveLength(3);
+  expect(partial.summary).toMatchObject({addedRhinestone:1,addedHtv:0,addedCalibration:0});
+  fail=false;
+  const ok=await restoreWorkspaceBackup(backup,ops);
+  expect(ok.failed).toEqual([]);
+  expect(ok.summary).toMatchObject({addedRhinestone:1,addedHtv:1,addedCalibration:1,keptNewer:1});
+  await restoreWorkspaceBackup(backup,ops);
+  expect(items.size).toBe(2);
+  expect(vault.htvDesigns).toHaveLength(1);
+  expect(vault.calibrationProfiles[0]?.approvedAt).toBeUndefined();
+});

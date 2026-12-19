@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createPapercraft, layoutPages, layoutProblems, shapes, transformPoint } from '../src/lib/papercraft-engine';
-import type { PagePin, PageSettings, Part, PapercraftResult } from '../src/lib/papercraft-engine';
+import type { PagePin, Part, PapercraftResult } from '../src/lib/papercraft-engine';
 import { BUILT_IN_MODELS } from '../app/papercraft/papercraftModels';
 
 

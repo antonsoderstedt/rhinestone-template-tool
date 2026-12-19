@@ -114,3 +114,39 @@ describe('the backup of a real database', () => {
     expect(audit.rows.some((r) => r.path === '/api/admin/backups/run' && r.method === 'POST')).toBe(true);
   });
 });
+
+it('restores a scheduled snapshot into another D1 and rolls back a later update without changing the source', async () => {
+  const values = {
+    template: JSON.stringify({ name: "K5's stones", stones: [{ x: 4, y: 1 }] }),
+    calibration: JSON.stringify({ name: 'K5', settings: { SS10: 3.42 } }),
+    asset: 'a'.repeat(299999) + '💎' + 'b'.repeat(500),
+    htv: JSON.stringify({ layers: [{ name: 'A' }] }),
+    papercraft: JSON.stringify({ title: 'Box' }),
+  };
+  const path = (kind: string) => '/api/sync/item?kind=' + kind + '&id=k5-' + kind;
+  const before = '2025-01-01T10:00:00.000Z';
+  for (const [kind, body] of Object.entries(values)) {
+    const saved = await call(path(kind) + '&updatedAt=' + before, { method: 'PUT', body, headers: { 'x-sync-expected': 'absent' } });
+    expect(saved.status, kind).toBe(200);
+  }
+  const previous = new Set((await bucket.list({ prefix: '' })).objects.map(item => item.key));
+  await worker.scheduled({}, env);
+  const added = (await bucket.list({ prefix: '' })).objects.filter(item => !previous.has(item.key));
+  expect(added).toHaveLength(1);
+  const snapshot = await (await bucket.get(added[0]!.key)).text();
+  const after = '2025-01-01T11:00:00.000Z';
+  const save = (revision: string, body: string) => call(path('template') + '&updatedAt=' + after, {
+    method: 'PUT', body, headers: { 'x-sync-expected': revision },
+  });
+  expect((await save(before, 'second revision')).status).toBe(200);
+  expect((await save(before, 'stale edit')).status).toBe(409);
+  expect(await (await call(path('template'))).text()).toBe('second revision');
+  for (const sql of statementsOf(restorableSql(snapshot))) await target.prepare(sql).run();
+  const local = { ...env, DB: target };
+  for (const [kind, body] of Object.entries(values)) {
+    const found = await call(path(kind), undefined, local);
+    expect(found.headers.get('x-sync-updated-at'), kind).toBe(before);
+    expect((await found.text()) === body, kind).toBe(true);
+  }
+  expect(await (await call(path('template'))).text()).toBe('second revision');
+}, 120_000);

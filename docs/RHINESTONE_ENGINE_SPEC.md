@@ -1345,3 +1345,21 @@ Auto option `focus` enables X and then tests interior emphasis. Flood the clear 
 Also consider similar short elongated marks at nearly the same height inside one enclosing contour of the same colour. Estimate the axis from second moments. When each mark has one unlocked stone of the same size, try two centres along each axis spaced by the minimum centre distance plus 0.02 mm. Require admissible centres, no reduction of probe coverage or increase of worst probe distance, and clearance against both the partner and all other placements. Commit the pair together. Tag affected primary stones with `feature` equal to `pair` or `interior`.
 
 For non-inverted single-colour raster uploads with a single stone layer, also consider a dark-ink mask when there is transparent background, substantial colour and sparse neutral ink spanning the frame and its interior. Preserve layer colour. Use this alternative only with an available plan for the requested inventory and show a warning. Otherwise plan using the ordinary mask. The editor and comparison share preparation. User-selected rows and gap persist. Area remains the default.
+
+## Physical template import and print layout (ADR 0119)
+
+Import physical SVG page units before interpreting hole sizes. Keep fixed hole diameters independently of the inferred stock identifier. Require confirmation of unknown scale and explicit opt-in for drawing colours. Report measured spacing separately from calibration. A proposed spacing correction expands centre distances only, preserving diameters and colours. Recheck the serialized copy. Include all colour rows and their bottom margin in the true-size PDF page bounds.
+
+## Curve continuity and protected openings (ADR 0121)
+
+Resolve same-style collinear runs and suitable shared crossings before spacing the stones. Preserve independent end points at true breaks and avoid joining distinct paint layers. Measure sustained terminal losses against the original filled mask and retain a small-stock alternative when allowed. Candidate openings and their stones share a source part identifier. Focus is optional and refers to a sampled visible gap along an intended row, never to the first generated stone or an arbitrary low-coverage point.
+
+## Trial branch — measurements, local editing and sheet planning
+
+Measure in millimetres. Generated dots can use an approved hole for their own size and material. A spacing adjustment for the new diameter is accepted only with no lost stones, displacement at most 0.25 mm and a passing minimum gap. Existing imported diameters, unresolved sizes and user-approved point lists retain their geometry. An unverified size must not earn production approval. A repeatable sheet includes the new diameter in its physical pitch and edge margin.
+
+Raster dots are measured at full input resolution, before mask downsampling. Use a weighted centroid for separate round components. Keep the whole source canvas as the physical frame. Reject partial conversion on ambiguous shapes or spacing conflicts. Fitting an equally spaced circular row requires an explicit choice and less than 0.45 pixel displacement per centre. The minimum suggested width rounds upward to a hundredth of a millimetre.
+
+A short user-designated straight line may move only interior stones of the same size and part. The endpoints stay in place. Validate the entire design after the operation, including stock, IDs, physical clearances and protected openings. A gap marker describes a measured gap on a traced row. A continuous row needs no marker.
+
+Plan separate sheets per physical size and colour. Work in the usable area minus both margins. A long mat permits a quarter turn. Preserve original IDs, offsets and grouping so trial SVG can be checked against the entire source. A valid digital placement is insufficient evidence of an acceptable physical cut.

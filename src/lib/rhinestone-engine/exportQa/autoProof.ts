@@ -2,44 +2,37 @@ import type { Stone, StoneSizeId } from '../types/index';
 import { assertValid, colourOf, dist, type AutoProject } from '../project/autoProject';
 import { createBasicSvgExport } from '../export/svgExport';
 import { createRhinestoneTemplate } from '../template/createTemplate';
-import { planSplitForMat } from '../split/splitForMat';
+import { productionPlan } from '../split/productionPlan';
 import { checkExportReadiness } from './exportReadiness';
 import { minimumHoleGap } from '../quality/artworkQuality';
 import { spec } from '../artwork/sizeQuality';
 import { getMinimumEdgeSpacingMm } from '../profiles/materialProfiles';
 
 type Sheet = { name: string; svg: string; originX: number; originY: number; width: number; height: number; mirror: boolean; colour: string; size: StoneSizeId; ids: string[] };
-type Pack = { mat: number; files: Sheet[]; profile: string; status: 'PROV'; registrationMm: number; version: 1 };
+type Pack = { mat: number; longSide: number; padding: number; files: Sheet[]; profile: string; status: 'PROV'; registrationMm: number; version: 1 };
 const template = (stones: Stone[]) => createRhinestoneTemplate({ id: 'trial', name: 'PROV', stones });
-export function proof(p: AutoProject, mat = 280, mirror = false): Pack {
+export function proof(p: AutoProject, mat = 280, mirror = false, longSide = mat, padding = 1): Pack {
   assertValid(p);
-  if (!Number.isFinite(mat) || mat < 10 || mat > 1000) throw Error('Ogiltigt mattmått.');
+  if (![longSide,padding].every(Number.isFinite) || longSide < mat || longSide > 1000 || padding < 0 || 2*padding >= mat || !Number.isFinite(mat) || mat < 10 || mat > 1000) throw Error('Ogiltigt mattmått.');
   const errors = checkExportReadiness(template(p.stones)).issues.filter(i => i.severity === 'error');
   if (errors.length) throw Error(errors[0]!.message);
-  const groups = new Map<string, Stone[]>();
-  for (const s of p.stones) {
-    const k = colourOf(s) + s.stoneSize;
-    if (!groups.has(k)) groups.set(k, []);
-    groups.get(k)!.push(s);
-  }
   const files: Sheet[] = [];
-  for (const group of groups.values()) {
-    const plan = planSplitForMat(template(group), { shortSideMm: mat - 2, longSideMm: mat - 2 });
-    if (!plan.splittable) throw Error('Motivet ryms inte på vald matta.');
-    for (const part of plan.parts) {
-      const originX = part.minX - 1, originY = part.minY - 1, width = part.widthMm + 2, height = part.heightMm + 2;
+  const plan=productionPlan(template(p.stones),mat,longSide,padding);
+  if (!plan.splittable) throw Error('Motivet ryms inte på vald matta.');
+  for (const part of plan.parts) {
+      const group = part.stones;
+      const originX = part.minX - padding, originY = part.minY - padding, width = part.widthMm + 2*padding, height = part.heightMm + 2*padding;
       const colour = colourOf(group[0]!), size = group[0]!.stoneSize;
       const ids = part.stones.map(s => s.id);
       const stones = part.stones.map((s, i) => ({
         id: 'p' + i, stoneSize: size, holeDiameterMm: s.holeDiameterMm, metadata: { stoneColour: colour },
         center: { x: mirror ? width - (s.center.x - originX) : s.center.x - originX, y: s.center.y - originY }
       }));
-      const svg = createBasicSvgExport(template(stones), { paddingMm: 1, decimalPlaces: 10, uncalibratedOverride: true });
+      const svg = createBasicSvgExport(template(stones), { paddingMm: padding, decimalPlaces: 10, uncalibratedOverride: true });
       const name = 'PROV-' + (files.length + 1) + '-' + size + '-' + colour.slice(1) + '.svg';
       files.push({ name, svg, originX, originY, width, height, mirror, colour, size, ids });
-    }
   }
-  return { files, mat, profile: p.recipe.profile, registrationMm: .2, status: 'PROV', version: 1 };
+  return { files, mat, longSide, padding, profile: p.recipe.profile, registrationMm: .2, status: 'PROV', version: 1 };
 }
 
 // Read only the strict trial dialect. Reject extra attributes, transforms,
@@ -52,7 +45,7 @@ function requireProof(ok: unknown, reason: string): asserts ok {
 }
 export function verifyProof(p: AutoProject, pack: Pack) {
   assertValid(p);
-  requireProof(pack.profile === p.recipe.profile && pack.registrationMm === .2 && pack.status === 'PROV' && pack.version === 1 && Number.isFinite(pack.mat) && pack.mat >= 10 && pack.mat <= 1000, 'Fel profil eller mått.');
+  requireProof(pack.profile === p.recipe.profile && pack.registrationMm === .2 && pack.status === 'PROV' && pack.version === 1 && Number.isFinite(pack.mat) && pack.mat >= 10 && pack.mat <= 1000 && pack.longSide >= pack.mat && pack.longSide <= 1000, 'Fel profil eller mått.');
   const pending = new Map(p.stones.map(s => [s.id, s])), seen = new Set<string>();
   const result: Stone[] = [];
   let deviation = 0;
@@ -60,7 +53,7 @@ export function verifyProof(p: AutoProject, pack: Pack) {
     const m = frame.exec(f.svg);
     requireProof(m && Number(m[1]) === Number(m[3]) && Number(m[2]) === Number(m[4]) &&
       Math.abs(Number(m[1]) - f.width) < 1e-8 && Math.abs(Number(m[2]) - f.height) < 1e-8 &&
-      Number(m[1]) <= pack.mat && Number(m[2]) <= pack.mat && typeof f.mirror === 'boolean' &&
+      Math.min(f.width,f.height) <= pack.mat + 1e-8 && Math.max(f.width,f.height) <= pack.longSide + 1e-8 && typeof f.mirror === 'boolean' &&
       [f.originX, f.originY, f.width, f.height].every(Number.isFinite) && !seen.has(f.name), 'Skala, filnamn eller SVG-struktur.');
     seen.add(f.name);
     const items = m[5]!.split(/\s*\n\s*/);

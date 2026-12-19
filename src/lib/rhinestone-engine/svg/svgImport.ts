@@ -171,7 +171,7 @@ const NAMED_COLOURS: Record<string, string> = {
 };
 
 /** `#rrggbb`, null for none/transparent, or `undefined` when the value is not a colour this importer understands. */
-function parseColour(value: string): string | null | undefined {
+export function parseColour(value: string): string | null | undefined {
   const v = value.trim().toLowerCase();
   if (v === 'none' || v === 'transparent') return null;
   if (v === 'currentcolor') return '#000000';
@@ -722,7 +722,7 @@ function shapePolylines(node: SvgNode, curveSegments: number, circleSegments: nu
 const MM_PER_UNIT: Record<string, number> = { px: 25.4 / 96, pt: 25.4 / 72, pc: 25.4 / 6, mm: 1, cm: 10, in: 25.4, q: 0.25 };
 
 /** Length with a unit in mm; null for percentages, missing values and unknown units. */
-function lengthMm(value: string | undefined): number | null {
+export function lengthMm(value: string | undefined): number | null {
   if (!value) return null;
   const m = /^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*([a-z%]*)\s*$/i.exec(value);
   if (!m) return null;

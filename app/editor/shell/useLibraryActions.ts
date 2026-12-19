@@ -2,6 +2,8 @@
 
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import type { TemplateLibraryEntry, TemplateLibraryRepository } from '@/src/lib/rhinestone-engine/index';
+import { clearDeletion, deletionFor, markSyncDeletion } from '../../lib/sync/syncJournal';
+import { itemKey } from '../../lib/sync/syncPlan';
 import { removeVersions } from '../../lib/versionHistory';
 
 export interface Toast {
@@ -26,6 +28,7 @@ export function useLibraryActions({
   namePrompt,
   setNamePrompt,
   activeLibraryTemplateId,
+  onRenameActive,
   buildCurrentLibraryEntry,
 }: {
   repositoryRef: MutableRefObject<TemplateLibraryRepository | null>;
@@ -34,6 +37,7 @@ export function useLibraryActions({
   namePrompt: NamePrompt | null;
   setNamePrompt: Dispatch<SetStateAction<NamePrompt | null>>;
   activeLibraryTemplateId: string | null;
+  onRenameActive?: (name: string) => void;
   buildCurrentLibraryEntry: (templateId: string, name: string, createdAt: string, favorite: boolean) => TemplateLibraryEntry | null;
 }) {
   const favorite = useCallback(async (templateId: string, isFavorite: boolean) => {
@@ -47,6 +51,8 @@ export function useLibraryActions({
     if (!repository) return;
     const entry = await repository.get(templateId);
     await repository.delete(templateId);
+    const key = itemKey('template', templateId);
+    const deletion = markSyncDeletion('template', templateId) ? deletionFor(key) : null;
     removeVersions(window.localStorage, templateId);
     await refresh();
     setToast({
@@ -58,6 +64,7 @@ export function useLibraryActions({
             onClick: () => {
               void (async () => {
                 await repository.save(entry);
+                if (deletion) clearDeletion(key, deletion);
                 await refresh();
                 setToast({ message: `Restored “${entry.name}”.`, tone: 'success' });
               })();
@@ -87,6 +94,7 @@ export function useLibraryActions({
 
     if (prompt.mode === 'rename') {
       await repository.rename(prompt.templateId, nextName);
+      if (prompt.templateId === activeLibraryTemplateId) onRenameActive?.(nextName);
       await refresh();
       setToast({ message: 'Design renamed.', tone: 'success' });
       return;
@@ -107,7 +115,7 @@ export function useLibraryActions({
 
     await refresh();
     setToast({ message: 'Design duplicated.', tone: 'success' });
-  }, [activeLibraryTemplateId, buildCurrentLibraryEntry, namePrompt, refresh, repositoryRef, setNamePrompt, setToast]);
+  }, [activeLibraryTemplateId, onRenameActive, buildCurrentLibraryEntry, namePrompt, refresh, repositoryRef, setNamePrompt, setToast]);
 
   return { favorite, remove, askRename, askDuplicate, submitNamePrompt };
 }

@@ -1,9 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import {useActiveCalibration} from '../../lib/useActiveCalibration';
+import {measuredHoles} from '@/src/lib/rhinestone-engine/profiles/productionCalibration';
+import { useState, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { isHeartPattern } from '@/src/lib/rhinestone-engine/artwork/heartRows';
-import { artworkShapes, isGalleryHeart } from '../../lib/artworkShapes';
+import { SourceDimensions } from '../controls/SourceDimensions';
+import { artworkShapes, galleryShapeId, isGalleryHeart } from '../../lib/artworkShapes';
 import { inkNotice } from '@/src/lib/rhinestone-engine/artwork/featureDetails';
 import { autoInventory } from '../auto/inventory';
 import { defaultVisualGap, visualGaps, autoPairs, autoSingles } from '@/src/lib/rhinestone-engine/project/projectFormat';
@@ -30,10 +33,13 @@ import { ToolPropertiesProps } from './shared';
 export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolPropertiesProps) {
   const t = useT();
   const { svgTool } = state;
+  const calibration = useActiveCalibration();
+  const readId=useRef(0);
+  const [advanced,setAdvanced]=useState(false);
   const [pilot, setPilot] = useState(false);
   const source = svgTool.assetKind === 'image' ? svgTool.uploadedImageDataUrl : svgTool.uploadedSvgText;
   const auto = !!svgTool.artworkPlacement && svgTool.artworkPlacement !== 'classic';
-  const authored = artworkShapes.some(shape => shape.svg === source);
+  const authored = !!galleryShapeId(source ?? "");
   const heart = isGalleryHeart(source);
   const heartRows = auto && heart && isHeartPattern(svgTool.autoRows);
   const policy = svgTool.autoPolicy ?? 'auto';
@@ -85,6 +91,7 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
 
   const loadArtworkFile = (file: File | null | undefined) => {
     if (!file) return;
+    const request=++readId.current;
 
     const lowerName = file.name.toLowerCase();
     const isSvg = file.type === 'image/svg+xml' || lowerName.endsWith('.svg');
@@ -98,6 +105,7 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
     const reader = new FileReader();
     reader.onerror = () => setUploadError(`${file.name}: the file could not be read.`);
     reader.onload = () => {
+      if(request!==readId.current) return;
       if (isSvg) {
         const svgText = reader.result as string;
         const check = validateAssetUpload({ fileName: file.name, mimeType: file.type, sizeBytes: file.size, svgText });
@@ -134,6 +142,7 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
           },
         });
         void sizingForImage(dataUrl, svgTool).then((sized) => {
+          if(request!==readId.current) return;
           setAutoSizeNote(sized?.size ?? null);
           if (sized) applySizing(sized);
         });
@@ -165,17 +174,27 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
   };
 
   const lockedRatio = (auto && svgTool.assetKind === 'svg') || svgTool.preserveAspectRatio;
+  const dotSize=auto ? single ? policy : undefined : svgTool.stoneSize;
   const dimensions = (
+    <>
+    <SourceDimensions svg={svgTool.uploadedSvgText} image={svgTool.uploadedImageDataUrl}
+      width={Number(svgTool.targetWidthMm)} recommended={autoSizeNote} padding={state.paddingMm}
+      stones={!artworkInfo?.pending&&!artworkInfo?.error?(state.editableTemplate.isEditable?state.editableTemplate.stones:state.template?.stones):undefined}
+      stoneSize={dotSize} diameter={dotSize?measuredHoles(calibration).get(dotSize):undefined}
+      resize={(targetWidthMm,targetHeightMm)=>dispatch({type:'UPDATE_SVG_TOOL',updates:{targetWidthMm,targetHeightMm}})}
+      apply={(stones,targetHeightMm)=>dispatch({type:'APPLY_AUTO',template:{name:svgTool.imageFileName||'Dots',unit:'mm',id:'source-dots',stones},updates:{targetHeightMm,preserveAspectRatio:true}})}
+    />
     <PhysicalDimensionsControl
       widthMm={svgTool.targetWidthMm}
       derivedHeight={heartRows}
       heightMm={heartRows ? (currentTemplateSize && !artworkInfo?.pending && !artworkInfo?.error ? Number(currentTemplateSize.heightMm.toFixed(2)) : '') : svgTool.targetHeightMm}
       fixedRatio={auto && svgTool.assetKind === 'svg'}
       preserveAspectRatio={lockedRatio}
-      onWidthChange={(val) => { setAutoSizeNote(null); dispatch({ type: 'UPDATE_SVG_TOOL', updates: linkedSize('width', val, sizes, lockedRatio, aspect) }); }}
-      onHeightChange={(val) => { setAutoSizeNote(null); dispatch({ type: 'UPDATE_SVG_TOOL', updates: linkedSize('height', val, sizes, lockedRatio, aspect) }); }}
+      onWidthChange={(val) => { dispatch({ type: 'UPDATE_SVG_TOOL', updates: linkedSize('width', val, sizes, lockedRatio, aspect) }); }}
+      onHeightChange={(val) => { dispatch({ type: 'UPDATE_SVG_TOOL', updates: linkedSize('height', val, sizes, lockedRatio, aspect) }); }}
       onPreserveAspectRatioChange={(val) => dispatch({ type: 'UPDATE_SVG_TOOL', updates: val ? { preserveAspectRatio: true, ...sizeWhenLocking(sizes, aspect) } : { preserveAspectRatio: false } })}
     />
+    </>
   );
   const sharedArtworkControls = (
     <>
@@ -291,7 +310,19 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
           </div>
           {auto && <>
             {dimensions}
-            {(!authored || heart) && <label className="block text-xs text-ink-secondary">{t('Stone rows')}
+            {!authored && <div role="group" aria-label={t('Placement')} className="grid grid-cols-3 gap-1">
+              {(['curves','area','focus'] as const).map(method=><button type="button" key={method}
+                className="rounded border border-border p-1 text-xs aria-pressed:border-accent-500 aria-pressed:bg-accent-50 aria-pressed:text-accent-700"
+                aria-pressed={svgTool.autoRows===method} onClick={()=>dispatch({type:'UPDATE_SVG_TOOL',updates:{autoRows:method}})}>
+                <svg aria-hidden="true" viewBox="0 0 46 28" className="mx-auto h-8" fill="currentColor">
+                 {Array.from({length:20},(_,i)=><circle key={i} cx={23+18*Math.cos(Math.PI*i/10)} cy={14+11*Math.sin(Math.PI*i/10)} r="1.5"/>)}
+                 {(method==='area'?[9,14,19]:method==='focus'?[14]:[]).map(y=><g key={y}>{[11,17,23,29,35].map(x=><circle key={x} cx={x} cy={method==='focus'?y+(x===23?3:-2):y} r="1.6"/>)}</g>)}
+                </svg>{method==='curves'?t('Lines'):method==='area'?t('Fill'):t('Details')}
+              </button>)}
+            </div>}
+            {(!authored || heart) && <details open={heart || advanced} onToggle={e=>{if(!heart)setAdvanced(e.currentTarget.open);}}>
+              <summary className="cursor-pointer text-xs">{heart?t('Heart rows'):t('Advanced comparison')}</summary>
+              <label className="block text-xs text-ink-secondary">{t('Stone rows')}
               <select aria-label={t('Stone rows')} className="mt-1 w-full rounded-lg border border-border bg-surface p-2 text-sm text-ink"
                 value={svgTool.autoRows ?? 'area'}
                 onChange={event => dispatch({ type: 'UPDATE_SVG_TOOL', updates: { autoRows: event.target.value as typeof svgTool.autoRows } })}>
@@ -313,7 +344,7 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
                   <option value="heart1" disabled={!single}>{t('P · Single outline')}</option>
                 </>}
               </select>
-            </label>}
+            </label></details>}
             {(svgTool.autoRows === 'density' || svgTool.autoRows === 'fitted' || svgTool.autoRows === 'interpret' || svgTool.autoRows === 'weight' || svgTool.autoRows === 'focus') && <>
               <label className="block text-xs text-ink-secondary">{t('Target gap between visible stones')}
                 <select aria-label={t('Target gap between visible stones')} className="mt-1 w-full rounded-lg border border-border bg-surface p-2 text-sm text-ink"
@@ -412,6 +443,7 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
             <p className="text-xs text-ink-secondary">{single ? t('Only {size}. Test cut before production.', { size: policy }) :
               policy === 'both' ? t('Both sizes are required. Test cut before production.') :
               t('Auto uses one or both sizes. Test cut before production.')}</p>
+            {artworkInfo?.warnings.filter(w=>w.startsWith('Branch missing near ')).map(w=><p role="alert" key={w} className="text-sm text-warning-700">{t('Part of the artwork is missing. Try a smaller stone or increase the width.')} {w}</p>)}
             {artworkInfo?.pending ? <p role="status" className="text-sm text-ink">{t('Placing stones…')}</p> :
               artworkInfo?.error ? <p role="alert" className="text-sm text-danger-600">{
                 artworkInfo.error === 'HEART_UNAVAILABLE'
@@ -432,7 +464,16 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
       )}
       {enabled && pilot && source && <dialog className="ae-dialog" ref={el => { if (el && !el.open) el.showModal(); }}
         onCancel={() => setPilot(false)} aria-label="Auto">
-        <AutoStudio settings={{
+        <AutoStudio padding={state.paddingMm} measurements={Object.fromEntries(measuredHoles(calibration))}
+          apply={({recipe,stones})=>{
+            const autoPolicy = recipe.mode==='small' ? recipe.pair[0] : recipe.mode==='large' ? recipe.pair[1] : recipe.mode;
+            dispatch({type:'APPLY_AUTO', template:{name:recipe.name,id:'auto-comparison',unit:'mm',stones},updates:{
+              autoPolicy, autoPair:autoPairs.find(pair=>pair===recipe.pair.join('+')),autoRows:recipe.autoRows,
+              artworkPlacement:recipe.design,visualGap:recipe.visualGap,
+              ...linkedSize('width',recipe.width,sizes,lockedRatio,aspect)
+            }});
+            setPilot(false);
+          }} settings={{
           imageThreshold: svgTool.imageThreshold, imageColorCount: svgTool.imageColorCount,
           imageInvert: svgTool.imageInvert, imageDetail: svgTool.imageDetail, layerRoles: svgTool.layerRoles,
           layerStoneColours: svgTool.layerStoneColours, preserveAspectRatio: svgTool.preserveAspectRatio,

@@ -7,18 +7,20 @@ import {
   CRICUT_MAT_12X24_USABLE_MM,
   buildPartTemplate,
   createBasicSvgExport,
-  planSplitForMat,
+
   type ExportOptions,
   type RhinestoneTemplate,
   type SplitPlan,
 } from '@/src/lib/rhinestone-engine/index';
+import { productionPlan } from '@/src/lib/rhinestone-engine/split/productionPlan';
 import { createZip } from '../lib/zip';
 
 import { useT } from '../lib/i18n';
 import { trackExport } from '../lib/tracking/track';
-type MatChoice = '12x12' | '12x24';
+type MatChoice = '12x12' | '12x24' | 'square';
 
 const MATS: Record<MatChoice, { label: string; short: string; long: number }> = {
+  square: {label:'280 × 280 mm', short:'280 × 280 mm', long:280},
   '12x12': { label: '12 × 12 in (30 × 30 cm)', short: 'mat 12×12', long: CRICUT_MAT_12X12_USABLE_MM.longSide },
   '12x24': { label: '12 × 24 in (30 × 60 cm)', short: 'mat 12×24', long: CRICUT_MAT_12X24_USABLE_MM.longSide },
 };
@@ -64,6 +66,7 @@ export function buildLayoutText(name: string, plan: SplitPlan, matLabel: string,
     lines.push(
       `Part ${part.index}: ${files[i]}`,
       `  column ${part.column + 1}, row ${part.row + 1} · ${part.stones.length} stones · ${part.widthMm.toFixed(1)} × ${part.heightMm.toFixed(1)} mm`,
+      `  ${part.stones[0]?.stoneSize} · ${part.stones[0]?.metadata?.stoneColour ?? part.stones[0]?.metadata?.layerColour ?? "#ffffff"}`,
       `  offset from the design's top left: ${(part.minX - originX).toFixed(1)} mm right, ${(part.minY - originY).toFixed(1)} mm down`,
       part.needsTurn ? '  Turn this part 90° on the mat.' : '',
     );
@@ -80,7 +83,7 @@ export default function SplitExportPanel({ template, svgOptions, designName, fil
     const mat = MATS[matChoice];
     const usableShort = CRICUT_MAT_12X12_USABLE_MM.shortSide;
     // The SVG adds padding around every part, and the padded file has to fit the mat.
-    return planSplitForMat(template, { shortSideMm: usableShort - 2 * padding, longSideMm: mat.long - 2 * padding });
+    return productionPlan(template, Math.min(usableShort,mat.long), mat.long, padding);
   }, [template, matChoice, padding]);
 
   const suffix = uncalibrated ? '-uncalibrated' : '';
@@ -128,6 +131,7 @@ export default function SplitExportPanel({ template, svgOptions, designName, fil
         ))}
       </fieldset>
 
+      <p className="text-xs">{t('Separate sheets by size and colour. Margin {mm} mm.',{mm:padding})}</p>
       {plan.parts.length === 0 ? null : !plan.splittable ? (
         <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
           {t('The stones are too large to split for this mat. Choose a smaller stone size.')}

@@ -20,6 +20,8 @@ import MoreFormatsPanel from './MoreFormatsPanel';
 import DesignSpaceGuide from './DesignSpaceGuide';
 import ReportProblemDialog from '../components/ReportProblemDialog';
 import SharePanel from './SharePanel';
+import { useActiveCalibration } from '../lib/useActiveCalibration';
+import { fitGenerated, measuredHoles, applyHoleValues, applyMeasuredHoles } from '@/src/lib/rhinestone-engine/profiles/productionCalibration';
 import { calibrationStatusBySize } from '../lib/calibrationStatus';
 import { calibrationFreshness } from '../lib/calibrationFreshness';
 import { writeStorageItem } from '../lib/storageQuota';
@@ -28,6 +30,7 @@ import VersionHistoryDialog from './VersionHistoryDialog';
 import { labelVersion, readVersions, recordVersion, writeVersions } from '../lib/versionHistory';
 import EditorTopbar from './EditorTopbar';
 import ObjectBar from './ObjectBar';
+import { previewReflow, ReflowPreview, type Reflow } from './ReflowPreview';
 import EditorCanvas from './EditorCanvas';
 import EditorStatusBar from './EditorStatusBar';
 import EditorDialog from './EditorDialog';
@@ -49,15 +52,15 @@ import { type ArtworkInfo } from './artworkGeneration';
 import { describeExportFilename, getExportGate, summarizeExportStatus } from '../components/summarizeExportStatus';
 import { resolveGeneratorMutationDecision, shouldPromptForGeneratorMutation } from './generatorChangePolicy';
 import { EDITOR_TOOLS, getSourcePanelTool, railToolFor } from './editorUi';
-import { buildEffectiveTemplate, buildProjectFileFromEditorState, readRhinestoneAutosave, savedStoneToEditableStone } from './projectPersistence';
-import { buildProjectFilename, downloadProject, MAX_PROJECT_FILE_BYTES, readProjectFile, readProjectJson } from '../lib/projectUtils';
+import { buildEffectiveTemplate, buildProjectFileFromEditorState, readRhinestoneAutosave, restorePart, savedStoneToEditableStone } from './projectPersistence';
+import { buildProjectFilename, downloadJson, downloadProject, MAX_PROJECT_FILE_BYTES, readProjectFile, readProjectJson } from '../lib/projectUtils';
 import type { CatalogTemplate } from '../lib/catalog/catalogClient';
 import { formatOfFileName } from '../lib/catalog/catalogFormat';
 import type { SaveTemplateOptions } from '../lib/catalog/saveTemplate';
 import { saveRhinestoneTemplate } from '../lib/catalog/studioCatalog';
 import type { SaveCatalogResult } from './SaveCatalogTemplate';
 import { trackExport } from '../lib/tracking/track';
-import { findAssetById, readActiveCalibrationProfile, readWorkspaceSettings } from '../lib/workspaceVault';
+import { findAssetById, readWorkspaceSettings } from '../lib/workspaceVault';
 import { generateAndResolveTemplate } from './generateAndResolveTemplate';
 import { calculateCanvasWorkspaceBounds, MAX_CANVAS_ZOOM, MIN_CANVAS_ZOOM, validatePersistedCanvasView } from './canvasCoordinates';
 import { useT } from '../lib/i18n';
@@ -84,7 +87,26 @@ export default function EditorShell() {
   const { theme, toggleTheme } = useStudioTheme();
   const searchParams = useSearchParams();
   const AUTOSAVE_STORAGE_KEY = 'rhinestone-template-library-autosave';
-  const [state, dispatch] = useReducer(editorReducer, DEFAULT_EDITOR_STATE);
+  const [documentState, dispatch] = useReducer(editorReducer, DEFAULT_EDITOR_STATE);
+  const activeCalibrationProfile = useActiveCalibration();
+  // Derive the view from the untouched design. Profile changes affect bounds, collision checks and all exports together.
+  const calibratedTemplate=useMemo(()=>{
+    const template=documentState.template;
+    if(!template)return null;
+    const updated=applyMeasuredHoles(template,activeCalibrationProfile);
+    return updated===template?template:fitGenerated(updated);
+  },[documentState.template,activeCalibrationProfile]);
+  const state = useMemo(() => {
+    const values = measuredHoles(activeCalibrationProfile);
+    if (!values.size) return documentState;
+    const {editableTemplate, parts} = documentState;
+    return {
+      ...documentState,
+      template: calibratedTemplate,
+      editableTemplate: {...editableTemplate, stones: applyHoleValues(editableTemplate.stones, values)},
+      parts: parts.map(part => ({...part, stones: applyHoleValues(part.stones, values)})),
+    };
+  }, [documentState, activeCalibrationProfile, calibratedTemplate]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const templateLibraryRepositoryRef = useRef<TemplateLibraryRepository | null>(null);
   // What the design looked like when it was last saved to My Designs, so "New" only asks when there is something to lose.
@@ -93,6 +115,11 @@ export default function EditorShell() {
   const lastSpacingAdjustmentCountRef = useRef<number | null>(null);
   const handledQueryRef = useRef<string | null>(null);
   const launchIntentHandledRef = useRef(false);
+  const autosaveProtectedRef = useRef(false);
+  const restoreTimerRef = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (restoreTimerRef.current !== null) window.clearTimeout(restoreTimerRef.current);
+  }, []);
   const fontCatalogRevision = useFontCatalogRevision();
   const [pendingGeneratorAction, setPendingGeneratorAction] = useState<EditorAction | null>(null);
   const [toast, setToast] = useState<{
@@ -197,9 +224,24 @@ export default function EditorShell() {
 
   useEffect(() => {
     templateLibraryRepositoryRef.current = new LocalStorageTemplateLibraryRepository();
-    void refreshTemplateLibrary();
-    const rawAutosave = globalThis.localStorage?.getItem(AUTOSAVE_STORAGE_KEY);
+    void refreshTemplateLibrary().catch(() => setToast({ message: 'Could not open My Designs.', tone: 'error' }));
+    let rawAutosave: string | null = null;
+    try {
+      rawAutosave = globalThis.localStorage?.getItem(AUTOSAVE_STORAGE_KEY);
+    } catch {
+      autosaveProtectedRef.current = true;
+      queueMicrotask(() => setToast({ message: 'Autosave unavailable. Download a project file before leaving.', tone: 'error' }));
+    }
     const previousSession = readRhinestoneAutosave(rawAutosave);
+    if (rawAutosave !== null && !previousSession) {
+      autosaveProtectedRef.current = true;
+      const raw = rawAutosave;
+      queueMicrotask(() => setToast({
+        message: 'The previous session could not be read. Autosave is paused to protect it.',
+        tone: 'error',
+        action: { label: 'Download a local copy', onClick: () => downloadJson('previous-session.json', raw) },
+      }));
+    }
 
     // Arriving with a launch link (a font, an asset or a saved design) means the
     // user wants that design, so it wins over restoring the last session. The last
@@ -209,12 +251,15 @@ export default function EditorShell() {
     const entry = hasLaunchIntent ? null : previousSession;
     if (hasLaunchIntent && previousSession && !launchIntentHandledRef.current) {
       launchIntentHandledRef.current = true;
+      autosaveProtectedRef.current = true;
       const repository = templateLibraryRepositoryRef.current;
-      const baseName = previousSession.name.replace(/\s*\(Autosave\)$/, '');
+      const baseName = String(previousSession.name || 'Design').replace(/\s*\(Autosave\)$/, '');
       void repository?.list().then(async (record) => {
         const plan = planPreviousSessionKeep(previousSession, record.userTemplates);
-        if (!plan.keep) return;
-        for (const templateId of plan.prune) await repository.delete(templateId);
+        if (!plan.keep) {
+          autosaveProtectedRef.current = false;
+          return;
+        }
         await repository.save({
           ...previousSession,
           templateId: `previous-session-${previousSession.updatedAt}`,
@@ -222,8 +267,19 @@ export default function EditorShell() {
           readOnly: false,
           tags: previousSession.tags.filter((tag) => tag !== 'autosave'),
         });
+        // Never prune a previous session until a replacement has a storage receipt.
+        autosaveProtectedRef.current = false;
+        for (const templateId of plan.prune) await repository.delete(templateId);
         await refreshTemplateLibrary();
         setToast({ message: 'Your previous session was saved in My Designs.', tone: 'info' });
+      }).catch(() => {
+        setToast({
+          message: autosaveProtectedRef.current
+            ? 'Previous session kept. Autosave is paused. Download your current project before leaving.'
+            : 'Previous session saved. Older copies could not be cleared.',
+          tone: 'error',
+          action: { label: 'Download a local copy', onClick: () => downloadJson('previous-session.json', JSON.stringify(previousSession.snapshot.project)) },
+        });
       });
     }
 
@@ -238,6 +294,9 @@ export default function EditorShell() {
 
   /** Blank project that starts from the Settings defaults (stone size, density, artwork size). */
   const resetToNewProject = useCallback(() => {
+    if (restoreTimerRef.current !== null) window.clearTimeout(restoreTimerRef.current);
+    setActiveLibraryTemplateId(null);
+    savedDesignSignatureRef.current = null;
     dispatch({ type: 'RESET_EDITOR' });
     dispatch({ type: 'APPLY_WORKSPACE_DEFAULTS', settings: readWorkspaceSettings() });
   }, []);
@@ -259,6 +318,7 @@ export default function EditorShell() {
   useEffect(() => {
     if (autosaveDecision === 'deciding') return;
     const requestId = ++generationRequestRef.current;
+    if (state.workingIdle) return;
 
     const auto = sourceTool === 'svg' && generationSvgTool.artworkPlacement && generationSvgTool.artworkPlacement !== 'classic'
       && (generationSvgTool.uploadedSvgText || generationSvgTool.uploadedImageDataUrl);
@@ -358,6 +418,7 @@ export default function EditorShell() {
     requestCanvasFit,
     autosaveDecision,
     sourceTool,
+    state.workingIdle,
     generationGridTool,
     generationTextTool,
     generationTextTool.contourSettings,
@@ -513,7 +574,7 @@ export default function EditorShell() {
       colorLayerCount: Array.from(new Set(effectiveTemplate.stones.map((stone) => String(stone.metadata?.fill ?? stone.metadata?.stroke ?? 'default')))).length,
       createdAt,
       updatedAt: new Date().toISOString(),
-      snapshot: project,
+      snapshot: templateId === 'autosave-current-design' ? project : { ...project, projectName: name },
     });
   }, [buildLibraryTags, buildPreviewRef, effectiveTemplate, inferLibraryCategory, state]);
 
@@ -521,6 +582,7 @@ export default function EditorShell() {
   useEffect(() => {
     if (!effectiveTemplate) return;
     const timeoutId = window.setTimeout(() => {
+      if (autosaveProtectedRef.current) return;
       const entry = buildCurrentLibraryEntry('autosave-current-design', `${state.projectName} (Autosave)`, autosaveEntry?.createdAt ?? new Date().toISOString(), false);
       if (!entry) return;
       const nextAutosaveEntry: TemplateLibraryEntry = {
@@ -528,32 +590,25 @@ export default function EditorShell() {
         readOnly: true,
         tags: [...entry.tags, 'autosave'],
       };
-      // Storage can be full (a few big designs fill it). The autosave then stays in memory only, and the user is told once.
-      const written = writeStorageItem(globalThis.localStorage, AUTOSAVE_STORAGE_KEY, JSON.stringify(nextAutosaveEntry), [`${AUTOSAVE_STORAGE_KEY}-unreadable`]);
-      if (written === 'full' && !storageFullWarnedRef.current) {
-        storageFullWarnedRef.current = true;
-        setToast({ message: "This browser's storage is full, so the autosave is paused. Back up your designs and delete old ones in My Designs.", tone: 'warning' });
+      try {
+        const raw = JSON.stringify(nextAutosaveEntry);
+        if (writeStorageItem(globalThis.localStorage, AUTOSAVE_STORAGE_KEY, raw) !== 'ok' ||
+            globalThis.localStorage.getItem(AUTOSAVE_STORAGE_KEY) !== raw) throw Error('Autosave failed');
+        storageFullWarnedRef.current = false;
+      } catch {
+        if (!storageFullWarnedRef.current) {
+          storageFullWarnedRef.current = true;
+          setToast({ message: 'Draft not saved. Keep this page open or download a copy.', tone: 'error',
+            action: { label: 'Download a local copy', onClick: () => downloadProject(entry.snapshot.project, buildProjectFilename(state.projectName)) },
+          });
+        }
+        return;
       }
       setAutosaveEntry(nextAutosaveEntry);
     }, 900);
 
     return () => window.clearTimeout(timeoutId);
   }, [autosaveEntry?.createdAt, buildCurrentLibraryEntry, effectiveTemplate, state.projectName]);
-
-  const [activeCalibrationProfile, setActiveCalibrationProfile] = useState<ReturnType<typeof readActiveCalibrationProfile> | null>(null);
-  useEffect(() => {
-    const syncActiveCalibrationProfile = () => {
-      const profile = readActiveCalibrationProfile();
-      queueMicrotask(() => setActiveCalibrationProfile(profile));
-    };
-    syncActiveCalibrationProfile();
-    window.addEventListener('storage', syncActiveCalibrationProfile);
-    window.addEventListener('focus', syncActiveCalibrationProfile);
-    return () => {
-      window.removeEventListener('storage', syncActiveCalibrationProfile);
-      window.removeEventListener('focus', syncActiveCalibrationProfile);
-    };
-  }, []);
 
   const exportReadiness = useMemo(() => {
     if (!effectiveTemplate) return null;
@@ -576,11 +631,12 @@ export default function EditorShell() {
   const exportWarningCount = exportStatusSummary.designWarnings.length;
   const needsCalibration = exportStatusSummary.needsCalibration;
   const calibrationBySize = useMemo(
-    () => calibrationStatusBySize(effectiveTemplate?.stones.map((stone) => stone.stoneSize) ?? [], activeCalibrationProfile),
+    () => calibrationStatusBySize(effectiveTemplate?.stones.map((stone) => stone.stoneSize) ?? [], activeCalibrationProfile, effectiveTemplate?.stones),
     [activeCalibrationProfile, effectiveTemplate],
   );
   // An old approval is advice, not a block: the export dialog says when a new test is due.
   const calibrationFreshnessNote = useMemo(() => calibrationFreshness(activeCalibrationProfile, new Date()).message, [activeCalibrationProfile]);
+  const [reflow, setReflow] = useState<Reflow | null>(null);
   const editorDispatch = useCallback((action: EditorAction) => {
     if (shouldPromptForGeneratorMutation(state, action)) {
       setPendingGeneratorAction(action);
@@ -589,8 +645,12 @@ export default function EditorShell() {
     if (action.type === 'CONVERT_TO_EDITABLE' && !state.editableTemplate.isEditable) {
       setToast({ message: 'You can now select and move individual stones. Changing the settings will ask before it replaces your edits.', tone: 'info' });
     }
-    dispatch(action);
-  }, [state]);
+    const values = measuredHoles(activeCalibrationProfile);
+    const command = values.size ? { ...action, measured: values } : action;
+    const change = previewReflow(state, command);
+    if (change) setReflow(change);
+    else dispatch(command);
+  }, [state, activeCalibrationProfile]);
 
   // Some vendor stone fonts are drawings of dots that overlap on purpose. They are shown exactly as drawn; when the
   // design is exported or the user asks, the whole layout can be enlarged until the stones can be cut. Only worked out
@@ -688,6 +748,7 @@ export default function EditorShell() {
     setToast({ message: `Using ${next} stones: fewer stones to cut, weed and set.`, tone: 'info' });
   }, [editorDispatch, sourceTool, state]);
 
+  const [exportDialogOpen, setExportDialogOpen] = useState(false);
   const handleQuickFix = useCallback((action: QuickFixAction) => {
     if (action === 'artwork-fit-detail') handleFitDetail();
     else if (action === 'larger-stones') handleLargerStones();
@@ -706,7 +767,6 @@ export default function EditorShell() {
     setPendingGeneratorAction(null);
   }, [pendingGeneratorAction]);
 
-  const [exportDialogOpen, setExportDialogOpen] = useState(false);
 
   // The exact SVG shown in the export dialog preview and downloaded from it.
   const exportPreview = useMemo(() => {
@@ -779,27 +839,23 @@ export default function EditorShell() {
   }, []);
 
   const applyProjectToEditor = useCallback((project: ReturnType<typeof parseRhinestoneProject>) => {
+    // Opening an external file or creating a new project must detach the previously saved design.
+    setActiveLibraryTemplateId(null);
+    savedDesignSignatureRef.current = null;
+    if (restoreTimerRef.current !== null) window.clearTimeout(restoreTimerRef.current);
     // Loading replaces the whole design, so it uses the raw dispatch: the
     // "Regenerate from source settings?" prompt guards user edits, not loads.
     // A generated (non-editable) project must not open inside a leftover editable
     // session, which would keep showing the previous (possibly empty) stones.
-    if (!project.editableState && project.generatorState.generatorId !== 'manual-editor') {
+    const partsOnly = !!project.parts?.length && !project.editableState &&
+      project.generatorState.generatorId === 'manual-editor' && !project.generatorState.stones.length;
+    if (partsOnly || (!project.editableState && project.generatorState.generatorId !== 'manual-editor')) {
       dispatch({ type: 'DISCARD_EDITABLE_CHANGES' });
     }
     dispatch({ type: 'SET_PROJECT_NAME', name: project.projectName });
-    dispatch({
+    if (!partsOnly) dispatch({
       type: 'SET_PARTS',
-      parts: (project.parts ?? []).map((part) => ({
-        id: part.id,
-        name: part.name,
-        offsetX: part.offsetX,
-        offsetY: part.offsetY,
-        ...(part.locked ? { locked: true } : {}),
-        ...(part.hidden ? { hidden: true } : {}),
-        ...(part.outline ? { outline: part.outline, fill: part.fill, source: part.source } : {}),
-        ...(part.groupId ? { groupId: part.groupId, groupName: part.groupName, ...(part.innerGroups?.length ? { innerGroups: part.innerGroups } : {}) } : {}),
-        stones: part.stones.map((stone) => ({ id: stone.id, center: { x: stone.x, y: stone.y }, stoneSize: stone.stoneSize, holeDiameterMm: stone.holeDiameterMm })),
-      })),
+      parts: (project.parts ?? []).map(restorePart),
       workingOffset: project.workingOffset ?? { x: 0, y: 0 },
     });
     dispatch({ type: 'SET_DESIGN_STONE_COLOUR', colour: project.designStoneColour ?? null });
@@ -1043,23 +1099,29 @@ export default function EditorShell() {
       });
     }
 
+    if (partsOnly) {
+      dispatch({ type: 'SET_PARTS', parts: project.parts!.map(restorePart), workingOffset: project.workingOffset ?? { x: 0, y: 0 }, idle: true });
+      requestCanvasFit();
+      return;
+    }
     if (project.activeTool) {
       dispatch({ type: 'SET_ACTIVE_TOOL', tool: project.activeTool });
     }
 
     if (project.editableState) {
-      setTimeout(() => {
+      restoreTimerRef.current = window.setTimeout(() => {
         const editableStones: EditableStone[] = project.editableState!.stones.map(savedStoneToEditableStone);
         dispatch({
           type: 'RESTORE_EDITABLE',
           stones: editableStones,
+          editingPart: project.editableState!.editingPart,
           sourceGenerator: project.generatorState.generatorId,
         });
         requestCanvasFit();
       }, 100);
     } else if (project.generatorState.generatorId === 'manual-editor') {
       const manualStones: EditableStone[] = project.generatorState.stones.map(savedStoneToEditableStone);
-      setTimeout(() => {
+      restoreTimerRef.current = window.setTimeout(() => {
         dispatch({
           type: 'RESTORE_EDITABLE',
           stones: manualStones,
@@ -1094,7 +1156,7 @@ export default function EditorShell() {
       if (designId && templateLibraryRepositoryRef.current) {
         const entry = await templateLibraryRepositoryRef.current.get(designId);
         if (entry) {
-          const project = parseRhinestoneProject(JSON.stringify(entry.snapshot.project));
+          const project = parseRhinestoneProject(JSON.stringify({ ...entry.snapshot.project, projectName: entry.name }));
           applyProjectToEditor(project);
           setActiveLibraryTemplateId(entry.builtIn ? null : entry.templateId);
           handledQueryRef.current = queryKey;
@@ -1180,7 +1242,7 @@ export default function EditorShell() {
       }
     };
 
-    void applyQueryIntent();
+    void applyQueryIntent().catch(() => setToast({ message: 'Could not open My Designs.', tone: 'error' }));
   }, [applyProjectToEditor, fontCatalogRevision, searchParams]);
 
   const handleOpenLibrary = useCallback(() => {
@@ -1197,37 +1259,46 @@ export default function EditorShell() {
       return;
     }
 
-    let entry = null;
-    if (activeLibraryTemplateId) {
-      const currentEntry = await templateLibraryRepositoryRef.current.get(activeLibraryTemplateId);
-      if (currentEntry && !currentEntry.builtIn) {
-        // The version being replaced is kept, so a save that turned out worse can be undone later.
-        recordVersion(window.localStorage, currentEntry.templateId, {
-          savedAt: currentEntry.updatedAt,
-          name: currentEntry.name,
-          stoneCount: currentEntry.stoneCount,
-          projectJson: JSON.stringify(currentEntry.snapshot.project),
-        });
-        entry = buildCurrentLibraryEntry(currentEntry.templateId, currentEntry.name, currentEntry.createdAt, currentEntry.favorite);
+    try {
+      let entry = null;
+      if (activeLibraryTemplateId) {
+        const currentEntry = await templateLibraryRepositoryRef.current.get(activeLibraryTemplateId);
+        if (currentEntry && !currentEntry.builtIn) {
+          // The version being replaced is kept, so a save that turned out worse can be undone later.
+          recordVersion(window.localStorage, currentEntry.templateId, {
+            savedAt: currentEntry.updatedAt,
+            name: currentEntry.name,
+            stoneCount: currentEntry.stoneCount,
+            projectJson: JSON.stringify(currentEntry.snapshot.project),
+          });
+          entry = buildCurrentLibraryEntry(currentEntry.templateId, state.projectName.trim() || currentEntry.name, currentEntry.createdAt, currentEntry.favorite);
+        }
       }
-    }
 
-    if (!entry) {
-      const now = new Date().toISOString();
-      entry = buildCurrentLibraryEntry(`library-${now}`, state.projectName, now, false);
-    }
+      if (!entry) {
+        const now = new Date().toISOString();
+        entry = buildCurrentLibraryEntry(`library-${now}`, state.projectName, now, false);
+      }
 
-    if (!entry) {
-      setToast({ message: 'Could not save: the current design could not be serialized.', tone: 'error' });
-      return;
-    }
+      if (!entry) {
+        setToast({ message: 'Could not save: the current design could not be serialized.', tone: 'error' });
+        return;
+      }
 
-    await templateLibraryRepositoryRef.current.save(entry);
-    setActiveLibraryTemplateId(entry.templateId);
-    savedDesignSignatureRef.current = designSignature(effectiveTemplate.stones);
-    await refreshTemplateLibrary();
-    setToast({ message: activeLibraryTemplateId ? 'Saved to My Designs.' : 'Saved to My Designs. Find it under Open or on the My Designs page.', tone: 'success' });
-  }, [activeLibraryTemplateId, buildCurrentLibraryEntry, effectiveTemplate, refreshTemplateLibrary, state.projectName]);
+      await templateLibraryRepositoryRef.current.save(entry);
+      setActiveLibraryTemplateId(entry.templateId);
+      savedDesignSignatureRef.current = designSignature(effectiveTemplate.stones);
+      await refreshTemplateLibrary();
+      setToast({ message: activeLibraryTemplateId ? 'Saved to My Designs.' : 'Saved to My Designs. Find it under Open or on the My Designs page.', tone: 'success' });
+    } catch {
+      const project = buildProjectFileFromEditorState(state);
+      setToast({
+        message: 'Draft not saved. Keep this page open or download a copy.',
+        tone: 'error',
+        action: project ? { label: 'Download a local copy', onClick: () => downloadProject(project, buildProjectFilename(state.projectName)) } : undefined,
+      });
+    }
+  }, [activeLibraryTemplateId, buildCurrentLibraryEntry, effectiveTemplate, refreshTemplateLibrary, state]);
 
   const handleLoadFromLibrary = useCallback(async (templateId: string) => {
     if (!templateLibraryRepositoryRef.current) return;
@@ -1238,7 +1309,7 @@ export default function EditorShell() {
     }
 
     try {
-      const project = parseRhinestoneProject(JSON.stringify(entry.snapshot.project));
+      const project = parseRhinestoneProject(JSON.stringify({ ...entry.snapshot.project, projectName: entry.name }));
       applyProjectToEditor(project);
       setActiveLibraryTemplateId(entry.builtIn ? null : entry.templateId);
       setTemplateLibraryOpen(false);
@@ -1258,25 +1329,27 @@ export default function EditorShell() {
       setToast({ message: 'Autosave opened.', tone: 'success' });
       return true;
     } catch (err) {
-      // A saved session that cannot be read must never take the page down. Keep a copy of it (the next autosave
-      // would overwrite it) and carry on with a fresh editor.
-      try {
-        globalThis.localStorage?.setItem(`${AUTOSAVE_STORAGE_KEY}-unreadable`, JSON.stringify(autosaveEntry));
-      } catch {
-        // storage full or blocked: nothing more to do
-      }
+      // Preserve the original in place, even when there is no quota for another copy.
+      autosaveProtectedRef.current = true;
       setToast({
-        message: `Your last session could not be restored (${err instanceof Error ? err.message.replace(/^\[Project\]\s*/, '') : 'unknown error'}). A copy was kept.`,
+        message: `Your last session could not be restored (${err instanceof Error ? err.message : 'unknown error'}). Autosave is paused to protect it.`,
         tone: 'error',
+        action: { label: 'Download a local copy', onClick: () => downloadJson('previous-session.json', JSON.stringify(autosaveEntry.snapshot.project)) },
       });
       return false;
     }
-  }, [AUTOSAVE_STORAGE_KEY, applyProjectToEditor, autosaveEntry]);
+  }, [applyProjectToEditor, autosaveEntry]);
 
   // The first visit after a session was saved: say so in a toast (a banner row above the canvas pushed the whole
   // studio down after it loaded) and offer a clean start.
   const startFreshFromAutosave = useCallback(() => {
-    globalThis.localStorage?.removeItem(AUTOSAVE_STORAGE_KEY);
+    if (autosaveProtectedRef.current) return;
+    try {
+      globalThis.localStorage?.removeItem(AUTOSAVE_STORAGE_KEY);
+    } catch {
+      setToast({ message: 'Could not clear the previous session.', tone: 'error' });
+      return;
+    }
     setAutosaveEntry(null);
     setAutosaveDecision('ready');
     resetToNewProject();
@@ -1325,6 +1398,7 @@ export default function EditorShell() {
     setToast,
     namePrompt,
     setNamePrompt,
+    onRenameActive: (name) => dispatch({ type: 'SET_PROJECT_NAME', name }),
     activeLibraryTemplateId,
     buildCurrentLibraryEntry,
   });
@@ -1507,7 +1581,7 @@ export default function EditorShell() {
           const selected = stones
             .filter((stone) => state.selectedStoneIds.has(stone.id))
             .map((stone) => ({ id: stone.id, x: stone.center.x, y: stone.center.y }));
-          dispatch({ type: 'MOVE_STONES', moves: nudgeCenters(selected, shortcut.dx, shortcut.dy) });
+          editorDispatch({ type: 'MOVE_STONES', feedback:true, moves: nudgeCenters(selected, shortcut.dx, shortcut.dy) });
           return;
         }
         case 'help':
@@ -1518,7 +1592,7 @@ export default function EditorShell() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     state.canvas.zoom, state.canvas.panX, state.canvas.panY, state.editableTemplate, state.selectedStoneIds,
-    requestCanvasFit, persistManualCanvasView, handleExport, handleSaveToLibrary,
+    editorDispatch, requestCanvasFit, persistManualCanvasView, handleExport, handleSaveToLibrary,
   ]);
 
   // ─── Canvas Click Handler ──────────────────────────────────────────────────
@@ -1748,7 +1822,7 @@ export default function EditorShell() {
           {/* With a panel open on a phone the canvas needs every pixel, so the guide and the hint strip step aside. */}
           {!(isMobile && mobilePanel !== 'none') && (
             <>
-              <GettingStartedGuide />
+              {!effectiveTemplate && <GettingStartedGuide />}
               <CanvasActionStrip
                 activeTool={state.activeTool}
                 hasTemplate={Boolean(effectiveTemplate)}
@@ -1757,6 +1831,15 @@ export default function EditorShell() {
               />
             </>
           )}
+          {state.blockedBy !== undefined && (
+            <div role="alert" className="px-3 py-1 text-xs font-medium text-[var(--studio-ink)]">
+              {t('Too close to {name}. Move the object or choose a larger size.', { name: state.blockedBy || t('Current piece') })}
+            </div>
+          )}
+          {reflow && <ReflowPreview change={reflow} cancel={() => setReflow(null)} apply={() => {
+            dispatch(reflow.action);
+            setReflow(null);
+          }} />}
           <ObjectBar state={state} dispatch={editorDispatch} />
           <EditorCanvas
             artworkSource={artworkInfo?.source ?? null}

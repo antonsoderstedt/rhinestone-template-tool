@@ -4,9 +4,38 @@ import type { ArtworkLayers } from './layers';
 import { buildRegionField, type RegionField } from './regionField';
 import { analyseParts, dist, sampler, type Part } from './partMap';
 import { extractContours, simplifyRun } from './contours';
+import { strokeRuns, crossRuns } from './strokeRuns';
 import { spec } from './sizeQuality';
 
-export type Guide = { colour: string; detail: boolean; lines: Polyline[]; field?: RegionField };
+export type Guide = {
+  colour: string; detail: boolean; lines: Polyline[]; field?: RegionField;
+  sourcePart?: Pick<Part,'id'|'holes'|'role'>;
+  branch?: { widthMm:number; lengthMm:number };
+};
+
+// Insetting a broad shape can erase an attached stroke entirely. Measure
+// terminal skeleton sections on the original mask before drawing the rim.
+export function narrowEnds(part:Part, pitch:number) {
+  const tips: Array<{line:Polyline; widthMm:number; lengthMm:number}> = [];
+  if (part.peak.radius < 1.28*pitch) return tips;
+  const ends = new Set(part.ends.map(p=>p.x+','+p.y));
+  for (const path of part.paths) for (const reverse of [false,true]) {
+    const end=reverse ? path.at(-1)! : path[0]!;
+    if (!ends.has(end.x+','+end.y)) continue;
+    const points=[];
+    for (let i=0;i<path.length;i++) {
+      const cut=path[reverse ? path.length-1-i : i]!;
+      if (cut.width >= pitch) break;
+      points.push(cut);
+    }
+    if (points.length<2) continue;
+    const lengthMm=sampler(points).length;
+    if (lengthMm < 2*pitch) continue;
+    const widths=points.map(p=>p.width).sort((a,b)=>a-b);
+    tips.push({line:smooth(points,false,pitch),lengthMm,widthMm:widths[Math.floor(widths.length/2)]!});
+  }
+  return tips;
+}
 
 // Remove sub-stone stair steps without averaging across the ends of an open stroke.
 function smooth(points: Point[], closed: boolean, pitch: number): Polyline {
@@ -131,13 +160,29 @@ export function uploadGuides(artwork: ArtworkLayers, recipe: Recipe): Guide[] {
     if (!painted && lines.length) {
       // Preserve source curves exactly. Occluded segments must still obey the painted colour mask.
       const field = artwork.layers.length > 1 ? buildRegionField(layer.mask) : undefined;
-      const longest = lines.reduce((max, s) => s.polylines.reduce((l, p) => Math.max(l, lengthOf(p)), max), 0);
+      const styles = new Map<string, typeof lines>();
       for (const shape of lines) {
-        if (weighted) {
-          guides.push({ colour, field, lines: shape.polylines, detail: shape.strokeWidthMm < .88 * widest });
-        } else {
-          for (const line of shape.polylines) guides.push({ colour, field, lines: [line], detail: lengthOf(line) < longest * .68 });
+        const key = shape.strokeWidthMm + '/' + shape.strokeOpacity;
+        const group = styles.get(key) ?? [];
+        group.push(shape);
+        styles.set(key,group);
+      }
+      const groups = [...styles.values()].map(group => {
+        const shape = group[0]!;
+        const paths = group.flatMap(s=>s.polylines).filter(line=>line.points.length>1);
+        // Keep authored, weighted compound paths together in source order.
+        const compound = weighted && group.length === 1;
+        return { width:shape.strokeWidthMm, opacity:shape.strokeOpacity, compound, lines:compound ? paths : strokeRuns(paths) };
+      }).sort((a,b)=>b.width-a.width || b.opacity-a.opacity);
+      const longest = groups.reduce((max,g)=>g.lines.reduce((l,p)=>Math.max(l,lengthOf(p)),max),0);
+      for (const group of groups) {
+        if (group.compound) {
+          guides.push({ colour, field, lines:group.lines, detail:group.width < .88 * widest });
+          continue;
         }
+        const runs = crossRuns(group.lines,pitch);
+        group.lines.forEach((line,i)=>guides.push({ colour, field, lines:runs[i]!,
+          detail:weighted ? group.width < .88 * widest : lengthOf(line) < longest * .68 }));
       }
       continue;
     }
@@ -146,10 +191,14 @@ export function uploadGuides(artwork: ArtworkLayers, recipe: Recipe): Guide[] {
     const classify = strokeWidths(parts, pitch);
     const largest = parts.reduce((max, p) => Math.max(max, p.peak.area), 0);
     for (const part of parts) {
+      const sourcePart={id:colour+'-'+part.id,holes:part.holes,role:part.role};
       const minor = part.peak.area < .14 * largest;
       const { main, detail } = trace(part, pitch, !minor && parts.length <= 6, classify);
-      if (main.length) guides.push({ colour, field: part.field, lines: main, detail: minor });
-      if (detail.length) guides.push({ colour, field: part.field, lines: detail, detail: true });
+      if (main.length) guides.push({ colour, sourcePart, field: part.field, lines: main, detail: minor });
+      if (detail.length) guides.push({ colour, sourcePart, field: part.field, lines: detail, detail: true });
+      for (const {line,...branch} of narrowEnds(part,pitch)) {
+        guides.push({ colour, sourcePart, field:part.field, lines:[line], detail:true, branch });
+      }
     }
   }
   return guides.sort((a, b) => Number(a.detail) - Number(b.detail));

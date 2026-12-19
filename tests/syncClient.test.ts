@@ -14,18 +14,20 @@ class FakeServer {
 /** One pretend browser: its saved items (id -> {updatedAt, data}) and its remembered state. */
 class FakeDevice {
   local = new Map<string, { updatedAt: string; data: string }>();
+  deleted = new Map<string,string>();
   synced: Record<string, string> = {};
   clock = '2026-11-24T12:00:00.000Z';
   failPuts = false;
   constructor(private server: FakeServer | null) {}
 
   save(kind: SyncKind, id: string, updatedAt: string, text: string) { this.local.set(`${kind}:${id}`, { updatedAt, data: JSON.stringify({ text, updatedAt, id }) }); }
-  remove(kind: SyncKind, id: string) { this.local.delete(`${kind}:${id}`); }
+  remove(kind: SyncKind, id: string) { this.local.delete(`${kind}:${id}`); this.deleted.set(kind+":"+id, this.clock); }
   text(kind: SyncKind, id: string) { const v = this.local.get(`${kind}:${id}`); return v ? (JSON.parse(v.data) as { text: string }).text : null; }
 
   deps(): SyncDeps {
     const server = this.server;
     return {
+      deletionFor: key=>this.deleted.get(key)??null,
       fetchManifest: async () => { if (!server) return null; if (server.fail) throw new Error('offline'); return server.manifest(); },
       putItem: async (kind, id, updatedAt, data) => {
         if (this.failPuts) throw new Error('boom');

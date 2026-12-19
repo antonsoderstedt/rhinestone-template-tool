@@ -79,7 +79,11 @@ export function createTrueSizePdf(svg: string, options: TrueSizePdfOptions): Uin
   // colour legend: how many holes of each colour
   const legend = colourLegendOf(circles);
 
-  const belowMm = Math.max(PDF_CHECK_SQUARE_MM, legend.length * 6 + 8) + MARGIN_MM;
+  const legendRowY = (index: number) => 25 + index * 6;
+  // The caption consumes 25 mm before the first baseline. Leave room for
+  // descenders and the swatch below the last baseline, then a full margin.
+  const legendBottom = legend.length ? legendRowY(legend.length - 1) + 2 : 0;
+  const belowMm = Math.max(PDF_CHECK_SQUARE_MM, legendBottom) + MARGIN_MM;
   const pageWmm = Math.max(Math.ceil(widthMm + MARGIN_MM * 2), PDF_CHECK_SQUARE_MM + 80 + MARGIN_MM * 2);
   const pageHmm = Math.ceil(heightMm + MARGIN_MM + belowMm + MARGIN_MM);
   const W = pageWmm * PT_PER_MM;
@@ -102,11 +106,13 @@ export function createTrueSizePdf(svg: string, options: TrueSizePdfOptions): Uin
   const textX = (MARGIN_MM + PDF_CHECK_SQUARE_MM + 6) * PT_PER_MM;
   const line = (text: string, yMm: number, size = 9) =>
     out.push('BT', `/F1 ${size} Tf`, `${num(textX)} ${num(H - (sqTop + yMm) * PT_PER_MM)} Td`, `(${pdfText(text)}) Tj`, 'ET');
-  line(options.title || 'Design', 5, 12);
+  const title = options.title || 'Design';
+  const maxChars = Math.floor((W - textX - MARGIN_MM * PT_PER_MM) / 12);
+  line(title.length > maxChars ? title.slice(0, maxChars - 3) + '...' : title, 5, 12);
   line(`${Math.round(widthMm)} x ${Math.round(heightMm)} mm, ${circles.length} stones`, 11);
-  line(`Print at 100% (actual size). The square must measure ${PDF_CHECK_SQUARE_MM} mm.`, 17);
+  line(`Print at 100%. Check the ${PDF_CHECK_SQUARE_MM} mm square.`, 17);
   legend.forEach(([hex, count], i) => {
-    const y = 25 + i * 6;
+    const y = legendRowY(i);
     out.push(`${rgb(hex)} rg`, `${num(textX)} ${num(H - (sqTop + y) * PT_PER_MM - 2)} ${num(4 * PT_PER_MM)} ${num(4 * PT_PER_MM)} re f`, '0 g');
     out.push('BT', '/F1 9 Tf', `${num(textX + 6 * PT_PER_MM)} ${num(H - (sqTop + y) * PT_PER_MM)} Td`, `(${hex} x ${count}) Tj`, 'ET');
   });

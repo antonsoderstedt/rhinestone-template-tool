@@ -289,6 +289,8 @@ describe('editing a text shape again', () => {
     expect(editorReducer(editorReducer(state, { type: 'UPDATE_PART', id, updates: { locked: true } }), { type: 'EDIT_PART_SOURCE', id }).parts).toHaveLength(1);
     const resized = editorReducer(state, { type: 'TRANSFORM_OBJECT', id, scale: 1.5 });
     expect(resized.parts[0]!.source).toBeUndefined();
+    expect(resized.parts[0]!.originalSource).toEqual(state.parts[0]!.source);
+    expect(editorReducer(resized, { type: 'EDIT_PART_SOURCE', id, confirmed: true }).textTool.text).toBe('HI');
     expect(editorReducer(resized, { type: 'EDIT_PART_SOURCE', id })).toBe(resized);
   });
 

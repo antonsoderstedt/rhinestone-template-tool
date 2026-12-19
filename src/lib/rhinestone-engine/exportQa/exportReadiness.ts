@@ -1,3 +1,4 @@
+import { coversTemplate, type Measurements } from '../profiles/productionCalibration';
 /**
  * Export Readiness / Cricut QA v1
  *
@@ -86,7 +87,7 @@ export interface ExportReadinessOptions {
    * but not approved for production, export is blocked for calibration-required
    * materials until it is approved.
    */
-  approvedCalibrationProfile?: { approvedAt?: string } | null;
+  approvedCalibrationProfile?: Measurements | null;
   /** Warn if template width exceeds this value (mm). */
   maxWidthMm?: number;
   /** Warn if template width is below this value (mm). */
@@ -280,15 +281,20 @@ export function checkExportReadiness(
   if (
     options.approvedCalibrationProfile !== undefined
     && materialProfile.requiresCalibration
-    && !options.approvedCalibrationProfile?.approvedAt
+    && !coversTemplate(template, options.approvedCalibrationProfile, materialProfile.id)
   ) {
     issues.push({
       severity: 'error',
       code: 'REQUIRES_APPROVED_CALIBRATION_PROFILE',
       message:
-        `${materialProfile.name} requires an approved calibration profile before production export.`,
+        `${materialProfile.name} requires approved measurements matching every hole diameter before production export.`,
       suggestion: 'Open the setup workflow, approve the active calibration profile, and then export again.',
     });
+  }
+
+  if(typeof template.metadata?.branchWarning==='string'){
+    issues.push({severity:'warning', code:'INCOMPLETE_ARTWORK', message:template.metadata.branchWarning,
+      suggestion:'Increase the artwork width or choose smaller stones.'});
   }
 
   // ── Unsupported stone sizes ───────────────────────────────────────────────

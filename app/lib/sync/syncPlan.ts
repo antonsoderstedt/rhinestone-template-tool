@@ -49,6 +49,7 @@ export function planSync(
   remote: readonly RemoteRef[],
   synced: Readonly<Record<string, string>>,
   now: string,
+  deletedHere: Readonly<Record<string, string>> = {},
 ): SyncAction[] {
   const localByKey = new Map(local.map((item) => [itemKey(item.kind, item.id), item]));
   // Items of a kind this build does not know are left alone (they are another version's).
@@ -82,9 +83,9 @@ export function planSync(
       // Only here: new on this device (or the server lost it): send it.
       actions.push({ type: 'push', kind: mine.kind, id: mine.id, updatedAt: mine.updatedAt });
     } else if (theirs && !theirs.deleted) {
-      if (lastSynced !== undefined && time(theirs.updatedAt) <= time(lastSynced) && !isPermanentItem(theirs.kind, theirs.id)) {
+      if (deletedHere[key] && lastSynced !== undefined && time(theirs.updatedAt) <= time(lastSynced) && !isPermanentItem(theirs.kind, theirs.id)) {
         // This device had it and no longer does: it was deleted here. Tell the server.
-        actions.push({ type: 'push-delete', kind: theirs.kind, id: theirs.id, updatedAt: now });
+        actions.push({ type: 'push-delete', kind: theirs.kind, id: theirs.id, updatedAt: deletedHere[key]! });
       } else {
         // New elsewhere (or edited elsewhere after it was deleted here): fetch it.
         actions.push({ type: 'pull', kind: theirs.kind, id: theirs.id });

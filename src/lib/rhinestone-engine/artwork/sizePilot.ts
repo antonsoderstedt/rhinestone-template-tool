@@ -1,3 +1,5 @@
+import { traceRowGaps, type RowTrace } from './rowGap';
+import { narrowEnds } from './uploadGuides';
 import { pairedDetails } from './featureDetails';
 import { lineWeightPlanner } from './lineWeight';
 import { fitBetween, interpretPart } from './complexParts';
@@ -117,11 +119,17 @@ function join(state: State, region: Region, choice: SizeChoice, pair: Pair, guid
 }
 
 function assemble(state: Pick<State, "choices" | "dots" | "key">, regions: Region[], pair: Pair, profile?: string) {
-  let focus = { x: 0, y: 0 }, bad = -1;
+  let bad = -1;
+  const intended:RowTrace[]=[];
   const stones: Stone[] = [];
   const selections = state.choices.map((choice, i) => {
     const { part, colour } = regions[i]!;
-    if (choice.grade.worst > bad) { bad = choice.grade.worst; focus = choice.grade.focus; }
+    bad=Math.max(bad,choice.grade.worst);
+    // Area coverage error is not a verified row break. Only narrow terminal
+    // strokes have an unambiguous single intended row in this planner.
+    for (const {line,...branch} of narrowEnds(part,pair.large.pitchMm)) {
+      intended.push({points:line.points,field:part.field,branch,pitch:pair.large.pitchMm});
+    }
     choice.dots.forEach((p, k) => stones.push({
       id: p.lockId ?? part.id + '-' + k, center: { x: p.x, y: p.y }, stoneSize: p.size.id, holeDiameterMm: p.size.holeDiameterMm,
       metadata: { ...(choice.feature && choice.roles?.[k] === 'primary' ? {feature:choice.feature} : {}), ...(choice.interpretation ? { interpretation: choice.interpretation } : {}), ...(choice.roles ? { compositionRole: choice.roles[k]! } : {}), layerColour: colour, stoneColour: colour, partId: part.id, locked: p.fixed, placement: choice.method, ...(choice.layout ? { layout: choice.layout } : {}) },
@@ -137,7 +145,8 @@ function assemble(state: Pick<State, "choices" | "dots" | "key">, regions: Regio
       materialProfileId: profile ?? 'magic-flock-cricut-maker',
     }
   });
-  return { template, selections, focus, worst: bad, counts: counts(state.dots, pair), signature: state.key };
+  const {focus,branchLoss}=traceRowGaps(intended,stones.map(s=>s.center));
+  return { template, selections, focus, branchLoss, worst: bad, counts: counts(state.dots, pair), signature: state.key };
 }
 
 // Detect aligned runs by their ink boxes, without assuming that arbitrary

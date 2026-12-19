@@ -87,7 +87,34 @@ export const artworkShapes: readonly ArtworkShape[] = [
   sign('pisces', 'Pisces', bilateral('M20 9Q58 50 20 91'), 'M7 50L93 50'),
 ];
 
-const hearts = [...GALLERY_SHAPES, ...artworkShapes].filter(shape => shape.id === 'heart');
+// Accept only the simple gallery grammar. Keep coordinates, layer order,
+// viewport, paint and every extra attribute significant. Never replace the
+// uploaded source (including on a match).
+function galleryKey(source?: string | null) {
+  if (!source || source.length > 65536 || !source.trimStart().startsWith('<svg')) return;
+  const tags: string[] = [];
+  let end = 0;
+  for (const match of source.matchAll(/<(svg|path)\s+([^<>]*?)\s*(\/?)>/g)) {
+    if (source.slice(end, match.index).trim() || (tags.length ? match[1] !== 'path' || !match[3] : match[1] !== 'svg' || match[3])) return;
+    const attrs: string[] = [];
+    const rest = match[2]!.replace(/([\w:-]+)\s*=\s*(["'])([\s\S]*?)\2/g, (_, key, _quote, value: string) => {
+      attrs.push(JSON.stringify([key, value.trim().replace(/\s+/g,' ')]));
+      return '';
+    });
+    if (rest.trim()) return;
+    tags.push(JSON.stringify(attrs.sort()));
+    end = match.index! + match[0].length;
+  }
+  if (tags.length >= 2 && source.slice(end).trim() === '</svg>') return JSON.stringify(tags);
+}
+
+const galleryIds = new Map(artworkShapes.map(shape => [galleryKey(shape.svg)!, shape.id]));
+const filledHeart = galleryKey(GALLERY_SHAPES.find(shape => shape.id === 'heart')!.svg);
+export function galleryShapeId(source: string | null | undefined): string | undefined {
+  const key = galleryKey(source);
+  return key ? galleryIds.get(key) : undefined;
+}
 export function isGalleryHeart(source: string | null | undefined) {
-  return hearts.some(shape => shape.svg === source);
+  const key = galleryKey(source);
+  return !!key && (key === filledHeart || galleryIds.get(key) === 'heart');
 }

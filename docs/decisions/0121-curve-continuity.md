@@ -1,0 +1,11 @@
+# 0121. Resolve stroke runs before assigning stock
+
+For equally painted strokes, join coincident, collinear, unambiguous endpoints before classifying by length. Keep distinct corners, weights, colours, interruptions, masks and authored weighted compound paths. Order the paths deterministically. On straight crossings, split both intended spans at a shared centre when the angle and available lengths permit. Fit the intervals on either side independently. Short, acute or crowded crossings retain the through row. Limit the pair search to 128 paths per style. Every placement still checks the common clearance grid.
+
+Use a conservative gallery signature for the supported path grammar. It keeps proportions, coordinates, paint and path order while ignoring attribute order, quotes and extra whitespace. Added elements, altered dimensions or geometric uncertainty use the source path. Keep the original SVG.
+
+For broad filled uploads the original mask retains a terminal branch even when an inset would erase it. Trace sustained narrow tips of at least two pitches and prefer an available all-small alternative when the automatic choice loses one. Mark a verified branch gap independently of cutter clearance. Carry the original part identifier with its circular opening cores through curve alternatives. A core protects a conservative inscribed disk. It cannot represent the complete shape of an irregular opening.
+
+Focus now denotes a measured gap along an intended visible row. Sample at eight intervals per pitch, isolate uncovered spans, exclude other layers' paint and independent paths. For area layouts only unambiguous narrow terminal rows are tested. A low area-coverage score alone gives no zoom target. This remains a geometric heuristic and can miss perceptual defects. The K1 wordmark experiment showed that locking a poor rim before filling preserves its defects. Keep the experimental local adjustment outside the editor until independent evaluation.
+
+Verified against 16 split and 16 reordered crossings, changed silhouettes, 46 gallery formatting variants, the 3.7 mm arm, an impossible 1.8 mm arm, the 100/50 mm ring, and a planted row gap. All 184 gallery configurations preserved counts and reopened. 368 proofs passed. None picked the first stone as a surrogate gap.

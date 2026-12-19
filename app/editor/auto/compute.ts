@@ -1,7 +1,8 @@
+import { fitGenerated, applyHoleValues } from '@/src/lib/rhinestone-engine/profiles/productionCalibration';
 import { illustrationInk, inkNotice } from '@/src/lib/rhinestone-engine/artwork/featureDetails';
 import { defaultVisualGap } from '@/src/lib/rhinestone-engine/project/projectFormat';
 import { heartPlan, isHeartPattern } from '@/src/lib/rhinestone-engine/artwork/heartRows';
-import { artworkShapes, isGalleryHeart } from '../../lib/artworkShapes';
+import { galleryShapeId, isGalleryHeart } from '../../lib/artworkShapes';
 import type { SvgToolState } from '../EditorState';
 import { recolourLocked } from '@/src/lib/rhinestone-engine/artwork/sizePilot';
 import { uploadGuides } from '@/src/lib/rhinestone-engine/artwork/uploadGuides';
@@ -52,7 +53,7 @@ export function planArtwork(artwork: Awaited<ReturnType<typeof sizeLayers>>, rec
     if (!isGalleryHeart(recipe.source)) throw Error('HEART_UNAVAILABLE');
     return heartPlan(artwork, recipe, recipe.autoRows);
   }
-  if (!comparison && artworkShapes.some(s => s.svg === recipe.source)) return motifPlan(artwork, recipe);
+  if (!comparison && galleryShapeId(recipe.source)) return motifPlan(artwork, recipe);
   if (!comparison && recipe.autoRows === 'curves') return motifPlan(artwork, recipe, uploadGuides(artwork, recipe));
   const [small, large] = recipe.pair;
   const guided = comparison !== 'F';
@@ -115,18 +116,28 @@ export async function compute({ comparison, design, settings, ...sourceRecipe }:
     { ...source, ...rasterOptions(settings) } : source, recipe, settings, comparison);
   const [small, large] = recipe.pair;
   const holes = result.parts.flatMap(p => p.holes.filter(h => h.radius > 0).map(h => ({ ...h, part: p.id })));
+  const measurements = new Map(Object.entries(recipe.measurements ?? {}));
+  function measured(template: import('@/src/lib/rhinestone-engine/types').RhinestoneTemplate){
+    const stones=applyHoleValues(template.stones,measurements);
+    return stones===template.stones?stones:fitGenerated({...template,stones}).stones;
+  }
+  const warnings=[...result.warnings];
   const choices: Record<string, AutoProject> = {};
   for (const [name, v] of Object.entries({ auto: result.auto, required: result.required, ...result.alternatives, ...result.proposals })) {
     if (!v) continue;
+    if('branchLoss' in v && v.branchLoss && name===(recipe.mode==='both'?'required':recipe.mode)){
+      const loss=v.branchLoss;
+      warnings.push('En gren saknas vid '+loss.x.toFixed(1)+', '+loss.y.toFixed(1)+' mm. Öka bredden eller välj mindre stenar.');
+    }
     const template = settings ? recolourLocked(v.template, settings.layerStoneColours) : v.template;
-    choices[name] = autoProject(recipe, template.stones, name, v.focus, holes);
+    choices[name] = autoProject(recipe, measured(template), name, v.focus, holes);
   }
   if (!result.auto) throw Error(result.warnings.find(w => w.startsWith('Ett helt färglager')) ?? 'Ingen giltig placering hittades. Prova större bredd eller mindre stenar.');
   const before = createArtworkTemplate({
-    id: 'reference', name: 'Referens', look: 'solid', stoneSize: large, edgeStoneSize: small,
+    id: 'reference', name: 'Referens', look: 'solid', stoneSize: recipe.mode === 'small' ? small : large, edgeStoneSize: recipe.mode === 'large' ? large : small,
     widthMm: recipe.width, densityPreset: 'standard', ...(source.type === 'svg' ? { shapes: importSvgArtwork(source.svg).shapes } : { layers: artwork })
   });
   const resolved = await generateAndResolveTemplate({ sourceTool: 'svg', generateTemplate: () => before.template });
-  const reference = autoProject({ ...sourceRecipe, mode: 'auto' }, resolved.template?.stones ?? [], 'legacy');
-  return { choices, reference, ranking: result.ranking, spaces: result.spaces, landmarks: result.landmarks, warnings: result.warnings, elapsed: performance.now() - t };
+  const reference = autoProject(recipe, resolved.template?measured(resolved.template):[], 'legacy');
+  return { choices, reference, ranking: result.ranking, spaces: result.spaces, landmarks: result.landmarks, warnings, elapsed: performance.now() - t };
 }

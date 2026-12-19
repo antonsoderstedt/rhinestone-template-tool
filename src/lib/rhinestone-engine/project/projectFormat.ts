@@ -186,6 +186,9 @@ export interface SvgUploadProjectState {
 }
 
 export interface SavedStone {
+  /** Imported holes keep their measured diameter and cannot be silently recalibrated. */
+  importedDiameterMm?: number;
+  unidentifiedDiameter?: boolean;
   id: string;
   x: number;
   y: number;
@@ -202,6 +205,7 @@ export interface SavedStone {
 }
 
 export interface EditableTemplateState {
+  editingPart?: Pick<SavedPart, 'id' | 'name' | 'offsetX' | 'offsetY' | 'source'>;
   /** Whether the template has been converted to editable mode */
   isEditable: true;
   /** Editable stones (may differ from original generator output) */
@@ -318,6 +322,7 @@ export interface SavedPart {
   outline?: { x: number; y: number }[][];
   fill?: { stoneSize: StoneSizeId; spacingMm?: number };
   /** Where a shape came from (the Text tool and its settings), so it can be edited again. */
+  originalSource?: SavedPart['source'];
   source?: { tool: 'text' | 'svg'; settings: Record<string, unknown>; origin: { x: number; y: number } };
   stones: SavedStone[];
 }
@@ -376,6 +381,9 @@ function validateSavedSource(part: Record<string, unknown>): Pick<SavedPart, 'so
   const origin = source.origin as Record<string, unknown> | undefined;
   if ((source.tool !== 'text' && source.tool !== 'svg') || source.settings === null || typeof source.settings !== 'object' || !origin || typeof origin.x !== 'number' || typeof origin.y !== 'number' || !Number.isFinite(origin.x) || !Number.isFinite(origin.y)) return {};
   const given = source.settings as Record<string, unknown>;
+  if (source.tool === 'svg' && typeof given.autoRows === 'string' && !autoRows.some(mode => mode === given.autoRows)) {
+    throw new Error('Unknown artwork row mode (autoRows). Open the original project in a newer version of Rhinestone Studio.');
+  }
   const settings: Record<string, unknown> = {};
   if (source.tool === 'svg') {
     // The Artwork tool's settings: the SVG itself (bounded in size) and how it was sized and filled.
@@ -427,7 +435,7 @@ function validateSavedSource(part: Record<string, unknown>): Pick<SavedPart, 'so
 }
 
 function validateSavedOutline(part: Record<string, unknown>, ctx: string): Pick<SavedPart, 'outline' | 'fill' | 'source'> {
-  if (part.outline === undefined) return {};
+  if (part.outline === undefined) return validateSavedSource(part);
   if (!Array.isArray(part.outline)) throw new Error(`[Project] ${ctx}.outline must be an array`);
   const outline = part.outline.map((ring: unknown, r: number) => {
     if (!Array.isArray(ring)) throw new Error(`[Project] ${ctx}.outline[${r}] must be an array`);
@@ -445,6 +453,8 @@ function validateSavedOutline(part: Record<string, unknown>, ctx: string): Pick<
 }
 
 export interface RhinestoneProjectFile {
+  /** Missing on legacy projects. Version 1 stores layer sources and per-stone production data. */
+  objectVersion?: 1;
   schemaVersion: 1;
   /** ISO 8601 timestamp. */
   savedAt: string;
@@ -760,7 +770,7 @@ function validateSvgUpload(s: UnknownRecord): SvgUploadProjectState {
     generatorId: 'svg-upload',
     artworkPlacement: s.artworkPlacement === undefined ? undefined : requireEnum<typeof artworkPlacements[number]>(s, 'artworkPlacement', ctx, new Set(artworkPlacements)),
     visualGap: s.visualGap === undefined ? undefined : requireEnum<typeof visualGaps[number]>(s, 'visualGap', ctx, new Set(visualGaps)),
-    autoRows: s.autoRows === undefined ? undefined : requireEnum<typeof autoRows[number]>(s, 'autoRows', ctx, new Set(autoRows)),
+    autoRows: s.autoRows === undefined ? undefined : requireEnum<typeof autoRows[number]>(s, 'autoRows', ctx + ' (unknown mode requires a newer version)', new Set(autoRows)),
     autoPolicy: s.autoPolicy === undefined ? undefined : requireEnum<typeof autoPolicies[number]>(s, 'autoPolicy', ctx, new Set(autoPolicies)),
     autoPair: s.autoPair === undefined ? undefined : requireEnum<typeof autoPairs[number]>(s, 'autoPair', ctx, new Set(autoPairs)),
     uploadedSvgText: svgText as string | null,
@@ -837,6 +847,12 @@ function validateSavedStone(v: unknown, idx: number): SavedStone {
     stoneSize: requireEnum<StoneSizeId>(s, 'stoneSize', ctx, VALID_STONE_SIZES),
     holeDiameterMm: requireFiniteNumber(s, 'holeDiameterMm', ctx),
   };
+  if (s.importedDiameterMm !== undefined) {
+    const d = requireFiniteNumber(s, 'importedDiameterMm', ctx);
+    if (d <= 0) throw new Error(`[Project] ${ctx}.importedDiameterMm must be positive`);
+    result.importedDiameterMm = d;
+  }
+  if (s.unidentifiedDiameter !== undefined) result.unidentifiedDiameter = requireBoolean(s, 'unidentifiedDiameter', ctx);
   if (typeof s.color === 'string') result.color = s.color;
   if (typeof s.group === 'string') result.group = s.group;
   if (typeof s.piece === 'string') result.piece = s.piece;
@@ -1015,6 +1031,9 @@ export function parseRhinestoneProject(json: string): RhinestoneProjectFile {
     );
   }
 
+  if (obj.objectVersion !== undefined && obj.objectVersion !== 1) {
+    throw new Error('Unsupported layer version. Open the original in a newer version of Rhinestone Studio.');
+  }
   if (typeof obj.savedAt !== 'string') {
     throw new Error('Invalid project file — missing or invalid savedAt field.');
   }
@@ -1044,9 +1063,20 @@ export function parseRhinestoneProject(json: string): RhinestoneProjectFile {
       originalGeneratorState = validateGeneratorState(es.originalGeneratorState);
     }
     
+    let editingPart: EditableTemplateState['editingPart'];
+    if (es.editingPart !== undefined) {
+      const ctx = 'editableState.editingPart';
+      const part = asRecord(es.editingPart, ctx);
+      editingPart = {
+        id: requireString(part, 'id', ctx), name: requireString(part, 'name', ctx),
+        offsetX: requireFiniteNumber(part, 'offsetX', ctx), offsetY: requireFiniteNumber(part, 'offsetY', ctx),
+        ...validateSavedSource(part),
+      };
+    }
     editableState = {
       isEditable: true,
       stones,
+      ...(editingPart ? { editingPart } : {}),
       originalGeneratorState,
     };
   }
@@ -1105,6 +1135,7 @@ export function parseRhinestoneProject(json: string): RhinestoneProjectFile {
         ...(part.hidden === true ? { hidden: true } : {}),
         ...(typeof part.groupId === 'string' && part.groupId.length > 0 ? { groupId: part.groupId, ...(typeof part.groupName === 'string' ? { groupName: part.groupName } : {}), ...validateInnerGroups(part.innerGroups) } : {}),
         ...validateSavedOutline(part, ctx),
+        ...(part.originalSource ? { originalSource: validateSavedSource({ source: part.originalSource }).source } : {}),
         stones: part.stones.map((stone: unknown, k: number) => validateSavedStone(stone, k)),
       };
     });
@@ -1124,6 +1155,7 @@ export function parseRhinestoneProject(json: string): RhinestoneProjectFile {
 
   return {
     schemaVersion: 1,
+    ...(obj.objectVersion === 1 ? { objectVersion: 1 } : {}),
     savedAt: obj.savedAt,
     projectName: obj.projectName,
     exportSettings,

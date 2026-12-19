@@ -75,3 +75,12 @@ describe('sync API rules', () => {
     expect(stored.map((v) => v[3])).toEqual(['2026-11-24T10:00:00.000Z', '2026-11-24T10:04:00.000Z']);
   });
 });
+
+it('rejects uploads based on a superseded manifest before changing any chunks',async()=>{
+  resetSchemaFlag();
+  const {db,written}=fakeDb();
+  const request = put('kind=template&id=a&'+T,'abc');
+  request.headers.set('x-sync-expected','2026-11-24T05:00:00.000Z');
+  expect((await handleSync(request,env(db))).status).toBe(409);
+  expect(written.some(s=>s.startsWith('DELETE'))).toBe(false);
+});

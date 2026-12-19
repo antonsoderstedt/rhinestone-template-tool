@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { GALLERY_SHAPES } from '../app/lib/shapeGallery';
 import { DEFAULT_EDITOR_STATE } from '../app/editor/EditorState';

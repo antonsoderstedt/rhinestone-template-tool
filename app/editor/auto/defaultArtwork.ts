@@ -35,6 +35,14 @@ export async function generateArtwork(tool: SvgToolState, image?: RasterImage): 
     counts.set(colour, (counts.get(colour) ?? 0) + 1);
   }
   const metadata = { ...selected.metadata };
+  const warnings=[...plan.warnings];
+  const loss='branchLoss' in choice ? choice.branchLoss : undefined;
+  if(loss){
+    const warning='Branch missing near '+loss.x.toFixed(1)+', '+loss.y.toFixed(1)+' mm ('+
+      loss.widthMm.toFixed(1)+' mm wide). Increase the artwork width or use smaller stones.';
+    metadata.branchWarning=warning;
+    warnings.push(warning);
+  }
   if (mode === 'small' || mode === 'large') {
     metadata.stoneSize = pair[mode === 'small' ? 0 : 1];
     delete metadata.edgeStoneSize;
@@ -48,7 +56,7 @@ export async function generateArtwork(tool: SvgToolState, image?: RasterImage): 
       metadata: { ...metadata, artworkPlacement: design, autoRows: tool.autoRows ?? 'area', autoPolicy: tool.autoPolicy ?? 'auto', layerCount: artwork.layers.length }
     },
     info: {
-      source: artwork.placedShapes ?? [], warnings: [...new Set(plan.warnings)], feasibility: null,
+      source: artwork.placedShapes ?? [], warnings: [...new Set(warnings)], feasibility: null,
       stoneSize: choice.counts.large ? pair[1] : pair[0],
       layers: artwork.layers.map(({ colour, role, reason }) => ({ colour, role, reason, stones: counts.get(colour) ?? 0 })),
     }

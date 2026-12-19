@@ -30,6 +30,8 @@ import HoleSeriesPicker from './HoleSeriesPicker';
 import SvgExportActions from './SvgExportActions';
 import Badge from '@/app/editor/ui/Badge';
 
+import { markSyncDeletion } from '../lib/sync/syncJournal';
+import { carryApproval } from '@/src/lib/rhinestone-engine/profiles/productionCalibration';
 import { useT } from '../lib/i18n';
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -93,8 +95,8 @@ function defaultHoleMap(): HoleMap {
 // ─── Component ────────────────────────────────────────────────────────────────
 
 /** Saves the vault and tells the rest of the page (the status at the top of the Setup page listens for this) that it changed. */
-function saveVault(vault: Parameters<typeof writeWorkspaceVault>[0]): boolean {
-  const ok = writeWorkspaceVault(vault);
+function saveVault(vault: Parameters<typeof writeWorkspaceVault>[0], expected: typeof vault): boolean {
+  const ok = writeWorkspaceVault(vault, expected);
   if (typeof window !== 'undefined') window.dispatchEvent(new Event('storage'));
   return ok;
 }
@@ -107,7 +109,24 @@ export default function CalibrationWorkflow({ view = 'measure' }: { view?: 'meas
   const [savedProfiles, setSavedProfiles] = useState<CalibrationProfile[]>([]);
   const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
-  const [fitConfirmed, setFitConfirmed] = useState(false);
+  const [confirmedId,setConfirmedId] = useState<string|null>(null);
+  const [selectedSizes,setSelectedSizes] = useState(STONE_SIZES);
+  function fresh(vault:ReturnType<typeof readWorkspaceVault>,id:string) {
+    const saved=vault.calibrationProfiles.find(p=>p.id===id);
+    const shown=savedProfiles.find(p=>p.id===id);
+    const signature=(p?:CalibrationProfile)=>p&&JSON.stringify([p.id,p.name,p.updatedAt,p.approvedAt,p.recheckRequestedAt,
+      p.materialProfileId,p.overrides.map(o=>[o.stoneSize,o.holeDiameterMm,o.notes])]);
+    if(signature(saved)===signature(shown))return true;
+    setSaveError(true);
+    setConfirmedId(null);
+    return false;
+  }
+  const [saveError, setSaveError] = useState(false);
+  function persist(vault: Parameters<typeof saveVault>[0], expected: typeof vault) {
+    const ok = saveVault(vault, expected);
+    setSaveError(!ok);
+    return ok;
+  }
   const hydratedRef = useRef(false);
 
   useEffect(() => {
@@ -124,19 +143,15 @@ export default function CalibrationWorkflow({ view = 'measure' }: { view?: 'meas
 
   useEffect(() => {
     if (typeof window === 'undefined' || !hydratedRef.current) return;
-    window.localStorage.setItem(CALIBRATION_STORAGE_KEY, JSON.stringify(holeMap));
+    try { window.localStorage.setItem(CALIBRATION_STORAGE_KEY, JSON.stringify(holeMap)); }
+    catch { queueMicrotask(() => setSaveError(true)); }
   }, [holeMap]);
 
   useEffect(() => {
     if (!hydratedRef.current) return;
-    setActiveCalibrationProfile(activeProfileId);
+    if (!setActiveCalibrationProfile(activeProfileId)) queueMicrotask(() => setSaveError(true));
+    else window.dispatchEvent(new Event('storage'));
   }, [activeProfileId]);
-
-  useEffect(() => {
-    if (!hydratedRef.current) return;
-    const vault = readWorkspaceVault();
-    writeWorkspaceVault({ ...vault, calibrationProfiles: savedProfiles });
-  }, [savedProfiles]);
 
   /** Parsed numeric values — NaN if input is invalid. */
   const parsed = useMemo<Record<StoneSizeId, number>>(
@@ -151,7 +166,7 @@ export default function CalibrationWorkflow({ view = 'measure' }: { view?: 'meas
     [holeMap],
   );
 
-  const anyInvalid = STONE_SIZES.some((s) => isNaN(parsed[s]) || parsed[s] <= 0);
+  const anyInvalid = STONE_SIZES.some((s) => !Number.isFinite(parsed[s]) || parsed[s] <= 0);
 
   /** Calibrated SS10 test grid with overrides applied. */
   type CalibResult =
@@ -195,6 +210,7 @@ export default function CalibrationWorkflow({ view = 'measure' }: { view?: 'meas
   }, [parsed, anyInvalid]);
 
   function handleChange(size: StoneSizeId, value: string) {
+    setConfirmedId(null);
     setHoleMap((prev) => ({ ...prev, [size]: value }));
   }
 
@@ -210,6 +226,7 @@ export default function CalibrationWorkflow({ view = 'measure' }: { view?: 'meas
   }
 
   function handleSaveProfile() {
+    if(!selectedSizes.length||anyInvalid)return;
     const name = profileName.trim() || `Calibration ${new Date().toLocaleDateString()}`;
     const existing = savedProfiles.find((profile) => profile.name.trim().toLowerCase() === name.toLowerCase());
     const now = new Date().toISOString();
@@ -219,16 +236,19 @@ export default function CalibrationWorkflow({ view = 'measure' }: { view?: 'meas
       materialProfileId: PROFILE_ID,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
-      approvedAt: existing?.approvedAt,
-      overrides: STONE_SIZES.map((size) => ({
+      recheckRequestedAt: existing?.recheckRequestedAt,
+      overrides: selectedSizes.map((size) => ({
         stoneSize: size,
         holeDiameterMm: Number.parseFloat(holeMap[size]),
       })),
     };
 
     const vault = readWorkspaceVault();
+    if(existing&&!fresh(vault,existing.id))return;
+    profile.approvedAt = carryApproval(existing, profile);
     const nextVault = upsertCalibrationProfile(vault, profile);
-    saveVault(nextVault);
+    if (!persist(nextVault, vault)) return;
+    setConfirmedId(null);
     setSavedProfiles(nextVault.calibrationProfiles);
     setActiveProfileId(profile.id);
     setProfileName(name);
@@ -244,8 +264,10 @@ export default function CalibrationWorkflow({ view = 'measure' }: { view?: 'meas
     };
 
     const vault = readWorkspaceVault();
+    if(!fresh(vault,profile.id))return;
     const nextVault = upsertCalibrationProfile(vault, nextProfile);
-    saveVault(nextVault);
+    if (!persist(nextVault, vault)) return;
+    setConfirmedId(null);
     setSavedProfiles(nextVault.calibrationProfiles);
     if (nextProfile.approvedAt) {
       setActiveProfileId(profile.id);
@@ -253,8 +275,10 @@ export default function CalibrationWorkflow({ view = 'measure' }: { view?: 'meas
   }
 
   function handleRequestRecheck(profile: CalibrationProfile) {
-    const nextVault = requestCalibrationRecheck(readWorkspaceVault(), profile.id, new Date().toISOString());
-    saveVault(nextVault);
+    const vault = readWorkspaceVault();
+    const nextVault = requestCalibrationRecheck(vault, profile.id, new Date().toISOString());
+    if (!persist(nextVault, vault)) return;
+    setConfirmedId(null);
     setSavedProfiles(nextVault.calibrationProfiles);
   }
 
@@ -295,26 +319,37 @@ export default function CalibrationWorkflow({ view = 'measure' }: { view?: 'meas
           updatedAt: typeof record.updatedAt === 'string' ? record.updatedAt : new Date().toISOString(),
           overrides: Array.isArray(record.overrides)
             ? record.overrides
-                .filter((override): override is Record<string, unknown> => !!override && typeof override === 'object')
-                .map((override) => ({
-                  stoneSize: typeof override.stoneSize === 'string' ? override.stoneSize : 'SS10',
-                  holeDiameterMm: typeof override.holeDiameterMm === 'number' && Number.isFinite(override.holeDiameterMm) && override.holeDiameterMm > 0
-                    ? override.holeDiameterMm
-                    : 3.43,
-                  notes: typeof override.notes === 'string' ? override.notes : undefined,
-                }))
+                .map(override=>{
+                  if(!override||typeof override!=='object'||!STONE_SIZES.includes(override.stoneSize)||
+                    typeof override.holeDiameterMm!=='number'||!Number.isFinite(override.holeDiameterMm)||override.holeDiameterMm<=0){
+                    throw Error('Invalid size or hole diameter.');
+                  }
+                  return {stoneSize:override.stoneSize,holeDiameterMm:override.holeDiameterMm,
+                    notes:typeof override.notes==='string'?override.notes:undefined};
+                })
             : [],
         }));
 
+      if (importedProfiles.some(p=>!p.overrides.length || new Set(p.overrides.map(o=>o.stoneSize)).size!==p.overrides.length)){
+        throw Error('Invalid or duplicate size in calibration profile.');
+      }
       if (importedProfiles.length === 0) {
         throw new Error('No valid calibration profiles were found in the file.');
       }
 
       const vault = readWorkspaceVault();
-      const merged = [...vault.calibrationProfiles, ...importedProfiles];
+      const merged = [...vault.calibrationProfiles];
+      for(const imported of importedProfiles){
+        if(merged.some(p=>p.id===imported.id)){
+          imported.id=makeWorkspaceId('calibration-profile');
+          imported.name+=' (import)';
+        }
+        merged.push(imported);
+      }
       const deduplicated = Array.from(new Map(merged.map((profile) => [profile.id, profile])).values())
         .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
-      saveVault({ ...vault, calibrationProfiles: deduplicated });
+      if (!persist({ ...vault, calibrationProfiles: deduplicated }, vault)) return;
+      setConfirmedId(null);
       setSavedProfiles(deduplicated);
       setImportError(null);
     } catch (error) {
@@ -331,6 +366,8 @@ export default function CalibrationWorkflow({ view = 'measure' }: { view?: 'meas
         next[override.stoneSize as StoneSizeId] = override.holeDiameterMm.toString();
       }
     }
+    setConfirmedId(null);
+    setSelectedSizes(STONE_SIZES.filter(size=>profile.overrides.some(o=>o.stoneSize===size)));
     setHoleMap(next);
     setProfileName(profile.name);
     setActiveProfileId(profile.id);
@@ -338,9 +375,12 @@ export default function CalibrationWorkflow({ view = 'measure' }: { view?: 'meas
 
   function handleDeleteProfile(profileId: string) {
     const vault = readWorkspaceVault();
+    if(!fresh(vault,profileId))return;
     const nextVault = deleteCalibrationProfile(vault, profileId);
-    saveVault(nextVault);
+    if (!persist(nextVault, vault)) return;
+    setConfirmedId(null);
     setSavedProfiles(nextVault.calibrationProfiles);
+    markSyncDeletion('calibration', profileId);
     if (activeProfileId === profileId) {
       setActiveProfileId(null);
     }
@@ -357,10 +397,11 @@ export default function CalibrationWorkflow({ view = 'measure' }: { view?: 'meas
 
   const activeProfile = savedProfiles.find((profile) => profile.id === activeProfileId) ?? null;
   const approvedProfiles = savedProfiles.filter((profile) => profile.approvedAt);
-  const productionReady = Boolean(activeProfile?.approvedAt);
+  const productionReady = Boolean(activeProfile?.approvedAt && !activeProfile.recheckRequestedAt);
 
   return (
     <div className="flex flex-col gap-6">
+      {saveError && <p role="alert" className="text-danger-600">{t('Not saved. Check storage space or reload to see changes from another tab.')}</p>}
       {view === 'measure' && (
  <>
       {/* ── Explanation ──────────────────────────────────────────────────── */}
@@ -538,6 +579,11 @@ export default function CalibrationWorkflow({ view = 'measure' }: { view?: 'meas
 
       {/* ── Save profile ───────────────────────────────────────────────────── */}
       <div className="rounded-lg border border-border bg-sand-50 p-4">
+        <fieldset className="mb-3 flex flex-wrap gap-3 text-sm">
+          <legend>{t('Sizes to include in this profile')}</legend>
+          {STONE_SIZES.map(size=><label key={size}><input type="checkbox" checked={selectedSizes.includes(size)}
+           onChange={()=>{setConfirmedId(null);setSelectedSizes(old=>old.includes(size)?old.filter(k=>k!==size):[...old,size]);}}/> {size}</label>)}
+        </fieldset>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
           <div className="flex-1">
             <label htmlFor="calibration-profile-name" className="mb-1 block text-xs font-medium text-ink-muted uppercase tracking-wide">
@@ -554,6 +600,7 @@ export default function CalibrationWorkflow({ view = 'measure' }: { view?: 'meas
           </div>
           <div className="flex flex-wrap gap-2">
             <button
+              disabled={!selectedSizes.length || anyInvalid}
               onClick={handleSaveProfile}
               className="rounded bg-accent-600 px-4 py-2 text-sm font-medium text-white hover:bg-accent-700"
             >
@@ -589,20 +636,9 @@ export default function CalibrationWorkflow({ view = 'measure' }: { view?: 'meas
         {savedProfiles.length > 0 && (
           <div className="mt-4 space-y-2">
             <p className="text-xs font-medium uppercase tracking-wide text-ink-muted">{t('Saved profiles')}</p>
-            <label className="flex items-start gap-2 rounded border border-warning-500/30 bg-warning-50 p-3 text-xs text-warning-700">
-              <input
-                type="checkbox"
-                checked={fitConfirmed}
-                onChange={(event) => setFitConfirmed(event.target.checked)}
-                className="mt-0.5"
-              />
-              <span>
-                I cut the calibration sheet and confirmed my stones seat correctly in these hole sizes.
-                <span className="block text-warning-600">Self-attested: this is not verified by software.</span>
-              </span>
-            </label>
             {savedProfiles.map((profile) => {
               const isActive = activeProfileId === profile.id;
+              const fitConfirmed=confirmedId===profile.id;
               const status = getProfileStatus(profile);
               return (
                 <div key={profile.id} className="flex flex-col gap-2 rounded border border-border bg-white p-3 sm:flex-row sm:items-center sm:justify-between">
@@ -629,13 +665,18 @@ export default function CalibrationWorkflow({ view = 'measure' }: { view?: 'meas
                     >
                       {isActive ? 'Use again' : 'Apply'}
                     </button>
+                    {!profile.approvedAt&&<label className="max-w-xs rounded border border-border p-2 text-xs">
+                      <input type="checkbox" checked={fitConfirmed} disabled={!profile.overrides.length}
+                        onChange={event=>setConfirmedId(event.target.checked?profile.id:null)}/> {t('I test cut and verified these holes with my stones.')}
+                      <span className="block">{profile.overrides.map(o=>o.stoneSize+' '+o.holeDiameterMm+' mm').join(' · ')}</span>
+                    </label>}
                     <button
                       onClick={() => handleToggleApproval(profile)}
                       disabled={!profile.approvedAt && !fitConfirmed}
                       title={!profile.approvedAt && !fitConfirmed ? 'Confirm the stone fit above before approving.' : undefined}
                       className="rounded border border-border px-2.5 py-1.5 text-xs text-ink hover:bg-sand-50 disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      {profile.approvedAt ? 'Unapprove' : 'Approve'}
+                      {profile.approvedAt ? t('Unapprove') : t('Approve')}
                     </button>
                     {profile.approvedAt && !profile.recheckRequestedAt && (
                       <button

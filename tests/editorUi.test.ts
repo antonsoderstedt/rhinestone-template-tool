@@ -74,23 +74,12 @@ describe('editorUi helpers', () => {
     expect(getSelectionEmptyState(true).title).toBe('Nothing selected');
   });
 
-  it('treats HTV as ready only when the active calibration profile is approved', () => {
-    expect(getModeMeta('/htv', null)).toMatchObject({
-      studioLabel: 'HTV Studio',
-      status: 'Warning',
-    });
-
-    expect(getModeMeta('/htv', { id: 'p-1', name: 'Magic Flock', approvedAt: undefined } as never)).toMatchObject({
-      studioLabel: 'HTV Studio',
-      status: 'Warning',
-      statusText: 'Pending calibration: Magic Flock',
-    });
-
-    expect(getModeMeta('/htv', { id: 'p-1', name: 'Magic Flock', approvedAt: '2025-01-01T00:00:00.000Z' } as never)).toMatchObject({
-      studioLabel: 'HTV Studio',
-      status: 'Ready',
-      statusText: 'Production ready: Magic Flock',
-    });
+  it('keeps HTV independent of stone measurements', () => {
+    for (const profile of [null, { name:'Flock' }, { name:'Flock', approvedAt:'2026-01-01' }]) {
+      expect(getModeMeta('/htv', profile as never)).toMatchObject({
+        studioLabel:'HTV Studio', status:'Check material'
+      });
+    }
   });
 });
 

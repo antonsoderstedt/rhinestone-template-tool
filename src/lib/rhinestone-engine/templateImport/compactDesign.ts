@@ -22,7 +22,7 @@ export interface CompactDesign {
 const hundredths = (mm: number) => Math.round(mm * 100);
 
 /** Packs imported stones. The drawing is moved so its top-left corner (stone edges included) is at 0, 0. */
-export function compactFromStones(stones: readonly Pick<ImportedStone, 'center' | 'diameterMm' | 'fill'>[]): CompactDesign {
+export function compactFromStones(stones: readonly Pick<ImportedStone, 'center' | 'diameterMm' | 'fill' | 'stoneColour'>[]): CompactDesign {
   if (stones.length === 0) return { v: 1, w: 0, h: 0, c: [], s: [] };
   let minX = Infinity;
   let minY = Infinity;
@@ -39,9 +39,10 @@ export function compactFromStones(stones: readonly Pick<ImportedStone, 'center' 
   const s: number[] = [];
   for (const stone of stones) {
     let index = -1;
-    if (stone.fill) {
-      index = colours.indexOf(stone.fill);
-      if (index < 0) index = colours.push(stone.fill) - 1;
+    const colour = stone.stoneColour ?? stone.fill;
+    if (colour) {
+      index = colours.indexOf(colour);
+      if (index < 0) index = colours.push(colour) - 1;
     }
     s.push(hundredths(stone.center.x - minX), hundredths(stone.center.y - minY), hundredths(stone.diameterMm), index);
   }

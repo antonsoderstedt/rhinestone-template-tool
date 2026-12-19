@@ -16,7 +16,7 @@ describe('DesignPartsPanel', () => {
   it('offers Add to canvas once there is something on the canvas, and explains it the first time', () => {
     const html = render(withTemplate());
     expect(html).toContain('Add to canvas');
-    expect(html).toContain('a name and a number');
+    expect(html).toContain('Keeps one layer. Choose another tool to start a new piece.');
     expect(html).not.toContain('Parts of this design');
   });
 
@@ -44,13 +44,15 @@ describe('DesignPartsPanel', () => {
     expect(html).toContain('Selected object');
     expect(html).toContain('value="Anna"');
     expect(html).toContain('1 stones');
+    expect(html).toContain('Active piece 6');
+    expect(html).toContain('Project total 7');
     expect(html).toContain('aria-label="Remove Anna"');
     expect(html).toContain('Position of this piece');
     expect(html).toContain('aria-label="Rotate Anna a quarter turn"');
     expect(html).toContain('aria-label="Flip Anna left to right"');
     expect(html).toContain('aria-label="Duplicate Anna"');
     // nothing to undo yet
-    expect(html).toMatch(/aria-label="Undo change to parts"[^>]*disabled/);
-    expect(html).not.toContain('a name and a number');
+    expect(html).toMatch(/aria-label="Undo"[^>]*disabled/);
+    expect(html).not.toContain('Keeps one layer. Choose another tool to start a new piece.');
   });
 });

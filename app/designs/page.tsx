@@ -12,7 +12,6 @@ import {
   EMPTY_WORKSPACE_VAULT,
   getDesignArchived,
   readWorkspaceVault,
-  writeWorkspaceVault,
 } from '../lib/workspaceVault';
 import {
   WorkspaceEmptyState,
@@ -36,6 +35,8 @@ import {
 import { readActiveCalibrationProfileId } from '../lib/workspaceVault';
 
 import { savedDesignThumbnail } from '../papercraft/papercraftThumbnail';
+import { markSyncDeletion } from '../lib/sync/syncJournal';
+import { useVaultCommit } from '../lib/useVaultCommit';
 import { useT } from '../lib/i18n';
 type StudioFilter = 'all' | 'rhinestone' | 'htv' | 'papercraft';
 type SortMode = 'recent' | 'name' | 'favorites';
@@ -52,15 +53,11 @@ interface UndoState {
   undo: () => void;
 }
 
-function persistVault(nextVault: WorkspaceVault, setVault: React.Dispatch<React.SetStateAction<WorkspaceVault>>) {
-  setVault(nextVault);
-  writeWorkspaceVault(nextVault);
-}
-
 export default function DesignsPage() {
   const t = useT();
   const router = useRouter();
   const [vault, setVault] = useState<WorkspaceVault>(EMPTY_WORKSPACE_VAULT);
+  const { persistVault, saveError, setSaveError } = useVaultCommit(vault, setVault);
   const [rhinestoneDesigns, setRhinestoneDesigns] = useState<TemplateLibraryEntry[]>([]);
   const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -149,7 +146,7 @@ export default function DesignsPage() {
     persistVault({
       ...vault,
       designPreferences: [...vault.designPreferences.filter((item) => item.designKey !== designKey), nextPref],
-    }, setVault);
+    });
   };
 
   const submitRename = async (nextName: string) => {
@@ -158,13 +155,13 @@ export default function DesignsPage() {
     if (!target) return;
     if (target.studio === 'rhinestone') {
       const repository = new LocalStorageTemplateLibraryRepository();
-      await repository.rename(target.id, nextName);
+      try { await repository.rename(target.id, nextName); } catch { setSaveError(true); return; }
       const record = await repository.list();
       setRhinestoneDesigns(record.userTemplates);
     } else if (target.studio === 'papercraft') {
       updatePapercraftDesign(target.id, (current) => ({ ...current, name: nextName, snapshot: { ...current.snapshot, projectName: nextName }, updatedAt: new Date().toISOString() }));
     } else {
-      updateHtvDesign(target.id, (current) => ({ ...current, name: nextName, updatedAt: new Date().toISOString() }));
+      updateHtvDesign(target.id, (current) => ({ ...current, name: nextName, snapshot: { ...current.snapshot, projectName: nextName }, updatedAt: new Date().toISOString() }));
     }
   };
 
@@ -174,19 +171,25 @@ export default function DesignsPage() {
 
   const favoriteRhinestoneDesign = async (templateId: string, favorite: boolean) => {
     const repository = new LocalStorageTemplateLibraryRepository();
-    await repository.favorite(templateId, favorite);
+    try { await repository.favorite(templateId, favorite); } catch { setSaveError(true); return; }
     const record = await repository.list();
     setRhinestoneDesigns(record.userTemplates);
   };
 
   const deleteRhinestoneDesign = async (entry: TemplateLibraryEntry) => {
     const repository = new LocalStorageTemplateLibraryRepository();
-    await repository.delete(entry.templateId);
+    try {
+      await repository.delete(entry.templateId);
+      if (await repository.get(entry.templateId)) throw Error('Delete failed');
+      setSaveError(!markSyncDeletion('template', entry.templateId));
+    } catch { setSaveError(true); return; }
     const record = await repository.list();
     setRhinestoneDesigns(record.userTemplates);
     showUndo(`Deleted “${entry.name}”.`, () => {
       void (async () => {
-        await repository.save(entry);
+        try {
+          if (!await repository.get(entry.templateId)) await repository.save({ ...entry, updatedAt: new Date().toISOString() });
+        } catch { setSaveError(true); return; }
         const restored = await repository.list();
         setRhinestoneDesigns(restored.userTemplates);
       })();
@@ -194,22 +197,24 @@ export default function DesignsPage() {
   };
 
   const deleteHtvDesign = (entry: HtvDesignEntry) => {
-    persistVault({ ...vault, htvDesigns: vault.htvDesigns.filter((item) => item.designId !== entry.designId) }, setVault);
+    if (!persistVault({ ...vault, htvDesigns: vault.htvDesigns.filter((item) => item.designId !== entry.designId) })) return;
+    if (!markSyncDeletion('htv', entry.designId)) setSaveError(true);
     showUndo(`Deleted “${entry.name}”.`, () => {
       // Restore from the latest stored vault so changes made meanwhile are kept.
       const latest = readWorkspaceVault();
       if (latest.htvDesigns.some((item) => item.designId === entry.designId)) return;
-      persistVault({ ...latest, htvDesigns: [entry, ...latest.htvDesigns] }, setVault);
+      persistVault({ ...latest, htvDesigns: [{ ...entry, updatedAt: new Date().toISOString() }, ...latest.htvDesigns] }, latest);
     });
   };
 
   const deletePapercraftDesign = (entry: PapercraftDesignEntry) => {
-    persistVault({ ...vault, papercraftDesigns: vault.papercraftDesigns.filter((item) => item.designId !== entry.designId) }, setVault);
+    if (!persistVault({ ...vault, papercraftDesigns: vault.papercraftDesigns.filter((item) => item.designId !== entry.designId) })) return;
+    if (!markSyncDeletion('papercraft', entry.designId)) setSaveError(true);
     showUndo(`Deleted “${entry.name}”.`, () => {
       // Restore from the latest stored vault so changes made meanwhile are kept.
       const latest = readWorkspaceVault();
       if (latest.papercraftDesigns.some((item) => item.designId === entry.designId)) return;
-      persistVault({ ...latest, papercraftDesigns: [entry, ...latest.papercraftDesigns] }, setVault);
+      persistVault({ ...latest, papercraftDesigns: [{ ...entry, updatedAt: new Date().toISOString() }, ...latest.papercraftDesigns] }, latest);
     });
   };
 
@@ -217,18 +222,19 @@ export default function DesignsPage() {
     persistVault({
       ...vault,
       papercraftDesigns: vault.papercraftDesigns.map((design) => (design.designId === designId ? updater(design) : design)),
-    }, setVault);
+    });
   };
 
   const updateHtvDesign = (designId: string, updater: (design: HtvDesignEntry) => HtvDesignEntry) => {
     persistVault({
       ...vault,
       htvDesigns: vault.htvDesigns.map((design) => (design.designId === designId ? updater(design) : design)),
-    }, setVault);
+    });
   };
 
   return (
     <WorkspacePage tone="neutral">
+      {saveError && <p role="alert" className="sticky top-0 z-30 bg-danger-50 p-3 text-danger-700">{t('Not saved. Check storage space or reload to see changes from another tab.')}</p>}
       <div className="mx-auto flex w-full max-w-[1500px] flex-col gap-6">
         <WorkspaceQuickActions
           actions={[

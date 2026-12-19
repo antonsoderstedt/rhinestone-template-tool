@@ -14,6 +14,7 @@ import type {
 import { TRW_STONE_SIZE_CALIBRATION, pieceOfStone } from '@/src/lib/rhinestone-engine/index';
 import type { RhinestoneTemplate } from '@/src/lib/rhinestone-engine/index';
 import type { EditableStone, EditorState } from './EditorState';
+import type { SavedPart, SavedStone } from '@/src/lib/rhinestone-engine/project/projectFormat';
 import { composeDesign } from './designParts';
 import type { TemplateLibraryEntry } from '@/src/lib/rhinestone-engine/index';
 
@@ -28,6 +29,10 @@ export function readRhinestoneAutosave(raw: string | null): TemplateLibraryEntry
   }
 }
 
+export function restorePart(part: SavedPart): EditorState['parts'][number] {
+  return { ...part, stones: part.stones.map(savedStoneToEditableStone) };
+}
+
 function toSavedPart(part: EditorState['parts'][number]) {
   return {
     id: part.id,
@@ -36,9 +41,11 @@ function toSavedPart(part: EditorState['parts'][number]) {
     offsetY: part.offsetY,
     ...(part.locked ? { locked: true } : {}),
     ...(part.hidden ? { hidden: true } : {}),
-    ...(part.outline ? { outline: part.outline, ...(part.fill ? { fill: part.fill } : {}), ...(part.source ? { source: part.source } : {}) } : {}),
+    ...(part.outline ? { outline: part.outline, ...(part.fill ? { fill: part.fill } : {}) } : {}),
+    ...(part.source ? { source: part.source } : {}),
+    ...(part.originalSource ? { originalSource: part.originalSource } : {}),
     ...(part.groupId ? { groupId: part.groupId, ...(part.groupName ? { groupName: part.groupName } : {}), ...(part.innerGroups?.length ? { innerGroups: part.innerGroups } : {}) } : {}),
-    stones: part.stones.map((stone) => ({ id: stone.id, x: stone.center.x, y: stone.center.y, stoneSize: stone.stoneSize, holeDiameterMm: stone.holeDiameterMm })),
+    stones: toSavedStones(part.stones),
   };
 }
 
@@ -58,6 +65,8 @@ function toSavedStones(stones: readonly EditableStone[]) {
       group: typeof stone.metadata?.group === 'string' ? stone.metadata.group : undefined,
       stoneColour: stoneColourOf(stone) ?? undefined,
       piece: pieceOfStone(stone) ?? undefined,
+      importedDiameterMm: typeof stone.metadata?.importedDiameterMm === 'number' ? stone.metadata.importedDiameterMm : undefined,
+      unidentifiedDiameter: typeof stone.metadata?.unidentifiedDiameter === 'boolean' ? stone.metadata.unidentifiedDiameter : undefined,
     };
     return saved;
   });
@@ -317,7 +326,7 @@ export function buildGeneratorStateFromEditorState(state: EditorState): Generato
 }
 
 export function buildProjectFileFromEditorState(state: EditorState): RhinestoneProjectFile | null {
-  let generatorState = buildGeneratorStateFromEditorState(state);
+  let generatorState = state.workingIdle ? null : buildGeneratorStateFromEditorState(state);
   if (!generatorState && state.parts.length > 0) {
     // Nothing is being generated right now, but parts were kept: save them with an empty manual design.
     generatorState = { generatorId: 'manual-editor', stones: [], includeGuideBox: state.includeGuideBox, paddingMm: state.paddingMm } satisfies ManualEditorProjectState;
@@ -328,6 +337,7 @@ export function buildProjectFileFromEditorState(state: EditorState): RhinestoneP
 
   return {
     schemaVersion: 1,
+    ...(state.parts.length || state.editableTemplate.editingPart ? { objectVersion: 1 as const } : {}),
     savedAt: new Date().toISOString(),
     projectName: state.projectName,
     exportSettings: {
@@ -340,6 +350,7 @@ export function buildProjectFileFromEditorState(state: EditorState): RhinestoneP
       ? {
           isEditable: true,
           stones: toSavedStones(state.editableTemplate.stones),
+          ...(state.editableTemplate.editingPart ? { editingPart: state.editableTemplate.editingPart } : {}),
           originalGeneratorState: generatorState.generatorId === 'manual-editor' ? null : generatorState,
         }
       : undefined,
@@ -355,12 +366,14 @@ export function buildProjectFileFromEditorState(state: EditorState): RhinestoneP
   };
 }
 
-export function savedStoneToEditableStone(stone: { id: string; x: number; y: number; stoneSize: EditableStone['stoneSize']; holeDiameterMm: number; color?: string; group?: string; stoneColour?: string; piece?: string }): EditableStone {
+export function savedStoneToEditableStone(stone: SavedStone): EditableStone {
   const metadata: NonNullable<EditableStone['metadata']> = {};
   if (stone.color) metadata.fill = stone.color;
   if (stone.group) metadata.group = stone.group;
   if (stone.stoneColour) metadata.stoneColour = stone.stoneColour;
   if (stone.piece) metadata.piece = stone.piece;
+  if (stone.importedDiameterMm !== undefined) metadata.importedDiameterMm = stone.importedDiameterMm;
+  if (stone.unidentifiedDiameter !== undefined) metadata.unidentifiedDiameter = stone.unidentifiedDiameter;
   return {
     id: stone.id,
     center: { x: stone.x, y: stone.y },

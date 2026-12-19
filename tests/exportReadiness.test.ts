@@ -104,7 +104,7 @@ describe('checkExportReadiness — warnings', () => {
 
   it('allows export when the active calibration profile is approved', () => {
     const r = checkExportReadiness(VALID_GRID, {
-      approvedCalibrationProfile: { approvedAt: '2025-01-15T12:00:00.000Z' },
+      approvedCalibrationProfile: { materialProfileId: 'magic-flock-cricut-maker', overrides: [{stoneSize:'SS10', holeDiameterMm:VALID_GRID.stones[0]!.holeDiameterMm}], approvedAt: '2025-01-15T12:00:00.000Z' },
       requireCalibration: true,
     });
     expect(r.ready).toBe(true);

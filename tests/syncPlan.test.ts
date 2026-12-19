@@ -29,7 +29,8 @@ describe('planSync', () => {
 
   it('tells the server about a deletion made here', () => {
     // It was synced before (T1), it is gone here, and the server still has the same version.
-    expect(planSync([], [remote('a', T1)], synced(['a', T1]), NOW)).toEqual([{ type: 'push-delete', kind: 'template', id: 'a', updatedAt: NOW }]);
+    expect(planSync([], [remote('a', T1)], synced(['a', T1]), NOW)).toEqual([{ type: 'pull', kind: 'template', id: 'a' }]);
+    expect(planSync([], [remote('a', T1)], synced(['a', T1]), NOW, { 'template:a': NOW })).toEqual([{ type: 'push-delete', kind: 'template', id: 'a', updatedAt: NOW }]);
   });
 
   it('keeps an edit made elsewhere after the deletion here', () => {

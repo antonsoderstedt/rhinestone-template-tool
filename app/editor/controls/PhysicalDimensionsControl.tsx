@@ -43,7 +43,7 @@ export default function PhysicalDimensionsControl({
   const onUnitChange = onUnitChangeProp ?? setUnit;
   const inches = unit === 'in';
   const show = (value: number | ''): number | '' => (value === '' || !inches ? value : Number((value / MM_PER_INCH).toFixed(3)));
-  const store = (value: number | ''): number | '' => (value === '' || !inches ? value : Number((value * MM_PER_INCH).toFixed(3)));
+  const store = (value: number | ''): number | '' => (value === '' || !inches ? value : value * MM_PER_INCH);
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -75,7 +75,7 @@ export default function PhysicalDimensionsControl({
         </label>
       </div>
 
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(8.5rem,100%),1fr))] gap-2">
         <NumericInput
           label={t('Width')}
           value={show(widthMm)}

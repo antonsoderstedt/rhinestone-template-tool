@@ -22,6 +22,7 @@
 import { DEFAULT_TEMPLATE_LIBRARY_STORAGE_KEY } from '@/src/lib/rhinestone-engine/templateLibrary/repository';
 import {
   ACTIVE_CALIBRATION_PROFILE_STORAGE_KEY,
+  inspectWorkspaceVault,
   readWorkspaceVault,
   writeWorkspaceVault,
   type CalibrationProfile,
@@ -52,19 +53,26 @@ function storage(): Storage | null {
 
 function readTemplateRecord(): StoredTemplateRecord {
   const raw = storage()?.getItem(DEFAULT_TEMPLATE_LIBRARY_STORAGE_KEY);
-  if (raw) {
-    try {
-      const parsed = JSON.parse(raw) as StoredTemplateRecord;
-      if (parsed && parsed.version === 1) return { ...parsed, userTemplates: Array.isArray(parsed.userTemplates) ? parsed.userTemplates : [] };
-    } catch {
-      /* fall through to an empty record */
-    }
+  if (raw == null) return { version: 1, builtInTemplates: [], userTemplates: [] };
+  const parsed = JSON.parse(raw) as StoredTemplateRecord;
+  if (parsed?.version !== 1 || !Array.isArray(parsed.userTemplates)) throw Error('Unreadable template library');
+  return parsed;
+}
+
+export function storesReadable(): boolean {
+  try {
+    readTemplateRecord();
+    const { status } = inspectWorkspaceVault();
+    return status === 'ok' || status === 'empty';
+  } catch {
+    return false;
   }
-  return { version: 1, builtInTemplates: [], userTemplates: [] };
 }
 
 function writeTemplateRecord(record: StoredTemplateRecord): boolean {
-  return writeStorageItem(storage(), DEFAULT_TEMPLATE_LIBRARY_STORAGE_KEY, JSON.stringify(record)) === 'ok';
+  const data = JSON.stringify(record);
+  return writeStorageItem(storage(), DEFAULT_TEMPLATE_LIBRARY_STORAGE_KEY, data) === 'ok'
+    && storage()?.getItem(DEFAULT_TEMPLATE_LIBRARY_STORAGE_KEY) === data;
 }
 
 

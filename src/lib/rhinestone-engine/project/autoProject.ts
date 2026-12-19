@@ -5,7 +5,7 @@ import { getMinimumEdgeSpacingMm } from '../profiles/materialProfiles';
 import { minimumHoleGap } from '../quality/artworkQuality';
 import { createRhinestoneTemplate } from '../template/createTemplate';
 
-export type Recipe = { visualGap?: typeof visualGaps[number]; autoRows?: typeof autoRows[number]; design?: import('../artwork/design').Design; name: string; source: string; width: number; pair: [StoneSizeId, StoneSizeId]; mode: 'auto' | 'both' | 'small' | 'large'; profile: string };
+export type Recipe = { measurements?: Partial<Record<StoneSizeId,number>>; visualGap?: typeof visualGaps[number]; autoRows?: typeof autoRows[number]; design?: import('../artwork/design').Design; name: string; source: string; width: number; pair: [StoneSizeId, StoneSizeId]; mode: 'auto' | 'both' | 'small' | 'large'; profile: string };
 export type Lock = 'row' | 'stone' | 'part' | 'colour' | 'rest';
 export type Opening = Point & { radius: number; part: string };
 export interface AutoProject {
@@ -20,6 +20,8 @@ export function autoProject(recipe: Recipe, stones: Stone[], method: string, foc
   return { schemaVersion: 2, engine: 'auto-e1', recipe, stones, method, geometry: [], colours: [], openings: [], edits: [], candidateHoles, ...(focus ? { focus } : {}) };
 }
 export function checkRecipe(r: Recipe) {
+  if (r?.measurements && (typeof r.measurements !== 'object' || Object.entries(r.measurements).some(([size,d])=>
+    !['SS6','SS8','SS10','SS12','SS16','SS20'].includes(size) || !Number.isFinite(d) || d <= 0))) throw Error('Ogiltigt hålmått.');
   if (!r || (r.visualGap !== undefined && !visualGaps.includes(r.visualGap)) || (r.autoRows !== undefined && !autoRows.includes(r.autoRows)) || (r.design !== undefined && !['balanced','elegant','coverage'].includes(r.design)) || typeof r.name !== 'string' || typeof r.source !== 'string' || !Number.isFinite(r.width) || r.width <= 0 ||
     r.profile !== 'magic-flock-cricut-maker' || !['auto', 'small', 'large', 'both'].includes(r.mode) || !Array.isArray(r.pair) || r.pair.length !== 2 ||
     r.pair.some(id => !['SS6', 'SS8', 'SS10', 'SS12', 'SS16', 'SS20'].includes(id)) ||
@@ -48,7 +50,7 @@ export function assertValid(p: AutoProject) {
   const dimensions = new Map(pair.map(id => [id, spec(id, profile)]));
   for (const s of p.stones) {
     const k = dimensions.get(s.stoneSize)!;
-    if (s.holeDiameterMm !== k.holeDiameterMm) throw Error('Hålets diameter stämmer inte med profilen.');
+    if (s.holeDiameterMm !== (p.recipe.measurements?.[s.stoneSize] ?? k.holeDiameterMm)) throw Error('Hålets diameter stämmer inte med profilen.');
     if (p.openings.some(h => dist(s.center, h) < h.radius + k.visible / 2)) throw Error('Stenen ' + s.id + ' går in i en skyddad öppning.');
   }
 }
@@ -120,7 +122,7 @@ export function change(p: AutoProject, id: string, action: Edit, colour?: string
     const copy = { ...s };
     if (action === 'size') {
       copy.stoneSize = p.recipe.pair.find(k => k !== s.stoneSize)!;
-      copy.holeDiameterMm = spec(copy.stoneSize).holeDiameterMm;
+      copy.holeDiameterMm = p.recipe.measurements?.[copy.stoneSize] ?? spec(copy.stoneSize).holeDiameterMm;
     } else {
       const [a, , b] = triple(p, s);
       copy.center = { x: (a.center.x + b.center.x) / 2, y: (a.center.y + b.center.y) / 2 };
@@ -139,9 +141,49 @@ export function localChoice(p: AutoProject, option: AutoProject, id: string) {
   const replacement = option.stones.filter(s => partOf(s) === key);
   if (!replacement.length) throw Error('Alternativet saknar motsvarande del.');
   const stoneColour = colourOf(original[0]!);
+  const retained = p.stones.filter(s => partOf(s) !== key);
+  const used = new Set(retained.map(s=>s.id));
+  const inserted = replacement.map((s,i) => {
+    let candidate = s.id;
+    for (let n=0; used.has(candidate); n++) candidate = 'local-' + encodeURIComponent(key) + '-' + i + '-' + n;
+    used.add(candidate);
+    return { ...s, id:candidate, metadata:{ ...s.metadata, stoneColour } };
+  });
   const next = {
-    ...p, stones: [...p.stones.filter(s => partOf(s) !== key), ...replacement.map(s => ({ ...s, metadata: { ...s.metadata, stoneColour } }))],
+    ...p, stones: [...retained, ...inserted],
     edits: [...p.edits, 'part ' + key + ' ' + option.method]
   };
   assertValid(next); return next;
+}
+
+/** Redistribute a short user-marked stroke. No neighbours outside the corridor can be moved. */
+export function accentLine(p:AutoProject, start:string, end:string) {
+  const a=p.stones.find(s=>s.id===start), b=p.stones.find(s=>s.id===end);
+  if(!a||!b||a===b||a.stoneSize!==b.stoneSize||partOf(a)!==partOf(b))
+    throw Error('Välj två olika stenar av samma storlek i samma del.');
+  const length=dist(a.center,b.center);
+  const pitch=spec(a.stoneSize,p.recipe.profile).pitchMm;
+  if(!length || length>pitch*15)throw Error('Markera en kortare rak linje.');
+  const ux=(b.center.x-a.center.x)/length,uy=(b.center.y-a.center.y)/length;
+  const segment=p.stones.flatMap(s=>{
+    if(s===a||s===b||s.stoneSize!==a.stoneSize||partOf(s)!==partOf(a))return [];
+    const x=s.center.x-a.center.x,y=s.center.y-a.center.y;
+    const position=x*ux+y*uy;
+    if(position<=0 || position>=length || Math.abs(x*uy-y*ux)>pitch*.38)return [];
+    return [{s,position}];
+  }).sort((l,r)=>l.position-r.position);
+  if(segment.some(({s})=>p.geometry.includes(s.id)))throw Error('En sten i raden är låst.');
+  const intervals=segment.length+1;
+  if(length/intervals>1.6*pitch)throw Error('Ett för stort avbrott finns i markeringen. Välj kortare del.');
+  const moves=new Map(segment.map(({s},i)=>{
+    const step=length*(i+1)/intervals;
+    const center={x:a.center.x+ux*step,y:a.center.y+uy*step};
+    if(dist(center,s.center)>pitch*.6)throw Error('Raden behöver ett större ingrepp. Välj en kortare del.');
+    return [s.id,center];
+  }));
+  const ids=[start,...moves.keys(),end];
+  const next={...p, stones:p.stones.map(s=>moves.has(s.id)?{...s,center:moves.get(s.id)!}:s),
+    geometry:[...new Set([...p.geometry,...ids])],edits:[...p.edits,'line '+start+' '+end]};
+  assertValid(next);
+  return next;
 }

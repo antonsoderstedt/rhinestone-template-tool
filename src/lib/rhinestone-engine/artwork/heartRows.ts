@@ -108,7 +108,7 @@ export function heartPlan(artwork: ArtworkLayers, recipe: Recipe, mode: HeartPat
       metadata: { generatedBy: 'heartRows', pilotStatus: 'sizes', stoneSize: size, materialProfileId: recipe.profile, autoRows: mode }
     });
     const small = size === recipe.pair[0] ? stones.length : 0;
-    return { template, counts: { small, large: stones.length - small }, focus: stones[0]!.center };
+    return { template, counts: { small, large: stones.length - small }, focus: undefined };
   }
   const alternatives = { small: draw(recipe.pair[0]), large: draw(recipe.pair[1]) };
   return { auto: alternatives.large ?? alternatives.small, required: undefined, alternatives,

@@ -4,7 +4,7 @@
 
 import { createBrowserSyncDeps, syncOnce, type SyncOutcome } from './syncClient';
 
-export type SyncPhase = 'unknown' | 'disabled' | 'syncing' | 'ok' | 'partial' | 'offline' | 'signin' | 'error';
+export type SyncPhase = 'unknown' | 'disabled' | 'syncing' | 'ok' | 'partial' | 'offline' | 'signin' | 'error' | 'pending' | 'conflict' | 'damaged';
 
 export interface SyncSnapshot {
   phase: SyncPhase;
@@ -37,7 +37,6 @@ export async function runSyncNow(force = false): Promise<void> {
   if (!force && Date.now() - lastStart < 5000) return;
   running = true;
   lastStart = Date.now();
-  const previous = snapshot.phase;
   set({ phase: 'syncing' });
   try {
     const round = async () => {
@@ -46,7 +45,7 @@ export async function runSyncNow(force = false): Promise<void> {
         set({ phase: 'disabled', outcome });
         return;
       }
-      set({ phase: outcome.status === 'ok' ? 'ok' : 'partial', lastSyncedAt: new Date().toISOString(), outcome });
+      set({ phase: outcome.status, ...(outcome.status === 'ok' ? { lastSyncedAt: new Date().toISOString() } : {}), outcome });
       if (outcome.pulled > 0 || outcome.removedHere > 0) {
         // Other screens read the stores when they hear this (the same event the browser sends for another tab's change).
         window.dispatchEvent(new Event('storage'));
@@ -61,6 +60,6 @@ export async function runSyncNow(force = false): Promise<void> {
     set({ phase: message === 'Not signed in' ? 'signin' : typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'error' });
   } finally {
     running = false;
-    if (snapshot.phase === 'syncing') set({ phase: previous === 'unknown' ? 'ok' : previous });
+    if (snapshot.phase === 'syncing') set({ phase: 'pending' });
   }
 }

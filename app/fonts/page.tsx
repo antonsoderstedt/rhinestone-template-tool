@@ -14,10 +14,10 @@ import {
   getFontPreference,
   makeWorkspaceId,
   readWorkspaceVault,
-  writeWorkspaceVault,
 } from '../lib/workspaceVault';
 import { WorkspaceEmptyState, WorkspacePage, WorkspaceSurface, workspaceInputClassName, workspaceSelectClassName } from '../components/workspace/WorkspaceChrome';
 import { DEFAULT_PREVIEW_TEXT } from '../lib/fontLaunch';
+import { useVaultCommit } from '../lib/useVaultCommit';
 import { useT } from '../lib/i18n';
 import { loadLibrary } from '../lib/library/libraryClient';
 import { useFontPreviewLoader, type FontPreviewSpec } from './useFontPreviewLoader';
@@ -101,15 +101,11 @@ interface LibraryCatalogFont {
   url?: string;
 }
 
-function persistVault(nextVault: WorkspaceVault, setVault: React.Dispatch<React.SetStateAction<WorkspaceVault>>) {
-  setVault(nextVault);
-  writeWorkspaceVault(nextVault);
-}
-
 export default function FontsPage() {
   const t = useT();
   const router = useRouter();
   const [vault, setVault] = useState<WorkspaceVault>(EMPTY_WORKSPACE_VAULT);
+  const { persistVault, saveError } = useVaultCommit(vault, setVault);
   const [libraryFonts, setLibraryFonts] = useState<LibraryCatalogFont[]>([]);
   const [excludedCount, setExcludedCount] = useState(0);
   const [previewText, setPreviewText] = useState(DEFAULT_PREVIEW_TEXT);
@@ -272,10 +268,10 @@ export default function FontsPage() {
   // ─── Changes (favourites, tags, archive, edits of the user's own fonts) ──────
   const updatePreference = (fontKey: string, updater: (current: FontPreference) => FontPreference) => {
     const next = updater(getFontPreference(vault, fontKey));
-    persistVault({ ...vault, fontPreferences: [...vault.fontPreferences.filter((item) => item.fontKey !== fontKey), next] }, setVault);
+    persistVault({ ...vault, fontPreferences: [...vault.fontPreferences.filter((item) => item.fontKey !== fontKey), next] });
   };
   const updateUploaded = (fontId: string, updater: (font: UploadedWorkspaceFont) => UploadedWorkspaceFont) => {
-    persistVault({ ...vault, uploadedFonts: vault.uploadedFonts.map((font) => (font.fontId === fontId ? updater(font) : font)) }, setVault);
+    persistVault({ ...vault, uploadedFonts: vault.uploadedFonts.map((font) => (font.fontId === fontId ? updater(font) : font)) });
   };
   const stamp = () => new Date().toISOString();
 
@@ -299,7 +295,7 @@ export default function FontsPage() {
         ...vault.fontPreferences.filter((item) => !others.some((variant) => variant.key === item.fontKey)),
         ...others.map((variant) => ({ ...getFontPreference(vault, variant.key), archived })),
       ],
-    }, setVault);
+    });
   };
   const onEditUploaded = (font: FontEntry, patch: UploadedFontPatch) => {
     updateUploaded(font.key, (current) => ({ ...current, ...patch, updatedAt: stamp() }));
@@ -310,7 +306,7 @@ export default function FontsPage() {
     const outcomes = await Promise.all(Array.from(files).map(fileToUploadedFont));
     const added = outcomes.flatMap((outcome) => ('font' in outcome ? [outcome.font] : []));
     const refused = outcomes.flatMap((outcome) => ('font' in outcome ? [] : [outcome]));
-    if (added.length > 0) persistVault({ ...vault, uploadedFonts: [...added, ...vault.uploadedFonts] }, setVault);
+    if (added.length > 0 && !persistVault({ ...vault, uploadedFonts: [...added, ...vault.uploadedFonts] })) { setUploadMessage(null); return; }
     setUploadMessage({
       tone: refused.length > 0 ? 'warning' : 'success',
       lines: [
@@ -326,6 +322,7 @@ export default function FontsPage() {
 
   return (
     <WorkspacePage tone="accent">
+      {saveError && <p role="alert" className="sticky top-0 z-30 bg-danger-50 p-3 text-danger-700">{t('Not saved. Check storage space or reload to see changes from another tab.')}</p>}
       <div className="mx-auto flex w-full max-w-[1500px] flex-col gap-4">
         <header className="flex flex-wrap items-end justify-between gap-3">
           <div>

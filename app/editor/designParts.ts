@@ -37,10 +37,10 @@ export interface DesignPart {
   outline?: Outline;
   /**
    * Where a shape came from, so it can be taken back to its tool and edited again ("Edit text"). `settings` is what the tool had
-   * (the text tool's state), `origin` where the top-left of the shape was in the tool's own coordinates. Lost when the shape is
-   * resized or turned (it no longer matches what the tool would make).
+   * (the text tool's state), `origin` where the top-left of the shape was in the tool's own coordinates. After reflow, restoring the original requires confirmation.
    */
   source?: { tool: 'text' | 'svg'; settings: Record<string, unknown>; origin: { x: number; y: number } };
+  originalSource?: DesignPart['source'];
   /** How an outline is filled with stones. */
   fill?: { stoneSize: StoneSizeId; spacingMm?: number };
   /** The part's stones as they were when it was added (before the offset). */
@@ -268,15 +268,15 @@ export const MIN_OBJECT_SCALE = 0.25;
 export const MAX_OBJECT_SCALE = 8;
 
 /** Points scaled and turned (degrees, clockwise on screen) about `centre`. Stones keep their size; only their places change. */
-export function transformAbout<T extends { center: { x: number; y: number } }>(stones: readonly T[], centre: Point2, change: { scale?: number; scaleX?: number; scaleY?: number; degrees?: number }): T[] {
+export function transformAbout<T extends { center: { x: number; y: number } }>(stones: readonly T[], centre: Point2, change: { scale?: number; scaleX?: number; scaleY?: number; degrees?: number; flip?: 'horizontal' | 'vertical' }): T[] {
   const scaleX = (change.scale ?? 1) * (change.scaleX ?? 1);
   const scaleY = (change.scale ?? 1) * (change.scaleY ?? 1);
   const angle = ((change.degrees ?? 0) * Math.PI) / 180;
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
   return stones.map((stone) => {
-    const dx = (stone.center.x - centre.x) * scaleX;
-    const dy = (stone.center.y - centre.y) * scaleY;
+    const dx = (stone.center.x - centre.x) * scaleX * (change.flip === 'horizontal' ? -1 : 1);
+    const dy = (stone.center.y - centre.y) * scaleY * (change.flip === 'vertical' ? -1 : 1);
     return { ...stone, center: { x: round(centre.x + dx * cos - dy * sin), y: round(centre.y + dx * sin + dy * cos) } };
   });
 }
@@ -317,4 +317,58 @@ export function minScaleFactor(stones: readonly Stone[], minGapMm: number): numb
     }
   }
   return Math.min(1, need);
+}
+
+/** Find a blocking stone using local cells, including mixed diameters. Parts only need a check against nearby layers. */
+export function worstNeighbour(own: readonly Stone[], others: readonly Stone[], minGap: number) {
+  let gap = Infinity, neighbour: Stone | undefined;
+  if (!own.length || !others.length) return { gap, neighbour };
+  const maxDiameter = (set: readonly Stone[]) => set.reduce((m, s) => Math.max(m, s.holeDiameterMm), 0);
+  const cell = (maxDiameter(own) + maxDiameter(others)) / 2 + minGap;
+  const buckets = new Map<string, Stone[]>();
+  for (const other of others) {
+    const key = Math.floor(other.center.x / cell) + ',' + Math.floor(other.center.y / cell);
+    const bucket = buckets.get(key);
+    if (bucket) bucket.push(other);
+    else buckets.set(key, [other]);
+  }
+  for (const stone of own) {
+    const col = Math.floor(stone.center.x / cell), row = Math.floor(stone.center.y / cell);
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+      const bucket = buckets.get((col + dx) + ',' + (row + dy));
+      if (!bucket) continue;
+      for (const other of bucket) {
+        const d = Math.hypot(stone.center.x - other.center.x, stone.center.y - other.center.y)
+          - (stone.holeDiameterMm + other.holeDiameterMm) / 2;
+        if (d < minGap && d < gap) {
+          gap = d;
+          neighbour = other;
+        }
+      }
+    }
+  }
+  return { gap, neighbour };
+}
+
+/** Size between the outer edges of real holes, including a change in which size is outermost after scaling. */
+export function holeSpan(stones: readonly Stone[], axis: 'x' | 'y', factor: number) {
+  let min = Infinity, max = -Infinity;
+  for (const stone of stones) {
+    const centre = stone.center[axis] * factor;
+    min = Math.min(min, centre - stone.holeDiameterMm / 2);
+    max = Math.max(max, centre + stone.holeDiameterMm / 2);
+  }
+  return stones.length ? max - min : 0;
+}
+
+export function factorForSpan(stones: readonly Stone[], axis: 'x' | 'y', target: number) {
+  if (!Number.isFinite(target) || target <= 0 || !stones.length) return null;
+  let lo = 0, hi = MAX_OBJECT_SCALE;
+  if (holeSpan(stones, axis, hi) + 1e-8 < target || holeSpan(stones, axis, lo) >= target) return null;
+  for (let i = 0; i < 36; i++) {
+    const mid = (lo + hi) / 2;
+    if (holeSpan(stones, axis, mid) < target) lo = mid;
+    else hi = mid;
+  }
+  return hi;
 }

@@ -47,7 +47,17 @@ function isTimestamp(value: string | null): value is string {
 export function chunkText(text: string, size = CHUNK_CHARS): string[] {
   if (text.length === 0) return [''];
   const parts: string[] = [];
-  for (let i = 0; i < text.length; i += size) parts.push(text.slice(i, i + size));
+  if (!Number.isSafeInteger(size) || size < 1) throw new RangeError('Invalid chunk size');
+  for (let i = 0; i < text.length;) {
+    let end = Math.min(i + size, text.length);
+    // Each row is encoded as UTF-8 separately. A UTF-16 pair split across rows
+    // becomes two replacement characters and silently damages restored files.
+    const last = text.charCodeAt(end - 1);
+    const next = text.charCodeAt(end);
+    if (last >= 0xd800 && last <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) end += size === 1 ? 1 : -1;
+    parts.push(text.slice(i, end));
+    i = end;
+  }
   return parts;
 }
 
@@ -90,17 +100,39 @@ export async function handleSync(request: Request, env: SyncEnv, fetcher: typeof
       if (body.length > MAX_BODY_CHARS) return json({ error: 'Too large.' }, 413);
 
       const existing = await db.prepare('SELECT updated_at FROM items WHERE owner = ? AND kind = ? AND id = ?').bind(owner, kind, id).first<{ updated_at: string }>();
+      const expected = request.headers.get('x-sync-expected');
+      if (expected !== null && expected !== (existing?.updated_at ?? 'absent')) {
+        return json({ error: 'The server revision changed.' }, 409);
+      }
       if (existing && Date.parse(existing.updated_at) > Date.parse(updatedAt)) {
         return json({ error: 'The server has a newer version.', current: existing.updated_at }, 409);
       }
 
       const parts = deleted ? [] : chunkText(body);
-      await db.batch([
-        db.prepare('DELETE FROM chunks WHERE owner = ? AND kind = ? AND id = ?').bind(owner, kind, id),
-        ...parts.map((part, n) => db.prepare('INSERT INTO chunks (owner, kind, id, n, data) VALUES (?, ?, ?, ?, ?)').bind(owner, kind, id, n, part)),
-        db.prepare('INSERT INTO items (owner, kind, id, updated_at, deleted, chunks) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (owner, kind, id) DO UPDATE SET updated_at = excluded.updated_at, deleted = excluded.deleted, chunks = excluded.chunks')
-          .bind(owner, kind, id, updatedAt, deleted ? 1 : 0, parts.length),
-      ]);
+      // D1 executes a batch as one transaction. Recheck the revision *inside* the
+      // batch. A concurrent change violates the NOT NULL constraint on chunks and
+      // rolls the entire batch back, including every chunk of a large file.
+      const revision = existing?.updated_at ?? 'absent';
+      const compareAndSwap = db.prepare(`
+        INSERT INTO items (owner, kind, id, updated_at, deleted, chunks)
+        VALUES (?, ?, ?, ?, ?, CASE WHEN
+          COALESCE((SELECT updated_at FROM items WHERE owner = ? AND kind = ? AND id = ?), 'absent') = ?
+          THEN ? ELSE NULL END)
+        ON CONFLICT (owner, kind, id) DO UPDATE SET
+          updated_at = excluded.updated_at, deleted = excluded.deleted, chunks = excluded.chunks
+      `.trim()).bind(owner, kind, id, updatedAt, deleted ? 1 : 0, owner, kind, id, revision, parts.length);
+      try {
+        await db.batch([
+          compareAndSwap,
+          db.prepare('DELETE FROM chunks WHERE owner = ? AND kind = ? AND id = ?').bind(owner, kind, id),
+          ...parts.map((part, n) => db.prepare('INSERT INTO chunks (owner, kind, id, n, data) VALUES (?, ?, ?, ?, ?)').bind(owner, kind, id, n, part)),
+        ]);
+      } catch (error) {
+        if (error instanceof Error && error.message.includes('NOT NULL constraint failed: items.chunks')) {
+          return json({ error: 'The server revision changed.' }, 409);
+        }
+        throw error;
+      }
       return json({ ok: true, updatedAt, chunks: parts.length });
     }
   }

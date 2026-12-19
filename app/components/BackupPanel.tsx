@@ -4,13 +4,16 @@ import { useEffect, useRef, useState } from 'react';
 import { DatabaseBackup, Download, Upload } from 'lucide-react';
 import { LocalStorageTemplateLibraryRepository } from '@/src/lib/rhinestone-engine/index';
 import { readWorkspaceVault, writeWorkspaceVault } from '../lib/workspaceVault';
+import { restoreWorkspaceBackup } from '../lib/restoreWorkspaceBackup';
+import { storesReadable } from '../lib/sync/localItems';
+import { savedConflicts } from '../lib/sync/syncJournal';
 import { downloadJson } from '../lib/projectUtils';
 import {
   MAX_BACKUP_FILE_BYTES,
   buildBackupFilename,
   createWorkspaceBackup,
   describeMergeSummary,
-  mergeWorkspaceBackup,
+
   parseWorkspaceBackup,
   serializeWorkspaceBackup,
 } from '../lib/workspaceBackup';
@@ -31,6 +34,19 @@ export default function BackupPanel({ onRestored }: BackupPanelProps) {
   const t = useT();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [notice, setNotice] = useState<Notice>(null);
+  const [conflicts, setConflicts] = useState(false);
+  useEffect(() => {
+    const refresh = () => {
+      try { setConflicts(Object.keys(savedConflicts()).length > 0); } catch { /* inaccessible storage */ }
+    };
+    queueMicrotask(refresh);
+    window.addEventListener('storage', refresh);
+    window.addEventListener('rhinestone-sync-applied', refresh);
+    return () => {
+      window.removeEventListener('storage', refresh);
+      window.removeEventListener('rhinestone-sync-applied', refresh);
+    };
+  }, []);
   const [busy, setBusy] = useState(false);
   // When the last backup was made and how many designs there are, read after load (they live in this browser).
   const [backupState, setBackupState] = useState<{ lastBackupAt: string | null; designCount: number; now: Date } | null>(null);
@@ -62,10 +78,11 @@ export default function BackupPanel({ onRestored }: BackupPanelProps) {
   const handleBackup = async () => {
     setBusy(true);
     try {
+      if (!storesReadable()) throw Error(t('Local storage is unreadable. Open your backup in a separate browser profile.'));
       const record = await new LocalStorageTemplateLibraryRepository().list();
       const vault = readWorkspaceVault();
       const total = record.userTemplates.length + vault.htvDesigns.length + vault.papercraftDesigns.length;
-      if (total === 0) {
+      if (total === 0 && !vault.calibrationProfiles.length) {
         setNotice({ tone: 'info', text: 'There is nothing to back up yet. Save a design in a studio first.' });
         return;
       }
@@ -76,7 +93,7 @@ export default function BackupPanel({ onRestored }: BackupPanelProps) {
       await refreshBackupState();
       setNotice({
         tone: 'success',
-        text: `Backed up ${total} ${total === 1 ? 'design' : 'designs'} to a file. Keep it somewhere safe; you can restore it in any browser.`,
+        text: `Backed up ${total} design(s) and ${vault.calibrationProfiles.length} calibration profile(s). Keep it somewhere safe; you can restore it in any browser.`,
       });
     } catch (error) {
       setNotice({ tone: 'error', text: `Could not make the backup: ${error instanceof Error ? error.message : String(error)}` });
@@ -89,23 +106,22 @@ export default function BackupPanel({ onRestored }: BackupPanelProps) {
     if (!file) return;
     setBusy(true);
     try {
+      if (!storesReadable()) throw Error(t('Local storage is unreadable. Open your backup in a separate browser profile.'));
       if (file.size > MAX_BACKUP_FILE_BYTES) throw new Error('This file is too large to be a backup.');
       const { backup, skippedCount } = parseWorkspaceBackup(await file.text());
 
-      const repository = new LocalStorageTemplateLibraryRepository();
-      const record = await repository.list();
-      const vault = readWorkspaceVault();
-      const merged = mergeWorkspaceBackup({ rhinestoneDesigns: record.userTemplates, htvDesigns: vault.htvDesigns, papercraftDesigns: vault.papercraftDesigns, calibrationProfiles: vault.calibrationProfiles }, backup);
-
-      for (const entry of merged.rhinestoneToSave) {
-        await repository.save(entry);
-      }
-      // Read the vault again right before writing so nothing saved in another tab meanwhile is lost.
-      const latest = readWorkspaceVault();
-      const latestMerged = mergeWorkspaceBackup({ rhinestoneDesigns: [], htvDesigns: latest.htvDesigns, papercraftDesigns: latest.papercraftDesigns, calibrationProfiles: latest.calibrationProfiles }, { ...backup, rhinestoneDesigns: [] });
-      writeWorkspaceVault({ ...latest, htvDesigns: latestMerged.htvDesigns, papercraftDesigns: latestMerged.papercraftDesigns, calibrationProfiles: latestMerged.calibrationProfiles });
-
-      setNotice({ tone: 'success', text: describeMergeSummary(merged.summary, skippedCount) });
+      const { summary, failed } = await restoreWorkspaceBackup(backup, {
+        repository: new LocalStorageTemplateLibraryRepository(),
+        read: readWorkspaceVault,
+        write: writeWorkspaceVault,
+      });
+      const restored = summary.addedCalibration + summary.updatedCalibration + summary.addedHtv + summary.updatedHtv +
+        summary.addedPapercraft + summary.updatedPapercraft + summary.addedRhinestone + summary.updatedRhinestone;
+      const report = restored || summary.keptNewer || skippedCount ? describeMergeSummary(summary, skippedCount) : '';
+      const issue = failed.length ? t('Could not restore {count} items. Free space and retry.', { count: failed.length }) + ' ' + failed.join(', ') : '';
+      const calibration = summary.addedCalibration + summary.updatedCalibration ? t('Activate a profile in Setup after a test cut.') : '';
+      setNotice({tone: failed.length || skippedCount ? 'error' : 'success', text: [report,issue,calibration].filter(Boolean).join(' ') || t('The backup was empty.')});
+      await refreshBackupState();
       onRestored();
     } catch (error) {
       setNotice({ tone: 'error', text: error instanceof Error ? error.message : String(error) });
@@ -131,7 +147,7 @@ export default function BackupPanel({ onRestored }: BackupPanelProps) {
           </div>
           <h2 className="mt-2 text-lg font-semibold text-ink">{t('Back up all designs to a file')}</h2>
           <p className="mt-1 text-sm leading-6 text-ink-secondary">
-            {t('Your designs live in this browser only. A backup is one file with every rhinestone and HTV design. It needs no account or link. Restoring it adds missing designs and keeps the newest copy of the rest; nothing is deleted. Your calibration profiles are included. Uploaded fonts and images and your settings are not.')}
+            {t('This file includes Rhinestone, HTV, Papercraft and calibration profiles. Restoring keeps the newest copy. Back up uploaded fonts, separate assets and settings separately.')}
           </p>
           {storageUsed !== null && (() => {
             const storage = getStorageStatus(storageUsed, LOCAL_STORAGE_LIMIT_CHARS);
@@ -155,6 +171,9 @@ export default function BackupPanel({ onRestored }: BackupPanelProps) {
           })()}
         </div>
         <div className="flex flex-wrap gap-3">
+          {conflicts && <button type="button" className="underline" onClick={() => downloadJson('sync-conflicts.json', JSON.stringify(savedConflicts()))}>
+            {t('Download sync conflicts')}
+          </button>}
           <button
             type="button"
             onClick={() => void handleBackup()}

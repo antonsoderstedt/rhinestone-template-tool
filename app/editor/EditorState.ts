@@ -1,10 +1,12 @@
+import { applyHoleValues, fitGenerated } from '@/src/lib/rhinestone-engine/profiles/productionCalibration';
+import { record, travel } from './editorState/timeline';
 import { withStoneColour } from './stoneColours';
 import { getMinimumEdgeSpacingMm } from '@/src/lib/rhinestone-engine/profiles/materialProfiles';
-import { basicShapeOutline, outlineAtOrigin, combineOutlines, outlineBounds, translateOutline, transformOutline } from '@/src/lib/rhinestone-engine/combine/outlineBoolean';
+import { basicShapeOutline, outlineAtOrigin, combineOutlines, translateOutline, transformOutline } from '@/src/lib/rhinestone-engine/combine/outlineBoolean';
 import { fillOutline } from '@/src/lib/rhinestone-engine/combine/fillOutline';
 import { wouldCollide, wouldMoveCauseCollision } from './collisionDetection';
 import { applyWorkspaceDefaults } from './newProjectDefaults';
-import { alignDelta, alignDeltaY, isVerticalAlign, rotateStonesBy, spreadStones, boundsOfStones, offsetBelow, partsStones, groupMemberIds, nextGroupId, transformAbout, minScaleFactor, MAX_OBJECT_SCALE, MIN_OBJECT_SCALE, transformStones, tightestGap, translateStones, translateTemplate, nextPartId, type DesignPart } from './designParts';
+import { alignDelta, alignDeltaY, isVerticalAlign, worstNeighbour, boundsOfStones, offsetBelow, partsStones, groupMemberIds, nextGroupId, transformAbout, minScaleFactor, MAX_OBJECT_SCALE, MIN_OBJECT_SCALE, tightestGap, translateStones, translateTemplate, nextPartId, type DesignPart } from './designParts';
 import { EditorAction, EditorState, HistoryEntry } from './editorState/types';
 import { DEFAULT_EDITOR_STATE } from './editorState/defaults';
 import { inferEditableSourceGenerator, normalizeRhinestoneFontToolUpdate, normalizeSvgToolUpdate, normalizeTextToolUpdate } from './editorState/normalize';
@@ -24,14 +26,7 @@ const isLockedGroup = (state: EditorState, id: string) => groupMemberIds(state.p
 function refilled(part: DesignPart, outline: NonNullable<DesignPart['outline']>): DesignPart {
   const stones = fillOutline(outline, { stoneSize: part.fill?.stoneSize ?? part.stones[0]?.stoneSize ?? 'SS10', spacingMm: part.fill?.spacingMm });
   // A resized or turned shape no longer matches what its tool would make.
-  return { ...part, outline, stones, source: undefined };
-}
-
-/** A shape turned or scaled about the middle of its outline and filled again; a part without an outline is left to the caller. */
-function changedOutline(part: DesignPart, change: { scale?: number; degrees?: number }): DesignPart {
-  const box = part.outline ? outlineBounds(part.outline) : null;
-  if (!part.outline || !box) return part;
-  return refilled(part, transformOutline(part.outline, { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 }, change));
+  return { ...part, outline, stones, source: undefined, originalSource: part.source ?? part.originalSource };
 }
 
 function withPartsHistory(state: EditorState, parts: DesignPart[], key: string | null): EditorState {
@@ -86,39 +81,87 @@ function withAutoName(state: EditorState, text: string): EditorState {
   return name === state.projectName ? state : { ...state, projectName: name };
 }
 
-/** Wraps the reducer to note which history (stones or parts) a change was recorded in, for one Undo key. */
-export function editorReducer(state: EditorState, action: EditorAction): EditorState {
-  const next = reduceEditor(state, action);
-  if (next === state) return next;
-  const partsChanged = next.partsHistory.past.length !== state.partsHistory.past.length || next.partsHistory.future.length !== state.partsHistory.future.length;
-  const stonesChanged = next.history.past.length !== state.history.past.length || next.history.future.length !== state.history.future.length;
-  const lastUndoTarget = partsChanged && !stonesChanged ? 'parts' : stonesChanged && !partsChanged ? 'stones' : next.lastUndoTarget;
+function reject(state: EditorState, action: EditorAction, neighbour?: string | number | boolean) {
+  if (!action.feedback) return state;
+  return { ...state, blockedBy: state.parts.find(part => part.id === neighbour)?.name ?? '' };
+}
+
+/** Moving two vector outlines over one another is required for Combine. Keep their draft overlap visible to export QA. */
+function blockedMove(state: EditorState, next: EditorState, action: EditorAction) {
+  const working = action.type === 'MOVE_WORKING' || action.type === 'ALIGN_WORKING' ||
+    action.type === 'MOVE_STONES' || action.type === 'UPDATE_STONE' || action.type === 'ADD_STONES' ||
+    action.type === 'ALIGN_STONES' || action.type === 'DUPLICATE_STONES' || action.type === 'PASTE_STONES';
+  if (!working && action.type !== 'MOVE_PARTS' && action.type !== 'ALIGN_PART' &&
+      !(action.type === 'UPDATE_PART' && (action.updates.offsetX !== undefined || action.updates.offsetY !== undefined))) return;
+  const live = (s: EditorState) => s.editableTemplate.isEditable ? s.editableTemplate.stones : s.template?.stones ?? [];
+  const changed = state.parts.filter((part, i) => part !== next.parts[i]);
+  const ids = new Set(changed.map(part => part.id));
+  const combining = changed.length && changed.every(part => !!part.outline);
+  const others = partsStones(state.parts.filter(part => !ids.has(part.id) && !(combining && part.outline)));
+  if (!working) others.push(...live(state));
+  const own = (s: EditorState) => working ? live(s) : partsStones(s.parts.filter(part => ids.has(part.id)));
+  const gap = getMinimumEdgeSpacingMm();
+  const after = worstNeighbour(own(next), others, gap);
+  if (after.neighbour && after.gap < gap - 1e-9 && after.gap < worstNeighbour(own(state), others, gap).gap - 1e-9) {
+    return reject(state, action, after.neighbour.metadata?.partId);
+  }
+}
+
+const geometryActions = new Set<EditorAction['type']>([
+  'KEEP_WORKING', 'EDIT_PART', 'MOVE_PARTS', 'UPDATE_PART', 'MOVE_WORKING', 'ALIGN_PART', 'ALIGN_WORKING',
+  'TRANSFORM_PART', 'TRANSFORM_OBJECT', 'TURN_PART_BY', 'SPREAD_PART', 'DUPLICATE_PART',
+  'CONVERT_TO_EDITABLE', 'MOVE_STONES', 'UPDATE_STONE', 'ADD_STONES', 'REPLACE_STONES',
+  'PASTE_STONES', 'ALIGN_STONES', 'DUPLICATE_STONES',
+]);
+
+// Use the very geometry the operator sees. Never use a previous render's entire state
+// as an action payload: pointer and keyboard events can be batched together.
+function geometryForCommand(raw: EditorState, action: EditorAction) {
+  const values = action.measured;
+  if (!values?.size || !geometryActions.has(action.type)) return raw;
+  const { template, editableTemplate } = raw;
+  const shown = template && applyHoleValues(template.stones, values);
+  return {
+    ...raw,
+    template: template && shown && shown !== template.stones ? fitGenerated({ ...template, stones: shown }) : template,
+    editableTemplate: { ...editableTemplate, stones: applyHoleValues(editableTemplate.stones, values) },
+    parts: raw.parts.map(p => ({ ...p, stones: applyHoleValues(p.stones, values) })),
+  };
+}
+
+export function editorReducer(raw: EditorState, action: EditorAction): EditorState {
+  if (action.type === 'UNDO' || action.type === 'UNDO_ANY' || action.type === 'UNDO_PARTS') return travel(raw, true);
+  if (action.type === 'REDO' || action.type === 'REDO_ANY' || action.type === 'REDO_PARTS') return travel(raw, false);
+  const state = geometryForCommand(raw, action);
+  let next = reduceEditor(state, action);
+  if (next === state) return raw;
+  if (next.blockedBy !== undefined && next.parts === state.parts && next.blockedBy !== state.blockedBy) {
+    return { ...raw, blockedBy: next.blockedBy };
+  }
+  const blocked = blockedMove(state, next, action);
+  if (blocked) return blocked === state ? raw : { ...raw, blockedBy: blocked.blockedBy };
+  if (next.blockedBy !== undefined && (next.parts !== state.parts || next.workingOffset !== state.workingOffset || next.editableTemplate !== state.editableTemplate || action.type === 'SET_SELECTED_OBJECT')) {
+    next = { ...next, blockedBy: undefined };
+  }
   const picked = next.selectedObjectId;
   const selectedObjectId = picked !== null && picked !== 'working' && !next.parts.some((part) => part.id === picked) ? null : picked;
-  // A mark on a layer that is gone (removed, combined, grouped into another) is dropped.
   const alive = next.markedLayers.filter((key) => next.parts.some((part) => (part.groupId ?? part.id) === key));
   const markedLayers = alive.length === next.markedLayers.length ? next.markedLayers : alive;
-  return lastUndoTarget === next.lastUndoTarget && selectedObjectId === next.selectedObjectId && markedLayers === next.markedLayers ? next : { ...next, lastUndoTarget, selectedObjectId, markedLayers };
+  const cleaned = selectedObjectId === next.selectedObjectId && markedLayers === next.markedLayers ? next : { ...next, selectedObjectId, markedLayers };
+  if (state === raw) return record(raw, cleaned, action);
+  // Retain original geometry on untouched layers. The edited object alone adopts
+  // its displayed centres. Undo always starts with the original document.
+  const originals = new Map(state.parts.map((part, i) => [part, raw.parts[i]!]));
+  return record(raw, {
+    ...cleaned,
+    template: cleaned.template === state.template ? raw.template : cleaned.template,
+    editableTemplate: cleaned.editableTemplate === state.editableTemplate ? raw.editableTemplate : cleaned.editableTemplate,
+    parts: cleaned.parts === state.parts ? raw.parts : cleaned.parts.map(part => originals.get(part) ?? part),
+  }, action);
 }
 
 function reduceEditor(state: EditorState, action: EditorAction): EditorState {
   switch (action.type) {
-    case 'UNDO_ANY': {
-      const stones = state.history.past.length > 0;
-      const parts = state.partsHistory.past.length > 0;
-      if (!stones && !parts) return state;
-      const useParts = parts && (!stones || state.lastUndoTarget === 'parts');
-      return editorReducer(state, { type: useParts ? 'UNDO_PARTS' : 'UNDO' });
-    }
-
-    case 'REDO_ANY': {
-      const stones = state.history.future.length > 0;
-      const parts = state.partsHistory.future.length > 0;
-      if (!stones && !parts) return state;
-      const useParts = parts && (!stones || state.lastUndoTarget === 'parts');
-      return editorReducer(state, { type: useParts ? 'REDO_PARTS' : 'REDO' });
-    }
-
     case 'SET_SELECTED_OBJECT':
       // Picking one object lets go of any marked set.
       return state.selectedObjectId === action.id && state.markedLayers.length === 0 ? state : { ...state, selectedObjectId: action.id, markedLayers: [] };
@@ -141,7 +184,7 @@ function reduceEditor(state: EditorState, action: EditorAction): EditorState {
     }
 
     case 'SET_ACTIVE_TOOL':
-      return { ...state, activeTool: action.tool };
+      return { ...state, activeTool: action.tool, workingIdle: action.tool === 'select' && state.workingIdle };
     
     case 'SET_DESIGN_STONE_COLOUR':
       return { ...state, designStoneColour: action.colour };
@@ -196,34 +239,63 @@ function reduceEditor(state: EditorState, action: EditorAction): EditorState {
     case 'UPDATE_TEMPLATE_IMPORT_TOOL':
       return { ...state, templateImportTool: { ...state.templateImportTool, ...action.updates } };
     
+    case 'APPLY_AUTO': {
+      const template = translateTemplate(action.template, state.workingOffset.x, state.workingOffset.y);
+      return {
+        ...state, workingIdle:false, template, svgTool:normalizeSvgToolUpdate(state.svgTool,action.updates),
+        editableTemplate:{isEditable:true, stones:template.stones, originalTemplate:template, sourceGenerator:inferEditableSourceGenerator(state)},
+        selectedStoneIds:new Set(),
+        history:{past:[...state.history.past,{stones:state.editableTemplate.stones, selectedIds:state.selectedStoneIds}],future:[]},
+      };
+    }
     case 'SET_TEMPLATE': {
       // Generation sets `null` again for every settings change on an empty design; no new state, no render.
-      if (state.template === action.template) return state;
+      if (state.workingIdle || state.template === action.template) return state;
       // The generator always draws at its own origin; the piece's place in the design is applied here.
       const placed = action.template ? translateTemplate(action.template, state.workingOffset.x, state.workingOffset.y) : null;
       return { ...state, template: placed };
     }
 
+    case 'DELETE_WORKING':
     case 'KEEP_WORKING': {
-      // The piece being made becomes a kept part (turned or resized when asked) in one Undo step; the tool carries on below it.
       const stones = state.editableTemplate.isEditable ? state.editableTemplate.stones : state.template?.stones ?? [];
       if (stones.length === 0) return state;
-      const part: DesignPart = {
-        id: nextPartId(state.parts),
-        name: action.name,
-        offsetX: 0,
-        offsetY: 0,
-        stones: stones.map((stone) => ({ ...stone, center: { ...stone.center }, metadata: undefined })),
+      const editing = state.editableTemplate.editingPart;
+      const source = editing ? editing.source : state.activeTool === 'svg' || state.template?.id === 'svg-preview' || state.template?.id === 'image-preview'
+        ? { tool: 'svg' as const, settings: { ...state.svgTool }, origin: { x: -state.workingOffset.x, y: -state.workingOffset.y } }
+        : state.activeTool === 'text' || state.template?.id?.includes('text')
+          ? { tool: 'text' as const, settings: { ...state.textTool }, origin: { x: -state.workingOffset.x, y: -state.workingOffset.y } }
+          : undefined;
+      // Atomically consume the live design. A late generator result cannot create a second copy.
+      const empty: EditorState = {
+        ...state, activeTool: 'select', workingIdle: true, template: null,
+        editableTemplate: { isEditable: false, stones: [], originalTemplate: null, sourceGenerator: null },
+        textTool: { ...state.textTool, text: '' },
+        svgTool: { ...state.svgTool, uploadedSvgText: null, uploadedImageDataUrl: null, svgFileName: null, imageFileName: null },
+        templateImportTool: { ...DEFAULT_EDITOR_STATE.templateImportTool },
+        rhinestoneFontTool: { ...state.rhinestoneFontTool, text: '' },
+        svgAlphabetTool: { ...state.svgAlphabetTool, text: '' },
+        letterStencilTool: { ...state.letterStencilTool, text: '' },
+        selectedObjectId: null, selectedStoneIds: new Set(), markedLayers: [],
       };
-      const added = withPartsHistory(state, [...state.parts, part], null);
-      const transformed = action.scale !== undefined || action.scaleX !== undefined || action.scaleY !== undefined || action.degrees !== undefined ? editorReducer(added, { type: 'TRANSFORM_OBJECT', id: part.id, scale: action.scale, scaleX: action.scaleX, scaleY: action.scaleY, degrees: action.degrees, about: action.about }) : added;
-      // Turning the piece and keeping it is one step, not two.
-      const merged: EditorState = transformed === added ? added : { ...transformed, partsHistory: { ...transformed.partsHistory, past: added.partsHistory.past, workingPast: added.partsHistory.workingPast } };
-      const kept = [...partsStones(state.parts), ...partsStones(merged.parts.filter((candidate) => candidate.id === part.id))];
-      const natural = boundsOfStones(translateStones(stones, -state.workingOffset.x, -state.workingOffset.y));
-      const next = offsetBelow(kept, natural?.minY ?? 0, natural?.minX ?? 0);
-      const cleared: EditorState = state.editableTemplate.isEditable ? editorReducer(merged, { type: 'DISCARD_EDITABLE_CHANGES' }) : merged;
-      return { ...withWorkingAt(cleared, next.x, next.y), selectedObjectId: part.id };
+      if (action.type === 'DELETE_WORKING') return withPartsHistory(empty, state.parts, null);
+      const part: DesignPart = {
+        id: editing && !state.parts.some(p => p.id === editing.id) ? editing.id : nextPartId(state.parts),
+        name: editing?.name ?? action.name, offsetX: editing?.offsetX ?? 0, offsetY: editing?.offsetY ?? 0,
+        stones: stones.map(stone => ({ ...stone, center: {
+          x: stone.center.x - (editing?.offsetX ?? 0),
+          y: stone.center.y - (editing?.offsetY ?? 0),
+        } })), source,
+      };
+      const added = { ...empty, parts: [...state.parts, part] };
+      const transform = action.scale !== undefined || action.scaleX !== undefined || action.scaleY !== undefined || action.degrees !== undefined || action.flip !== undefined;
+      const result = transform ? reduceEditor(added, { ...action, type: 'TRANSFORM_OBJECT', id: part.id }) : added;
+      if (transform && result.parts === added.parts) {
+        return result.blockedBy === undefined ? state : { ...state, blockedBy: result.blockedBy };
+      }
+      const placed = partsStones(result.parts);
+      const next = offsetBelow(placed, 0, 0);
+      return { ...withPartsHistory(empty, result.parts, null), workingOffset: next, selectedObjectId: part.id };
     }
 
     case 'ADD_PART':
@@ -281,8 +353,8 @@ function reduceEditor(state: EditorState, action: EditorAction): EditorState {
       const scaleX = clampAxis(action.scaleX);
       const scaleY = clampAxis(action.scaleY);
       const degrees = Number.isFinite(action.degrees) ? action.degrees! : 0;
-      if (scale === 1 && scaleX === 1 && scaleY === 1 && degrees % 360 === 0) return state;
-      const change = { scale, scaleX, scaleY, degrees };
+      if (scale === 1 && scaleX === 1 && scaleY === 1 && degrees % 360 === 0 && !action.flip) return state;
+      const change = { scale, scaleX, scaleY, degrees, flip: action.flip };
       // The moved object must not end up closer to the rest of the design (the piece being made, other parts) than the material allows.
       const minGap = getMinimumEdgeSpacingMm();
       const others = [
@@ -291,35 +363,33 @@ function reduceEditor(state: EditorState, action: EditorAction): EditorState {
       ];
       // The tightest edge-to-edge gap between the moved stones and `others`. A transform may not leave it below the material's
       // minimum unless it was already that tight and is not made tighter (an existing violation may be improved, never worsened).
-      const worstGap = (mine: readonly { center: { x: number; y: number }; holeDiameterMm: number }[], against: readonly { center: { x: number; y: number }; holeDiameterMm: number }[]) => {
-        let worst = Infinity;
-        for (const a of mine) {
-          for (const b of against) {
-            const reach = (a.holeDiameterMm + b.holeDiameterMm) / 2 + minGap;
-            if (Math.abs(a.center.x - b.center.x) >= reach || Math.abs(a.center.y - b.center.y) >= reach) continue;
-            worst = Math.min(worst, Math.hypot(a.center.x - b.center.x, a.center.y - b.center.y) - (a.holeDiameterMm + b.holeDiameterMm) / 2);
-          }
-        }
-        return worst;
-      };
       const makesWorse = (before: number, afterGap: number) => afterGap < minGap - 1e-9 && afterGap < before - 1e-9;
       const parts = state.parts.map((part) => {
         if (!memberIds.has(part.id)) return part;
         if (part.outline) {
           // A shape is resized or turned as an outline and filled again, so it keeps its stone spacing.
           const world = translateOutline(part.outline, part.offsetX, part.offsetY);
-          return refilled(part, translateOutline(transformOutline(world, centre, change), -part.offsetX, -part.offsetY));
+          const shape = refilled(part, translateOutline(transformOutline(world, centre, change), -part.offsetX, -part.offsetY));
+          if (!action.measured?.size) return shape;
+          const shown = applyHoleValues(shape.stones, action.measured);
+          return { ...shape, stones: fitGenerated({id:shape.id, unit:'mm', name:shape.name, stones:shown}).stones };
         }
         const moved = transformAbout(part.stones.map((stone) => ({ ...stone, center: { x: stone.center.x + part.offsetX, y: stone.center.y + part.offsetY } })), centre, change);
         return { ...part, stones: part.stones.map((stone, i) => ({ ...stone, center: { x: Math.round((moved[i]!.center.x - part.offsetX) * 1e4) / 1e4, y: Math.round((moved[i]!.center.y - part.offsetY) * 1e4) / 1e4 } })) };
       });
       const after = parts.filter((part) => memberIds.has(part.id)).flatMap((part) => part.stones.map((stone) => ({ ...stone, center: { x: stone.center.x + part.offsetX, y: stone.center.y + part.offsetY } })));
-      if (others.length > 0 && makesWorse(worstGap(inWorld, others), worstGap(after, others))) return state;
+      if (parts.some((part, index) => memberIds.has(part.id) && part.outline &&
+          makesWorse(tightestGap(state.parts[index]!.stones), tightestGap(part.stones)))) return reject(state, action, action.id);
+      if (parts.some(part => memberIds.has(part.id) && !part.stones.length)) return reject(state, action, action.id);
+      const contact = worstNeighbour(after, others, minGap);
+      if (contact.neighbour && makesWorse(worstNeighbour(inWorld, others, minGap).gap, contact.gap)) {
+        return reject(state, action, contact.neighbour.metadata?.partId);
+      }
       // Squeezing one direction may bring a part's own stones too close: allowed only if it was already that tight and is not made tighter.
       if (scaleX < 1 || scaleY < 1) {
         const plain = members.filter((part) => !part.outline);
         const place = (list: readonly DesignPart[]) => list.flatMap((part) => part.stones.map((stone) => ({ ...stone, center: { x: stone.center.x + part.offsetX, y: stone.center.y + part.offsetY } })));
-        if (plain.length > 0 && makesWorse(tightestGap(place(plain)), tightestGap(place(parts.filter((part) => memberIds.has(part.id) && !part.outline))))) return state;
+        if (plain.length > 0 && makesWorse(tightestGap(place(plain)), tightestGap(place(parts.filter((part) => memberIds.has(part.id) && !part.outline))))) return reject(state, action, action.id);
       }
       // Members of a group are scaled or turned one by one (shapes are refilled), so two members must not end up closer to each
       // other than the material allows either.
@@ -328,11 +398,11 @@ function reduceEditor(state: EditorState, action: EditorAction): EditorState {
         const betweenMembers = (groups: ReturnType<typeof worldOf>) => {
           let worst = Infinity;
           for (let i = 0; i < groups.length; i++) {
-            for (let j = i + 1; j < groups.length; j++) worst = Math.min(worst, worstGap(groups[i]!, groups[j]!));
+            for (let j = i + 1; j < groups.length; j++) worst = Math.min(worst, worstNeighbour(groups[i]!, groups[j]!, minGap).gap);
           }
           return worst;
         };
-        if (makesWorse(betweenMembers(worldOf(members)), betweenMembers(worldOf(parts.filter((part) => memberIds.has(part.id)))))) return state;
+        if (makesWorse(betweenMembers(worldOf(members)), betweenMembers(worldOf(parts.filter((part) => memberIds.has(part.id)))))) return reject(state, action, action.id);
       }
       return withPartsHistory(state, parts, null);
     }
@@ -361,16 +431,17 @@ function reduceEditor(state: EditorState, action: EditorAction): EditorState {
 
     case 'EDIT_PART_SOURCE': {
       const part = state.parts.find((candidate) => candidate.id === action.id);
-      if (!part?.source || part.locked || state.editableTemplate.isEditable) return state;
+      const source = part?.source ?? (action.confirmed ? part?.originalSource : undefined);
+      if (!source || !part || part.locked || state.editableTemplate.isEditable || state.template?.stones.length) return state;
       const next = withPartsHistory(state, state.parts.filter((candidate) => candidate.id !== part.id), null);
-      const toolState = part.source.tool === 'svg'
-        ? { activeTool: 'svg' as const, svgTool: { ...state.svgTool, artworkPlacement: 'classic' as const, autoRows: 'area' as const, autoPolicy: 'auto' as const, autoPair: 'SS6+SS10' as const, layerRoles: {}, layerStoneColours: {}, ...(part.source.settings as Partial<EditorState['svgTool']>) } }
-        : { activeTool: 'text' as const, textTool: { ...state.textTool, ...(part.source.settings as Partial<EditorState['textTool']>) } };
+      const toolState = source.tool === 'svg'
+        ? { activeTool: 'svg' as const, svgTool: { ...state.svgTool, artworkPlacement: 'classic' as const, autoRows: 'area' as const, autoPolicy: 'auto' as const, autoPair: 'SS6+SS10' as const, layerRoles: {}, layerStoneColours: {}, ...(source.settings as Partial<EditorState['svgTool']>) } }
+        : { activeTool: 'text' as const, textTool: { ...state.textTool, ...(source.settings as Partial<EditorState['textTool']>) } };
       return {
         ...next,
-        ...toolState,
+        ...toolState, workingIdle: false,
         // The tool draws its piece at its own origin; this puts it where the shape was.
-        workingOffset: { x: Math.round((part.offsetX - part.source.origin.x) * 1e4) / 1e4, y: Math.round((part.offsetY - part.source.origin.y) * 1e4) / 1e4 },
+        workingOffset: { x: Math.round((part.offsetX - source.origin.x) * 1e4) / 1e4, y: Math.round((part.offsetY - source.origin.y) * 1e4) / 1e4 },
         selectedObjectId: 'working',
       };
     }
@@ -452,21 +523,12 @@ function reduceEditor(state: EditorState, action: EditorAction): EditorState {
     }
 
     case 'TRANSFORM_PART':
-      if (isLockedPart(state, action.id)) return state;
-      return withPartsHistory(
-        state,
-        state.parts.map((part) => {
-          if (part.id !== action.id) return part;
-          if (!part.outline) return { ...part, stones: transformStones(part.stones, action.op) };
-          // A shape is turned or flipped as an outline and filled again.
-          const box = outlineBounds(part.outline);
-          if (!box) return part;
-          const centre = { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 };
-          const change = action.op === 'rotate-cw' ? { degrees: 90 } : action.op === 'rotate-ccw' ? { degrees: -90 } : { flip: action.op === 'flip-horizontal' ? ('horizontal' as const) : ('vertical' as const) };
-          return refilled(part, transformOutline(part.outline, centre, change));
-        }),
-        null,
-      );
+      return reduceEditor(state, {
+        type: 'TRANSFORM_OBJECT', id: action.id, feedback: action.feedback, measured: action.measured,
+        ...(action.op === 'rotate-cw' || action.op === 'rotate-ccw'
+          ? { degrees: action.op === 'rotate-cw' ? 90 : -90 }
+          : { flip: action.op === 'flip-horizontal' ? 'horizontal' : 'vertical' }),
+      });
 
     case 'DUPLICATE_PART': {
       const source = state.parts.find((part) => part.id === action.id);
@@ -517,26 +579,15 @@ function reduceEditor(state: EditorState, action: EditorAction): EditorState {
       const dx = isVerticalAlign(action.align) ? 0 : alignDelta(own, others, action.align);
       const dy = isVerticalAlign(action.align) ? alignDeltaY(own, others, action.align) : 0;
       if (dx === 0 && dy === 0) return state;
-      return editorReducer(state, { type: 'MOVE_WORKING', x: Math.round((state.workingOffset.x + dx) * 1e4) / 1e4, y: Math.round((state.workingOffset.y + dy) * 1e4) / 1e4 });
+      return reduceEditor(state, { type: 'MOVE_WORKING', x: Math.round((state.workingOffset.x + dx) * 1e4) / 1e4, y: Math.round((state.workingOffset.y + dy) * 1e4) / 1e4 });
     }
 
     case 'TURN_PART_BY':
-      if (isLockedPart(state, action.id)) return state;
-      if (!Number.isFinite(action.degrees) || action.degrees % 360 === 0) return state;
-      return withPartsHistory(
-        state,
-        state.parts.map((part) => (part.id !== action.id ? part : part.outline ? changedOutline(part, { degrees: action.degrees }) : { ...part, stones: rotateStonesBy(part.stones, action.degrees) })),
-        null,
-      );
+      return reduceEditor(state, { type: 'TRANSFORM_OBJECT', id: action.id, degrees: action.degrees, feedback: action.feedback, measured: action.measured });
 
     case 'SPREAD_PART':
-      if (isLockedPart(state, action.id)) return state;
       if (!Number.isFinite(action.factor) || action.factor <= 1) return state;
-      return withPartsHistory(
-        state,
-        state.parts.map((part) => (part.id !== action.id ? part : part.outline ? changedOutline(part, { scale: action.factor }) : { ...part, stones: spreadStones(part.stones, action.factor) })),
-        null,
-      );
+      return reduceEditor(state, { type: 'TRANSFORM_OBJECT', id: action.id, scale: action.factor, feedback: action.feedback, measured: action.measured });
 
     case 'EDIT_PART': {
       const part = state.parts.find((candidate) => candidate.id === action.id);
@@ -550,52 +601,21 @@ function reduceEditor(state: EditorState, action: EditorAction): EditorState {
       const next = withPartsHistory(state, state.parts.filter((candidate) => candidate.id !== action.id), null);
       return {
         ...next,
-        activeTool: 'select',
+        activeTool: 'select', workingIdle: false,
         workingOffset: { x: 0, y: 0 },
         selectedStoneIds: new Set(),
-        editableTemplate: { isEditable: true, stones, originalTemplate: null, sourceGenerator: 'manual-editor' },
+        selectedObjectId: 'working',
+        editableTemplate: { isEditable: true, stones, originalTemplate: null, sourceGenerator: 'manual-editor',
+          editingPart: { id: part.id, name: part.name, source: part.source ?? part.originalSource, offsetX: part.offsetX, offsetY: part.offsetY } },
         history: { past: [], future: [] },
       };
     }
 
-    case 'UNDO_PARTS': {
-      const past = state.partsHistory.past;
-      if (past.length === 0) return state;
-      const back = state.partsHistory.workingPast[past.length - 1] ?? state.workingOffset;
-      const moved = withWorkingAt(state, back.x, back.y);
-      return {
-        ...moved,
-        parts: past[past.length - 1]!,
-        partsHistory: {
-          past: past.slice(0, -1),
-          workingPast: state.partsHistory.workingPast.slice(0, past.length - 1),
-          future: [state.parts, ...state.partsHistory.future],
-          workingFuture: [state.workingOffset, ...state.partsHistory.workingFuture],
-          lastKey: null,
-        },
-      };
-    }
-
-    case 'REDO_PARTS': {
-      const future = state.partsHistory.future;
-      if (future.length === 0) return state;
-      const forward = state.partsHistory.workingFuture[0] ?? state.workingOffset;
-      const moved = withWorkingAt(state, forward.x, forward.y);
-      return {
-        ...moved,
-        parts: future[0]!,
-        partsHistory: {
-          past: [...state.partsHistory.past, state.parts],
-          workingPast: [...state.partsHistory.workingPast, state.workingOffset],
-          future: future.slice(1),
-          workingFuture: state.partsHistory.workingFuture.slice(1),
-          lastKey: null,
-        },
-      };
-    }
-
     case 'SET_PARTS':
-      return { ...state, parts: action.parts, workingOffset: action.workingOffset, partsHistory: { past: [], workingPast: [], future: [], workingFuture: [], lastKey: null } };
+      return { ...state, workingIdle: !!action.idle, selectedObjectId: null, markedLayers: [], selectedStoneIds: new Set(),
+        ...(action.idle ? { activeTool: 'select' as const, template: null, editableTemplate: DEFAULT_EDITOR_STATE.editableTemplate,
+          textTool: { ...DEFAULT_EDITOR_STATE.textTool, text: '' }, svgTool: DEFAULT_EDITOR_STATE.svgTool,
+          templateImportTool: DEFAULT_EDITOR_STATE.templateImportTool } : {}), parts: action.parts, workingOffset: action.workingOffset, partsHistory: { past: [], workingPast: [], future: [], workingFuture: [], lastKey: null } };
 
     case 'SET_WORKING_OFFSET':
       return withWorkingAt(state, action.x, action.y);
@@ -664,6 +684,7 @@ function reduceEditor(state: EditorState, action: EditorAction): EditorState {
           stones: action.stones,
           originalTemplate: state.template,
           sourceGenerator: action.sourceGenerator,
+          ...(action.editingPart ? { editingPart: action.editingPart } : {}),
         },
         selectedStoneIds: new Set(),
         history: {
@@ -852,56 +873,6 @@ function reduceEditor(state: EditorState, action: EditorAction): EditorState {
         history: {
           past: [...state.history.past, historyEntry],
           future: [],
-        },
-      };
-    }
-    
-    case 'UNDO': {
-      if (state.history.past.length === 0) return state;
-      
-      const lastEntry = state.history.past[state.history.past.length - 1];
-      
-      return {
-        ...state,
-        editableTemplate: {
-          ...state.editableTemplate,
-          stones: lastEntry.stones,
-        },
-        selectedStoneIds: lastEntry.selectedIds,
-        history: {
-          past: state.history.past.slice(0, -1),
-          future: [
-            {
-              stones: state.editableTemplate.stones,
-              selectedIds: new Set(state.selectedStoneIds),
-            },
-            ...state.history.future,
-          ],
-        },
-      };
-    }
-    
-    case 'REDO': {
-      if (state.history.future.length === 0) return state;
-      
-      const nextEntry = state.history.future[0];
-      
-      return {
-        ...state,
-        editableTemplate: {
-          ...state.editableTemplate,
-          stones: nextEntry.stones,
-        },
-        selectedStoneIds: nextEntry.selectedIds,
-        history: {
-          past: [
-            ...state.history.past,
-            {
-              stones: state.editableTemplate.stones,
-              selectedIds: new Set(state.selectedStoneIds),
-            },
-          ],
-          future: state.history.future.slice(1),
         },
       };
     }

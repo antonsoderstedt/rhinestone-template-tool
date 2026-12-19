@@ -1,5 +1,7 @@
 'use client';
 
+import { useEffect, useState } from 'react';
+import { checkLetterSource, type LetterAvailability } from '../../lib/letterAvailability';
 import { TRW_STONE_SIZE_CALIBRATION, listRhinestoneFonts, getRhinestoneFontDefinition, listSvgAlphabets, getSvgAlphabetDefinition } from '@/src/lib/rhinestone-engine/index';
 import NumericInput from '../controls/NumericInput';
 import { useT } from '../../lib/i18n';
@@ -32,6 +34,21 @@ export function LetterStencilToolProperties({ state, dispatch, outlineFontStatus
     letterStencilTool.stoneSize as keyof typeof TRW_STONE_SIZE_CALIBRATION
   ];
   const supportedStoneSizes = activeSource.supportedStoneSizes;
+  const source = letterStencilTool.sourceType;
+  const sourceId = source === 'rhinestone-font' ? selectedFont.fontId : selectedAlphabet.alphabetId;
+  const size = letterStencilTool.stoneSize;
+  const word = letterStencilTool.text.trim() || activeSource.suggestedText;
+  const key = JSON.stringify([source, sourceId, size, word]);
+  const [checked, setChecked] = useState<{ key: string; result: LetterAvailability } | null>(null);
+  const availability = checked?.key === key ? checked.result : null;
+  useEffect(() => {
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      const result = await checkLetterSource(source, sourceId, size, word);
+      if (!cancelled) setChecked({ key, result });
+    }, 220);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [source, sourceId, size, word, key]);
   const cardCount = letterStencilTool.text.replace(/[\s\n]/g, '').length;
   const modeCopy = letterStencilTool.layoutMode === 'preview'
     ? 'Preview mode places cards edge-to-edge so you can read the assembled word. Use this for on-screen layout only, not as the final Cricut cut file.'
@@ -43,6 +60,15 @@ export function LetterStencilToolProperties({ state, dispatch, outlineFontStatus
         {t('Generates a reusable stencil card per letter with an outer cut frame. I stays narrow, W stays wide, and every card keeps the same height so the machine cuts the card and the rhinestone holes together.')}
       </div>
 
+      <p role="status" className="break-words text-xs text-ink-secondary">
+        {activeSource.displayName} · {size} · {source === 'svg-alphabet' ? 'SVG' : 'OTF'} · {!availability
+          ? t('Checking letters…')
+          : !availability.stones
+            ? t('Unavailable for this text and size. Choose another source.')
+            : availability.missing.length
+              ? t('Missing characters: {letters}', { letters: availability.missing.join(' ') })
+              : t('Available for this text')}
+      </p>
       <GeneratorErrorBanner outlineFontStatus={outlineFontStatus} />
 
       <div className="flex flex-col gap-1.5">

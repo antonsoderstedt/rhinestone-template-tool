@@ -4,9 +4,9 @@ import { useState } from 'react';
 import { AlignHorizontalJustifyCenter, AlignHorizontalJustifyEnd, AlignHorizontalJustifyStart, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, Copy, Lock, LockOpen, FlipHorizontal2, FlipVertical2, Plus, Redo2, RotateCw, Trash2, Undo2 } from 'lucide-react';
 import type { Stone } from '@/src/lib/rhinestone-engine/index';
 import type { EditorAction, EditorState } from './EditorState';
-import { boundsOfStones, nextPartId, offsetBelow, partsStones, translateStones } from './designParts';
 import NumericInput from './controls/NumericInput';
 
+import { MM_PER_INCH, useUnit } from '../lib/units';
 import { useT } from '../lib/i18n';
 /** Turn by any angle, spread out, and take back to edit: the less common things to do with a part. */
 function PartExtras({ partId, partName, canEdit, locked, dispatch }: { partId: string; partName: string; canEdit: boolean; locked: boolean; dispatch: React.Dispatch<EditorAction> }) {
@@ -77,48 +77,31 @@ function IconButton({ label, onClick, disabled = false, children }: { label: str
   );
 }
 
-/**
- * Keeping several pieces in one design: "Add to design" freezes what is on the canvas as a part and the tool carries on with
- * the next piece, placed below. Each part can be renamed, moved by its offset and removed.
- */
-export default function DesignPartsPanel({ state, dispatch }: { state: EditorState; dispatch: React.Dispatch<EditorAction> }) {
+export default function DesignPartsPanel({ state, dispatch: send }: { state: EditorState; dispatch: React.Dispatch<EditorAction> }) {
   const t = useT();
+  const dispatch = (action: EditorAction) => send({ ...action, feedback: true });
+  const unit = useUnit();
+  const k = unit === 'in' ? MM_PER_INCH : 1;
   const working = workingStones(state);
-  const canAdd = working.length > 0 && state.activeTool !== 'select';
+  const canAdd = working.length > 0 && (state.activeTool !== 'select' || state.editableTemplate.isEditable);
 
-  const addPart = () => {
-    const stones = working;
-    // Frozen at the origin of its own coordinates so that moving it later is just an offset.
-    const part = {
-      id: nextPartId(state.parts),
-      name: suggestName(state),
-      offsetX: 0,
-      offsetY: 0,
-      stones: translateStones(stones, 0, 0).map((stone, i) => ({ ...stone, id: stones[i]!.id, metadata: undefined })),
-    };
-    dispatch({ type: 'ADD_PART', part });
-    if (state.editableTemplate.isEditable) dispatch({ type: 'DISCARD_EDITABLE_CHANGES' });
-    // The next piece starts below everything kept so far, left edges aligned.
-    const kept = [...partsStones(state.parts), ...translateStones(stones, 0, 0)];
-    const natural = boundsOfStones(translateStones(stones, -state.workingOffset.x, -state.workingOffset.y));
-    const next = offsetBelow(kept, natural?.minY ?? 0, natural?.minX ?? 0);
-    dispatch({ type: 'SET_WORKING_OFFSET', x: next.x, y: next.y });
-  };
+  const addPart = () => dispatch({ type: 'KEEP_WORKING', name: suggestName(state) });
 
   // One set of controls, for the object that is picked (as in Cricut), not one per layer: the list of layers is the Layers panel.
   const pickedParts = state.parts.filter((part) => part.id === state.selectedObjectId);
 
   return (
     <div className="flex flex-col gap-3" data-testid="design-parts">
+      {state.parts.length > 0 && <p className="text-xs tabular-nums">{t('Active piece')} {working.length} · {t('Project total')} {state.parts.reduce((sum, p) => sum + (p.hidden ? 0 : p.stones.length), working.length)}</p>}
       {state.parts.length > 0 && (
         <section aria-label={t('Selected object')} className="rounded-md border border-[var(--studio-border)] bg-[var(--studio-surface)] p-3">
           <div className="mb-2 flex items-center justify-between gap-2">
             <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--studio-ink-muted)]">{t('Selected object')}</h3>
             <div className="flex gap-1">
-              <IconButton label={t('Undo change to parts')} disabled={state.partsHistory.past.length === 0} onClick={() => dispatch({ type: 'UNDO_PARTS' })}>
+              <IconButton label={t('Undo')} disabled={!state.partsHistory.past.length && !state.history.past.length} onClick={() => dispatch({ type: 'UNDO_PARTS' })}>
                 <Undo2 className="h-4 w-4" aria-hidden="true" />
               </IconButton>
-              <IconButton label={t('Redo change to parts')} disabled={state.partsHistory.future.length === 0} onClick={() => dispatch({ type: 'REDO_PARTS' })}>
+              <IconButton label={t('Redo')} disabled={!state.partsHistory.future.length && !state.history.future.length} onClick={() => dispatch({ type: 'REDO_PARTS' })}>
                 <Redo2 className="h-4 w-4" aria-hidden="true" />
               </IconButton>
             </div>
@@ -190,8 +173,8 @@ export default function DesignPartsPanel({ state, dispatch }: { state: EditorSta
                 </div>
                 {part.locked && <p className="text-xs text-[var(--studio-ink-muted)]">{t('Locked: it cannot be moved or changed. Click the lock to unlock.')}</p>}
                 <div className="grid grid-cols-2 gap-2">
-                  <NumericInput disabled={part.locked === true} label={t('Move right')} value={part.offsetX} unit="mm" step={0.5} onChange={(value) => typeof value === 'number' && dispatch({ type: 'UPDATE_PART', id: part.id, updates: { offsetX: value } })} />
-                  <NumericInput disabled={part.locked === true} label={t('Move down')} value={part.offsetY} unit="mm" step={0.5} onChange={(value) => typeof value === 'number' && dispatch({ type: 'UPDATE_PART', id: part.id, updates: { offsetY: value } })} />
+                  <NumericInput disabled={part.locked === true} label={t('Move right')} value={Number((part.offsetX / k).toFixed(4))} unit={unit} step={unit === 'in' ? 0.02 : 0.5} onChange={(value) => typeof value === 'number' && dispatch({ type: 'UPDATE_PART', id: part.id, updates: { offsetX: value * k } })} />
+                  <NumericInput disabled={part.locked === true} label={t('Move down')} value={Number((part.offsetY / k).toFixed(4))} unit={unit} step={unit === 'in' ? 0.02 : 0.5} onChange={(value) => typeof value === 'number' && dispatch({ type: 'UPDATE_PART', id: part.id, updates: { offsetY: value * k } })} />
                 </div>
                 <PartExtras partId={part.id} partName={part.name} canEdit={working.length === 0 && part.locked !== true} locked={part.locked === true} dispatch={dispatch} />
               </li>
@@ -226,8 +209,8 @@ export default function DesignPartsPanel({ state, dispatch }: { state: EditorSta
             </div>
           </div>
           <div className="grid grid-cols-2 gap-2">
-            <NumericInput label={t('Move right')} value={state.workingOffset.x} unit="mm" step={0.5} onChange={(value) => typeof value === 'number' && dispatch({ type: 'MOVE_WORKING', x: value, y: state.workingOffset.y, key: 'working-pos' })} />
-            <NumericInput label={t('Move down')} value={state.workingOffset.y} unit="mm" step={0.5} onChange={(value) => typeof value === 'number' && dispatch({ type: 'MOVE_WORKING', x: state.workingOffset.x, y: value, key: 'working-pos' })} />
+            <NumericInput label={t('Move right')} value={Number((state.workingOffset.x / k).toFixed(4))} unit={unit} step={unit === 'in' ? 0.02 : 0.5} onChange={(value) => typeof value === 'number' && dispatch({ type: 'MOVE_WORKING', x: value * k, y: state.workingOffset.y, key: 'working-pos' })} />
+            <NumericInput label={t('Move down')} value={Number((state.workingOffset.y / k).toFixed(4))} unit={unit} step={unit === 'in' ? 0.02 : 0.5} onChange={(value) => typeof value === 'number' && dispatch({ type: 'MOVE_WORKING', x: state.workingOffset.x, y: value * k, key: 'working-pos' })} />
           </div>
         </section>
       )}
@@ -243,7 +226,7 @@ export default function DesignPartsPanel({ state, dispatch }: { state: EditorSta
         </button>
       )}
       {canAdd && state.parts.length === 0 && (
-        <p className="-mt-1 text-xs text-[var(--studio-ink-muted)]">{t('Keeps this piece and starts the next one below it: a name and a number, or text and a logo.')}</p>
+        <p className="-mt-1 text-xs text-[var(--studio-ink-muted)]">{t('Keeps one layer. Choose another tool to start a new piece.')}</p>
       )}
     </div>
   );

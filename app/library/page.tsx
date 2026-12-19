@@ -9,7 +9,6 @@ import {
   EMPTY_WORKSPACE_VAULT,
   makeWorkspaceId,
   readWorkspaceVault,
-  writeWorkspaceVault,
 } from '../lib/workspaceVault';
 import {
   WorkspaceEmptyState,
@@ -27,6 +26,8 @@ import {
   validateAssetUpload,
 } from '@/src/lib/rhinestone-engine/index';
 
+import { markSyncDeletion } from '../lib/sync/syncJournal';
+import { useVaultCommit } from '../lib/useVaultCommit';
 import { useT } from '../lib/i18n';
 function readFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -63,11 +64,6 @@ async function fileToAsset(file: File, svgTextOverride?: string | null): Promise
   };
 }
 
-function persistVault(nextVault: WorkspaceVault, setVault: React.Dispatch<React.SetStateAction<WorkspaceVault>>) {
-  setVault(nextVault);
-  writeWorkspaceVault(nextVault);
-}
-
 function getUploadRejectionMessage(code: ReturnType<typeof validateAssetUpload>['code']): string {
   switch (code) {
     case 'not_a_valid_svg':
@@ -87,6 +83,7 @@ export default function LibraryPage() {
   const t = useT();
   const router = useRouter();
   const [vault, setVault] = useState<WorkspaceVault>(EMPTY_WORKSPACE_VAULT);
+  const { persistVault, saveError, setSaveError } = useVaultCommit(vault, setVault);
   const [query, setQuery] = useState('');
   const [kindFilter, setKindFilter] = useState<'all' | 'svg' | 'image'>('all');
   const [statusFilter, setStatusFilter] = useState<'active' | 'archived' | 'all'>('active');
@@ -168,7 +165,7 @@ export default function LibraryPage() {
         ...vault,
         assets: [...nextAssets, ...vault.assets],
       };
-      persistVault(nextVault, setVault);
+      if (!persistVault(nextVault)) { setUploadSummary(null); return; }
     }
 
     const addedCount = nextAssets.length;
@@ -189,11 +186,12 @@ export default function LibraryPage() {
       ...vault,
       assets: vault.assets.map((asset) => (asset.assetId === assetId ? updater(asset) : asset)),
     };
-    persistVault(nextVault, setVault);
+    persistVault(nextVault);
   };
 
   const deleteAsset = (asset: WorkspaceAsset) => {
-    persistVault({ ...vault, assets: vault.assets.filter((item) => item.assetId !== asset.assetId) }, setVault);
+    if (!persistVault({ ...vault, assets: vault.assets.filter((item) => item.assetId !== asset.assetId) })) return;
+    if (!markSyncDeletion('asset', asset.assetId)) setSaveError(true);
     setUndoState((current) => ({ toastId: (current?.toastId ?? 0) + 1, message: `Deleted “${asset.name}”.`, asset }));
   };
 
@@ -202,13 +200,14 @@ export default function LibraryPage() {
     // Restore into the latest stored vault so edits made in the meantime are kept.
     const latest = readWorkspaceVault();
     if (!latest.assets.some((item) => item.assetId === undoState.asset.assetId)) {
-      persistVault({ ...latest, assets: [undoState.asset, ...latest.assets] }, setVault);
+      if (!persistVault({ ...latest, assets: [{ ...undoState.asset, updatedAt: new Date().toISOString() }, ...latest.assets] }, latest)) return;
     }
     setUndoState(null);
   };
 
   return (
     <WorkspacePage tone="brand">
+      {saveError && <p role="alert" className="sticky top-0 z-30 bg-danger-50 p-3 text-danger-700">{t('Not saved. Check storage space or reload to see changes from another tab.')}</p>}
       <div className="mx-auto flex w-full max-w-[1500px] flex-col gap-6">
         <WorkspaceHero
           eyebrow="Library"
@@ -265,6 +264,8 @@ export default function LibraryPage() {
               <input
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
+                type="search"
+                aria-label={t('Search by name, filename, or tag')}
                 placeholder={t('Search by name, filename, or tag')}
                 className={workspaceInputClassName}
               />

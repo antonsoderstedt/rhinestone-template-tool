@@ -5,7 +5,8 @@
  * Pure.
  */
 
-import { getHolePreset, type StoneSizeId } from '@/src/lib/rhinestone-engine/index';
+import { measuredHoles } from '@/src/lib/rhinestone-engine/profiles/productionCalibration';
+import { getHolePreset, type Stone, type StoneSizeId } from '@/src/lib/rhinestone-engine/index';
 import type { CalibrationProfile } from './workspaceVault';
 
 export type SizeCalibrationState = 'measured' | 'verified-default' | 'unverified';
@@ -19,14 +20,19 @@ export interface SizeCalibrationStatus {
 
 export function calibrationStatusBySize(
   stoneSizes: readonly StoneSizeId[],
-  profile: Pick<CalibrationProfile, 'approvedAt' | 'overrides' | 'name' | 'materialProfileId'> | null,
+  profile: Pick<CalibrationProfile, 'approvedAt' | 'overrides' | 'name' | 'materialProfileId' | 'recheckRequestedAt'> | null,
+  stones?: readonly Stone[],
 ): SizeCalibrationStatus[] {
   const order: StoneSizeId[] = [];
   for (const size of stoneSizes) if (!order.includes(size)) order.push(size);
   order.sort((a, b) => parseInt(a.slice(2), 10) - parseInt(b.slice(2), 10));
 
   return order.map((stoneSize): SizeCalibrationStatus => {
-    const measured = profile?.approvedAt ? profile.overrides.find((override) => override.stoneSize === stoneSize) : undefined;
+    const d = measuredHoles(profile).get(stoneSize);
+    const measured = d ? {holeDiameterMm:d} : undefined;
+    if (stones?.some(s => s.stoneSize === stoneSize && (s.metadata?.unidentifiedDiameter || (d && Math.abs(s.holeDiameterMm-d) > 0.000001)))) {
+      return { stoneSize, state: 'unverified', text: stoneSize + ' · Check the fixed hole diameter against your material.' };
+    }
     if (profile && measured) {
       return { stoneSize, state: 'measured', text: `${stoneSize}: measured on your material (${measured.holeDiameterMm} mm), in "${profile.name}".` };
     }

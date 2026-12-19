@@ -18,7 +18,7 @@
 
 import { parseSvgAttributes, validateSafeSvgInput, stripSvgStyleElements } from '../svg/svgParser';
 import { applySvgTransform, parseSvgTransform, type SvgTransform } from '../svg/svgTransform';
-import { findUnsafeSvgContent, parsePath, pointsAttr, templatePaint } from '../svg/svgImport';
+import { findUnsafeSvgContent, parsePath, pointsAttr, templatePaint, lengthMm, parseColour } from '../svg/svgImport';
 import type { Point, StoneSizeId } from '../types/index';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -26,6 +26,8 @@ import type { Point, StoneSizeId } from '../types/index';
 export interface ImportedStone {
   center: Point;
   diameterMm: number;
+  /** Physical colour, independent of the paint used for a cut line. */
+  stoneColour?: string;
   fill: string | null;
   stroke: string | null;
   group: string | null;
@@ -33,6 +35,7 @@ export interface ImportedStone {
 }
 
 export interface TemplateImportResult {
+  needsScaleConfirmation: boolean;
   duplicates: Array<{
     kind: 'exact' | 'near' | 'conflict' | 'review';
     distanceMm: number;
@@ -56,6 +59,8 @@ export interface TemplateImportOptions {
    * it). Off by default: the alphabet readers are built on viewBox units being taken as mm. On for templates a user imports.
    */
   applyPageScale?: boolean;
+  /** Opt-in for external artwork that uses its paint as the stone colour. */
+  usePaintAsColour?: boolean;
 }
 
 // ─── Configuration ────────────────────────────────────────────────────────────
@@ -101,39 +106,45 @@ export function estimateStoneSizeId(diameterMm: number): StoneSizeId | null {
 
 function parseViewBox(viewBoxAttr: string | undefined): { width: number; height: number; minX: number; minY: number } | null {
   if (!viewBoxAttr) return null;
-  const parts = viewBoxAttr.trim().split(/\s+/);
+  const parts = viewBoxAttr.trim().split(/[\s,]+/);
   if (parts.length !== 4) return null;
   const [minX, minY, width, height] = parts.map(Number);
   if (parts.some((p) => !isFinite(Number(p)))) return null;
   return { minX: minX!, minY: minY!, width: width!, height: height! };
 }
 
-function svgLengthToMm(value: string, viewBoxDimension: number | null): number {
-  const match = value.trim().match(/^([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)(px|pt|pc|mm|cm|in)?$/);
-  if (!match) return 0;
+const CSS_MM = 25.4 / 96;
 
-  const num = parseFloat(match[1]!);
-  const unit = match[2] || 'px';
-
-  switch (unit) {
-    case 'mm':
-      return num;
-    case 'cm':
-      return num * 10;
-    case 'in':
-      return num * 25.4;
-    case 'pt':
-      return num * 0.352778;
-    case 'pc':
-      return num * 4.23333;
-    case 'px':
-    default:
-      // Assume 96 DPI if no viewBox
-      if (viewBoxDimension !== null) {
-        return num;
-      }
-      return num * 0.264583; // 96 DPI to mm
+// Relative positions are normalised after import, so the page's translation
+// cancels out. Apply its scale to paths, circles and group translations alike.
+function pageScale(root: Record<string, string>, box: ReturnType<typeof parseViewBox>) {
+  const dimension = (value: string | undefined) => {
+    if (!value || !/[a-z]\s*$/i.test(value)) return null;
+    const mm = lengthMm(value);
+    if (mm !== null && (!Number.isFinite(mm) || mm <= 0)) throw new Error('Invalid SVG page size.');
+    return mm;
+  };
+  const w = dimension(root.width);
+  const h = dimension(root.height);
+  const needsScaleConfirmation = w === null && h === null;
+  if (!box) return { scale: CSS_MM, needsScaleConfirmation };
+  if (box.width <= 0 || box.height <= 0) throw new Error('Invalid SVG viewBox.');
+  const sx = w === null ? null : w / box.width;
+  const sy = h === null ? null : h / box.height;
+  // Ambiguous legacy templates use mm per viewBox unit until confirmed.
+  if (sx === null || sy === null) return { scale: sx ?? sy ?? 1, needsScaleConfirmation };
+  const mode = root.preserveaspectratio ?? '';
+  if (/\bnone\b/i.test(mode) && Math.abs(sx - sy) > Math.max(sx, sy) * 1e-8) {
+    throw new Error('Non-uniform page scaling would distort the holes.');
   }
+  return { scale: /\bslice\b/i.test(mode) ? Math.max(sx, sy) : Math.min(sx, sy), needsScaleConfirmation };
+}
+
+function localLength(value: string) {
+  // A coordinate is expressed in the current user space. Physical units here
+  // become CSS units first, before the enclosing transforms are applied.
+  if (/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(value.trim())) return Number(value);
+  return (lengthMm(value) ?? 0) / CSS_MM;
 }
 
 // ─── Circle Detection ─────────────────────────────────────────────────────────
@@ -209,24 +220,17 @@ export function importRhinestoneTemplate(options: TemplateImportOptions): Templa
   const stones: ImportedStone[] = [];
   let ignoredElements = 0;
 
-  // Parse viewBox
-  const viewBoxMatch = sanitizedSvgText.match(/viewBox\s*=\s*["']([^"']+)["']/i);
-  const viewBox = viewBoxMatch ? parseViewBox(viewBoxMatch[1]) : null;
-  const viewBoxWidth = viewBox?.width ?? null;
-
-  // A file that says how big the page is (width="300mm") and draws in other units (viewBox 0 0 30000 29700, as CorelDRAW
-  // exports it) is scaled so one unit is what the page says it is. Without a real-world width the units are taken as mm.
-  const rootTag = sanitizedSvgText.match(/<\s*svg\b[^>]*>/i)?.[0] ?? '';
-  const rootWidth = rootTag.match(/\swidth\s*=\s*["']\s*([\d.]+)\s*(mm|cm|in)\s*["']/i);
-  let rootScale = 1;
-  if (applyPageScale && rootWidth && viewBox && viewBox.width > 0) {
-    const widthMm = parseFloat(rootWidth[1]!) * (rootWidth[2]!.toLowerCase() === 'cm' ? 10 : rootWidth[2]!.toLowerCase() === 'in' ? 25.4 : 1);
-    if (Number.isFinite(widthMm) && widthMm > 0) rootScale = widthMm / viewBox.width;
-  }
+  const root = parseSvgAttributes(sanitizedSvgText.match(/<\s*svg\b[^>]*>/i)?.[0] ?? '');
+  const viewBox = parseViewBox(root.viewbox);
+  if (applyPageScale && root.viewbox && !viewBox) throw new Error('Invalid SVG viewBox.');
+  const { scale: rootScale, needsScaleConfirmation } = applyPageScale
+    ? pageScale(root, viewBox)
+    : { scale: viewBox ? 1 : CSS_MM, needsScaleConfirmation: false };
+  if (needsScaleConfirmation) warnings.push('Confirm the physical size. This SVG has no explicit page scale.');
 
   let elementIndex = 0;
   const transformStack: SvgTransform[] = [rootScale === 1 ? IDENTITY_TRANSFORM : { a: rootScale, b: 0, c: 0, d: rootScale, e: 0, f: 0 }];
-  const paints = [resolvePaint('svg', parseSvgAttributes(rootTag), {})];
+  const paints = [resolvePaint('svg', root, {})];
   const groupStack: string[] = [];
   const tagPattern = /<\s*(\/?)\s*(g|circle|ellipse|path|polygon)\b[^>]*>/gi;
 
@@ -277,13 +281,17 @@ export function importRhinestoneTemplate(options: TemplateImportOptions): Templa
       ignoredElements++;
       continue;
     }
+    const explicit = attrs['data-stone-colour'] ?? attrs['data-stone-color'];
+    const paintColour = options.usePaintAsColour ? parseColour((attrs.fill && attrs.fill !== 'none' ? attrs.fill : attrs.stroke) ?? '') : null;
+    const stoneColour = explicit && /^#[a-f0-9]{6}$/i.test(explicit) ? explicit.toLowerCase() : paintColour;
     const source = {
+      ...(stoneColour && /^#[a-f0-9]{6}$/i.test(stoneColour) ? { stoneColour } : {}),
       originalIndex: elementIndex - 1, group: groupPath,
       fill: attrs.fill && attrs.fill !== 'none' ? attrs.fill : null,
       stroke: attrs.stroke && attrs.stroke !== 'none' ? attrs.stroke : null,
     };
     if (tag === 'circle' || tag === 'ellipse') {
-      const length = (key: string) => svgLengthToMm(attrs[key] ?? '0', viewBoxWidth);
+      const length = (key: string) => localLength(attrs[key] ?? '0');
       const diameterMm = tag === 'circle' ? diskDiameter(length('r'), length('r'), combinedTransform)
         : diskDiameter(length('rx'), length('ry'), combinedTransform);
       const center = applySvgTransform({ x: length('cx'), y: length('cy') }, combinedTransform);
@@ -331,9 +339,11 @@ export function importRhinestoneTemplate(options: TemplateImportOptions): Templa
       }
     }
     if (match) {
-      const conflict = (match.fill ?? match.stroke) !== (stone.fill ?? stone.stroke) ||
+      const conflict = match.stoneColour !== stone.stoneColour || (match.fill ?? match.stroke) !== (stone.fill ?? stone.stroke) ||
         Math.abs(match.diameterMm - stone.diameterMm) > 1e-6;
-      const review = distanceMm >= deduplicateTolerance;
+      // A pair at the boundary (75.49 - 75.48) is a real pair even when
+      // subtraction rounds just below 0.01 mm. Bias towards preserving it.
+      const review = distanceMm + 1e-10 >= deduplicateTolerance;
       duplicates.push({
         kind: conflict ? 'conflict' : review ? 'review' : distanceMm < 1e-8 ? 'exact' : 'near', distanceMm,
         sources: [match.originalIndex, stone.originalIndex], groups: [match.group, stone.group]
@@ -382,11 +392,12 @@ export function importRhinestoneTemplate(options: TemplateImportOptions): Templa
   const colorSet = new Set<string>();
   for (const stone of uniqueStones) {
     diameterSet.add(Math.round(stone.diameterMm * 100) / 100);
-    const color = stone.fill || stone.stroke;
+    const color = stone.stoneColour || stone.fill || stone.stroke;
     if (color) colorSet.add(color);
   }
 
   return {
+    needsScaleConfirmation,
     stones: uniqueStones,
     duplicates,
     widthMm,

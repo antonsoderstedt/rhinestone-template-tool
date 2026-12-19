@@ -45,10 +45,12 @@ async function route(request: Request, env: SyncEnv, pathname: string): Promise<
   return handleSync(request, env);
 }
 
-export default {
+const studioWorker = {
   ...worker,
   /** The cron trigger (set in the Wrangler config when a backup bucket is given): a backup of the database into R2 (ADR 0078). */
   async scheduled(_event: unknown, env: BackupEnv): Promise<void> {
     await runBackup(env);
   },
 };
+
+export default studioWorker;

@@ -1,0 +1,7 @@
+# 0119. Preserve real template dimensions and review imports before placement
+
+The source of truth for cut holes is the physical diameter. A stock name is an estimate on external templates. Convert viewBox coordinates to mm using the SVG viewport once, retain the diameter and mark unknown sizes. Where physical dimensions are absent the preview requires confirmation or a known finished width. Correcting source units scales both positions and diameters. Explicit stone colours, including black, survive the round trip. Drawing paint is opt-in.
+
+Both the private library and local file import run the same geometric check before placement. Compare hole edges with the default material gap, count collisions separately, and show the limiting pair. The proposed wider copy scales the centre positions only and leaves the original and its hole diameters untouched. Re-read the exported copy before accepting it. A very large recommendation may still be impractical. Spacing alone cannot approve a material or machine.
+
+The PDF uses the actual last colour row plus a margin to size its page. The vector holes and 50 mm square are unchanged. Tests cover dimensions, colours, legend bounds, confirmation and spacing. Local verification of 2,653 private designs retained all 929,946 holes. Of these designs, 1,404 met the standard spacing, 1,138 were tight and 111 overlapped. All 1,249 wider copies passed spacing on reimport. No private artwork is checked in. Physical calibration and cutting require separate verification.

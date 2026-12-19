@@ -119,4 +119,22 @@ describe('LocalStorageTemplateLibraryRepository', () => {
     const record = await repo.list();
     expect(record.userTemplates).toHaveLength(0);
   });
+
+  it('refuses to overwrite an unparseable or newer library', async () => {
+    const repo = new LocalStorageTemplateLibraryRepository();
+    for (const raw of ['{', '{"version":2}', '{"version":1,"userTemplates":[null]}']) {
+      localStorage.setItem(DEFAULT_TEMPLATE_LIBRARY_STORAGE_KEY, raw);
+      await expect(repo.save(makeEntry('entry-1', 'First'))).rejects.toThrow();
+      expect(localStorage.getItem(DEFAULT_TEMPLATE_LIBRARY_STORAGE_KEY)).toBe(raw);
+    }
+  });
+
+  it('renames the project inside the library entry and duplicates it independently', async () => {
+    const repo = new LocalStorageTemplateLibraryRepository();
+    await repo.save(makeEntry('entry-1', 'First'));
+    await repo.rename('entry-1', 'Second');
+    await repo.duplicate('entry-1', 'entry-2', 'Copy');
+    expect((await repo.get('entry-1'))?.snapshot.project.projectName).toBe('Second');
+    expect((await repo.get('entry-2'))?.snapshot.project.projectName).toBe('Copy');
+  });
 });

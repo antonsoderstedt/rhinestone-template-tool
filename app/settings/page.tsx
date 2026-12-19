@@ -12,7 +12,6 @@ import {
   setActiveCalibrationProfile,
   upsertCalibrationProfile,
   deleteCalibrationProfile,
-  writeWorkspaceVault,
 } from '../lib/workspaceVault';
 import {
   WorkspaceHero,
@@ -31,6 +30,8 @@ import {
   type WorkspaceSettings,
 } from '../lib/workspaceSettings';
 
+import { markSyncDeletion } from '../lib/sync/syncJournal';
+import { useVaultCommit } from '../lib/useVaultCommit';
 import { useT } from '../lib/i18n';
 const DENSITY_LABELS: Record<SettingsDensityPreset, string> = {
   safe: 'Safe — extra gap, easiest to cut',
@@ -40,15 +41,10 @@ const DENSITY_LABELS: Record<SettingsDensityPreset, string> = {
   airy: 'Airy — open, like commercial templates',
 };
 
-function persistSettings(nextSettings: WorkspaceSettings, vault: WorkspaceVault, setVault: React.Dispatch<React.SetStateAction<WorkspaceVault>>) {
-  const nextVault = { ...vault, settings: nextSettings };
-  setVault(nextVault);
-  writeWorkspaceVault(nextVault);
-}
-
 export default function SettingsPage() {
   const t = useT();
   const [vault, setVault] = useState<WorkspaceVault>(EMPTY_WORKSPACE_VAULT);
+  const { persistVault, saveError, setSaveError } = useVaultCommit(vault, setVault);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [activeProfileId, setActiveProfileIdState] = useState<string | null>(null);
   const [guideReset, setGuideReset] = useState(false);
@@ -63,36 +59,36 @@ export default function SettingsPage() {
   const settings = vault.settings;
   const update = <K extends keyof WorkspaceSettings>(key: K, value: WorkspaceSettings[K]) => {
     const next = { ...settings, [key]: value };
-    persistSettings(next, vault, setVault);
+    if (!persistVault({ ...vault, settings: next })) { setSavedAt(null); return; }
     setSavedAt(new Date().toLocaleTimeString());
   };
 
   function handleSetActiveProfile(id: string | null) {
-    setActiveCalibrationProfile(id);
+    if (!setActiveCalibrationProfile(id)) { setSaveError(true); return; }
+    if (id === null && !markSyncDeletion('settings', 'active-calibration')) setSaveError(true);
     setActiveProfileIdState(id);
   }
 
   function handleToggleApproval(profile: CalibrationProfile) {
     const next: CalibrationProfile = {
       ...profile,
-      approvedAt: profile.approvedAt ? undefined : new Date().toISOString(),
+      approvedAt: undefined,
       updatedAt: new Date().toISOString(),
     };
     const nextVault = upsertCalibrationProfile(vault, next);
-    setVault(nextVault);
-    writeWorkspaceVault(nextVault);
-    if (next.approvedAt) handleSetActiveProfile(profile.id);
+    persistVault(nextVault);
   }
 
   function handleDeleteProfile(id: string) {
     const nextVault = deleteCalibrationProfile(vault, id);
-    setVault(nextVault);
-    writeWorkspaceVault(nextVault);
+    if (!persistVault(nextVault)) return;
+    if (!markSyncDeletion('calibration', id)) setSaveError(true);
     if (activeProfileId === id) handleSetActiveProfile(null);
   }
 
   return (
     <WorkspacePage tone="accent">
+      {saveError && <p role="alert" className="sticky top-0 z-30 bg-danger-50 p-3 text-danger-700">{t('Not saved. Check storage space or reload to see changes from another tab.')}</p>}
       <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-6">
         <WorkspaceQuickActions
           actions={[
@@ -162,7 +158,7 @@ export default function SettingsPage() {
           <button
             type="button"
             onClick={() => {
-              persistSettings({ ...DEFAULT_WORKSPACE_SETTINGS }, vault, setVault);
+              if (!persistVault({ ...vault, settings: { ...DEFAULT_WORKSPACE_SETTINGS } })) { setSavedAt(null); return; }
               setSavedAt(new Date().toLocaleTimeString());
             }}
             className="rounded-lg border border-border px-3 py-1.5 text-sm font-medium text-ink-secondary transition hover:bg-surface-raised hover:text-ink"
@@ -184,7 +180,7 @@ export default function SettingsPage() {
 
         {/* ── Calibration Profiles ──────────────────────────────────────────── */}
         <WorkspaceSurface className="p-6">
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <Ruler className="h-5 w-5 text-accent-600" />
               <h2 className="text-2xl font-semibold text-ink">{t('Calibration Profiles')}</h2>
@@ -197,7 +193,7 @@ export default function SettingsPage() {
             </Link>
           </div>
           <p className="mt-2 text-sm leading-7 text-ink-secondary">
-            {t('Switch the active profile here, approve it for production, or go to Setup to run the full calibration workflow.')}
+            {t('Activate a profile in Setup after a test cut.')}
           </p>
 
           {vault.calibrationProfiles.length === 0 ? (
@@ -244,12 +240,11 @@ export default function SettingsPage() {
                           {t('Set active')}
                         </button>
                       )}
-                      <button
-                        onClick={() => handleToggleApproval(profile)}
-                        className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition ${isApproved ? 'border-warning-300 text-warning-700 hover:bg-warning-50' : 'border-success-300 text-success-700 hover:bg-success-50'}`}
-                      >
-                        {isApproved ? 'Unapprove' : 'Approve'}
-                      </button>
+                      {isApproved ? (
+                        <button onClick={() => handleToggleApproval(profile)} className="rounded-lg border border-warning-300 px-3 py-1.5 text-xs font-medium text-warning-700">
+                          {t('Unapprove')}
+                        </button>
+                      ) : <Link className="underline" href="/setup">{t('Setup & calibration')}</Link>}
                       <button
                         onClick={() => handleDeleteProfile(profile.id)}
                         className="rounded-lg border border-danger-200 px-3 py-1.5 text-xs font-medium text-danger-600 transition hover:bg-danger-50"

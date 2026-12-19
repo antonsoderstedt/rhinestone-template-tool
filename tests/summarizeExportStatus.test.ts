@@ -147,7 +147,7 @@ describe('summarizeExportStatus — against the real engine (approved vs unappro
   };
 
   it('is ready (not "needs calibration") when an approved profile exists, even though the engine still emits the generic REQUIRES_CALIBRATION warning', () => {
-    const result = checkExportReadiness(template, { approvedCalibrationProfile: { approvedAt: '2026-11-19T00:00:00.000Z' } });
+    const result = checkExportReadiness(template, { approvedCalibrationProfile: { materialProfileId: 'magic-flock-cricut-maker', overrides: [{stoneSize:'SS10', holeDiameterMm:3.0}], approvedAt: '2026-11-19T00:00:00.000Z' } });
     expect(result.issues.some((issue) => issue.code === 'REQUIRES_CALIBRATION')).toBe(true);
 
     const summary = summarizeExportStatus(result);

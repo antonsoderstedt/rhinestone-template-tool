@@ -368,3 +368,25 @@ describe('saved models on the home page and My Designs', () => {
     expect(savedDesignThumbnail({ ...entry, designId: 'x', snapshot: { ...entry.snapshot, version: 1, source: { kind: 'builtin', id: 'gone' } } as typeof entry.snapshot })).toBeNull();
   });
 });
+
+describe('failed draft saves',()=>{
+  afterEach(()=>vi.unstubAllGlobals());
+  it('keeps the previous saved version and reads the temporary copy on reload',async()=>{
+    const store=memoryStorage();
+    vi.stubGlobal('localStorage',store);
+    vi.stubGlobal('sessionStorage',memoryStorage());
+    expect(writePapercraftDraft({activeId:null,snapshotText:'saved'})).toBe(true);
+    const original=store.setItem;
+    store.setItem=()=>{throw new DOMException('Full','QuotaExceededError')};
+    expect(writePapercraftDraft({activeId:null,snapshotText:'draft'})).toBe(false);
+    expect(store.getItem(PAPERCRAFT_DRAFT_KEY)).toContain('saved');
+    expect(readPapercraftDraft()?.snapshotText).toBe('draft');
+    const {writeDrawDraft,readDrawDraft}=await import('../app/papercraft/draw/drawDraft');
+    const {newDoc}=await import('../src/lib/papercraft-engine');
+    expect(writeDrawDraft(newDoc())).toBe(false);
+    expect(readDrawDraft()).not.toBeNull();
+    store.setItem=original;
+    expect(writePapercraftDraft({activeId:null,snapshotText:'next'})).toBe(true);
+    expect(readPapercraftDraft()?.snapshotText).toBe('next');
+  });
+});

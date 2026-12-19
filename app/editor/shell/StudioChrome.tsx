@@ -89,25 +89,39 @@ export function StudioContextPanel({
   // On a phone the bottom bar picks the tab; on desktop the tab strip does.
   const isMobile = useIsMobileStudio();
   const tab = isMobile && mobilePanel === 'design' ? 'source' : isMobile && mobilePanel === 'inspect' ? 'inspector' : (manualTab ?? autoTab);
+  const [collapsed, setCollapsed] = useState(false);
+  if (!isMobile && collapsed) {
+    return (
+      <aside className="hidden shrink-0 border-l border-[var(--studio-border)] py-2 lg:block">
+        <button type="button" className="p-2 text-[var(--studio-ink)]" aria-label={t('Open inspector')} title={t('Open inspector')} onClick={() => setCollapsed(false)}>
+          <ChevronsLeft className="h-5 w-5" />
+        </button>
+      </aside>
+    );
+  }
   const mobileVisible = mobilePanel === 'design' || mobilePanel === 'inspect';
 
   return (
     <aside aria-label={t('Design and inspector')} className={`order-2 min-h-0 w-full shrink-0 flex-col overflow-hidden border-t border-[var(--studio-border)] max-lg:h-[44dvh] ${mobileVisible ? 'max-lg:flex' : 'max-lg:hidden'} lg:order-none lg:flex lg:h-full lg:max-h-none lg:w-[260px] lg:border-l lg:border-t-0`}>
-      {/* Tabs */}
-      <div role="tablist" aria-label={t('Panel')} className="flex shrink-0 border-b max-lg:hidden border-[var(--studio-border)] bg-[var(--studio-well)]">
-        {(['source', 'inspector'] as const).map((t) => (
+      <div className="flex items-center border-b border-[var(--studio-border)] max-lg:hidden">
+      <button type="button" className="p-2 text-[var(--studio-ink)]" aria-label={t('Close inspector')} title={t('Close inspector')} onClick={() => setCollapsed(true)}>
+        <ChevronsRight className="h-4 w-4" />
+      </button>
+      <div role="tablist" aria-label={t('Panel')} className="flex flex-1 border-b max-lg:hidden border-[var(--studio-border)] bg-[var(--studio-well)]">
+        {(['source', 'inspector'] as const).map((item) => (
           <button
-            key={t}
-            id={`studio-tab-${t}`}
+            key={item}
+            id={`studio-tab-${item}`}
             role="tab"
-            aria-selected={tab === t}
+            aria-selected={tab === item}
             aria-controls="studio-panel"
-            onClick={() => setManualTab(t === autoTab ? null : t)}
-            className={`flex-1 py-2 text-xs font-semibold uppercase tracking-[0.16em] transition ${tab === t ? 'border-b-2 border-violet-400 bg-[var(--studio-surface)] text-violet-300' : 'text-[var(--studio-ink-muted)] hover:bg-[var(--studio-hover-overlay)] hover:text-[var(--studio-ink)]'}`}
+            onClick={() => setManualTab(item === autoTab ? null : item)}
+            className={`flex-1 py-2 text-xs font-semibold uppercase tracking-[0.16em] transition ${tab === item ? 'border-b-2 border-violet-400 bg-[var(--studio-surface)] text-violet-300' : 'text-[var(--studio-ink-muted)] hover:bg-[var(--studio-hover-overlay)] hover:text-[var(--studio-ink)]'}`}
           >
-            {t === 'source' ? 'Design' : 'Inspect'}
+            {item === 'source' ? t('Design') : t('Inspect')}
           </button>
         ))}
+      </div>
       </div>
       {/* Panel content */}
       <div id="studio-panel" role="tabpanel" aria-labelledby={`studio-tab-${tab}`} className="min-h-0 flex-1 overflow-hidden">
@@ -205,6 +219,7 @@ export function CanvasActionStrip({
   isEditable: boolean;
   dispatch: React.Dispatch<EditorAction>;
 }) {
+  const t = useT();
   const hint = getCanvasHint(activeTool);
 
   const primaryAction = !hasTemplate
@@ -216,13 +231,13 @@ export function CanvasActionStrip({
   // The row keeps the height it has with the button in it (39 px; 57 px where buttons are 44 px tall), so the canvas below does not jump when the button appears.
   return (
     <div className="flex min-h-[39px] shrink-0 items-center justify-between gap-3 border-b border-[var(--studio-border)] bg-[var(--studio-well)] px-3 py-1.5 max-lg:min-h-[57px] [@media(pointer:coarse)]:min-h-[57px]">
-      <p className="min-w-0 truncate text-xs text-[var(--studio-ink-muted)]">{hint}</p>
+      <p className="min-w-0 truncate text-xs text-[var(--studio-ink-muted)]">{t(hint)}</p>
       {primaryAction && (
         <button
           onClick={primaryAction.onClick}
           className="shrink-0 rounded-md border border-violet-400/30 bg-violet-500/15 px-2.5 py-1 text-xs font-semibold uppercase tracking-[0.14em] text-violet-300 transition hover:bg-violet-500/25"
         >
-          {primaryAction.label}
+          {t(primaryAction.label)}
         </button>
       )}
     </div>

@@ -228,6 +228,7 @@ export interface TemplateImportToolState {
 export type EditableStone = Stone;
 
 export interface EditableTemplateState {
+  editingPart?: Pick<DesignPart, 'id' | 'name' | 'source' | 'offsetX' | 'offsetY'>;
   isEditable: boolean;
   stones: EditableStone[];
   originalTemplate: RhinestoneTemplate | null; // For reference
@@ -270,6 +271,10 @@ export interface CanvasState {
 // ─── Global Editor State ──────────────────────────────────────────────────────
 
 export interface EditorState {
+  timeline?: import('./timeline').Timeline;
+  /** A kept layer has no simultaneous live copy. Ignore late replies from its old generator. */
+  workingIdle?: boolean;
+  blockedBy?: string;
   // Project
   projectName: string;
   /** True while the name was made from the text, so changing the text renames the design. Typing a name turns it off. */
@@ -324,7 +329,7 @@ export interface EditorState {
   history: EditHistory;
 }
 
-export type EditorAction =
+export type EditorAction = { feedback?: boolean; measured?: ReadonlyMap<string, number> } & (
   | { type: 'SET_ACTIVE_TOOL'; tool: EditorTool }
   | { type: 'SET_PROJECT_NAME'; name: string; auto?: boolean }
   | { type: 'UPDATE_TEXT_TOOL'; updates: Partial<TextToolState> }
@@ -335,6 +340,7 @@ export type EditorAction =
   | { type: 'UPDATE_SVG_ALPHABET_TOOL'; updates: Partial<SvgAlphabetToolState> }
   | { type: 'UPDATE_LETTER_STENCIL_TOOL'; updates: Partial<LetterStencilToolState> }
   | { type: 'UPDATE_TEMPLATE_IMPORT_TOOL'; updates: Partial<TemplateImportToolState> }
+  | { type: 'APPLY_AUTO'; template: RhinestoneTemplate; updates: Partial<SvgToolState> }
   | { type: 'SET_TEMPLATE'; template: RhinestoneTemplate | null }
   | { type: 'ADD_PART'; part: DesignPart }
   | { type: 'REMOVE_PART'; id: string }
@@ -347,21 +353,22 @@ export type EditorAction =
   /** An outline from a tool (text, artwork) as a new part, filled with stones, placed below what is already there. */
   | { type: 'ADD_OUTLINE'; outline: Outline; name: string; stoneSize: StoneSizeId; spacingMm?: number; source?: DesignPart['source'] }
   /** Takes a shape made from the Text tool back to that tool with the settings it had, in the same place, to change the text again. */
-  | { type: 'EDIT_PART_SOURCE'; id: string }
+  | { type: 'EDIT_PART_SOURCE'; id: string; confirmed?: boolean }
   /** Combines the outlines of the parts (bottom layer first) into one part, filled again with stones. */
   | { type: 'COMBINE_PARTS'; ids: string[]; operation: CombineOperation; name: string }
   /** Scales (stones spread or draw together, keeping their size and the minimum gap) and/or turns an object, a group about its common middle. */
   /** `scaleX`/`scaleY` stretch one direction only (not together with `degrees`); `about` is the fixed point, the middle if left out. */
-  | { type: 'TRANSFORM_OBJECT'; id: string; scale?: number; scaleX?: number; scaleY?: number; degrees?: number; about?: { x: number; y: number } }
+  | { type: 'TRANSFORM_OBJECT'; id: string; scale?: number; scaleX?: number; scaleY?: number; degrees?: number; flip?: 'horizontal' | 'vertical'; about?: { x: number; y: number } }
   /** Moves a layer (a part or a whole group) one place up or down the list. */
   | { type: 'MOVE_LAYER'; id: string; direction: 'up' | 'down' }
   /** Drops a layer (a part or a whole group) on another layer's place; the layers in between shift one step. */
   | { type: 'MOVE_LAYER_TO'; id: string; targetId: string }
   | { type: 'SET_WORKING_OFFSET'; x: number; y: number }
   | { type: 'MOVE_WORKING'; x: number; y: number; key?: string }
-  | { type: 'SET_PARTS'; parts: DesignPart[]; workingOffset: { x: number; y: number } }
+  | { type: 'SET_PARTS'; idle?: boolean; parts: DesignPart[]; workingOffset: { x: number; y: number } }
   /** Keeps the piece being made as a part, resized and/or turned, as one Undo step. */
-  | { type: 'KEEP_WORKING'; name: string; scale?: number; scaleX?: number; scaleY?: number; degrees?: number; about?: { x: number; y: number } }
+  | { type: 'DELETE_WORKING' }
+  | { type: 'KEEP_WORKING'; name: string; scale?: number; scaleX?: number; scaleY?: number; degrees?: number; flip?: 'horizontal' | 'vertical'; about?: { x: number; y: number } }
   | { type: 'TRANSFORM_PART'; id: string; op: PartTransform }
   | { type: 'DUPLICATE_PART'; id: string }
   | { type: 'ALIGN_PART'; id: string; align: PartAlign }
@@ -386,7 +393,7 @@ export type EditorAction =
   | { type: 'UPDATE_EXPORT_SETTINGS'; updates: { includeGuideBox?: boolean; includeLabels?: boolean; paddingMm?: number } }
   | { type: 'SET_SELECTED_STONES'; ids: Set<string> }
   | { type: 'CONVERT_TO_EDITABLE' } // Convert current template to editable mode
-  | { type: 'RESTORE_EDITABLE'; stones: EditableStone[]; sourceGenerator: GeneratorId | null } // Restore editable state from saved project
+  | { type: 'RESTORE_EDITABLE'; editingPart?: EditableTemplateState['editingPart']; stones: EditableStone[]; sourceGenerator: GeneratorId | null } // Restore editable state from saved project
   | { type: 'DISCARD_EDITABLE_CHANGES' }
   | { type: 'ADD_STONES'; stones: EditableStone[] }
   | { type: 'DELETE_STONES'; stoneIds: string[] }
@@ -403,6 +410,6 @@ export type EditorAction =
   | { type: 'REDO' }
   | { type: 'LOAD_PROJECT_STATE'; state: Partial<EditorState> }
   | { type: 'APPLY_WORKSPACE_DEFAULTS'; settings: WorkspaceSettings } // new-project defaults from Settings; keeps everything else
-  | { type: 'RESET_EDITOR' };
+  | { type: 'RESET_EDITOR' });
 
 // ─── Reducer ──────────────────────────────────────────────────────────────────

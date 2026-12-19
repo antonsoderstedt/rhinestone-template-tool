@@ -286,6 +286,8 @@ export default function EditorTopbar({
           </div>
           <div className="flex items-center gap-2">
             <button
+              type="button"
+              tabIndex={0}
               onClick={onExport}
               disabled={!canExport}
               className="inline-flex items-center gap-2 rounded-md bg-violet-600 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-400 disabled:cursor-not-allowed disabled:bg-[var(--studio-hover-overlay)] disabled:text-[var(--studio-ink-subtle)]"

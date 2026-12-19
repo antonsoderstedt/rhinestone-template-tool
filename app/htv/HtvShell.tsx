@@ -84,6 +84,7 @@ export default function HtvShell() {
   const isMobile = useIsMobileStudio();
   const [placementOverlayMode, setPlacementOverlayMode] = useState<'active-only' | 'all-active'>('all-active');
   const [pendingImage, setPendingImage] = useState<{ image: TraceableImageData; previewDataUrl: string } | null>(null);
+  const [saveFailed, setSaveFailed] = useState(false);
   const [activeSavedDesignId, setActiveSavedDesignId] = useState<string | null>(null);
   const [libraryAssets, setLibraryAssets] = useState<WorkspaceAsset[]>([]);
   const [workspaceVault, setWorkspaceVault] = useState(EMPTY_WORKSPACE_VAULT);
@@ -210,6 +211,7 @@ export default function HtvShell() {
       }
       dispatch({ type: 'LOAD_STATE', state: parsed.state });
       setActiveSavedDesignId(null);
+      setSaveFailed(false);
       setToast({ message: t('Opened “{name}”.', { name: parsed.state.projectName }), tone: 'success' });
       return true;
     }
@@ -357,7 +359,12 @@ export default function HtvShell() {
       ...vault,
       htvDesigns: [entry, ...vault.htvDesigns.filter((design) => design.designId !== entry.designId)],
     };
-    writeWorkspaceVault(nextVault);
+    const ok = writeWorkspaceVault(nextVault, vault);
+    setSaveFailed(!ok);
+    if (!ok) {
+      setToast(null);
+      return;
+    }
     setActiveSavedDesignId(entry.designId);
     setToast({ message: existing ? 'HTV design updated in My Designs.' : 'HTV design saved to My Designs.', tone: 'success' });
   }, [activeSavedDesignId, state]);
@@ -591,9 +598,10 @@ export default function HtvShell() {
       if (designId) {
         const design = findHtvDesignById(designId);
         if (design) {
-          const restored = deserializeHtvState(design.snapshot);
+          const restored = deserializeHtvState({ ...design.snapshot, projectName: design.name });
           dispatch({ type: 'LOAD_STATE', state: restored });
           setActiveSavedDesignId(design.designId);
+          setSaveFailed(false);
           handledQueryRef.current = queryKey;
           return;
         }
@@ -646,9 +654,10 @@ export default function HtvShell() {
         onOpenRecent={(id) => {
           const design = findHtvDesignById(id);
           if (!design) return;
-          const restored = deserializeHtvState(design.snapshot);
+          const restored = deserializeHtvState({ ...design.snapshot, projectName: design.name });
           dispatch({ type: 'LOAD_STATE', state: restored });
           setActiveSavedDesignId(design.designId);
+          setSaveFailed(false);
           setToast({ message: `Opened "${design.name}".`, tone: 'success' });
         }}
         onExport={handleExport}
@@ -782,6 +791,12 @@ export default function HtvShell() {
         <HtvGarmentPreviewPanel open={garmentPreviewOpen} state={state} showAllPlacementOverlays={placementOverlayMode === 'all-active'} onClose={() => setGarmentPreviewOpen(false)} />
       </div>
 
+      {saveFailed && (
+        <div role="alert" className="fixed inset-x-4 bottom-24 z-40 mx-auto max-w-xl rounded-md bg-danger-50 p-4 text-danger-700 shadow-lg">
+          {t('Not saved. Check storage space or reload to see changes from another tab.')}
+          <button type="button" className="ml-3 underline" onClick={handleDownloadDesignFile}>{t('Download a local copy')}</button>
+        </div>
+      )}
       {toast && (
         <div
           role="status"

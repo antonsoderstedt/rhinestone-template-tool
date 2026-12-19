@@ -148,6 +148,7 @@ export default function DesignCollectionPicker({ onPick }: { onPick: (svgText: s
     try {
       const compact = await loadDesign(design.file);
       if (!compact) throw new Error('missing');
+      setOpen(false);
       onPick(compactToSvg(compact), `${design.title}.svg`, design);
     } catch {
       setError(t('Could not open {name}.', { name: design.title }));
@@ -201,7 +202,7 @@ export default function DesignCollectionPicker({ onPick }: { onPick: (svgText: s
           </select>
           <p className="text-xs text-[var(--studio-ink-muted)]">{t('{n} designs', { n: matching.length })}</p>
           {matching.length === 0 && <p className="text-xs text-[var(--studio-ink-muted)]">{t('No designs match.')}</p>}
-          <ul className="grid max-h-80 grid-cols-3 gap-1.5 overflow-y-auto pr-1">
+          <ul className="grid max-h-80 grid-cols-2 gap-1.5 overflow-y-auto pr-1">
             {matching.slice(0, limit).map((design) => (
               <li key={design.id}>
                 <button
@@ -214,7 +215,7 @@ export default function DesignCollectionPicker({ onPick }: { onPick: (svgText: s
                   <DesignThumb file={design.file} />
                   <span className="line-clamp-2 text-xs font-medium leading-tight text-[var(--studio-ink)]">{design.title}</span>
                   <span className="text-xs text-[var(--studio-ink-muted)]">
-                    {loading === design.id ? t('Opening…') : `${design.stones} · ${Math.round(design.widthMm)}×${Math.round(design.heightMm)} mm`}
+                    {loading === design.id ? t('Opening…') : `${design.stones} · ${design.widthMm}×${design.heightMm} mm`}
                   </span>
                 </button>
               </li>

@@ -38,3 +38,8 @@
 .ae-root footer{border-top:1px solid #bdc9c4;padding-top:16px;margin-top:24px;font-size:13px}
 .ae-dialog{margin:0;border:0;padding:0;width:100vw;max-width:none;height:100dvh;max-height:none;overflow:auto;background:#f6f5ef}
 @media(max-width:820px){.ae-grid,.ae-bottom{grid-template-columns:minmax(0,1fr)}.ae-root{padding:13px}.ae-card svg{height:clamp(140px,44vw,320px)}.ae-root button,.ae-root select,.ae-root .ae-file{font-size:13px;padding:8px}.ae-tools span{margin:0}.ae-root small{font-size:11px}.ae-caption{padding:8px 12px}.ae-root h1{font-size:34px}.ae-root .ae-row{gap:6px}}
+
+.ae-original{margin:0;align-self:start}
+.ae-original img{width:100%;height:clamp(210px,21vw,360px);object-fit:contain;background:#ebece9}
+@media(min-width:821px){.ae-grid{grid-template-columns:0.76fr 1fr 1fr}}
+@media(max-width:820px){.ae-original img{height:150px}}

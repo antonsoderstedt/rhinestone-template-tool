@@ -12,10 +12,14 @@ export interface CreateImportedTemplateOptions {
   svgText: string;
   defaultStoneSizeId: StoneSizeId;
   deduplicateTolerance?: number;
+  usePaintAsColour?: boolean;
 }
 
 export interface ImportedTemplateResult {
   template: RhinestoneTemplate;
+  needsScaleConfirmation: boolean;
+  unidentifiedCount: number;
+  hasUnassignedPaint: boolean;
   detectedDiameters: number[];
   detectedColors: string[];
   ignoredElements: number;
@@ -31,9 +35,11 @@ export function createImportedTemplate(options: CreateImportedTemplateOptions): 
     deduplicateTolerance,
     // A template the user brings in is sized by its page (width in mm), whatever units it is drawn in.
     applyPageScale: true,
+    usePaintAsColour: options.usePaintAsColour,
   });
 
   // Convert to stones
+  let unidentifiedCount = 0;
   const stones: Stone[] = importResult.stones.map((imported, index) => {
     const estimatedSize = estimateStoneSizeId(imported.diameterMm);
     const sizeId = estimatedSize || defaultStoneSizeId;
@@ -52,6 +58,11 @@ export function createImportedTemplate(options: CreateImportedTemplateOptions): 
       importedDiameterMm: imported.diameterMm,
     };
 
+    if (!estimatedSize) {
+      metadata.unidentifiedDiameter = true;
+      unidentifiedCount++;
+    }
+    if (imported.stoneColour) metadata.stoneColour = imported.stoneColour;
     if (imported.fill) {
       metadata.fill = imported.fill;
     }
@@ -77,9 +88,14 @@ export function createImportedTemplate(options: CreateImportedTemplateOptions): 
 
   return {
     template,
+    needsScaleConfirmation: importResult.needsScaleConfirmation,
+    unidentifiedCount,
+    hasUnassignedPaint: importResult.stones.some(s => !s.stoneColour && !!(s.stroke || s.fill)),
     detectedDiameters: importResult.detectedDiameters,
     detectedColors: importResult.detectedColors,
     ignoredElements: importResult.ignoredElements,
-    warnings: importResult.warnings,
+    warnings: unidentifiedCount
+      ? [...importResult.warnings, 'Unknown hole diameter. The default stone size is a label only.']
+      : importResult.warnings,
   };
 }
