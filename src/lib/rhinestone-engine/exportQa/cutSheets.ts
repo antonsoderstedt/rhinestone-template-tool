@@ -148,6 +148,16 @@ export function verifyCutSheets(template:RhinestoneTemplate, files:readonly stri
     for(const h of holes) all.push(h);
   }
   check(!pending.size,'A sheet or hole is missing.');
-  checkDistances(all,material.minimumEdgeSpacingMm);
+  // Check neighbouring transfers with the actual calibrated, rounded holes.
+  // Include diagonal copies too. A single cut can look fine while its seam fails.
+  const dx = Number(template.metadata?.repeatStepX ?? 0), dy = Number(template.metadata?.repeatStepY ?? 0);
+  if (template.metadata?.printId && (dx || dy)) {
+    const original = all.slice();
+    for (const x of dx ? [0, dx] : [0]) for (const y of dy ? [0, dy] : [0]) {
+      if (x || y) for (const h of original) all.push({ ...h, x: h.x+x, y: h.y+y });
+    }
+    checkDistances(all,material.minimumEdgeSpacingMm);
+    all.length = original.length;
+  } else checkDistances(all,material.minimumEdgeSpacingMm);
   return {count:all.length,sheets:files.length,production:!test};
 }

@@ -62,7 +62,7 @@ export function applyMeasuredHoles(template: RhinestoneTemplate, profile?: Measu
 // adjustment leaves the original positions intact for the export check.
 export function fitGenerated(template:RhinestoneTemplate) {
   const gap=getMinimumEdgeSpacingMm();
-  if(template.source==='vendor' || template.stones.some(s=>s.metadata?.importedDiameterMm!==undefined ||
+  if(template.metadata?.printId || template.source==='vendor' || template.stones.some(s=>s.metadata?.importedDiameterMm!==undefined ||
     s.metadata?.unidentifiedDiameter || s.metadata?.sourcePoint || s.metadata?.locked) ||
     minimumHoleGap(template.stones)>=gap) return template;
   const solved=resolveStoneSpacing(template,{strategy:'nudge',minGapMm:gap+.002});

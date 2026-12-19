@@ -486,6 +486,15 @@ describe('cover an area (all over) round trip', () => {
     expect(() => parseRhinestoneProject(JSON.stringify(broken))).toThrow(/area/);
   });
 
+  it('keeps a rotated garment print, size and pitch through a save', () => {
+    const state = cloneState();
+    state.activeTool = 'grid';
+    const style = { printId: 'charm', printVertical: true, printScale: 1.35 };
+    state.gridTool = { ...state.gridTool, mode: 'area', areaWidthMm: 115, areaHeightMm: 260, areaPattern: 'motifs', areaStyle: style, customSpacingMm: 5.2 };
+    const restored = parseRhinestoneProject(serializeRhinestoneProject(buildProjectFileFromEditorState(state)!));
+    expect(restored.generatorState).toMatchObject({ area: { pattern: 'motifs', style }, customSpacingMm: 5.2 });
+  });
+
   it('keeps the pattern choices (lines, border, fade side, accent stones) and drops bad ones', () => {
     const state = cloneState();
     state.activeTool = 'grid';

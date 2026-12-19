@@ -7,6 +7,8 @@ import { editorFieldLabelClassName, editorSegmentActiveClassName, editorSegmentB
 import { ALL_OVER_PATTERNS, AREA_SHAPES, getRecommendedHoleDiameter, isSeamlessPattern, resolveAllOverSpacing, seamlessTile, type AllOverPattern, type AreaShape, type StoneSizeId } from '@/src/lib/rhinestone-engine/index';
 import { useT } from '../../lib/i18n';
 import { ToolPropertiesProps } from './shared';
+import { findPrint, GARMENT_PRINTS } from '@/src/lib/rhinestone-engine/allOver/garmentPrints';
+import { GarmentGallery, choosePrint } from './GarmentGallery';
 import { PatternLibrary } from './PatternLibrary';
 import { PatternStyleControls, cleanAllOverStyle } from './PatternStyleControls';
 
@@ -43,6 +45,7 @@ export function GridToolProperties({ state, dispatch }: ToolPropertiesProps) {
   const t = useT();
   const { gridTool } = state;
   const area = gridTool.mode === 'area';
+  const design = area ? findPrint(gridTool.areaStyle?.printId) : undefined;
   const pattern = ALL_OVER_PATTERNS.find((entry) => entry.id === gridTool.areaPattern);
   // A seamless repeat: only lattice patterns in a rectangle, and the offset ones need a spacing of two stone widths or more.
   const seamlessPossible = area && gridTool.areaShape === 'rectangle' && isSeamlessPattern(gridTool.areaPattern);
@@ -60,9 +63,27 @@ export function GridToolProperties({ state, dispatch }: ToolPropertiesProps) {
       })()
     : null;
 
+  function switchMode(mode: 'area' | 'rows') {
+    if (mode === 'rows') return dispatch({ type:'UPDATE_GRID_TOOL', updates: { mode } });
+    if (gridTool.areaStyle?.printId) {
+      dispatch({ type:'UPDATE_GRID_TOOL', updates: { mode, areaStyle:{}, areaPattern:'hex', densityPreset:'airy' } });
+      return;
+    }
+    const densityPreset = gridTool.mode === 'rows' && gridTool.densityPreset === 'standard' ? 'airy' : gridTool.densityPreset;
+    dispatch({ type:'UPDATE_GRID_TOOL', updates: { mode, densityPreset } });
+  }
+
   return (
     <div className="space-y-4">
       <div role="group" aria-label={t('What to make')} className="grid grid-cols-2 gap-1.5">
+        <button type="button" className={`${editorSegmentBaseClassName} col-span-2 ${design ? editorSegmentActiveClassName : editorSegmentIdleClassName}`}
+          aria-pressed={!!design} data-testid="garment-prints"
+          onClick={() => {
+            if (!design) dispatch({ type:'UPDATE_GRID_TOOL', updates: gridTool.areaStyle?.printId ? {mode:'area'} : choosePrint(GARMENT_PRINTS[0],gridTool.stoneSize) });
+          }}>
+          <span className="block text-sm font-medium">{t('Garment patterns')}</span>
+          <span className="block text-xs text-ink-muted">{t('Seamless sheets, borders and pockets')}</span>
+        </button>
         {([
           { mode: 'rows', label: 'Rows and columns', note: 'A block of stones' },
           { mode: 'area', label: 'Cover an area', note: 'Jeans, a pocket, a whole garment' },
@@ -70,12 +91,12 @@ export function GridToolProperties({ state, dispatch }: ToolPropertiesProps) {
           <button
             key={option.mode}
             type="button"
-            aria-pressed={gridTool.mode === option.mode}
-            onClick={() => dispatch({ type: 'UPDATE_GRID_TOOL', updates: option.mode === 'area' ? { mode: 'area', densityPreset: gridTool.mode === 'rows' && gridTool.densityPreset === 'standard' ? 'airy' : gridTool.densityPreset } : { mode: 'rows' } })}
-            className={`${editorSegmentBaseClassName} text-left ${gridTool.mode === option.mode ? editorSegmentActiveClassName : editorSegmentIdleClassName}`}
+            aria-pressed={!design && gridTool.mode === option.mode}
+            onClick={() => switchMode(option.mode)}
+            className={`${editorSegmentBaseClassName} text-left ${!design && gridTool.mode === option.mode ? editorSegmentActiveClassName : editorSegmentIdleClassName}`}
           >
             <span className="block text-sm font-medium">{t(option.label)}</span>
-            <span className="block text-xs text-ink-muted">{t(option.note)}</span>
+            {!design && <span className="block text-xs text-ink-muted">{t(option.note)}</span>}
           </button>
         ))}
       </div>
@@ -100,7 +121,9 @@ export function GridToolProperties({ state, dispatch }: ToolPropertiesProps) {
         </div>
       )}
 
-      {area && (
+      {design && <GarmentGallery grid={gridTool} design={design} template={state.template}
+        update={updates => dispatch({type:'UPDATE_GRID_TOOL', updates})} />}
+      {area && !design && (
         <>
           <div className="space-y-1.5" role="group" aria-label={t('Common sizes')}>
             <span className={editorFieldLabelClassName}>{t('Common sizes')}</span>
@@ -235,6 +258,7 @@ export function GridToolProperties({ state, dispatch }: ToolPropertiesProps) {
         </>
       )}
 
+      {!design && <>
       <StoneProfileControl
         value={gridTool.stoneSize}
         onChange={(size) => dispatch({ type: 'UPDATE_GRID_TOOL', updates: { stoneSize: size } })}
@@ -247,6 +271,7 @@ export function GridToolProperties({ state, dispatch }: ToolPropertiesProps) {
         onDensityChange={(preset) => dispatch({ type: 'UPDATE_GRID_TOOL', updates: { densityPreset: preset } })}
         onCustomSpacingChange={(val) => dispatch({ type: 'UPDATE_GRID_TOOL', updates: { customSpacingMm: val } })}
       />
+      </>}
     </div>
   );
 }

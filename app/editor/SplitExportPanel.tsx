@@ -18,6 +18,7 @@ import { productionPlan } from '@/src/lib/rhinestone-engine/split/productionPlan
 import { createZip } from '../lib/zip';
 
 import { useLanguage, useT } from '../lib/i18n';
+import { transferGuide } from './properties/transferGuide';
 import { trackExport } from '../lib/tracking/track';
 type MatChoice = '12x12' | '12x24' | 'square';
 
@@ -116,6 +117,11 @@ export default function SplitExportPanel({ profile, template, svgOptions, design
     if (!downloadAllowed || !verified?.files) return;
     const files = verified.files.map((data, i) => ({ name: fileNames[i]!, data }));
     files.push({ name: `${filenameBase}-layout.txt`, data: buildLayoutText(designName, plan, MATS[matChoice].label, fileNames) });
+    const stepX = Number(template.metadata?.repeatStepX ?? 0);
+    const stepY = Number(template.metadata?.repeatStepY ?? 0);
+    if (template.metadata?.printId && (stepX || stepY)) {
+      files.push({ name: filenameBase + '-alignment.html', data: transferGuide({ stones: template.stones, stepX, stepY }, language === 'sv') });
+    }
     const zip = createZip(files);
     triggerDownload(new Blob([zip as BlobPart], { type: 'application/zip' }), `${filenameBase}-${plan.parts.length}-parts${suffix}.zip`);
     onDownloaded(`${plan.parts.length} parts exported as a .zip with a layout file.`);

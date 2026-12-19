@@ -36,6 +36,12 @@ export function patternLibraryUpdates(
   };
 }
 
+// Keep the useful manual presets and their size packs. Legacy ids still load,
+// but the garment gallery supersedes the generated mixtures and animal approximations.
+const MANUAL_PRESETS = PATTERN_PRESETS.filter(p => [
+  'grid', 'offset', 'diagonal', 'diamond', 'stripes-across', 'stripes-down', 'stripes-diagonal', 'waves',
+  'border-1', 'border-2', 'border-3', 'fade-up', 'fade-right', 'rings-out', 'vignette', 'scatter',
+].includes(p.id));
 const THUMB_MM = 70;
 /** Motifs are bigger than a few stones, so their picture covers more of the sheet. */
 const MOTIF_THUMB_MM = 170;
@@ -122,11 +128,11 @@ export function PatternLibrary({ stoneSize, onChoose }: PatternLibraryProps) {
         </div>
       </div>
 
-      {PATTERN_CATEGORIES.map((category) => (
+      {PATTERN_CATEGORIES.filter(c => MANUAL_PRESETS.some(p=>p.category===c.id)).map((category) => (
         <div key={category.id} className="space-y-1.5" role="group" aria-label={t(category.label)}>
           <span className="text-xs font-medium text-[var(--studio-ink-secondary)]">{t(category.label)}</span>
           <div className="grid grid-cols-3 gap-2">
-            {PATTERN_PRESETS.filter((preset) => preset.category === category.id).map((preset) => (
+            {MANUAL_PRESETS.filter((preset) => preset.category === category.id).map((preset) => (
               <button
                 key={preset.id}
                 type="button"

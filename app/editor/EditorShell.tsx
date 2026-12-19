@@ -1738,7 +1738,7 @@ export default function EditorShell() {
             && getMatFit(exportPreview.widthMm, exportPreview.heightMm).status !== 'fits-12x12';
           return (
             <>
-              {doesNotFit && (
+              {(doesNotFit || (Boolean(effectiveTemplate.metadata?.printId) && effectiveTemplate.stones.some(s => s.stoneSize !== effectiveTemplate.stones[0]?.stoneSize))) && (
                 <SplitExportPanel
                   profile={activeCalibrationProfile}
                   template={effectiveTemplate}

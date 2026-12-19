@@ -1,3 +1,4 @@
+import { canOffset, findPrint } from '../allOver/printLibrary';
 /**
  * Rhinestone Template Tool — Project File Format v1
  *
@@ -681,6 +682,15 @@ function validateAreaStyle(value: unknown): AllOverStyle | undefined {
     const v = raw[key];
     return typeof v === 'number' && Number.isFinite(v) && v >= low && v <= high ? v : undefined;
   };
+  const print = findPrint(raw.printId);
+  if (print) {
+    style.printId = print.id;
+    if (raw.printOffset === true && canOffset(print.id)) style.printOffset = true;
+    if (raw.printVertical === true && print.group === 'trim') style.printVertical = true;
+    if (raw.printMirror === true && print.group === 'pocket') style.printMirror = true;
+    const scale = number('printScale', 1, 3);
+    if (scale !== undefined) style.printScale = scale;
+  }
   const angle = number('lineAngleDeg', -360, 360); if (angle !== undefined) style.lineAngleDeg = angle;
   const gap = number('lineGapMm', 0.1, 500); if (gap !== undefined) style.lineGapMm = gap;
   const amplitude = number('waveAmplitudeMm', 0, 60); if (amplitude !== undefined) style.waveAmplitudeMm = amplitude;

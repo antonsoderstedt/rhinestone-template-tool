@@ -14,6 +14,7 @@ import type { RhinestoneTemplate, Stone, StoneSizeId } from '../types/index';
 import { createRhinestoneTemplate } from '../template/createTemplate';
 import { getDensitySpacing, type DensityPreset } from '../spacing/density';
 import { getMinimumCenterDistance, getRecommendedHoleDiameter } from '../profiles/materialProfiles';
+import { findPrint, garmentPrint } from './garmentPrints';
 import { isSeamlessPattern, seamlessTile } from './seamless';
 import { filterKeepClear, keepClearOf } from './allOverShapes';
 import { motifPoints, type MotifFill, type MotifId, type MotifLayout } from './motifs';
@@ -40,6 +41,11 @@ export type AllOverFadeFrom = 'top' | 'bottom' | 'left' | 'right';
 
 /** The choices that only some patterns use. Every one is optional; a pattern ignores the ones that are not its own. */
 export interface AllOverStyle {
+  printId?: string;
+  printVertical?: boolean;
+  printOffset?: boolean;
+  printMirror?: boolean;
+  printScale?: number;
   /** `lines` and `waves`: the direction of the lines in degrees (0 across, 90 down, 45 and 135 diagonal). Default 0. */
   lineAngleDeg?: number;
   /** `lines` and `waves`: the distance between two lines (mm). Default twice the stone spacing. */
@@ -212,6 +218,23 @@ export function createAllOverTemplate(options: CreateAllOverTemplateOptions): Rh
   }
   const style = options.style ?? {};
   const { hole, minCentre, pitch } = resolveAllOverSpacing(stoneSize, options.densityPreset, options.customSpacingMm, materialProfileId);
+  if (style.printId) {
+    const design = findPrint(style.printId);
+    if (!design) throw new RangeError('Unknown garment print.');
+    const result = garmentPrint({
+      design, widthMm, heightMm, stoneSize, pitch, materialProfileId, seed: options.seed,
+      accentSize: style.accentSize, vertical: style.printVertical, offset: style.printOffset, mirror: style.printMirror, scale: style.printScale,
+    });
+    return createRhinestoneTemplate({
+      id, name, widthMm, heightMm, stones: result.stones,
+      metadata: {
+        generatedBy: 'createAllOverTemplate', pattern, printId: design.id, stoneSize,
+        areaWidthMm: widthMm, areaHeightMm: heightMm, resolvedSpacingMm: result.pitch,
+        repeatStepX: result.stepX, repeatStepY: result.stepY, seed: options.seed ?? 1,
+        materialProfileId: materialProfileId ?? 'magic-flock-cricut-maker',
+      },
+    });
+  }
   const margin = options.marginMm ?? hole / 2;
   const width = Math.max(0, widthMm - 2 * margin);
   const height = Math.max(0, heightMm - 2 * margin);

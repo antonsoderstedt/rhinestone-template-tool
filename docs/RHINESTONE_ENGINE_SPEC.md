@@ -1389,3 +1389,9 @@ The experimental recipe now checks simple junctions and local gaps on eligible l
 Colour fields share a grid and a clearance check. Compare continuous rows and larger regions first. A complete extra dark outline is an explicit user choice. Never silently omit a whole colour. See ADR 0127. Validate the actual inventory of every proposal. Explain an impossible mandatory pair. For stone fonts a spacing suggestion changes the physical footprint while preserving holes and stone count. See ADR 0128.
 
 These refinements are opt-in. The legacy upload default remains unchanged. Digital measurements cannot establish the transfer tolerance of any particular material.
+
+## Garment pattern geometry (ADR 0129)
+
+Grid → Garment patterns resolves a validated printId on an area style. Coordinates in the artwork are dimensionless multiples of the resolved pitch. Curves are sampled after scaling. Minimum material bridge and rounding allowance are enforced with spatial buckets, including translated neighbours at the edges of periodic cells. Fit whole cells inside the requested millimetre bounds using both period and hole extent. Centre the result and retain the standard 10 mm coordinate origin. A job may contain up to 40,000 stones.
+
+repeatStepX and repeatStepY are translations in mm between corresponding stones on identical transfers. A zero step means no repeat on that axis. Borders have one step. The fade, square scarf and back pocket designs have none. Recheck all applicable joins when reading back SVG cuts. A4 registration windows belong to the separate paper guide only. Preserve printScale, printOffset, printVertical, printMirror, accentSize, seed and density through the project area settings.
