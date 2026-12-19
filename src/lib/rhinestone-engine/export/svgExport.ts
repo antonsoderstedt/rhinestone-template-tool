@@ -63,7 +63,7 @@ function resolveOptions(options: ExportOptions): ResolvedOptions {
  * split the template into colour layers, and the whole template is cut as one.
  */
 function stoneColourAttribute(stone: Stone): string {
-  const colour = stone.metadata?.stoneColour;
+  const colour = stone.metadata?.stoneColour ?? stone.metadata?.layerColour;
   return typeof colour === 'string' && /^#[0-9a-f]{6}$/i.test(colour) ? ` data-stone-colour="${colour.toLowerCase()}"` : '';
 }
 
@@ -94,6 +94,7 @@ function renderStoneCircle(stone: Stone, dp: number): string {
     ` data-stone-id="${safeId}"` +
     ` data-stone-size="${safeSize}"` +
     ` data-hole-diameter-mm="${holeDiameter}"` +
+    (stone.metadata?.unidentifiedDiameter ? ' data-stone-unidentified="true"' : '') +
     stoneColourAttribute(stone) +
     ` />`
   );

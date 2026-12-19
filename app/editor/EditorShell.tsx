@@ -38,6 +38,7 @@ import { buildFitToMatPlan, canResizeDesign } from './fitToMat';
 import { detailSuggestion, generatorStoneSize, hasSpacingIssues, nextLargerStone, type QuickFixAction } from './quickFixItems';
 import dynamic from 'next/dynamic';
 import PromptDialog from '../components/PromptDialog';
+import { verifyCutSheets } from '@/src/lib/rhinestone-engine/exportQa/cutSheets';
 import { readSvgSizeMm } from '../components/exportDialogHelpers';
 import EditorToast from './EditorToast';
 import { useLibraryActions } from './shell/useLibraryActions';
@@ -772,15 +773,17 @@ export default function EditorShell() {
   const exportPreview = useMemo(() => {
     if (!exportDialogOpen || !effectiveTemplate) return null;
     try {
-      const svg = createBasicSvgExport(effectiveTemplate, {
+      const options = {
         includeGuideBox: state.includeGuideBox,
         includeLabels: state.includeLabels,
         paddingMm: state.paddingMm,
-        decimalPlaces: 3,
+        decimalPlaces: 6,
         uncalibratedOverride: needsCalibration,
-      });
+      };
+      const svg = createBasicSvgExport(effectiveTemplate, options);
+      verifyCutSheets(effectiveTemplate, [svg], { ...options, profile: activeCalibrationProfile });
       const size = readSvgSizeMm(svg);
-      return { svg, widthMm: size?.widthMm ?? null, heightMm: size?.heightMm ?? null, error: null as string | null };
+      return { svg, options, widthMm: size?.widthMm ?? null, heightMm: size?.heightMm ?? null, error: null as string | null };
     } catch (err) {
       return {
         svg: null as string | null,
@@ -789,7 +792,7 @@ export default function EditorShell() {
         error: `Could not prepare the export: ${err instanceof Error ? err.message : String(err)}`,
       };
     }
-  }, [effectiveTemplate, exportDialogOpen, needsCalibration, state.includeGuideBox, state.includeLabels, state.paddingMm]);
+  }, [activeCalibrationProfile, effectiveTemplate, exportDialogOpen, needsCalibration, state.includeGuideBox, state.includeLabels, state.paddingMm]);
 
   const handleExportDownload = useCallback((filename: string, options: { uncalibratedOverride: boolean }) => {
     if (!exportPreview?.svg) return;
@@ -1718,14 +1721,9 @@ export default function EditorShell() {
         onClose={() => setExportDialogOpen(false)}
       >
         {(gate) => {
-          if (!effectiveTemplate) return null;
-          const svgOptions = {
-            includeGuideBox: state.includeGuideBox,
-            includeLabels: state.includeLabels,
-            paddingMm: state.paddingMm,
-            decimalPlaces: 3,
-            uncalibratedOverride: needsCalibration,
-          };
+          if (!effectiveTemplate || !exportPreview?.svg) return null;
+          const svgOptions = exportPreview.options;
+          if (!svgOptions) return null;
           const filenameBase = describeExportFilename(state.projectName, { stoneSizes: effectiveTemplate.stones.map((stone) => stone.stoneSize), widthMm: exportPreview?.widthMm, heightMm: exportPreview?.heightMm });
           const doesNotFit = exportPreview?.widthMm != null && exportPreview.heightMm != null
             && getMatFit(exportPreview.widthMm, exportPreview.heightMm).status !== 'fits-12x12';
@@ -1733,6 +1731,7 @@ export default function EditorShell() {
             <>
               {doesNotFit && (
                 <SplitExportPanel
+                  profile={activeCalibrationProfile}
                   template={effectiveTemplate}
                   svgOptions={svgOptions}
                   designName={state.projectName.trim() || 'Rhinestone design'}
@@ -1757,6 +1756,7 @@ export default function EditorShell() {
                 const packSource = patternPackSourceOf(state.gridTool);
                 return packSource ? (
                   <PatternPackPanel
+                    profile={activeCalibrationProfile}
                     source={packSource}
                     baseStyle={state.gridTool.areaStyle ?? {}}
                     svgOptions={svgOptions}
@@ -1768,6 +1768,7 @@ export default function EditorShell() {
                 ) : null;
               })()}
               <TestPatchPanel
+                profile={activeCalibrationProfile}
                 template={effectiveTemplate}
                 svgOptions={svgOptions}
                 filenameBase={filenameBase}

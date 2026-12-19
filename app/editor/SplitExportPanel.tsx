@@ -12,10 +12,12 @@ import {
   type RhinestoneTemplate,
   type SplitPlan,
 } from '@/src/lib/rhinestone-engine/index';
+import { ASSUMED_SHEET_SHIFT_MM, verifyCutSheets } from '@/src/lib/rhinestone-engine/exportQa/cutSheets';
+import type { Measurements } from '@/src/lib/rhinestone-engine/profiles/productionCalibration';
 import { productionPlan } from '@/src/lib/rhinestone-engine/split/productionPlan';
 import { createZip } from '../lib/zip';
 
-import { useT } from '../lib/i18n';
+import { useLanguage, useT } from '../lib/i18n';
 import { trackExport } from '../lib/tracking/track';
 type MatChoice = '12x12' | '12x24' | 'square';
 
@@ -27,6 +29,7 @@ const MATS: Record<MatChoice, { label: string; short: string; long: number }> = 
 
 export interface SplitExportPanelProps {
   template: RhinestoneTemplate;
+  profile?: Measurements | null;
   svgOptions: ExportOptions;
   /** Shown in the layout file. */
   designName: string;
@@ -57,7 +60,8 @@ export function buildLayoutText(name: string, plan: SplitPlan, matLabel: string,
     `Whole design: ${plan.widthMm.toFixed(1)} × ${plan.heightMm.toFixed(1)} mm`,
     '',
     'Place the parts on the garment with the offsets below, measured from the top left corner of the whole design.',
-    'Each part is cut on its own mat; a stone is never cut in two.',
+    'Each part is cut on its own mat. Keep every stone whole.',
+    `The check assumes each sheet may shift by ${ASSUMED_SHEET_SHIFT_MM} mm in opposite directions. Verify alignment on a scrap.`,
     '',
   ];
   const originX = plan.parts.reduce((m, p) => Math.min(m, p.minX), Infinity);
@@ -74,8 +78,9 @@ export function buildLayoutText(name: string, plan: SplitPlan, matLabel: string,
   return lines.filter((l, i, all) => !(l === '' && all[i - 1] === '')).join('\n') + '\n';
 }
 
-export default function SplitExportPanel({ template, svgOptions, designName, filenameBase, downloadAllowed, uncalibrated, onDownloaded }: SplitExportPanelProps) {
+export default function SplitExportPanel({ profile, template, svgOptions, designName, filenameBase, downloadAllowed, uncalibrated, onDownloaded }: SplitExportPanelProps) {
   const t = useT();
+  const language = useLanguage();
   const [matChoice, setMatChoice] = useState<MatChoice>('12x24');
   const padding = svgOptions.paddingMm ?? 0;
 
@@ -89,15 +94,27 @@ export default function SplitExportPanel({ template, svgOptions, designName, fil
   const suffix = uncalibrated ? '-uncalibrated' : '';
   const fileNames = plan.parts.map((part) => `${filenameBase}-part-${part.index}-of-${plan.parts.length}${suffix}.svg`);
 
-  const buildPartSvg = (index: number) => createBasicSvgExport(buildPartTemplate(template, plan, plan.parts[index]!), svgOptions);
+  // Verify every sheet together, even when only one file is requested.
+  const verified = useMemo(() => {
+    if (!plan.splittable || plan.fitsWhole || !plan.parts.length) return null;
+    try {
+      const files = plan.parts.map(part => createBasicSvgExport(buildPartTemplate(template, plan, part), svgOptions));
+      verifyCutSheets(template, files, { ...svgOptions, profile, separateLayers: true });
+      return { files };
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : String(error) };
+    }
+  }, [template, profile, plan, svgOptions]);
 
   const downloadPart = (index: number) => {
-    triggerDownload(new Blob([buildPartSvg(index)], { type: 'image/svg+xml' }), fileNames[index]!);
+    if (!downloadAllowed || !verified?.files) return;
+    triggerDownload(new Blob([verified.files[index]!], { type: 'image/svg+xml' }), fileNames[index]!);
     onDownloaded(`Part ${index + 1} of ${plan.parts.length} exported.`);
   };
 
   const downloadAll = () => {
-    const files = plan.parts.map((_, i) => ({ name: fileNames[i]!, data: buildPartSvg(i) }));
+    if (!downloadAllowed || !verified?.files) return;
+    const files = verified.files.map((data, i) => ({ name: fileNames[i]!, data }));
     files.push({ name: `${filenameBase}-layout.txt`, data: buildLayoutText(designName, plan, MATS[matChoice].label, fileNames) });
     const zip = createZip(files);
     triggerDownload(new Blob([zip as BlobPart], { type: 'application/zip' }), `${filenameBase}-${plan.parts.length}-parts${suffix}.zip`);
@@ -136,6 +153,8 @@ export default function SplitExportPanel({ template, svgOptions, designName, fil
         <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
           {t('The stones are too large to split for this mat. Choose a smaller stone size.')}
         </p>
+      ) : verified?.error ? (
+        <p role="alert" className="text-sm text-red-500">{verified.error}</p>
       ) : plan.fitsWhole ? (
         <p className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200" data-testid="split-fits">
           The whole design ({fmt(plan.widthMm)} × {fmt(plan.heightMm)}) fits one {MATS[matChoice].short}. No split needed.
@@ -149,6 +168,11 @@ export default function SplitExportPanel({ template, svgOptions, designName, fil
               : ` · ${plan.seamCrossings} ${plan.seamCrossings === 1 ? 'stone is' : 'stones are'} on a seam and kept whole`}
           </p>
 
+          <p className="text-xs">
+            {language === 'sv'
+              ? `Kontrollen antar att arken kan förskjutas ${String(ASSUMED_SHEET_SHIFT_MM).replace('.',',')} mm vardera åt motsatta håll. Provmontera för att mäta den verkliga förskjutningen.`
+              : `The check assumes each sheet may shift by ${ASSUMED_SHEET_SHIFT_MM} mm in opposite directions. Verify alignment on a scrap.`}
+          </p>
           <svg
             viewBox={`${-pad} ${-pad} ${viewW} ${viewH}`}
             className="h-32 w-full rounded-lg border border-zinc-800 bg-white"
@@ -202,7 +226,7 @@ export default function SplitExportPanel({ template, svgOptions, designName, fil
                 </span>
                 <button
                   type="button"
-                  disabled={!downloadAllowed}
+                  disabled={!downloadAllowed || !verified?.files}
                   onClick={() => downloadPart(i)}
                   className="inline-flex shrink-0 items-center gap-1 rounded-md border border-zinc-700 px-2 py-1 font-medium text-zinc-100 hover:bg-zinc-800 focus:outline-none focus:ring-2 focus:ring-purple-400 disabled:cursor-not-allowed disabled:opacity-40"
                   aria-label={`Download part ${part.index} of ${plan.parts.length}`}
@@ -215,7 +239,7 @@ export default function SplitExportPanel({ template, svgOptions, designName, fil
 
           <button
             type="button"
-            disabled={!downloadAllowed}
+            disabled={!downloadAllowed || !verified?.files}
             onClick={downloadAll}
             className="inline-flex items-center justify-center gap-2 rounded-lg bg-purple-600 px-3 py-2 text-sm font-medium text-white hover:bg-purple-500 focus:outline-none focus:ring-2 focus:ring-purple-400 disabled:cursor-not-allowed disabled:opacity-40"
           >

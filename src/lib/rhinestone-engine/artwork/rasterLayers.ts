@@ -36,6 +36,8 @@ export interface RasterLayersOptions {
   /** Recover opaque ink on an otherwise transparent frame when border removal left no foreground. */
   recoverSilhouette?: boolean;
   interpretAlpha?: boolean;
+  /** In an empty inverted alpha mask, separate light paint from dark paint inside the visible region. */
+  recoverInvertedAlpha?: boolean;
   grid?: GridOptions;
 }
 
@@ -239,6 +241,21 @@ export function buildRasterLayers(image: RasterImage, options: RasterLayersOptio
     for (let i = 0; i < foreground.length; i++) {
       if (p.a[i]! >= 128) foreground[i] = foreground[i] ? 0 : 1;
     }
+  }
+  // With a transparent border and no identifiable background, ordinary
+  // inversion removes ALL visible paint. Only retry if there are samples
+  // on both sides of the selected threshold. A single speck is insufficient.
+  if (options.recoverInvertedAlpha && invert && hasAlpha && !bg && !foreground.includes(1)) {
+    let light = 0, dark = 0;
+    for (let i = 0; i < foreground.length; i++) {
+      if (p.a[i]! < 128) continue;
+      if (luminance(p.r[i]!, p.g[i]!, p.b[i]!) > threshold) {
+        foreground[i] = 1;
+        light++;
+      } else dark++;
+    }
+    if (light < 4 || dark < 4) foreground.fill(0);
+    else warnings.push('Selected light paint inside the transparent frame. Check the brightness cutoff.');
   }
   if (!bg && !hasAlpha) warnings.push('The image has no clear background, so it was cut by brightness. Use the brightness cutoff to adjust it.');
 

@@ -52,7 +52,7 @@ export function sampleRaster(image: RasterImage): RasterImage {
   return { widthPx, heightPx, rgba };
 }
 
-export async function sizeLayers(source: SizeSource, guided = false, recoverSilhouette = false, interpretAlpha = false): Promise<ArtworkLayers> {
+export async function sizeLayers(source: SizeSource, guided = false, recoverSilhouette = false, interpretAlpha = false, recoverInvertedAlpha = false): Promise<ArtworkLayers> {
   const { widthMm } = source;
   if (!Number.isFinite(widthMm) || widthMm <= 0) throw new Error('Invalid target width.');
   if (source.type === 'raster') {
@@ -60,7 +60,7 @@ export async function sizeLayers(source: SizeSource, guided = false, recoverSilh
     if (!Number.isInteger(image.widthPx) || !Number.isInteger(image.heightPx) || image.widthPx <= 0 || image.heightPx <= 0 ||
       image.rgba.length !== 4 * image.widthPx * image.heightPx) throw new Error('Invalid RGBA dimensions.');
     const review = rasterReview(image, widthMm);
-    const layers = buildRasterLayers(sampleRaster(image), { recoverSilhouette, interpretAlpha, widthMm, heightMm: source.heightMm ?? widthMm * image.heightPx / image.widthPx, detail: source.detail, threshold: source.threshold, invert: source.invert, preserveAspectRatio: false, colorCount: source.colours ?? 1 });
+    const layers = buildRasterLayers(sampleRaster(image), { recoverSilhouette, interpretAlpha, recoverInvertedAlpha, widthMm, heightMm: source.heightMm ?? widthMm * image.heightPx / image.widthPx, detail: source.detail, threshold: source.threshold, invert: source.invert, preserveAspectRatio: false, colorCount: source.colours ?? 1 });
     if (review.length) layers.warnings.push('Check isolated pixels (first locations in mm from image origin) ' + review.join(' / '));
     layers.warnings.push('Check fine details after raster sampling before cutting.');
     return layers;

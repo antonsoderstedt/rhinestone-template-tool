@@ -53,6 +53,7 @@ function toSavedStones(stones: readonly EditableStone[]) {
   return stones.map((stone) => {
     const saved = {
       id: stone.id,
+      ...(stone.metadata?.protectedSource ? {autoMetadata:{...stone.metadata}} : {}),
       x: stone.center.x,
       y: stone.center.y,
       stoneSize: stone.stoneSize,
@@ -63,7 +64,8 @@ function toSavedStones(stones: readonly EditableStone[]) {
           ? stone.metadata.stroke
           : undefined,
       group: typeof stone.metadata?.group === 'string' ? stone.metadata.group : undefined,
-      stoneColour: stoneColourOf(stone) ?? undefined,
+      stoneColour: stoneColourOf(stone) ?? (typeof stone.metadata?.layerColour === 'string' &&
+        /^#[a-f0-9]{6}$/i.test(stone.metadata.layerColour) ? stone.metadata.layerColour : undefined),
       piece: pieceOfStone(stone) ?? undefined,
       importedDiameterMm: typeof stone.metadata?.importedDiameterMm === 'number' ? stone.metadata.importedDiameterMm : undefined,
       unidentifiedDiameter: typeof stone.metadata?.unidentifiedDiameter === 'boolean' ? stone.metadata.unidentifiedDiameter : undefined,
@@ -367,7 +369,7 @@ export function buildProjectFileFromEditorState(state: EditorState): RhinestoneP
 }
 
 export function savedStoneToEditableStone(stone: SavedStone): EditableStone {
-  const metadata: NonNullable<EditableStone['metadata']> = {};
+  const metadata: NonNullable<EditableStone['metadata']> = {...stone.autoMetadata};
   if (stone.color) metadata.fill = stone.color;
   if (stone.group) metadata.group = stone.group;
   if (stone.stoneColour) metadata.stoneColour = stone.stoneColour;

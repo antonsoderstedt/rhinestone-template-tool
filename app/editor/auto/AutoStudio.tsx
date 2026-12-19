@@ -1,6 +1,7 @@
 'use client';
 import Image from "next/image";
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { checkedSwap, distinctProjects, positionKey } from '@/src/lib/rhinestone-engine/project/protectedChanges';
 import { studioClient } from './client';
 import type { Result, UploadSettings } from './compute';
 import { accentLine,assertValid, partOf, colourOf, protect, openProject, localChoice, change, type Lock, type Recipe, type AutoProject } from '@/src/lib/rhinestone-engine/project/autoProject';
@@ -13,7 +14,7 @@ import './studio.css';
 
 export type Example = { name: string; source: string; width: number };
 type Session = { p: AutoProject; result?: Result };
-const names: Record<string, string> = { previous: 'Grundförslag N', guidedRows: 'Följ befintliga rader', ribbon: 'Parallella kurvor', rings: 'Konturrader', breathing: 'Mer luft', planned: 'Radval per del', base: 'Grundförslag M', cadence: 'Jämnare rader', open: 'Färre stödlinjer', contrast: 'Lättare fyllning', required: 'Kräv båda', auto: 'Fritt val', core: 'Små längs kanten', detail: 'Små vid detaljer', small: 'Bara små', large: 'Bara stora', legacy: 'Klassisk Solid', v1: 'Sparad version 1', local: 'Mix del för del' };
+const names: Record<string, string> = { protected:'Skyddad Auto', original:'Linjer', outline:'Kontur', filled:'Fylld', combined:'Kombinera', details:'Detaljer', previous: 'Grundförslag N', guidedRows: 'Följ befintliga rader', ribbon: 'Parallella kurvor', rings: 'Konturrader', breathing: 'Mer luft', planned: 'Radval per del', base: 'Grundförslag M', cadence: 'Jämnare rader', open: 'Färre stödlinjer', contrast: 'Lättare fyllning', required: 'Kräv båda', auto: 'Fritt val', core: 'Små längs kanten', detail: 'Små vid detaljer', small: 'Bara små', large: 'Bara stora', legacy: 'Klassisk Solid', v1: 'Sparad version 1', local: 'Mix del för del' };
 const featureNames = { tip: 'Spets', notch: 'Inskärning', junction: 'Förgrening', end: 'Linjeslut', pair: 'Par av öppningar', opening: 'Öppning', accent: 'Accent' };
 const designNames = { elegant: 'Elegant', balanced: 'Balanserad', coverage: 'Maximal täckning' };
 const descriptions = {
@@ -21,7 +22,7 @@ const descriptions = {
   balanced: 'Följer kurvorna och jämnar ut stegen mellan stenarna.',
   coverage: 'Prioriterar större synlig stenyta där avstånden tillåter det.'
 };
-const geometry = (s: Stone) => [s.center.x, s.center.y, s.stoneSize, colourOf(s)].join('/');
+const geometry = positionKey;
 function difference(a: AutoProject, b: AutoProject) {
   const positions = new Set(a.stones.map(geometry));
   const kept = b.stones.filter(s => positions.has(geometry(s))).length;
@@ -29,6 +30,15 @@ function difference(a: AutoProject, b: AutoProject) {
 }
 function selectOptions(r: Result, mode: Recipe['mode']) {
   const k = mode === 'both' ? 'required' : mode;
+  if(r.probe) {
+    const proposals=[k,'original','outline','filled','combined','details'].flatMap(key=>{
+      const choice=r.choices[key];
+      if (!choice) return [];
+      try { assertValid(choice);return [choice]; } catch { return []; }
+    });
+    if(proposals[0]?.method!=='protected') return [];
+    return distinctProjects(proposals);
+  }
   const ranked = mode === 'auto' ? r.ranking?.map(v=>v.key) ?? [] : [];
   const keys = [k, ...ranked, 'core', 'detail', 'local', 'small', 'large'];
   const out: AutoProject[] = [];
@@ -66,14 +76,15 @@ function decodeFile(file: File) {
 type Props = { measurements?: Recipe["measurements"]; padding?: number; apply?: (project:AutoProject)=>void; visualGap?: Recipe['visualGap']; settings?: UploadSettings; autoRows?: Recipe['autoRows']; initialPolicy?: Recipe['mode']; initialDesign?: Recipe['design']; initialPair?: string; examples: Example[]; start: () => Worker; close?: () => void };
 const mm = (x: number) => x.toLocaleString('sv-SE', { maximumFractionDigits: 2 });
 const errorText = (e: unknown) => e instanceof Error ? e.message : 'Kontrollera underlaget.';
-function Panel({ p, title, box, pick, selected, mode, focus, spaces }: { spaces?: Result['spaces']; p: AutoProject; title: string; box: string; pick?: (s: Stone) => void; selected?: string; mode: string; focus?: Point }) {
+function Panel({ p, title, box, pick, selected, mode, focus, spaces, other, before }: { other?:AutoProject; before?:boolean; spaces?: Result['spaces']; p: AutoProject; title: string; box: string; pick?: (s: Stone) => void; selected?: string; mode: string; focus?: Point }) {
   const groups = new Map<string, number>(), locked = new Set(p.geometry);
+  const compared=other && new Set(other.stones.map(geometry));
   const circles = p.stones.map(s => {
     const colour = colourOf(s), k = s.stoneSize + (mode === 'colour' ? ' ' + colour : '');
     groups.set(k, (groups.get(k) ?? 0) + 1);
     const role = s.metadata?.compositionRole;
     const paint = role === 'primary' ? '#fff1c1' : role === 'secondary' ? '#ff906b' : role === 'fill' ? '#60bcae' : '#b5c3c6';
-    const accent = mode === 'scene' ? paint : mode === 'colour' ? colour : mode === 'mono' ? '#f4f2e7' : s.stoneSize === p.recipe.pair[0] ? '#94deca' : '#ffae84';
+    const accent = mode==='changes' && compared ? (compared.has(geometry(s))?'#e7e4d8':before?'#ff9b72':'#a2ed9e') : mode === 'scene' ? paint : mode === 'colour' ? colour : mode === 'mono' ? '#f4f2e7' : s.stoneSize === p.recipe.pair[0] ? '#94deca' : '#ffae84';
     return <circle key={s.id} cx={s.center.x} cy={s.center.y} r={(mode === 'holes' ? s.holeDiameterMm : spec(s.stoneSize).visible) / 2}
       onClick={pick ? () => pick(s) : undefined} fill={accent} stroke={selected === s.id ? '#ffd43b' : locked.has(s.id) ? '#ef88cf' : mode === 'colour' ? '#ffffff88' : 'none'} strokeWidth={selected === s.id ? .65 : .19} />;
   });
@@ -109,10 +120,11 @@ export default function AutoStudio({ measurements, padding = 5, apply, settings,
   const last = past.at(-1)?.p;
   const prev = p && last && p.recipe.mode===last.recipe.mode && p.recipe.source===last.recipe.source &&
     p.recipe.pair.join()===last.recipe.pair.join() && p.recipe.width===last.recipe.width ? last : undefined;
-  const d = reference.startsWith('d-') ? result?.choices[reference.slice(2)] : undefined;
+  const d = reference.startsWith('d-') ? reference==='d-protected' ? result?.choices.auto : result?.choices[reference.slice(2)] : undefined;
   const earlier = reference === 'N' || reference === 'M' || reference === 'L' || reference === 'K' || reference === 'J' || reference === 'I' || reference === 'H' || reference === 'F' || reference === 'G' ? prior[reference] : undefined;
   const baseline = earlier ?? d ?? (reference === 'previous' && prev ? prev : result?.reference ?? p);
   const options = useMemo(() => result ? selectOptions(result, policy) : [], [result, policy]);
+  const referenceOptions=useMemo(()=>result?.probe?options.filter(o=>difference(o,result.reference)):[],[result,options]);
   const test = useMemo(() => {
     if (!p) return;
     try {
@@ -134,7 +146,7 @@ export default function AutoStudio({ measurements, padding = 5, apply, settings,
       }
       return keep;
     });
-    if (!next.result && mode === 'scene') setMode('size');
+    if ((!next.result && mode === 'scene') || (!next.result?.probe && mode === 'changes')) setMode('size');
     setPrior({}); setSession(next); setMessage(''); setReference(compare ? 'previous' : 'legacy'); setZoom('all'); setIndex(0);
     setInput({ source: next.p.recipe.source, name: next.p.recipe.name, width: next.p.recipe.width });
     setWidth(String(next.p.recipe.width)); setPair(next.p.recipe.pair.join('+')); setPolicy(next.p.recipe.mode);
@@ -174,7 +186,7 @@ export default function AutoStudio({ measurements, padding = 5, apply, settings,
       if (file) item = { name: file.name, width: newWidth, source: await decodeFile(file) };
       if (rev !== revision.current) return;
       const sameSource = item.source === examples[0]?.source;
-      const r = await client.run({ ...item, measurements, visualGap: sameSource ? visualGap : undefined, autoRows: sameSource ? autoRows : 'curves', settings: sameSource ? settings : undefined,
+      const r = await client.run({ ...item, measurements, visualGap: sameSource ? visualGap : undefined, autoRows: sameSource || autoRows==='protected' ? autoRows : 'curves', settings: sameSource ? settings : undefined,
         design, width: newWidth, pair: newPair.split('+') as [StoneSizeId, StoneSizeId], mode: newMode, profile: 'magic-flock-cricut-maker' });
       if (rev !== revision.current) return;
       const best = selectOptions(r, newMode)[0];
@@ -192,7 +204,9 @@ export default function AutoStudio({ measurements, padding = 5, apply, settings,
       const other = switching && sameStyle ? await client.run({ ...best.recipe, settings, comparison: reference }) : undefined;
       if (rev !== revision.current) return;
       store({ p: best, result: r }, Boolean(p && p.recipe.source === item.source && p.recipe.mode===newMode && p.recipe.width===newWidth && p.recipe.pair.join('+')===newPair));
-      if (switching) {
+      if(r.probe) {
+        setMode('changes');setReference('legacy');
+      } else if (switching) {
         const matched = other && selectOptions(other, newMode)[0];
         setPrior({ ...prior, N: reference === 'N' ? matched : undefined, M: reference === 'M' ? matched : undefined, K: reference === 'K' ? matched : undefined, L: reference === 'L' ? matched : undefined });
         if (sameStyle) setReference(matched ? reference : 'legacy');
@@ -248,7 +262,9 @@ export default function AutoStudio({ measurements, padding = 5, apply, settings,
   const canEdit = Boolean(p && !busy && !dirty && !preview);
   const changes = preview?.stones.filter((s,i)=>p && distMoved(s,p.stones[i]!)>.0001);
   function distMoved(a:Stone,b:Stone){return Math.hypot(a.center.x-b.center.x,a.center.y-b.center.y);}
-  return <div className="ae-root" lang="sv" onKeyDown={e => {
+  const same=!!(result?.probe && p && baseline && !preview && !difference(baseline,p));
+  const referenceTitle=result?.probe ? (result.choices.original?'Linjer · standard':result.choices.outline?'Kontur · återställd bild':'Samma förslag') : 'Klassisk Solid';
+  return <div className="ae-root"  lang="sv" onKeyDown={e => {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !busy && !(e.target instanceof HTMLInputElement)) {
       e.preventDefault(); undo();
     }
@@ -286,18 +302,25 @@ export default function AutoStudio({ measurements, padding = 5, apply, settings,
     <div role="status" className={'ae-status' + (message ? ' ae-warn' : '')}>{busy ? 'Beräknar i bakgrunden … Tidigare resultat ligger kvar tills det nya är kontrollerat.' : message || (
       dirty ? 'Ändrade inställningar. Beräkna för att visa ett nytt resultat.' : p ? 'Källbredd ' + mm(p.recipe.width) + ' mm  ·  Stenyta ' + mm(visible!.w) + ' × ' + mm(visible!.h) + ' mm  ·  Yttre hålmått ' + mm(cut!.w) + ' × ' + mm(cut!.h) + ' mm' : 'Välj ett provmotiv eller en egen bild.')}</div>
     {p && stone && baseline && <>
-      <div className="ae-grid">
+      {result?.probe && <div className="ae-row ae-tools" data-testid="protected-comparison">
+        {result.probe.recovered && <b>Linjer saknade underlag. Konturen visas från den återställda bilden.</b>}
+        {same ? <b>Placeringarna är identiska. Visar bara en.</b> : mode==='changes' && <>
+          <span>Orange visar tidigare lägen. Grönt visar nya.</span>
+        </>}
+        {result.probe.unavailable.length>0 && <span>Ej tillgängliga val · {result.probe.unavailable.map(k=>({area:'Fylld',curves:'Linjer',focus:'Detaljer',ink:'Inre linjer',registration:'Gemensam skala'}[k]??k)).join(', ')}</span>}
+      </div>}
+      <div className="ae-grid" style={same?{gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,300px),1fr))'}:undefined}>
         <figure className="ae-card ae-original">
           <figcaption className="ae-caption"><b>Original</b><span>{mm(p.recipe.width)} mm</span></figcaption>
           <Image unoptimized width={420} height={420} alt="Originalmotiv" src={p.recipe.source.startsWith('data:image/') ? p.recipe.source : 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(p.recipe.source)} />
         </figure>
-        <Panel p={preview?p:baseline} title={preview?'Före ändringen':earlier ? 'Etapp ' + reference + (reference === 'K' || reference === 'L' || reference === 'M' || reference === 'N' ? ' · ' + designNames[currentDesign] : '') : d ? 'Auto · ' + names[d.method] : baseline === prev ? 'Före ändringen' : baseline === p ? 'Sparad placering' : 'Klassisk Solid'} box={box.join(' ')} mode={mode} focus={focus} />
-        <Panel p={preview??p} title={preview?'Markerad linje':(result ? 'Auto · ' : 'Sparad · ') + (p.recipe.design ? designNames[p.recipe.design] + ' · ' : '') + (names[p.method] ?? p.method) + (p.edits.length ? ' · justerad' : '')} box={box.join(' ')} mode={mode} selected={stone.id} pick={select} focus={focus} spaces={result?.spaces} />
+        {!same && <Panel other={preview??p} before p={preview?p:baseline} title={preview?'Före ändringen':earlier ? 'Etapp ' + reference + (reference === 'K' || reference === 'L' || reference === 'M' || reference === 'N' ? ' · ' + designNames[currentDesign] : '') : d ? 'Auto · ' + names[d.method] : baseline === prev ? 'Före ändringen' : baseline === p ? 'Sparad placering' : referenceTitle} box={box.join(' ')} mode={mode} focus={focus} />}
+        <Panel other={preview?p:baseline} p={preview??p} title={preview?'Markerad linje':(result ? 'Auto · ' : 'Sparad · ') + (p.recipe.design ? designNames[p.recipe.design] + ' · ' : '') + (names[p.method] ?? p.method) + (p.edits.length ? ' · justerad' : '')} box={box.join(' ')} mode={mode} selected={stone.id} pick={select} focus={focus} spaces={result?.spaces} />
       </div>
       <div className="ae-row ae-tools">
-        <select aria-label="Visa" value={mode} onChange={e => setMode(e.target.value)}><option value="size">Färg per storlek</option>{result && <option value="scene">Komposition</option>}<option value="mono">En färg</option><option value="colour">Färg per lager</option><option value="holes">Hål</option></select>
+        <select aria-label="Visa" value={mode} onChange={e => setMode(e.target.value)}>{result?.probe && <option value="changes">Visa ändringar</option>}<option value="size">Färg per storlek</option>{result && <option value="scene">Komposition</option>}<option value="mono">En färg</option><option value="colour">Färg per lager</option><option value="holes">Hål</option></select>
         <select aria-label="Vänster jämförelse" value={reference} onChange={e => setReference(e.target.value)}>
-          <option value="legacy">{result ? 'Klassisk Solid' : 'Sparad placering'}</option>
+          <option value="legacy">{result ? referenceTitle : 'Sparad placering'}</option>
           {prior.N && <option value="N">Etapp N · {designNames[currentDesign]}</option>}
           {prior.M && <option value="M">Etapp M · {designNames[currentDesign]}</option>}
           {prior.L && <option value="L">Etapp L · {designNames[currentDesign]}</option>}
@@ -308,7 +331,8 @@ export default function AutoStudio({ measurements, padding = 5, apply, settings,
           {prior.G && <option value="G">Etapp G</option>}
           {prior.F && <option value="F">Etapp F</option>}
           {prev && <option value="previous">Före ändringen</option>}
-          {result && Object.keys(result.choices).filter(k=>{try{assertValid(result.choices[k]!);return true;}catch{return false;}}).map(k => <option key={k} value={'d-' + k}>O · {names[k]}</option>)}
+          {result?.probe && referenceOptions.map(o=><option key={o.method} value={'d-'+o.method}>{names[o.method]}</option>)}
+          {result && !result.probe && Object.keys(result.choices).filter(k=>{try{assertValid(result.choices[k]!);return true;}catch{return false;}}).map(k => <option key={k} value={'d-' + k}>O · {names[k]}</option>)}
         </select>
         <details><summary>Jämför tidigare versioner</summary>
         {result && <button disabled={!canEdit} onClick={() => void comparePrior('N')}>Jämför med N</button>}
@@ -341,7 +365,7 @@ export default function AutoStudio({ measurements, padding = 5, apply, settings,
       </div>
       {result && <div className="ae-row ae-options"><b>Förslag</b>
         {options.map(o => <button key={o.method} disabled={!canEdit || (locked && !onlyPart)} aria-pressed={p.method === o.method && !p.edits.length}
-          onClick={() => act(() => onlyPart ? localChoice(p, o, stone.id) : o)}>{o.method === 'auto' && result.ranking?.[0] ? 'Valt · ' + names[result.ranking[0].key] : names[o.method]} · {o.stones.length}</button>)}
+          onClick={() => act(() => onlyPart ? result.probe ? checkedSwap(p,o,partOf(stone)) : localChoice(p, o, stone.id) : o)}>{o.method === 'auto' && result.ranking?.[0] ? 'Valt · ' + names[result.ranking[0].key] : names[o.method]} · {o.stones.length}</button>)}
         <label className="ae-check"><input type="checkbox" checked={onlyPart} onChange={e => setOnlyPart(e.target.checked)} /> Bara vald del</label>
       </div>}
       {policy === 'auto' && !!result?.ranking?.length && <details>

@@ -1367,3 +1367,17 @@ Plan separate sheets per physical size and colour. Work in the usable area minus
 ## Hybrid rows for uploaded artwork
 
 The optional `hybrid` recipe compares lines, area and feature-focused rows on one common upload mask. Existing recipes and gallery defaults are unchanged. Each inventory choice is evaluated separately. Visible components spanning at least 55% of the longest component participate in the outline decision. Smaller components may borrow complete valid layouts. Protect symmetric pairs, reject overlaps, recheck the complete inventory and retain the baseline when no candidate improves the score. The result records the base method, number of substituted components and method per mapped stone. See [decision 0122](decisions/0122-hybrid-rows.md) for limitations and thresholds.
+
+## Protected Auto experiment · research phases 0–2
+
+The opt-in recipe `protected` is separate from the default `curves` and the previous `hybrid`. ADRs 0123 and 0124 define composition, safety and file readback. The physical grid is authoritative. A preview mask may be downsampled only for display. Rejected transfers keep the prior combination. New metadata stores source decisions and row provenance on the protected result. Reopening an editable result uses its saved stones.
+
+To freeze a local evaluation, create a JSON file such as the following. Use one stable family identifier across related images, crops and sizes. Keep known development material, including K2, out of the unseen cohort.
+
+```json
+{"cases":[{"id":"leaf-1","family":"leaf","cohort":"development","file":"leaf.svg","widthMm":100,"policy":"SS10"}]}
+```
+
+Run `node --import tsx scripts/compare-protected.ts cases.json fresh-results` from the repository root. The output contains private source copies. Store it outside version control. The runner records the actual upload default, hybrid and protected, each three times, plus failures, input settings, source hashes and duplicate signatures. An unavailable baseline is a failed attempt and must stay in the denominator. The test runner exits nonzero on incomplete or inconsistent results.
+
+For regression tests run `npm test -- --maxWorkers=4 --testTimeout=60000`. The protected suite covers input masks, painted roles, registered details, pairs, missing marks, single-stock dots, inventory, held geometry and project round trips. Production SVG approval is a separate check on the serialized file. A successful test export is not physical validation or a release decision.

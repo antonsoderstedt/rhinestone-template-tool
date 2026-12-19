@@ -3,6 +3,7 @@ import { assertValid, colourOf, dist, type AutoProject } from '../project/autoPr
 import { createBasicSvgExport } from '../export/svgExport';
 import { createRhinestoneTemplate } from '../template/createTemplate';
 import { productionPlan } from '../split/productionPlan';
+import { ASSUMED_SHEET_SHIFT_MM, verifyCutSheets } from './cutSheets';
 import { checkExportReadiness } from './exportReadiness';
 import { minimumHoleGap } from '../quality/artworkQuality';
 import { spec } from '../artwork/sizeQuality';
@@ -32,7 +33,7 @@ export function proof(p: AutoProject, mat = 280, mirror = false, longSide = mat,
       const name = 'PROV-' + (files.length + 1) + '-' + size + '-' + colour.slice(1) + '.svg';
       files.push({ name, svg, originX, originY, width, height, mirror, colour, size, ids });
   }
-  return { files, mat, longSide, padding, profile: p.recipe.profile, registrationMm: .2, status: 'PROV', version: 1 };
+  return { files, mat, longSide, padding, profile: p.recipe.profile, registrationMm: ASSUMED_SHEET_SHIFT_MM, status: 'PROV', version: 1 };
 }
 
 // Read only the strict trial dialect. Reject extra attributes, transforms,
@@ -45,7 +46,7 @@ function requireProof(ok: unknown, reason: string): asserts ok {
 }
 export function verifyProof(p: AutoProject, pack: Pack) {
   assertValid(p);
-  requireProof(pack.profile === p.recipe.profile && pack.registrationMm === .2 && pack.status === 'PROV' && pack.version === 1 && Number.isFinite(pack.mat) && pack.mat >= 10 && pack.mat <= 1000 && pack.longSide >= pack.mat && pack.longSide <= 1000, 'Fel profil eller mått.');
+  requireProof(pack.profile === p.recipe.profile && pack.registrationMm === ASSUMED_SHEET_SHIFT_MM && Number.isFinite(pack.padding) && pack.padding >= 0 && 2*pack.padding < pack.mat && pack.status === 'PROV' && pack.version === 1 && Number.isFinite(pack.mat) && pack.mat >= 10 && pack.mat <= 1000 && pack.longSide >= pack.mat && pack.longSide <= 1000, 'Fel profil eller mått.');
   const pending = new Map(p.stones.map(s => [s.id, s])), seen = new Set<string>();
   const result: Stone[] = [];
   let deviation = 0;
@@ -58,6 +59,7 @@ export function verifyProof(p: AutoProject, pack: Pack) {
     seen.add(f.name);
     const items = m[5]!.split(/\s*\n\s*/);
     requireProof(items.length === f.ids.length, 'Fel antal hål.');
+    const local: Stone[] = [];
     for (const [i, row] of items.entries()) {
       const c = hole.exec(row), id = f.ids[i]!, s = pending.get(id);
       requireProof(c && s && String(i) === c[1] && c[1] === c[5] && c[6] === s.stoneSize && s.stoneSize === f.size &&
@@ -65,11 +67,18 @@ export function verifyProof(p: AutoProject, pack: Pack) {
       const x = Number(c[2]), y = Number(c[3]), r = Number(c[4]);
       const center = { x: f.originX + (f.mirror ? f.width - x : x), y: f.originY + y };
       const error = Math.max(dist(center, s.center), Math.abs(2 * r - s.holeDiameterMm));
-      requireProof(error <= .01 && Number(c[7]) === r * 2 && r > 0 && x >= r && y >= r && x + r <= Number(m[1]) && y + r <= Number(m[2]), 'Fel läge eller diameter för ' + id + '.');
+      requireProof(error <= 1e-8 && Math.abs(Number(c[7]) - r * 2) < 1e-9 && r > 0 && x >= r && y >= r && x + r <= Number(m[1]) && y + r <= Number(m[2]), 'Fel läge eller diameter för ' + id + '.');
       deviation = Math.max(deviation, error);
+      local.push({
+        id: 'p' + i, stoneSize: s.stoneSize, holeDiameterMm: s.holeDiameterMm, metadata: { stoneColour: f.colour },
+        center: { x: f.mirror ? f.width - (s.center.x - f.originX) : s.center.x - f.originX, y: s.center.y - f.originY }
+      });
       pending.delete(id);
       result.push({ ...s, center, holeDiameterMm: r * 2 });
     }
+    // Also verify this exact trial file using the production reader and the
+    // regular importer. Trial status is mandatory even with measured holes.
+    verifyCutSheets(template(local), [f.svg], { uncalibratedOverride:true, paddingMm:pack.padding, decimalPlaces:10 });
   }
   requireProof(!pending.size, 'Sten saknas.');
   const gap = minimumHoleGap(result);
@@ -82,8 +91,12 @@ export function verifyProof(p: AutoProject, pack: Pack) {
 export function manifest(p: AutoProject, pack: Pack) {
   const report = verifyProof(p, pack);
   return JSON.stringify({
-    ...pack, report, sourceWidthMm: p.recipe.width, unit: 'mm', profileVersion: 'e1', minBridgeMm: getMinimumEdgeSpacingMm(pack.profile),
-    sizes: p.recipe.pair.map(id => ({ ...spec(id), measuredDiameterMm: null })), origin: 'upper left, x right, y down, reflect local x about sheet centre before adding origin if mirrored',
+    ...pack, report, production: false, registrationBasis: 'Assumed opposing sheet shifts, not measured',
+    sourceWidthMm: p.recipe.width, unit: 'mm', profileVersion: 'e1', minBridgeMm: getMinimumEdgeSpacingMm(pack.profile),
+    sizes: p.recipe.pair.map(id => ({
+      ...spec(id), holeDiameterMm: p.recipe.measurements?.[id] ?? spec(id).holeDiameterMm,
+      measuredDiameterMm: null
+    })), origin: 'upper left, x right, y down, reflect local x about sheet centre before adding origin if mirrored',
     files: pack.files.map(f => ({ ...f, svg: undefined }))
   }, null, 2);
 }

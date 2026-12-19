@@ -122,7 +122,7 @@ export interface PolylineLogoProjectState {
 export const artworkPlacements = ['classic','balanced','elegant','coverage'] as const;
 export const visualGaps = ['1.4', '1.8', '2.0', '2.2', '2.4', '2.6', '2.8', '3.0'] as const;
 export const defaultVisualGap = '2.4';
-export const autoRows = ['curves', 'area', 'adaptive', 'shape', 'regions', 'continuous', 'flowing', 'density', 'fitted', 'interpret', 'weight', 'focus', 'hybrid', 'heartV', 'heart3', 'heart1'] as const;
+export const autoRows = ['curves', 'area', 'adaptive', 'shape', 'regions', 'continuous', 'flowing', 'density', 'fitted', 'interpret', 'weight', 'focus', 'hybrid', 'protected', 'heartV', 'heart3', 'heart1'] as const;
 export const autoSingles = ['SS6','SS8','SS10','SS12','SS16','SS20'] as const;
 export const autoPolicies = ['auto','both',...autoSingles] as const;
 export const autoPairs = [
@@ -186,6 +186,8 @@ export interface SvgUploadProjectState {
 }
 
 export interface SavedStone {
+  /** Scalar provenance from the opt-in protected planner, retained on frozen pieces. */
+  autoMetadata?: Record<string, string | boolean | number>;
   /** Imported holes keep their measured diameter and cannot be silently recalibrated. */
   importedDiameterMm?: number;
   unidentifiedDiameter?: boolean;
@@ -847,6 +849,15 @@ function validateSavedStone(v: unknown, idx: number): SavedStone {
     stoneSize: requireEnum<StoneSizeId>(s, 'stoneSize', ctx, VALID_STONE_SIZES),
     holeDiameterMm: requireFiniteNumber(s, 'holeDiameterMm', ctx),
   };
+  if (s.autoMetadata !== undefined) {
+    const entries = Object.entries(asRecord(s.autoMetadata, ctx + '.autoMetadata'));
+    if (entries.length > 100 || entries.some(([key,value]) =>
+      !/^[a-zA-Z][a-zA-Z0-9_]{0,80}$/.test(key) || key === 'constructor' || key === 'prototype' ||
+      !(typeof value === 'string' || typeof value === 'boolean' || Number.isFinite(value)))) {
+      throw new Error('Invalid Auto stone metadata.');
+    }
+    result.autoMetadata = Object.fromEntries(entries) as SavedStone['autoMetadata'];
+  }
   if (s.importedDiameterMm !== undefined) {
     const d = requireFiniteNumber(s, 'importedDiameterMm', ctx);
     if (d <= 0) throw new Error(`[Project] ${ctx}.importedDiameterMm must be positive`);

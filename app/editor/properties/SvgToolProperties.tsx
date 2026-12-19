@@ -8,6 +8,7 @@ import { isHeartPattern } from '@/src/lib/rhinestone-engine/artwork/heartRows';
 import { SourceDimensions } from '../controls/SourceDimensions';
 import { artworkShapes, galleryShapeId, isGalleryHeart } from '../../lib/artworkShapes';
 import { inkNotice } from '@/src/lib/rhinestone-engine/artwork/featureDetails';
+import { ProtectedChoice } from '../auto/ProtectedChoice';
 import { autoInventory } from '../auto/inventory';
 import { defaultVisualGap, visualGaps, autoPairs, autoSingles } from '@/src/lib/rhinestone-engine/project/projectFormat';
 import { autoEnabled } from '../auto/availability';
@@ -326,6 +327,13 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
                 </svg>{method==='curves'?t('Lines'):method==='area'?t('Fill'):t('Details')}
               </button>)}
             </div>}
+            <button type="button" data-testid="protected-auto" aria-pressed={svgTool.autoRows==='protected'}
+              className="w-full rounded-lg border border-border px-2 py-2 text-sm font-medium aria-pressed:border-accent-500 aria-pressed:bg-accent-50 aria-pressed:text-accent-700"
+              onClick={()=>dispatch({type:'UPDATE_SVG_TOOL',updates:{autoRows:svgTool.autoRows==='protected'?'curves':'protected'}})}>
+              {t('Protected Auto · test')}
+            </button>
+            {svgTool.autoRows==='protected' && !artworkInfo?.pending && !artworkInfo?.error &&
+              typeof state.template?.metadata?.protectedProbe==='string' && <ProtectedChoice data={state.template.metadata.protectedProbe}/>}
             {!authored && <button type="button" aria-pressed={hybrid}
               className="w-full rounded-lg border border-border px-2 py-2 text-sm font-medium aria-pressed:border-accent-500 aria-pressed:bg-accent-50 aria-pressed:text-accent-700"
               onClick={()=>dispatch({type:'UPDATE_SVG_TOOL',updates:{autoRows:'hybrid'}})}>
@@ -346,6 +354,7 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
               <select aria-label={t('Stone rows')} className="mt-1 w-full rounded-lg border border-border bg-surface p-2 text-sm text-ink"
                 value={svgTool.autoRows ?? 'area'}
                 onChange={event => dispatch({ type: 'UPDATE_SVG_TOOL', updates: { autoRows: event.target.value as typeof svgTool.autoRows } })}>
+                <option value="protected">{t('Protected Auto · test')}</option>
                 <option value="curves">{t('Follow lines like gallery shapes')}</option>
                 {!authored && <option value="area">{t('Fill areas')}</option>}
                 {!authored && <option value="adaptive">{t('P · Adaptive fill')}</option>}
@@ -467,7 +476,11 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
             {artworkInfo?.warnings.filter(w=>w.startsWith('Branch missing near ')).map(w=><p role="alert" key={w} className="text-sm text-warning-700">{t('Part of the artwork is missing. Try a smaller stone or increase the width.')} {w}</p>)}
             {artworkInfo?.pending ? <p role="status" className="text-sm text-ink">{t('Placing stones…')}</p> :
               artworkInfo?.error ? <p role="alert" className="text-sm text-danger-600">{
-                artworkInfo.error === 'HEART_UNAVAILABLE'
+                artworkInfo.error === 'EMPTY_PROTECTED_MASK'
+                  ? t('No visible artwork. Check the background or invert the image.')
+                  : artworkInfo.error === 'PROTECTED_FILL_UNAVAILABLE'
+                  ? t('No complete fill fits. Increase the width or use smaller stones.')
+                  : artworkInfo.error === 'HEART_UNAVAILABLE'
                   ? t('These rows need a gallery heart and one size. Try a wider heart or smaller stones.')
                   : artworkInfo.error === 'CURVES_UNAVAILABLE'
                   ? t('No continuous rows fit. Increase the width, use smaller stones or choose Fill areas.')
@@ -480,7 +493,7 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
               </p>}
           </>}
           {enabled && <button type="button" className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-xs text-ink"
-            onClick={() => setPilot(true)}>{t('Compare placements')}</button>}
+            onClick={() => setPilot(true)}>{svgTool.autoRows==='protected'?t('Compare with Lines'):t('Compare placements')}</button>}
         </section>
       )}
       {enabled && pilot && source && <dialog className="ae-dialog" ref={el => { if (el && !el.open) el.showModal(); }}

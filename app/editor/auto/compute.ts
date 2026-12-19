@@ -1,3 +1,4 @@
+import { protectedPlan, type Probe } from './protectedPlan';
 import { combineRows, hybridRegions } from '@/src/lib/rhinestone-engine/artwork/hybridRows';
 import { createRhinestoneTemplate } from '@/src/lib/rhinestone-engine/template/createTemplate';
 import { fitGenerated, applyHoleValues } from '@/src/lib/rhinestone-engine/profiles/productionCalibration';
@@ -39,7 +40,7 @@ async function decode(r: Recipe): Promise<SizeSource> {
     return { type: 'raster', widthMm, image: { widthPx: w, heightPx: h, rgba: input.getImageData(0, 0, w, h).data } };
   } finally { bitmap.close(); }
 }
-export type Result = { ranking?: Awaited<ReturnType<typeof compareSizes>>['ranking']; spaces: Awaited<ReturnType<typeof compareSizes>>['spaces']; landmarks: Awaited<ReturnType<typeof compareSizes>>['landmarks']; choices: Record<string, AutoProject>; warnings: string[]; reference: AutoProject; elapsed: number };
+export type Result = { probe?:Probe; ranking?: Awaited<ReturnType<typeof compareSizes>>['ranking']; spaces: Awaited<ReturnType<typeof compareSizes>>['spaces']; landmarks: Awaited<ReturnType<typeof compareSizes>>['landmarks']; choices: Record<string, AutoProject>; warnings: string[]; reference: AutoProject; elapsed: number };
 export type UploadSettings = Pick<SvgToolState, 'imageThreshold' | 'imageColorCount' | 'imageInvert' | 'imageDetail' |
   'layerRoles' | 'layerStoneColours' | 'preserveAspectRatio' | 'targetHeightMm'>;
 
@@ -76,7 +77,7 @@ function singlePlan(artwork: Awaited<ReturnType<typeof sizeLayers>>, recipe: Rec
     artwork, small, large, profile: recipe.profile });
 }
 
-type SourcePlan = Awaited<ReturnType<typeof singlePlan>>;
+export type SourcePlan = Awaited<ReturnType<typeof singlePlan>>;
 
 // Every candidate sees the same visible paint, scale and layer roles. In particular
 // never transfer coordinates from a separately cropped or re-thresholded image.
@@ -126,12 +127,20 @@ export async function planArtwork(artwork: Awaited<ReturnType<typeof sizeLayers>
 // Keep the editor and comparison on the same mask. A single-colour outline
 // pass must satisfy the actual requested stock before replacing the fill.
 export async function preparePlan(source: SizeSource, recipe: Recipe,
-  settings?: Pick<UploadSettings,'layerRoles'>, comparison?: Request['comparison']) {
-  const artwork = await sizeLayers(source, comparison !== 'F', !comparison && recoverSilhouette(recipe),
+  settings?: Pick<UploadSettings,'layerRoles'>, comparison?: Request['comparison'], review=false) {
+  const trial=!comparison && recipe.autoRows==='protected';
+  let artwork = await sizeLayers(source, comparison !== 'F', !comparison && recoverSilhouette(recipe),
     !comparison && interpretArtwork(recipe));
+  const recovered=trial && source.type==='raster' && !artwork.layers.length;
+  if (recovered) artwork=await sizeLayers(source,true,!source.invert,false,!!source.invert);
   for (const layer of artwork.layers) {
     const role = settings?.layerRoles?.[layer.colour];
     if (role) layer.role = role;
+  }
+  if (trial) {
+    const result=await protectedPlan(source,recipe,artwork,recovered,
+      async (art,autoRows)=>singlePlan(art,{...recipe,autoRows}),review);
+    return {artwork,result};
   }
   if (!comparison && recipe.autoRows === 'focus' && source.type === 'raster' && !source.invert &&
       (source.colours ?? 1) === 1 && artwork.layers.length === 1 && artwork.layers[0]!.role === 'stones') {
@@ -162,7 +171,7 @@ export async function compute({ comparison, design, settings, ...sourceRecipe }:
   if (!recipe.source || recipe.source.length > 24000000 || recipe.width > 1000) throw Error('Kontrollera filen och välj en bredd upp till 1 000 mm.');
   const source = await decode(recipe);
   const { artwork, result } = await preparePlan(source.type === 'raster' && settings ?
-    { ...source, ...rasterOptions(settings) } : source, recipe, settings, comparison);
+    { ...source, ...rasterOptions(settings) } : source, recipe, settings, comparison, true);
   const [small, large] = recipe.pair;
   const holes = result.parts.flatMap(p => p.holes.filter(h => h.radius > 0).map(h => ({ ...h, part: p.id })));
   const measurements = new Map(Object.entries(recipe.measurements ?? {}));
@@ -172,6 +181,7 @@ export async function compute({ comparison, design, settings, ...sourceRecipe }:
   }
   const warnings=[...result.warnings];
   const choices: Record<string, AutoProject> = {};
+  const protectedMode='probe' in result;
   for (const [name, v] of Object.entries({ auto: result.auto, required: result.required, ...result.alternatives, ...result.proposals })) {
     if (!v) continue;
     if('branchLoss' in v && v.branchLoss && name===(recipe.mode==='both'?'required':recipe.mode)){
@@ -179,9 +189,16 @@ export async function compute({ comparison, design, settings, ...sourceRecipe }:
       warnings.push('En gren saknas vid '+loss.x.toFixed(1)+', '+loss.y.toFixed(1)+' mm. Öka bredden eller välj mindre stenar.');
     }
     const template = settings ? recolourLocked(v.template, settings.layerStoneColours) : v.template;
-    choices[name] = autoProject(recipe, measured(template), name, v.focus, holes);
+    const method=protectedMode && (name==='auto'||name==='small'||name==='large'||name==='required')?'protected':name;
+    choices[name] = autoProject(recipe, measured(template), method, v.focus, holes);
   }
   if (!result.auto) throw Error(result.warnings.find(w => w.startsWith('Ett helt färglager')) ?? 'Ingen giltig placering hittades. Prova större bredd eller mindre stenar.');
+  if ('probe' in result) {
+    const selected=choices[recipe.mode==='both'?'required':recipe.mode];
+    if (!selected) throw Error('SIZE_UNAVAILABLE');
+    const reference=choices.original??choices.outline??selected;
+    return {choices,reference,probe:result.probe,spaces:[],landmarks:[],warnings,elapsed:performance.now()-t};
+  }
   const before = createArtworkTemplate({
     id: 'reference', name: 'Referens', look: 'solid', stoneSize: recipe.mode === 'small' ? small : large, edgeStoneSize: recipe.mode === 'large' ? large : small,
     widthMm: recipe.width, densityPreset: 'standard', ...(source.type === 'svg' ? { shapes: importSvgArtwork(source.svg).shapes } : { layers: artwork })

@@ -1,5 +1,8 @@
 'use client';
 
+import { useState } from 'react';
+import { verifyCutSheets } from '@/src/lib/rhinestone-engine/exportQa/cutSheets';
+import type { Measurements } from '@/src/lib/rhinestone-engine/profiles/productionCalibration';
 import { FlaskConical } from 'lucide-react';
 import { createBasicSvgExport, type ExportOptions, type RhinestoneTemplate } from '@/src/lib/rhinestone-engine/index';
 import { TEST_PATCH_COLUMNS, TEST_PATCH_ROWS, buildTestPatchForEachSize, sizesByCount } from './testPatch';
@@ -17,6 +20,7 @@ function triggerDownload(blob: Blob, filename: string) {
 /** "Cut a small test first": a few rows with the design's own hole size and spacing, for a scrap of material. */
 export default function TestPatchPanel({
   template,
+  profile,
   svgOptions,
   filenameBase,
   downloadAllowed,
@@ -24,6 +28,7 @@ export default function TestPatchPanel({
   onDownloaded,
 }: {
   template: RhinestoneTemplate;
+  profile?: Measurements | null;
   svgOptions: ExportOptions;
   filenameBase: string;
   downloadAllowed: boolean;
@@ -31,12 +36,15 @@ export default function TestPatchPanel({
   onDownloaded: (message: string) => void;
 }) {
   const t = useT();
+  const [error,setError] = useState('');
   if (template.stones.length === 0) return null;
   const sizes = sizesByCount(template.stones);
   const download = () => {
     const patch = buildTestPatchForEachSize(template.stones);
     if (!patch) return;
-    const svg = createBasicSvgExport(patch, { ...svgOptions, includeLabels: false });
+    const options = { ...svgOptions, includeLabels: false };
+    const svg = createBasicSvgExport(patch, options);
+    verifyCutSheets(patch, [svg], { ...options, profile });
     const name = `${filenameBase}-test-patch${uncalibrated ? '-uncalibrated' : ''}.svg`;
     triggerDownload(new Blob([svg], { type: 'image/svg+xml' }), name);
     onDownloaded(`Downloaded ${name}.`);
@@ -55,10 +63,14 @@ export default function TestPatchPanel({
           {t('This design has {count} stone sizes ({sizes}): the patch has one block for each, side by side.', { count: sizes.length, sizes: sizes.join(', ') })}
         </p>
       )}
+      {error && <p role="alert" className="text-sm text-red-500">{error}</p>}
       <button
         type="button"
         disabled={!downloadAllowed}
-        onClick={download}
+        onClick={() => {
+          try { setError(''); download(); }
+          catch (err) { setError(err instanceof Error ? err.message : String(err)); }
+        }}
         className="mt-2 inline-flex items-center gap-2 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-medium text-zinc-100 hover:bg-zinc-800 focus:outline-none focus:ring-2 focus:ring-purple-400 disabled:cursor-not-allowed disabled:opacity-40"
       >
         {t('Download the test patch')}

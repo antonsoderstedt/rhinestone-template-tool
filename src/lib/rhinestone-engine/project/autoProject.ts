@@ -62,7 +62,7 @@ export function openProject(text: string): AutoProject {
   function append(stones: SavedStone[], group: string, x: number, y: number) {
     for (const s of stones) shapes.push({
       id: s.id, center: { x: x + s.x, y: y + s.y }, stoneSize: s.stoneSize, holeDiameterMm: s.holeDiameterMm,
-      metadata: { partId: s.piece ?? group, stoneColour: s.stoneColour ?? old.designStoneColour ?? '#ffffff' }
+      metadata: { partId: s.piece ?? group, stoneColour: s.stoneColour ?? old.designStoneColour ?? '#ffffff', ...s.autoMetadata }
     });
   }
   for (const part of old.parts ?? []) if (!part.hidden) append(part.stones, part.id, part.offsetX, part.offsetY);

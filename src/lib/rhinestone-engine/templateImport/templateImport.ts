@@ -26,6 +26,8 @@ import type { Point, StoneSizeId } from '../types/index';
 export interface ImportedStone {
   center: Point;
   diameterMm: number;
+  declaredSize?: StoneSizeId;
+  unidentifiedDiameter?: boolean;
   /** Physical colour, independent of the paint used for a cut line. */
   stoneColour?: string;
   fill: string | null;
@@ -284,6 +286,9 @@ export function importRhinestoneTemplate(options: TemplateImportOptions): Templa
     const explicit = attrs['data-stone-colour'] ?? attrs['data-stone-color'];
     const paintColour = options.usePaintAsColour ? parseColour((attrs.fill && attrs.fill !== 'none' ? attrs.fill : attrs.stroke) ?? '') : null;
     const stoneColour = explicit && /^#[a-f0-9]{6}$/i.test(explicit) ? explicit.toLowerCase() : paintColour;
+    // A calibrated cut can be closer to a neighbouring stock size. Keep the
+    // recorded label only when the physical circle matches its declared hole.
+    const declared = attrs['data-stone-size'];
     const source = {
       ...(stoneColour && /^#[a-f0-9]{6}$/i.test(stoneColour) ? { stoneColour } : {}),
       originalIndex: elementIndex - 1, group: groupPath,
@@ -295,7 +300,13 @@ export function importRhinestoneTemplate(options: TemplateImportOptions): Templa
       const diameterMm = tag === 'circle' ? diskDiameter(length('r'), length('r'), combinedTransform)
         : diskDiameter(length('rx'), length('ry'), combinedTransform);
       const center = applySvgTransform({ x: length('cx'), y: length('cy') }, combinedTransform);
-      if (diameterMm && [center.x, center.y, diameterMm].every(Number.isFinite)) stones.push({ ...source, center, diameterMm });
+      if (diameterMm && [center.x, center.y, diameterMm].every(Number.isFinite)) {
+        const label = STONE_SIZE_TARGETS.find(t => t.id === declared);
+        const exact = Math.abs(Number(attrs['data-hole-diameter-mm']) - diameterMm) < 1e-6;
+        stones.push({ ...source, center, diameterMm,
+          ...(label && exact ? {declaredSize:label.id} : {}),
+          ...(attrs['data-stone-unidentified'] === 'true' ? {unidentifiedDiameter:true} : {}) });
+      }
     } else {
       const path = attrs.d ?? '';
       if (path.length > 2_000_000 || (path.match(/[a-z]/gi)?.length ?? 0) > 100_000) throw new Error('Path too complex');

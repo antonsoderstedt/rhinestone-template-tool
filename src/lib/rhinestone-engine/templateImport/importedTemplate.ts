@@ -41,7 +41,7 @@ export function createImportedTemplate(options: CreateImportedTemplateOptions): 
   // Convert to stones
   let unidentifiedCount = 0;
   const stones: Stone[] = importResult.stones.map((imported, index) => {
-    const estimatedSize = estimateStoneSizeId(imported.diameterMm);
+    const estimatedSize = imported.declaredSize ?? estimateStoneSizeId(imported.diameterMm);
     const sizeId = estimatedSize || defaultStoneSizeId;
     const stone: Stone = {
       id: `imp-${index}`,
@@ -58,7 +58,7 @@ export function createImportedTemplate(options: CreateImportedTemplateOptions): 
       importedDiameterMm: imported.diameterMm,
     };
 
-    if (!estimatedSize) {
+    if (!estimatedSize || imported.unidentifiedDiameter) {
       metadata.unidentifiedDiameter = true;
       unidentifiedCount++;
     }

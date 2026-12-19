@@ -484,7 +484,13 @@ function createOutlineTemplateFromPolylines(
       materialProfileId,
       metadata: { ...metadata, textPlacementStrategy: 'artwork-rows-v1' },
     });
-    return artwork.template;
+    // The black fill above is only a mask for glyph geometry. It must not
+    // become a user-selected stone colour when the cutter file is read back.
+    return { ...artwork.template, stones: artwork.template.stones.map(stone => {
+      const metadata = { ...stone.metadata };
+      delete metadata.layerColour;
+      return { ...stone, metadata };
+    }) };
   }
 
   if (
