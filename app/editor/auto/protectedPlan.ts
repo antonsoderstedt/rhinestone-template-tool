@@ -1,3 +1,7 @@
+import { repairRows } from '@/src/lib/rhinestone-engine/artwork/rowRepair';
+import { activePaint, allColours, jointColours } from '@/src/lib/rhinestone-engine/artwork/colourRows';
+import { assertStock, usesStock } from '@/src/lib/rhinestone-engine/artwork/stockPolicy';
+import { rimFill } from '@/src/lib/rhinestone-engine/artwork/rimFill';
 import type { ArtworkLayers } from '@/src/lib/rhinestone-engine/artwork/layers';
 import { combineRows, hybridRegions } from '@/src/lib/rhinestone-engine/artwork/hybridRows';
 import { protectedIntent, protectedParts, registeredArtwork, transferDetails } from '@/src/lib/rhinestone-engine/artwork/protectedArtwork';
@@ -13,7 +17,7 @@ import type { SourcePlan } from './compute';
 type Choice = { template:RhinestoneTemplate; focus?:Point; counts:{small:number;large:number}; branchLoss?:Point & {widthMm:number} };
 type Method = 'curves'|'area'|'focus';
 type Evaluate = (art:ArtworkLayers, method:Method)=>Promise<SourcePlan>;
-export type Probe = { role:string; decision:string; recovered:boolean; reason:string; unavailable:string[]; mask:string;
+export type Probe = { rows?:Omit<ReturnType<typeof repairRows>,'stones'>; rim?:ReturnType<typeof rimFill>['report']; colourPlan?:string; missingPaint?:boolean; extraInk?:boolean; role:string; decision:string; recovered:boolean; reason:string; unavailable:string[]; mask:string;
   visible:ReturnType<typeof protectedIntent>['visible']; frame:{width:number;height:number}; };
 export function stockChoice(p: SourcePlan | undefined, mode: Recipe['mode']) {
   return mode==='auto'?p?.auto:mode==='both'?p?.required:p?.alternatives[mode];
@@ -44,20 +48,25 @@ export async function protectedPlan(source:SizeSource, recipe:Recipe, art:Artwor
   const layer=art.layers[0]!;
   const mono=source.type==='raster' && !source.invert && (source.colours??1)===1 &&
     art.layers.length===1 && layer.role==='stones';
-  const ink=mono ? illustrationInk(sampleRaster(source.image)) : undefined;
+  const palette=activePaint(art);
+  const multi=palette.length>1;
+  const existingInk=palette.find(l=>[1,3,5].every(i=>parseInt(l.colour.slice(i,i+2),16)<105));
+  const readInk=source.type==='raster' && !source.invert && art.layers.every(l=>l.role==='stones');
+  const ink=readInk&&(mono||multi)?illustrationInk(sampleRaster(source.image)):undefined;
+  const extraInk=multi&&!!ink&&!existingInk;
   let dark:ArtworkLayers|undefined;
-  if (ink && source.type==='raster') {
-    const candidate=await sizeLayers({...source,image:ink},true,true,true);
+  if (ink && source.type==='raster' && (!extraInk||review)) {
+    const candidate=await sizeLayers({...source,image:ink,colours:1},true,true,true);
     if(candidate.layers.length===1 && registeredArtwork(art,candidate)) {
-      candidate.layers[0]!.colour=layer.colour;
+      candidate.layers[0]!.colour=mono?layer.colour:existingInk?.colour??'#12121d';
       dark=candidate;
     } else unavailable.push('registration');
   }
   const frame={width:source.widthMm,height:source.type==='raster'?
     source.heightMm??source.widthMm*source.image.heightPx/source.image.widthPx:intent.visible.height};
   const dotsSvg=source.type==='svg'?vectorDots(art,recipe):undefined;
-  const wantsFill=intent.role==='filled' && !ink && !dotsSvg;
-  const curves=await tryPlan(art,'curves');
+  const wantsFill=intent.role==='filled' && !(mono&&ink) && !dotsSvg;
+  const curves=wantsFill&&!multi&&!review?undefined:await tryPlan(art,'curves');
   const area=await tryPlan(art,'area');
   // Omit expensive secondary candidates on the main canvas for unambiguous solid fields.
   const focus=(!wantsFill||review)?await tryPlan(art,'focus'):undefined;
@@ -70,16 +79,36 @@ export async function protectedPlan(source:SizeSource, recipe:Recipe, art:Artwor
   const dotChoice:Choice | undefined=dotsSvg && {
     template:{name:recipe.name,id:'source-dots',unit:'mm',stones:dotsSvg},
     counts:{small:mode==='small'?dotsSvg.length:0,large:mode==='large'?dotsSvg.length:0}};
-  const base=dotChoice || (mix && selected[mix.shape]) || line || fill || detail;
+  const current=dotChoice || (mix && selected[mix.shape]) || (wantsFill?fill:line) || fill || detail;
+  const colours=multi&&!dotChoice?jointColours(art,recipe,mix?.stones??current?.template.stones??[]):undefined;
+  const anchors=multi&&dark&&inkChoice?inkChoice.template.stones.map(s=>({...s,id:'ink-'+s.id,metadata:{...s.metadata,locked:true,
+    partId:'ink-'+s.metadata?.partId,protectedSource:'ink'}})):undefined;
+  const contour=anchors&&dark?jointColours({...art,layers:[...art.layers.filter(l=>l!==existingInk),...dark.layers]},
+    recipe,[],anchors).contour:undefined;
+  // A new ink colour is a separate, explicitly chosen alternative. When no
+  // full base exists, keep the already requested ink as an unbroken row.
+  const joint=!extraInk&&!current&&contour?contour:colours?.best;
+  function painted(stones:RhinestoneTemplate['stones']):Choice{
+    const small=stones.filter(s=>s.stoneSize===pair[0]).length;
+    return {template:{name:recipe.name,id:'colour-rows',unit:'mm',stones},counts:{small,large:stones.length-small}};
+  }
+  const base=current??(joint?painted(joint.stones):undefined);
+  if (!base && mode==='both') assertStock(recipe,[]);
+  if (!base && multi) throw Error('COLOURS_UNAVAILABLE');
   if (!base) throw Error('SIZE_UNAVAILABLE');
-  const transferred=dark && inkChoice && mix ? transferDetails(art,recipe,mix.stones,dark,inkChoice.template.stones):undefined;
+  const transferred=mono && dark && inkChoice && mix ? transferDetails(art,recipe,mix.stones,dark,inkChoice.template.stones):undefined;
   let decision:string=transferred?.changed?'ink':mix?.pairMethod?'pair':wantsFill?'filled':'combined';
   let stones=transferred?.changed?transferred.stones:mix?.stones??base.template.stones;
   let chosen=base;
   if (dotsSvg) {
     decision='dots';
     stones=dotsSvg;
+  } else if(joint){
+    stones=joint.stones;
+    if(joint.strategy!=='original')chosen=painted(stones);
+    decision='colours';
   } else if (wantsFill) {
+    if(!fill&&mode==='both')assertStock(recipe,[]);
     if (!fill) throw Error('PROTECTED_FILL_UNAVAILABLE');
     chosen=fill;
     stones=fill.template.stones;
@@ -96,9 +125,18 @@ export async function protectedPlan(source:SizeSource, recipe:Recipe, art:Artwor
       decision='dots';
     }
   }
-  const probe:Probe={role:intent.role,decision,recovered,unavailable,frame,visible:intent.visible,
+  if(multi&&!allColours(art,stones))throw Error('COLOURS_UNAVAILABLE');
+  const rim=decision==='filled'&&!multi?rimFill(art,recipe,stones):undefined;
+  if(rim)stones=rim.stones;
+  const row=decision==='combined'&&intent.role==='line'&&!multi?repairRows(art,recipe,stones,regions):undefined;
+  if(row)stones=row.stones;
+  assertStock(recipe,stones);
+  const probe:Probe={rows:row?.repairs.length?{repairs:row.repairs,globalGapMm:row.globalGapMm}:undefined, rim:rim?.report,colourPlan:joint?.strategy,
+    missingPaint:source.type==='raster' && (source.colours??1)>art.layers.length,
+    extraInk,
+    role:intent.role,decision,recovered,unavailable,frame,visible:intent.visible,
     reason:transferred?.reason??(ink&&!dark?'registration':intent.reason),
-    mask:recovered||intent.role==='uncertain'||ink?previewMask(art):''};
+    mask:recovered||intent.role==='uncertain'||(mono&&ink)?previewMask(art):''};
   const origin=decision==='filled'?'area':decision==='dots'?'dots':mix?.shape??'curves';
   const count=stones.filter(s=>s.stoneSize===pair[0]).length;
   const parts=protectedParts(intent.parts,regions,stones);
@@ -112,7 +150,11 @@ export async function protectedPlan(source:SizeSource, recipe:Recipe, art:Artwor
     if(line&&!recovered) proposals.original=line;
     if(line&&recovered) proposals.outline=line;
     if(fill) proposals.filled=fill;
-    const detailsOption=inkChoice??detail;
+    if(colours?.meet)proposals.meet=painted(colours.meet.stones);
+    if(colours?.dominant)proposals.dominant=painted(colours.dominant.stones);
+    if(contour)proposals[extraInk?'contour':'inkLine']=painted(contour.stones);
+    else if(anchors)unavailable.push('contour');
+    const detailsOption=mono?inkChoice??detail:detail;
     if(detailsOption) proposals.details=detailsOption;
     const previous=combineRows(art,recipe,candidates,regions);
     if(previous && !recovered) proposals.combined={...selected[previous.shape]!,template:{
@@ -120,6 +162,9 @@ export async function protectedPlan(source:SizeSource, recipe:Recipe, art:Artwor
   }
   // Non-default options also carry their own row provenance through a local swap.
   for(const [name,value] of Object.entries(proposals)) {
+    if(!usesStock(recipe,value.template.stones)||(multi&&!allColours(art,value.template.stones))){
+      delete proposals[name];continue;
+    }
     if(name!=='original' && name!=='outline') proposals[name]={...value,template:{...value.template,
       stones:taggedRows(value.template.stones,name)}};
   }

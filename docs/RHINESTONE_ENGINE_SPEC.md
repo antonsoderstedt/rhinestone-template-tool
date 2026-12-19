@@ -1381,3 +1381,11 @@ To freeze a local evaluation, create a JSON file such as the following. Use one 
 Run `node --import tsx scripts/compare-protected.ts cases.json fresh-results` from the repository root. The output contains private source copies. Store it outside version control. The runner records the actual upload default, hybrid and protected, each three times, plus failures, input settings, source hashes and duplicate signatures. An unavailable baseline is a failed attempt and must stay in the denominator. The test runner exits nonzero on incomplete or inconsistent results.
 
 For regression tests run `npm test -- --maxWorkers=4 --testTimeout=60000`. The protected suite covers input masks, painted roles, registered details, pairs, missing marks, single-stock dots, inventory, held geometry and project round trips. Production SVG approval is a separate check on the serialized file. A successful test export is not physical validation or a release decision.
+
+### Protected Auto · rows, colour and stock trials
+
+The experimental recipe now checks simple junctions and local gaps on eligible line work after protected detail selection. It compares inserting a stone, moving neighbours and doing both under local and global clearance constraints. See ADR 0125. For eligible solid fields it compares the same stone budget and anchored perimeter against offset rows, contour bands and redistribution. Preserve interior cutouts. See ADR 0126.
+
+Colour fields share a grid and a clearance check. Compare continuous rows and larger regions first. A complete extra dark outline is an explicit user choice. Never silently omit a whole colour. See ADR 0127. Validate the actual inventory of every proposal. Explain an impossible mandatory pair. For stone fonts a spacing suggestion changes the physical footprint while preserving holes and stone count. See ADR 0128.
+
+These refinements are opt-in. The legacy upload default remains unchanged. Digital measurements cannot establish the transfer tolerance of any particular material.

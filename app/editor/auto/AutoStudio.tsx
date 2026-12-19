@@ -14,7 +14,7 @@ import './studio.css';
 
 export type Example = { name: string; source: string; width: number };
 type Session = { p: AutoProject; result?: Result };
-const names: Record<string, string> = { protected:'Skyddad Auto', original:'Linjer', outline:'Kontur', filled:'Fylld', combined:'Kombinera', details:'Detaljer', previous: 'Grundförslag N', guidedRows: 'Följ befintliga rader', ribbon: 'Parallella kurvor', rings: 'Konturrader', breathing: 'Mer luft', planned: 'Radval per del', base: 'Grundförslag M', cadence: 'Jämnare rader', open: 'Färre stödlinjer', contrast: 'Lättare fyllning', required: 'Kräv båda', auto: 'Fritt val', core: 'Små längs kanten', detail: 'Små vid detaljer', small: 'Bara små', large: 'Bara stora', legacy: 'Klassisk Solid', v1: 'Sparad version 1', local: 'Mix del för del' };
+const names: Record<string, string> = { inkLine:'Sammanhängande kontur', contour:'Mörk kontur (+1 färg)', meet:'Mötande färgfält', dominant:'Större färgfält först', protected:'Skyddad Auto', original:'Linjer', outline:'Kontur', filled:'Fylld', combined:'Kombinera', details:'Detaljer', previous: 'Grundförslag N', guidedRows: 'Följ befintliga rader', ribbon: 'Parallella kurvor', rings: 'Konturrader', breathing: 'Mer luft', planned: 'Radval per del', base: 'Grundförslag M', cadence: 'Jämnare rader', open: 'Färre stödlinjer', contrast: 'Lättare fyllning', required: 'Kräv båda', auto: 'Fritt val', core: 'Små längs kanten', detail: 'Små vid detaljer', small: 'Bara små', large: 'Bara stora', legacy: 'Klassisk Solid', v1: 'Sparad version 1', local: 'Mix del för del' };
 const featureNames = { tip: 'Spets', notch: 'Inskärning', junction: 'Förgrening', end: 'Linjeslut', pair: 'Par av öppningar', opening: 'Öppning', accent: 'Accent' };
 const designNames = { elegant: 'Elegant', balanced: 'Balanserad', coverage: 'Maximal täckning' };
 const descriptions = {
@@ -31,7 +31,7 @@ function difference(a: AutoProject, b: AutoProject) {
 function selectOptions(r: Result, mode: Recipe['mode']) {
   const k = mode === 'both' ? 'required' : mode;
   if(r.probe) {
-    const proposals=[k,'original','outline','filled','combined','details'].flatMap(key=>{
+    const proposals=[k,'original','outline','contour','inkLine','meet','dominant','filled','combined','details'].flatMap(key=>{
       const choice=r.choices[key];
       if (!choice) return [];
       try { assertValid(choice);return [choice]; } catch { return []; }
@@ -75,7 +75,12 @@ function decodeFile(file: File) {
 }
 type Props = { measurements?: Recipe["measurements"]; padding?: number; apply?: (project:AutoProject)=>void; visualGap?: Recipe['visualGap']; settings?: UploadSettings; autoRows?: Recipe['autoRows']; initialPolicy?: Recipe['mode']; initialDesign?: Recipe['design']; initialPair?: string; examples: Example[]; start: () => Worker; close?: () => void };
 const mm = (x: number) => x.toLocaleString('sv-SE', { maximumFractionDigits: 2 });
-const errorText = (e: unknown) => e instanceof Error ? e.message : 'Kontrollera underlaget.';
+function errorText(e:unknown) {
+  if(!(e instanceof Error))return 'Kontrollera underlaget.';
+  if(e.message==='BOTH_SIZES_UNAVAILABLE')return 'Båda storlekarna får inte plats. Öka bredden, byt par eller tillåt en storlek.';
+  if(e.message==='COLOURS_UNAVAILABLE')return 'Alla färger fick inte plats. Öka bredden, välj mindre stenar eller förenkla färgerna.';
+  return e.message;
+}
 function Panel({ p, title, box, pick, selected, mode, focus, spaces, other, before }: { other?:AutoProject; before?:boolean; spaces?: Result['spaces']; p: AutoProject; title: string; box: string; pick?: (s: Stone) => void; selected?: string; mode: string; focus?: Point }) {
   const groups = new Map<string, number>(), locked = new Set(p.geometry);
   const compared=other && new Set(other.stones.map(geometry));
@@ -205,7 +210,7 @@ export default function AutoStudio({ measurements, padding = 5, apply, settings,
       if (rev !== revision.current) return;
       store({ p: best, result: r }, Boolean(p && p.recipe.source === item.source && p.recipe.mode===newMode && p.recipe.width===newWidth && p.recipe.pair.join('+')===newPair));
       if(r.probe) {
-        setMode('changes');setReference('legacy');
+        setMode(r.probe.colourPlan?'colour':'changes');setReference('legacy');
       } else if (switching) {
         const matched = other && selectOptions(other, newMode)[0];
         setPrior({ ...prior, N: reference === 'N' ? matched : undefined, M: reference === 'M' ? matched : undefined, K: reference === 'K' ? matched : undefined, L: reference === 'L' ? matched : undefined });
@@ -303,11 +308,12 @@ export default function AutoStudio({ measurements, padding = 5, apply, settings,
       dirty ? 'Ändrade inställningar. Beräkna för att visa ett nytt resultat.' : p ? 'Källbredd ' + mm(p.recipe.width) + ' mm  ·  Stenyta ' + mm(visible!.w) + ' × ' + mm(visible!.h) + ' mm  ·  Yttre hålmått ' + mm(cut!.w) + ' × ' + mm(cut!.h) + ' mm' : 'Välj ett provmotiv eller en egen bild.')}</div>
     {p && stone && baseline && <>
       {result?.probe && <div className="ae-row ae-tools" data-testid="protected-comparison">
+        {result.probe.missingPaint && <b>Bildens färger har förenklats. Kontrollera lagren.</b>}
         {result.probe.recovered && <b>Linjer saknade underlag. Konturen visas från den återställda bilden.</b>}
         {same ? <b>Placeringarna är identiska. Visar bara en.</b> : mode==='changes' && <>
           <span>Orange visar tidigare lägen. Grönt visar nya.</span>
         </>}
-        {result.probe.unavailable.length>0 && <span>Ej tillgängliga val · {result.probe.unavailable.map(k=>({area:'Fylld',curves:'Linjer',focus:'Detaljer',ink:'Inre linjer',registration:'Gemensam skala'}[k]??k)).join(', ')}</span>}
+        {result.probe.unavailable.length>0 && <span>Ej tillgängliga val · {result.probe.unavailable.map(k=>({area:'Fylld',curves:'Linjer',focus:'Detaljer',ink:'Inre linjer',registration:'Gemensam skala',contour:'Mörk kontur'}[k]??k)).join(', ')}</span>}
       </div>}
       <div className="ae-grid" style={same?{gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,300px),1fr))'}:undefined}>
         <figure className="ae-card ae-original">

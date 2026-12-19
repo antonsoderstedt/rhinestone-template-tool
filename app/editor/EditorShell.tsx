@@ -572,7 +572,7 @@ export default function EditorShell() {
       heightMm: effectiveTemplate.heightMm ?? null,
       stoneCount: effectiveTemplate.stones.length,
       stoneSizes: Array.from(new Set(effectiveTemplate.stones.map((stone) => stone.stoneSize))),
-      colorLayerCount: Array.from(new Set(effectiveTemplate.stones.map((stone) => String(stone.metadata?.fill ?? stone.metadata?.stroke ?? 'default')))).length,
+      colorLayerCount: Array.from(new Set(effectiveTemplate.stones.map((stone) => String(stone.metadata?.stoneColour ?? stone.metadata?.layerColour ?? stone.metadata?.fill ?? stone.metadata?.stroke ?? 'default')))).length,
       createdAt,
       updatedAt: new Date().toISOString(),
       snapshot: templateId === 'autosave-current-design' ? project : { ...project, projectName: name },
@@ -582,7 +582,12 @@ export default function EditorShell() {
   const storageFullWarnedRef = useRef(false);
   useEffect(() => {
     if (!effectiveTemplate) return;
-    const timeoutId = window.setTimeout(() => {
+    // A user can reload immediately after accepting a comparison. Persist the
+    // pending editable snapshot once, before the document leaves the screen.
+    let pending = true;
+    const saveDraft = () => {
+      if (!pending) return;
+      pending = false;
       if (autosaveProtectedRef.current) return;
       const entry = buildCurrentLibraryEntry('autosave-current-design', `${state.projectName} (Autosave)`, autosaveEntry?.createdAt ?? new Date().toISOString(), false);
       if (!entry) return;
@@ -606,9 +611,13 @@ export default function EditorShell() {
         return;
       }
       setAutosaveEntry(nextAutosaveEntry);
-    }, 900);
-
-    return () => window.clearTimeout(timeoutId);
+    };
+    const timeoutId = window.setTimeout(saveDraft, 900);
+    window.addEventListener('pagehide', saveDraft);
+    return () => {
+      window.clearTimeout(timeoutId);
+      window.removeEventListener('pagehide', saveDraft);
+    };
   }, [autosaveEntry?.createdAt, buildCurrentLibraryEntry, effectiveTemplate, state.projectName]);
 
   const exportReadiness = useMemo(() => {

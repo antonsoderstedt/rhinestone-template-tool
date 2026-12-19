@@ -1,5 +1,8 @@
 'use client';
 
+import { useMemo } from 'react';
+import { useActiveCalibration } from '../../lib/useActiveCalibration';
+import { measuredHoles } from '@/src/lib/rhinestone-engine/profiles/productionCalibration';
 import { TRW_STONE_SIZE_CALIBRATION, getRhinestoneFontDefinition, getSupportedRhinestoneFontStoneSizes } from '@/src/lib/rhinestone-engine/index';
 import NumericInput from '../controls/NumericInput';
 import TextStyleGallery from '../controls/TextStyleGallery';
@@ -11,9 +14,12 @@ import { GeneratorErrorBanner, ToolPropertiesProps } from './shared';
 export function RhinestoneFontToolProperties({ state, dispatch, outlineFontStatus }: ToolPropertiesProps) {
   const t = useT();
   const { rhinestoneFontTool } = state;
+  const profile=useActiveCalibration();
+  const holes=useMemo(()=>Object.fromEntries(measuredHoles(profile)),[profile]);
   const selectedFontDefinition = getRhinestoneFontDefinition(rhinestoneFontTool.rhinestoneFontId as never);
   const supportedStoneSizes = getSupportedRhinestoneFontStoneSizes(rhinestoneFontTool.rhinestoneFontId);
   const getStoneDiameterLabel = (size: typeof rhinestoneFontTool.stoneSize) => {
+    if (holes[size]) return holes[size];
     return size in TRW_STONE_SIZE_CALIBRATION
       ? TRW_STONE_SIZE_CALIBRATION[size as keyof typeof TRW_STONE_SIZE_CALIBRATION].diameterMm
       : null;
@@ -84,7 +90,7 @@ export function RhinestoneFontToolProperties({ state, dispatch, outlineFontStatu
         </select>
         {calibration && (
           <span className="text-xs text-ink-muted">
-            {t('Hole size for this stone: {mm} mm', { mm: calibration.diameterMm })}
+            {t('Hole size for this stone: {mm} mm', { mm: holes[rhinestoneFontTool.stoneSize] ?? calibration.diameterMm })}
           </span>
         )}
         {selectedFontDefinition.limitations && selectedFontDefinition.limitations.length > 0 && (
@@ -110,6 +116,9 @@ export function RhinestoneFontToolProperties({ state, dispatch, outlineFontStatu
         stoneSize={rhinestoneFontTool.stoneSize}
         letterSpacingMm={rhinestoneFontTool.letterSpacingMm}
         lineSpacingMm={rhinestoneFontTool.lineSpacingMm}
+        holes={holes}
+        stoneSpacingFactor={rhinestoneFontTool.stoneSpacingFactor}
+        onSpace={factor=>dispatch({type:'UPDATE_RHINESTONE_FONT_TOOL',updates:{stoneSpacingFactor:factor}})}
         onPick={(size) => dispatch({ type: 'UPDATE_RHINESTONE_FONT_TOOL', updates: { stoneSize: size } })}
       />
 
@@ -149,7 +158,7 @@ export function RhinestoneFontToolProperties({ state, dispatch, outlineFontStatu
         unit="×"
         min={1}
         max={3}
-        step={0.1}
+        step={0.01}
       />
       <span className="-mt-2 text-xs text-ink-muted">
         {t('1 = as the font is drawn. Higher puts the stones further apart; the stones keep their size and the letters get bigger.')}

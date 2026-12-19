@@ -1,11 +1,11 @@
 /**
  * How big the user's words come out in a stone font at each stone size the font is made for.
  *
- * A stone font has its stones already placed, so the words cannot be scaled: the stone size is the only thing that changes
- * how big they are. This measures every size with the same generator the canvas uses, so the numbers are what the design
- * will be, and picks the largest stones that still fit a mat (bigger stones sparkle more, so bigger is better when it fits).
+ * Recompute placement for each available stone size and spacing. A measured
+ * diameter only affects the physical hole bounds and clearance.
  */
 
+import { measureFontStock } from '@/src/lib/rhinestone-engine/artwork/stockFontSpacing';
 import {
   TRW_STONE_SIZE_CALIBRATION,
   createRhinestoneFontTemplate,
@@ -22,6 +22,8 @@ export interface StoneFontSizeOption {
   /** Null when the words cannot be set in this font at this size (none of the letters exist, or the font will not load). */
   widthMm: number | null;
   heightMm: number | null;
+  tight?: boolean;
+  proposal?: { factor:number; widthMm:number; heightMm:number };
   fit: MatFit['status'] | null;
 }
 
@@ -30,6 +32,8 @@ export interface StoneFontSizeQuery {
   text: string;
   letterSpacingMm: number;
   lineSpacingMm: number;
+  stoneSpacingFactor?: number;
+  holes?: Partial<Record<StoneSizeId,number>>;
 }
 
 const diameterOf = (size: StoneSizeId): number =>
@@ -49,24 +53,39 @@ export function measureStoneFontSizes(query: StoneFontSizeQuery): Promise<StoneF
   if (!cached) {
     cached = Promise.all(
       getSupportedRhinestoneFontStoneSizes(query.fontId).map(async (size): Promise<StoneFontSizeOption> => {
-        const base = { size, diameterMm: diameterOf(size) };
+        const base = { size, diameterMm: query.holes?.[size] ?? diameterOf(size) };
         try {
-          const result = await createRhinestoneFontTemplate({
-            text: query.text,
-            rhinestoneFontId: query.fontId,
-            targetStoneSizeId: size,
-            targetStoneSizeMm: base.diameterMm,
-            letterSpacingMm: query.letterSpacingMm,
-            lineSpacingMm: query.lineSpacingMm,
-          });
-          const { widthMm, heightMm } = result.template;
-          if (result.template.stones.length === 0 || !widthMm || !heightMm) return { ...base, widthMm: null, heightMm: null, fit: null };
-          return { ...base, widthMm, heightMm, fit: getMatFit(widthMm, heightMm).status };
+          async function measure(factor:number) {
+            const {template,unsupportedCharacters} = await createRhinestoneFontTemplate({
+              text: query.text, rhinestoneFontId: query.fontId, targetStoneSizeId: size,
+              targetStoneSizeMm: diameterOf(size), letterSpacingMm: query.letterSpacingMm,
+              lineSpacingMm: query.lineSpacingMm, stoneSpacingFactor: factor,
+            });
+            const measured=measureFontStock(template.stones,base.diameterMm,factor);
+            return measured && {...measured, complete:unsupportedCharacters.length===0};
+          }
+          const current=await measure(query.stoneSpacingFactor ?? 1);
+          if (!current) return {...base,widthMm:null,heightMm:null,fit:null};
+          const {widthMm,heightMm,tight}=current;
+          const option:StoneFontSizeOption={...base,widthMm,heightMm,tight,fit:getMatFit(widthMm,heightMm).status};
+          // Bound retries. Fixed spacing contributes a different amount for every glyph pair.
+          let trial=current.complete ? current.next : undefined;
+          for(let i=0;trial!==undefined && i<3;i++) {
+            const proposed=await measure(trial);
+            if(!proposed || !proposed.complete) break;
+            if(!proposed.tight) {
+              option.proposal={factor:trial,widthMm:proposed.widthMm,heightMm:proposed.heightMm};
+              break;
+            }
+            trial=proposed.next;
+          }
+          return option;
         } catch {
           return { ...base, widthMm: null, heightMm: null, fit: null };
         }
       }),
     );
+    if (cache.size>=64) cache.delete(cache.keys().next().value!);
     cache.set(key, cached);
   }
   return cached;
@@ -88,7 +107,7 @@ export function stoneFontSizeSuggestion(options: readonly StoneFontSizeOption[],
  * failing that, the smallest stones (closest to fitting). Null when nothing could be measured.
  */
 export function bestStoneFontSize(options: readonly StoneFontSizeOption[]): StoneFontSizeOption | null {
-  const measured = options.filter((option) => option.widthMm !== null);
+  const measured = options.filter((option) => option.widthMm !== null && !option.tight);
   if (measured.length === 0) return null;
   const bestRank = Math.max(...measured.map((option) => fitRank(option.fit)));
   const candidates = measured.filter((option) => fitRank(option.fit) === bestRank);

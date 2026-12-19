@@ -484,6 +484,10 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
                   ? t('These rows need a gallery heart and one size. Try a wider heart or smaller stones.')
                   : artworkInfo.error === 'CURVES_UNAVAILABLE'
                   ? t('No continuous rows fit. Increase the width, use smaller stones or choose Fill areas.')
+                  : artworkInfo.error === 'BOTH_SIZES_UNAVAILABLE'
+                  ? t('No complete placement with both {pair}. Increase the width, change the pair or allow one size.',{pair:inventory.pair.join(' + ')})
+                  : artworkInfo.error === 'COLOURS_UNAVAILABLE'
+                  ? t('Some colours do not fit. Increase the width, use smaller stones or simplify the colours.')
                   : artworkInfo.error === 'SIZE_UNAVAILABLE'
                   ? t('No placement fits the selected sizes. Try a wider design or change the size selection.')
                   : artworkInfo.error + ' ' + t('Try a wider design or switch to Classic.')
