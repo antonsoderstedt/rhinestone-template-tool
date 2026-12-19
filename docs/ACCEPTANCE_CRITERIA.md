@@ -1067,3 +1067,11 @@ These must hold across all phases:
 - [x] Persist the X recipe, match editor and comparison geometry and verify switching W → X → W in the browser.
 - [x] Compare 70 previous cases, 12 new raster line drawings and 8 additional inventory settings. Read back all 237 successful SVG exports. Report unavailable cases.
 - [ ] Obtain human preference on actual uploaded illustrations and physical test cuts before considering a default change.
+
+## Phase Y – distinctive details
+
+- [x] Distinguish an enclosed divider from an open crossing. Increase local density along the wing of a uniform-width Lucide Bird while checking overall stone count and clearance.
+- [x] Refine small paired strokes together. Respect locked placements and requested inventory.
+- [x] Extract dark contours from eligible single-colour raster uploads in Y. Share preparation between editor and comparison. Save the option and gap and check switching from X to Y and back in the browser.
+- [x] Compare area, X and Y across 34 existing illustrations and 26 uniform-width icons, including 12 additional cases after tuning. Repeat six with both sizes. Validate all 178 successful SVG exports. Report misses separately.
+- [ ] Verify contour continuity and detail recognition with human reviewers and test cuts before considering a default change.

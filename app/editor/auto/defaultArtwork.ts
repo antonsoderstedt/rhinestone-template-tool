@@ -4,9 +4,8 @@ import { recolourLocked } from '@/src/lib/rhinestone-engine/artwork/sizePilot';
 import type { RasterImage } from '@/src/lib/rhinestone-engine/artwork/rasterLayers';
 import type { SvgToolState } from '../EditorState';
 import { generateSvgArtwork, type ArtworkGeneration } from '../artworkCore';
-import { sizeLayers } from '../sizeComparison';
 import { autoInventory } from './inventory';
-import { interpretArtwork, planArtwork, rasterOptions, recoverSilhouette } from './compute';
+import { preparePlan, rasterOptions } from './compute';
 
 export async function generateArtwork(tool: SvgToolState, image?: RasterImage): Promise<ArtworkGeneration> {
   const design = tool.artworkPlacement;
@@ -19,14 +18,9 @@ export async function generateArtwork(tool: SvgToolState, image?: RasterImage): 
   const name = (image ? tool.imageFileName : tool.svgFileName) || 'Artwork';
   const { pair, mode } = autoInventory(tool);
   const recipe: Recipe = { name, source, visualGap: tool.visualGap, autoRows: tool.autoRows, pair, width, design, mode, profile: 'magic-flock-cricut-maker' };
-  const artwork = await sizeLayers(image ? {
+  const { artwork, result:plan } = await preparePlan(image ? {
     type: 'raster', image, widthMm: width, ...rasterOptions(tool)
-  } : { type: 'svg', svg: source, widthMm: width }, true, recoverSilhouette(recipe), interpretArtwork(recipe));
-  for (const layer of artwork.layers) {
-    const role = tool.layerRoles?.[layer.colour];
-    if (role) layer.role = role;
-  }
-  const plan = await planArtwork(artwork, recipe);
+  } : { type: 'svg', svg: source, widthMm: width }, recipe, tool);
   const choice = mode === 'auto' ? plan.auto : mode === 'both' ? plan.required : plan.alternatives[mode];
   if (!choice && isHeartPattern(tool.autoRows)) throw Error('HEART_UNAVAILABLE');
   if (!choice && tool.autoRows === 'curves' && !plan.auto) throw Error('CURVES_UNAVAILABLE');

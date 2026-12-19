@@ -30,7 +30,7 @@ function rasterReview(image: RasterImage, widthMm: number) {
 
 // Use a continuous box filter in the pilot. With the integer downsampler
 // a 1201 px source would suddenly be analysed at only 600 px.
-function sampleRaster(image: RasterImage): RasterImage {
+export function sampleRaster(image: RasterImage): RasterImage {
   const { widthPx: w, heightPx: h, rgba: src } = image;
   const factor = Math.max(w, h) / 1200;
   if (factor <= 1) return image;

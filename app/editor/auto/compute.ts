@@ -1,3 +1,4 @@
+import { illustrationInk, inkNotice } from '@/src/lib/rhinestone-engine/artwork/featureDetails';
 import { defaultVisualGap } from '@/src/lib/rhinestone-engine/project/projectFormat';
 import { heartPlan, isHeartPattern } from '@/src/lib/rhinestone-engine/artwork/heartRows';
 import { artworkShapes, isGalleryHeart } from '../../lib/artworkShapes';
@@ -5,14 +6,14 @@ import type { SvgToolState } from '../EditorState';
 import { recolourLocked } from '@/src/lib/rhinestone-engine/artwork/sizePilot';
 import { uploadGuides } from '@/src/lib/rhinestone-engine/artwork/uploadGuides';
 import { motifPlan } from '@/src/lib/rhinestone-engine/artwork/motifPlan';
-import { sizeLayers, compareSizes, type SizeSource } from '../sizeComparison';
+import { sampleRaster, sizeLayers, compareSizes, type SizeSource } from '../sizeComparison';
 import { generateAndResolveTemplate } from '../generateAndResolveTemplate';
 import { createArtworkTemplate } from '@/src/lib/rhinestone-engine/artwork/artworkTemplate';
 import { importSvgArtwork } from '@/src/lib/rhinestone-engine/svg/svgImport';
 import { autoProject, checkRecipe, type AutoProject, type Recipe } from '@/src/lib/rhinestone-engine/project/autoProject';
 
 export function interpretArtwork({ autoRows }: Recipe) {
-  return autoRows === 'interpret' || autoRows === 'weight';
+  return autoRows === 'interpret' || autoRows === 'weight' || autoRows === 'focus';
 }
 
 export function recoverSilhouette(recipe: Recipe) {
@@ -57,7 +58,8 @@ export function planArtwork(artwork: Awaited<ReturnType<typeof sizeLayers>>, rec
   const guided = comparison !== 'F';
   const structure = !comparison || ['J', 'K', 'L', 'M', 'N'].includes(comparison);
   return compareSizes({
-    lineWeight: !comparison && recipe.autoRows === 'weight',
+    focusDetails: !comparison && recipe.autoRows === 'focus',
+    lineWeight: !comparison && (recipe.autoRows === 'weight' || recipe.autoRows === 'focus'),
     interpret: !comparison && interpretArtwork(recipe),
     fitted: !comparison && (recipe.autoRows === 'fitted' || interpretArtwork(recipe)),
     visualGapMm: !comparison && (recipe.autoRows === 'density' || recipe.autoRows === 'fitted' || interpretArtwork(recipe)) ? Number(recipe.visualGap ?? defaultVisualGap) : undefined,
@@ -71,22 +73,47 @@ export function planArtwork(artwork: Awaited<ReturnType<typeof sizeLayers>>, rec
     artwork, small, large, profile: recipe.profile });
 }
 
-export async function compute({ comparison, design, settings, ...sourceRecipe }: Request): Promise<Result> {
-  const recipe: Recipe = comparison && comparison !== 'K' && comparison !== 'L' && comparison !== 'M' && comparison !== 'N' ? sourceRecipe : { ...sourceRecipe, design: design ?? 'balanced' };
-  const guided = comparison !== 'F';
-  const t = performance.now();
-  checkRecipe(recipe);
-  if (!recipe.source || recipe.source.length > 24000000 || recipe.width > 1000) throw Error('Kontrollera filen och välj en bredd upp till 1 000 mm.');
-  const source = await decode(recipe);
-  const artwork = await sizeLayers(source.type === 'raster' && settings ? { ...source, ...rasterOptions(settings) } : source,
-    guided, !comparison && recoverSilhouette(recipe),
+// Keep the editor and comparison on the same mask. A single-colour outline
+// pass must satisfy the actual requested stock before replacing the fill.
+export async function preparePlan(source: SizeSource, recipe: Recipe,
+  settings?: Pick<UploadSettings,'layerRoles'>, comparison?: Request['comparison']) {
+  const artwork = await sizeLayers(source, comparison !== 'F', !comparison && recoverSilhouette(recipe),
     !comparison && interpretArtwork(recipe));
   for (const layer of artwork.layers) {
     const role = settings?.layerRoles?.[layer.colour];
     if (role) layer.role = role;
   }
+  if (!comparison && recipe.autoRows === 'focus' && source.type === 'raster' && !source.invert &&
+      (source.colours ?? 1) === 1 && artwork.layers.length === 1 && artwork.layers[0]!.role === 'stones') {
+    const image = illustrationInk(sampleRaster(source.image));
+    if (image) {
+      const outlines = await sizeLayers({ ...source, image },true,true,true);
+      if (outlines.layers.length === 1) {
+        outlines.layers[0]!.colour = artwork.layers[0]!.colour;
+        outlines.warnings.unshift(inkNotice);
+        try {
+          const result = await planArtwork(outlines,recipe);
+          const chosen = recipe.mode==='both' ? result.required : recipe.mode==='auto' ?
+            result.auto : result.alternatives[recipe.mode];
+          if (chosen) return { artwork:outlines, result };
+        } catch (error) {
+          if (!(error instanceof Error) || !/Too many parts|Component analysis budget exceeded/.test(error.message)) throw error;
+        }
+      }
+    }
+  }
+  return { artwork, result:await planArtwork(artwork,recipe,comparison) };
+}
+
+export async function compute({ comparison, design, settings, ...sourceRecipe }: Request): Promise<Result> {
+  const recipe: Recipe = comparison && comparison !== 'K' && comparison !== 'L' && comparison !== 'M' && comparison !== 'N' ? sourceRecipe : { ...sourceRecipe, design: design ?? 'balanced' };
+  const t = performance.now();
+  checkRecipe(recipe);
+  if (!recipe.source || recipe.source.length > 24000000 || recipe.width > 1000) throw Error('Kontrollera filen och välj en bredd upp till 1 000 mm.');
+  const source = await decode(recipe);
+  const { artwork, result } = await preparePlan(source.type === 'raster' && settings ?
+    { ...source, ...rasterOptions(settings) } : source, recipe, settings, comparison);
   const [small, large] = recipe.pair;
-  const result = await planArtwork(artwork, recipe, comparison);
   const holes = result.parts.flatMap(p => p.holes.filter(h => h.radius > 0).map(h => ({ ...h, part: p.id })));
   const choices: Record<string, AutoProject> = {};
   for (const [name, v] of Object.entries({ auto: result.auto, required: result.required, ...result.alternatives, ...result.proposals })) {

@@ -1,3 +1,4 @@
+import { pairedDetails } from './featureDetails';
 import { lineWeightPlanner } from './lineWeight';
 import { fitBetween, interpretPart } from './complexParts';
 import { densityPlanner } from './densityRows';
@@ -46,6 +47,7 @@ export interface SizeJob {
   fitted?: boolean;
   interpret?: boolean;
   lineWeight?: boolean;
+  focusDetails?: boolean;
   small: StoneSizeId;
   large: StoneSizeId;
   profile?: string;
@@ -62,7 +64,7 @@ export function recolourLocked(template: RhinestoneTemplate, colours: Record<str
   };
 }
 
-type Composed = ReturnType<typeof composeChoice> & { roles?: CompositionRole[] };
+type Composed = ReturnType<typeof composeChoice> & { feature?: string; roles?: CompositionRole[] };
 type State = { choices: Composed[]; dots: Dot[]; worst: number; error: number; key: string; mask: number };
 function rank(a: State, b: State) {
   return a.worst - b.worst || a.error - b.error || Number(a.mask === 3) - Number(b.mask === 3) || a.dots.length - b.dots.length ||
@@ -122,7 +124,7 @@ function assemble(state: Pick<State, "choices" | "dots" | "key">, regions: Regio
     if (choice.grade.worst > bad) { bad = choice.grade.worst; focus = choice.grade.focus; }
     choice.dots.forEach((p, k) => stones.push({
       id: p.lockId ?? part.id + '-' + k, center: { x: p.x, y: p.y }, stoneSize: p.size.id, holeDiameterMm: p.size.holeDiameterMm,
-      metadata: { ...(choice.interpretation ? { interpretation: choice.interpretation } : {}), ...(choice.roles ? { compositionRole: choice.roles[k]! } : {}), layerColour: colour, stoneColour: colour, partId: part.id, locked: p.fixed, placement: choice.method, ...(choice.layout ? { layout: choice.layout } : {}) },
+      metadata: { ...(choice.feature && choice.roles?.[k] === 'primary' ? {feature:choice.feature} : {}), ...(choice.interpretation ? { interpretation: choice.interpretation } : {}), ...(choice.roles ? { compositionRole: choice.roles[k]! } : {}), layerColour: colour, stoneColour: colour, partId: part.id, locked: p.fixed, placement: choice.method, ...(choice.layout ? { layout: choice.layout } : {}) },
     }));
     return { id: part.id, method: choice.method, ...(choice.layout ? { layout: choice.layout } : {}), counts: choice.after, grade: choice.grade };
   });
@@ -312,6 +314,8 @@ function propose(job: SizeJob, extra: number) {
   const scene = job.scene && active.length ? planScene(active.map(l => l.mask), regions, pair, targets,
     regions.map((_, i) => !!copies[i] || copies.some(c => c?.j === i)), job.design ?? 'balanced') : undefined;
   const protectedChoices = new Map<Dot[], Composed>();
+  const inner = job.focusDetails ? lineWeightPlanner(pair, job.visualGapMm ?? 2.4, true) : undefined;
+  const pairs = job.focusDetails ? pairedDetails(regions,pair) : undefined;
   const weighted = job.lineWeight ? lineWeightPlanner(pair, job.visualGapMm ?? 2.4) : undefined;
   const fitted = job.fitted && job.visualGapMm !== undefined ? densityPlanner(pair, job.visualGapMm, true) : undefined;
   const density = job.visualGapMm !== undefined ? densityPlanner(pair, job.visualGapMm) : undefined;
@@ -390,13 +394,14 @@ function propose(job: SizeJob, extra: number) {
       choices[i] = next;
     }
     const arranged = scene ? scene.arrange(choices) : choices;
-    for (const refine of [shapeChoice, localChoice, continuous, flow, density, fitted, weighted]) if (refine) for (const [i, choice] of arranged.entries()) {
+    for (const refine of [shapeChoice, localChoice, continuous, flow, density, fitted, weighted, inner]) if (refine) for (const [i, choice] of arranged.entries()) {
       if (repeated[i] || copies[i] || copies.some(c => c?.j === i)) continue;
       const next = refine(regions[i]!.part, choice);
       if (next === choice || arranged.some((other, j) => i !== j &&
         next.dots.some(p => other.dots.some(q => !fits(p, q, pair.gap + .00001))))) continue;
       arranged[i] = next;
     }
+    pairs?.(arranged);
     return { ...state, choices: arranged, dots: arranged.flatMap(c => c.dots) };
   }
   const finished = new Map<string, ReturnType<typeof assemble>>();

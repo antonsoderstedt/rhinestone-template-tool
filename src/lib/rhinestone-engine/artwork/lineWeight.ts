@@ -1,3 +1,4 @@
+import { detailPaths } from './featureDetails';
 import type { Point } from '../types/index';
 import type { SizeChoice } from './sizeCandidates';
 import type { CompositionRole } from './scenePlan';
@@ -7,14 +8,16 @@ import { type Dot, type Pair, assess, counts, fits, inside, probes } from './siz
 import { simplifyLine } from './composition';
 import { snap } from './pathRows';
 
-type Choice = SizeChoice & { layout?: string; roles?: CompositionRole[] };
+type Choice = SizeChoice & { layout?: string; roles?: CompositionRole[]; feature?: string };
 type Run = { points: Point[]; width: number; length: number; weight: number };
 
 // Use the distance to the nearest ink edge away from crossings. Measuring
 // the full cross-section right at a junction exaggerates thin spokes.
-function hierarchy(part: Part, pitch: number) {
+function hierarchy(part: Part, pitch: number, focus: boolean) {
   if (!part.junctions.length || part.paths.length > 160 || part.field.mask.length > 1800000 ||
       part.peak.radius > 1.15 * pitch || part.paths.reduce((n,p) => n+p.length,0) > 4000) return;
+  const details = focus ? detailPaths(part) : undefined;
+  if (focus && !details?.size) return;
   const runs: Run[] = [];
   const widths: number[] = [];
   for (const path of part.paths) {
@@ -23,7 +26,7 @@ function hierarchy(part: Part, pitch: number) {
     const values = path.slice(1,-1).map(p=>2*sampleField(part.field,p.x,p.y)).sort((a,b)=>a-b);
     const width = values[Math.floor(.35*values.length)] ?? 0;
     const points = simplifyLine(path, Math.min(.17 * pitch, .32 * width));
-    runs.push({ points, width, length, weight:0 });
+    runs.push({ points, width, length, weight:details?.has(path) ? 1 : 0 });
     if (length >= 2.4 * pitch) {
       for (let s=0; s<length; s+=pitch) widths.push(width);
     }
@@ -32,9 +35,15 @@ function hierarchy(part: Part, pitch: number) {
   widths.sort((a,b)=>a-b);
   const low = widths[Math.floor(.18 * widths.length)]!;
   const high = widths[Math.floor(.88 * widths.length)]!;
-  if (low <= 0 || high < 1.45 * low || high-low < Math.max(.22 * pitch, 4*part.field.cell) ||
-      high > 1.5 * pitch) return;
-  for (const r of runs) r.weight = Math.min(1,Math.max(0,(r.width-low)/(high-low)));
+  if (low <= 0 || high > 1.5 * pitch) return;
+  if (focus) {
+    // Regular grids and concentric targets have no distinctive inner gesture.
+    if (high > 1.42 * low || part.holes.length > 10 || !runs.some(r=>
+      r.length>3*pitch && r.length>1.10*dist(r.points[0]!,r.points.at(-1)!))) return;
+  } else {
+    if (high < 1.45 * low || high-low < Math.max(.22 * pitch, 4*part.field.cell)) return;
+    for (const r of runs) r.weight = Math.min(1,Math.max(0,(r.width-low)/(high-low)));
+  }
   const strong = runs.filter(r=>r.weight>.75 && r.length>2*pitch);
   const weak = runs.filter(r=>r.weight<.25 && r.length>2*pitch);
   if (!strong.length || !weak.length) return;
@@ -93,7 +102,7 @@ function evidence(lines: Run[], dots: Dot[], pitch: number) {
   return { strength:total/Math.max(1,n), worst };
 }
 
-export function lineWeightPlanner(pair: Pair, gap: number) {
+export function lineWeightPlanner(pair: Pair, gap: number, focus = false) {
   const cache = new Map<Part, Map<number, ReturnType<typeof hierarchy>>>();
   return (part: Part, choice: Choice): Choice => {
     if (choice.method==='locked' || choice.dots.length>900 || choice.dots.length<10 ||
@@ -104,14 +113,16 @@ export function lineWeightPlanner(pair: Pair, gap: number) {
     const pitch = main.pitchMm;
     const plans = cache.get(part) ?? new Map<number, ReturnType<typeof hierarchy>>();
     cache.set(part,plans);
-    if (!plans.has(pitch)) plans.set(pitch,hierarchy(part,pitch));
+    if (!plans.has(pitch)) plans.set(pitch,hierarchy(part,pitch,focus));
     const map = plans.get(pitch);
     if (!map) return choice;
     const { routes, strong, weak } = map;
     const samples = probes(part,pair.small.pitchMm);
     const a = evidence(strong,choice.dots,pitch), b = evidence(weak,choice.dots,pitch);
     let best = a.strength-b.strength+.045, winner = choice;
-    for (const contrast of [.25,.17,.1]) {
+    // Interior seams are often very short. Preserve a clear enclosing
+    // silhouette even when stronger contrast would score higher.
+    for (const contrast of (focus ? [.10,.04,0] : [.25,.17,.1])) {
       const dots: Dot[] = [], roles: CompositionRole[] = [];
       const primary = new Set<Dot>();
       for (const run of routes) {
@@ -163,7 +174,7 @@ export function lineWeightPlanner(pair: Pair, gap: number) {
       }
       const after = counts(dots,pair);
       if (!!after.large!==!!large || !!after.small!==!!small ||
-          dots.length < .76*choice.dots.length || dots.length > 1.24*choice.dots.length) continue;
+          dots.length < (focus ? .84 : .76)*choice.dots.length || dots.length > 1.24*choice.dots.length) continue;
       const grade = assess(part,pair,samples,dots);
       if (grade.reason || grade.coverage<choice.grade.coverage-.055 ||
           grade.worst>Math.max(1.5,choice.grade.worst+.12) ||
@@ -174,7 +185,8 @@ export function lineWeightPlanner(pair: Pair, gap: number) {
       const score = first.strength-second.strength;
       if (score<.08 || score<=best) continue;
       best=score;
-      winner={...choice,dots,after,roles,grade,layout:'line-weight'};
+      winner={ ...choice,dots,after,roles,grade, ...(focus ?
+        { layout:'interior-lines', feature:'interior' } : { layout:'line-weight' }) };
     }
     return winner;
   };

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import dynamic from 'next/dynamic';
 import { isHeartPattern } from '@/src/lib/rhinestone-engine/artwork/heartRows';
 import { artworkShapes, isGalleryHeart } from '../../lib/artworkShapes';
+import { inkNotice } from '@/src/lib/rhinestone-engine/artwork/featureDetails';
 import { autoInventory } from '../auto/inventory';
 import { defaultVisualGap, visualGaps, autoPairs, autoSingles } from '@/src/lib/rhinestone-engine/project/projectFormat';
 import { autoEnabled } from '../auto/availability';
@@ -305,6 +306,7 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
                 {!authored && <option value="fitted">{t('V · Fitted rows')}</option>}
                 {!authored && <option value="interpret">{t('W · Complex artwork')}</option>}
                 {!authored && <option value="weight">{t('X · Line emphasis')}</option>}
+                {!authored && <option value="focus">{t('Y · Distinctive details')}</option>}
                 {heart && <>
                   <option value="heartV" disabled={!single}>{t('P · V rows and arcs')}</option>
                   <option value="heart3" disabled={!single}>{t('P · Three outlines')}</option>
@@ -312,7 +314,7 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
                 </>}
               </select>
             </label>}
-            {(svgTool.autoRows === 'density' || svgTool.autoRows === 'fitted' || svgTool.autoRows === 'interpret' || svgTool.autoRows === 'weight') && <>
+            {(svgTool.autoRows === 'density' || svgTool.autoRows === 'fitted' || svgTool.autoRows === 'interpret' || svgTool.autoRows === 'weight' || svgTool.autoRows === 'focus') && <>
               <label className="block text-xs text-ink-secondary">{t('Target gap between visible stones')}
                 <select aria-label={t('Target gap between visible stones')} className="mt-1 w-full rounded-lg border border-border bg-surface p-2 text-sm text-ink"
                   value={svgTool.visualGap ?? defaultVisualGap}
@@ -322,7 +324,11 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
               </label>
               <p className="text-xs text-ink-secondary">{t('Applies to fills. Hole size and minimum clearance stay fixed.')}</p>
               {state.template && !artworkInfo?.pending && !artworkInfo?.error &&
-                (svgTool.autoRows === 'weight' ? <p className="text-xs text-ink-secondary" data-testid="weight-result">
+                (svgTool.autoRows === 'focus' ? <p className="text-xs text-ink-secondary" data-testid="focus-result">
+                  {artworkInfo?.warnings.includes(inkNotice) ? t(inkNotice) :
+                    state.template.stones.some(s => s.metadata?.feature) ?
+                    t('Y emphasised interior lines or paired details.') : t('Y kept the placement from X.')}
+                </p> : svgTool.autoRows === 'weight' ? <p className="text-xs text-ink-secondary" data-testid="weight-result">
                   {state.template.stones.some(s => s.metadata?.layout === 'line-weight') ?
                     t('X emphasised wider lines. Check the crossings.') :
                     t('X kept the placement from W.')}
