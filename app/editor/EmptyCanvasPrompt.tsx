@@ -1,38 +1,31 @@
 'use client';
 
-import { TEXT_EXAMPLES } from './editorUi';
-
+import { Grid3X3, Type, Upload } from 'lucide-react';
 import { useT } from '../lib/i18n';
-/** Shown over an empty canvas: a big text box and one-tap examples. */
-export default function EmptyCanvasPrompt({ onText }: { onText: (text: string) => void }) {
+
+const STARTS = [
+  { tool: 'text', label: 'Write text', icon: Type },
+  { tool: 'svg', label: 'Upload artwork', icon: Upload },
+  { tool: 'grid', label: 'Create a pattern', icon: Grid3X3 },
+] as const;
+
+/** Keep text entry in the actual tool so focus is not lost after typing one character. */
+export default function EmptyCanvasPrompt({ onStart }: { onStart: (tool: 'text' | 'svg' | 'grid') => void }) {
   const t = useT();
   return (
-    <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-4">
-      <div className="pointer-events-auto w-full max-w-md rounded-2xl border border-[var(--studio-border)] bg-[var(--studio-surface)] p-5 text-center shadow-xl">
-        <h2 className="text-base font-semibold text-[var(--studio-ink)]">{t('What do you want to make?')}</h2>
-        <p className="mt-1 text-xs text-[var(--studio-ink-muted)]">{t('Type a name or word and it turns into rhinestone stones.')}</p>
-        <input
-          type="text"
-          autoFocus
-          aria-label={t('Your text')}
-          placeholder={t('Your name')}
-          onChange={(event) => onText(event.target.value)}
-          className="mt-4 w-full rounded-xl border border-[var(--studio-border-strong)] bg-[var(--studio-well)] px-4 py-3 text-center text-xl tracking-wide text-[var(--studio-ink)] focus:outline-none focus:ring-2 focus:ring-violet-400"
-        />
-        <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5">
-          <span className="text-xs uppercase tracking-[0.14em] text-[var(--studio-ink-muted)]">{t('Or try')}</span>
-          {TEXT_EXAMPLES.map((example) => (
-            <button
-              key={example.label}
-              type="button"
-              onClick={() => onText(example.text)}
-              className="rounded-full border border-[var(--studio-border)] bg-[var(--studio-well)] px-3 py-1 text-xs text-[var(--studio-ink-secondary)] transition hover:border-violet-400/50 hover:text-[var(--studio-ink)]"
-            >
-              {example.label}
+    <div className="pointer-events-none absolute inset-x-0 bottom-10 top-28 z-10 flex items-center justify-center px-6 lg:pl-8 lg:pr-16">
+      <section className="pointer-events-auto max-h-full w-full max-w-sm overflow-y-auto rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface)] p-4 text-center shadow-lg">
+        <h2 className="mb-3 text-base font-semibold text-[var(--studio-ink)]">{t('What do you want to make?')}</h2>
+        <div className="flex flex-wrap justify-center gap-2">
+          {STARTS.map(({ tool, label, icon: Icon }) => (
+            <button key={tool} type="button" onClick={() => onStart(tool)}
+              className="flex min-h-12 flex-1 flex-col items-center justify-center gap-2 rounded-lg border border-[var(--studio-border)] bg-[var(--studio-well)] px-2 py-3 text-xs font-medium text-[var(--studio-ink)] hover:border-violet-400 focus-visible:ring-2 focus-visible:ring-violet-400">
+              <Icon className="h-5 w-5" aria-hidden="true" />
+              {t(label)}
             </button>
           ))}
         </div>
-      </div>
+      </section>
     </div>
   );
 }

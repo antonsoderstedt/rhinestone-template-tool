@@ -29,6 +29,9 @@ import { minimumHoleGap } from '../quality/artworkQuality';
 import { createRhinestoneTemplate } from '../template/createTemplate';
 
 export interface SizeJob {
+  /** Internal single-stock donor. Still evaluate all neighbours, but only
+   * finish the requested placement when retries cannot depend on the winner. */
+  donorStock?: 'small' | 'large' | 'both';
   artwork: ArtworkLayers;
   /** Opt in to the G planner. Historical comparisons use the original planner. */
   guided?: boolean;
@@ -462,8 +465,10 @@ function propose(job: SizeJob, extra: number) {
     const first = styledWinner(pool);
     return build(first && scene && !locks.length ? scene.prefer(first, pool) : first);
   }
-  let auto = select(ranked);
-  const required = select(ranked.filter(s => s.mask === 3));
+  // Multi-colour boundary retries rely on the full ranking. Keep them intact.
+  const only = active.length === 1 && !locks.length ? job.donorStock : undefined;
+  let auto = only ? undefined : select(ranked);
+  const required = only && only !== 'both' ? undefined : select(ranked.filter(s => s.mask === 3));
   const parts = regions.map(({ part, colour, options }) => ({
     id: part.id, colour, role: part.role, holes: part.holes,
     options: options.map(({ dots, ...record }) => ({ ...record, count: dots.length }))
@@ -471,10 +476,11 @@ function propose(job: SizeJob, extra: number) {
   const most = (method: string) => states.filter(s => s.mask === 3 && s.choices.some(c => c.method === method))
     .sort((a, b) => b.choices.filter(c => c.method === method).length - a.choices.filter(c => c.method === method).length || rank(a, b))[0];
   const alternatives = {
-    small: build(states.find(s => s.mask === 1)), large: build(states.find(s => s.mask === 2)),
-    local: groups.length ? build(states.find(s => s.mask === 3)) : undefined,
-    core: build(most('core')),
-    detail: build(most('detail'))
+    small: !only || only === 'small' ? build(states.find(s => s.mask === 1)) : undefined,
+    large: !only || only === 'large' ? build(states.find(s => s.mask === 2)) : undefined,
+    local: !only && groups.length ? build(states.find(s => s.mask === 3)) : undefined,
+    core: only ? undefined : build(most('core')),
+    detail: only ? undefined : build(most('detail'))
   };
   const proposals: Record<string,ReturnType<typeof assemble>> = {};
   const ranking: Rating[] = [];

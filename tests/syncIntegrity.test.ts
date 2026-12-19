@@ -73,7 +73,9 @@ it('retries after temporary failures and does not report success when the lock w
   vi.stubGlobal('fetch',async()=>new Response(null,{status:500}));
   await runSyncNow(true);
   expect(getSyncSnapshot().phase).toBe('error');
-  vi.stubGlobal('fetch',async()=>Response.json({items:[],ok:true}));
+  vi.stubGlobal('fetch',async(url:string, init?:RequestInit)=>init?.method === 'PUT'
+    ? Response.json({ok:true,updatedAt:new URL(url,'https://test').searchParams.get('updatedAt')})
+    : Response.json({items:[]}));
   await runSyncNow(true);
   expect(getSyncSnapshot().phase).toBe('ok');
 });
@@ -95,4 +97,105 @@ it('never upgrades a corrupt profile into measured SS10 holes', () => {
   expect(readWorkspaceVault().calibrationProfiles[0]?.approvedAt).toBeUndefined();
   expect(writeWorkspaceVault(readWorkspaceVault())).toBe(false);
   expect(localStorage.getItem(WORKSPACE_VAULT_STORAGE_KEY)).toEqual(JSON.stringify(damaged));
+});
+
+it('compares legacy same-time edits once, then verifies a new local edit even with the same timestamp', async () => {
+  const deps = round();
+  const local = { ...design(2), name: 'Offline' };
+  const saveOffline = () => writeWorkspaceVault({ ...readWorkspaceVault(), htvDesigns: [local as never] });
+  saveOffline();
+  deps.saveSynced({ 'htv:tee': time(2) });
+  const get = vi.fn(deps.getItem);
+  deps.getItem = get;
+  expect(await syncOnce(deps)).toMatchObject({ status: 'conflict', pulled: 1 });
+  expect(readWorkspaceVault().htvDesigns[0]?.name).toBe('v2');
+  expect([...data.entries()].filter(([k]) => k.startsWith('rt-sync-conflict:'))[0]?.[1]).toBe(JSON.stringify(local));
+  expect((await syncOnce(round())).status).toBe('ok');
+  expect((await syncOnce(deps)).status).toBe('ok');
+  expect(get).toHaveBeenCalledTimes(1);
+  saveOffline();
+  await syncOnce(deps);
+  expect(get).toHaveBeenCalledTimes(2);
+});
+
+it('keeps the active design intact when an offline conflict copy cannot be written', async () => {
+  const deps = round();
+  save(2);
+  deps.preserveConflict = () => false;
+  deps.getItem = async () => ({ updatedAt: time(2), data: JSON.stringify({ ...design(2), name: 'Elsewhere' }) });
+  expect(await syncOnce(deps)).toMatchObject({ status: 'partial', failed: 1, pulled: 0 });
+  expect(readWorkspaceVault().htvDesigns[0]?.name).toBe('v2');
+  expect(deps.loadSynced()['htv:tee']).toBeUndefined();
+});
+
+it('does not acknowledge a redirect or an unrelated upload receipt as success', async () => {
+  const deps = round();
+  save(3);
+  deps.putItem = createBrowserSyncDeps(async () => new Response('<html>sign in</html>')).putItem;
+  expect(await syncOnce(deps)).toMatchObject({ failed: 2, pushed: 0 });
+  expect(deps.loadSynced()['htv:tee']).toBeUndefined();
+  deps.putItem = createBrowserSyncDeps(async () => Response.json({ ok: true, updatedAt: time(1) })).putItem;
+  expect(await syncOnce(deps)).toMatchObject({ failed: 2, pushed: 0 });
+});
+
+it('keeps both copies when a second tab edits the design before the download completes', async () => {
+  const deps = round();
+  save(2);
+  deps.getItem = async () => {
+    save(4);
+    return { updatedAt: time(2), data: JSON.stringify({ ...design(2), name: 'Elsewhere' }) };
+  };
+  expect(await syncOnce(deps)).toMatchObject({ status: 'conflict', failed: 1 });
+  expect(readWorkspaceVault().htvDesigns[0]?.name).toBe('v4');
+  expect([...data.values()].join('')).toContain('Elsewhere');
+});
+
+it('handles same-time repeated conflicts without losing a version or duplicating a retry', async () => {
+  const { preserveConflict, savedConflicts } = await import('../app/lib/sync/syncJournal');
+  for (const payload of ['a','b','c','b','c']) expect(preserveConflict('htv:tee', time(3), payload)).toBe(true);
+  expect(Object.values(savedConflicts())).toEqual(['a','b','c']);
+});
+
+it('recovers from a browser being offline without replacing its pending edits', async () => {
+  vi.stubGlobal('navigator', { onLine: false });
+  vi.stubGlobal('fetch', async () => { throw Error('offline'); });
+  save(3);
+  await runSyncNow(true);
+  expect(getSyncSnapshot().phase).toBe('offline');
+  expect(readWorkspaceVault().htvDesigns[0]?.name).toBe('v3');
+  vi.stubGlobal('navigator', { onLine: true });
+  const put = vi.fn();
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (init?.method !== 'PUT') return Response.json({ items: [] });
+    put(init.body);
+    return Response.json({ ok: true, updatedAt: new URL(url, 'https://test').searchParams.get('updatedAt') });
+  });
+  await runSyncNow(true);
+  expect(getSyncSnapshot().phase).toBe('ok');
+  expect(put).toHaveBeenCalledWith(JSON.stringify(design(3)));
+});
+
+it('preserves a legacy offline version before replacing it with a newer version', async () => {
+  const deps = round();
+  save(1);
+  deps.saveSynced({ 'htv:tee': time(1) });
+  expect(await syncOnce(deps)).toMatchObject({ status: 'conflict', pulled: 1 });
+  expect(readWorkspaceVault().htvDesigns[0]?.name).toBe('v2');
+  expect([...data.values()]).toContain(JSON.stringify(design(1)));
+});
+
+it('refuses to upload, delete or acknowledge a damaged local template snapshot', async () => {
+  const deps = round();
+  data.set('rhinestone-template-library', JSON.stringify({version:1, userTemplates:[{templateId:'a', snapshot:{}}]}));
+  expect(await syncOnce(deps)).toMatchObject({ status: 'damaged', failed: 1 });
+  expect(deps.putItem).not.toHaveBeenCalled();
+  expect(deps.loadSynced()).toEqual({});
+});
+
+it('never silently discards a local design when a remote tombstone has the same time', async () => {
+  save(2);
+  const deps = round();
+  deps.fetchManifest = async () => [{ kind: 'htv', id: 'tee', deleted: true, updatedAt: time(2) }];
+  expect(await syncOnce(deps)).toMatchObject({ status: 'conflict', removedHere: 1 });
+  expect([...data.values()]).toContain(JSON.stringify(design(2)));
 });

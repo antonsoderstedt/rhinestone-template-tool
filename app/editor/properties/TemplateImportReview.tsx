@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createBasicSvgExport, createImportedTemplate, getDefaultMaterialProfile, type RhinestoneTemplate } from '@/src/lib/rhinestone-engine/index';
 import { confirmSourceWidth, inspectImport, makeImportCopy, type ImportConflict } from '@/src/lib/rhinestone-engine/templateImport/preflight';
+import { LARGE_DESIGN_MM, needsSizeReview } from '@/src/lib/library/designQuality';
 import { getTemplateStoneBounds } from '@/src/lib/rhinestone-engine/sizing/templateSizing';
 import { useLanguage, useT } from '../../lib/i18n';
 import { readActiveCalibrationProfile } from '../../lib/workspaceVault';
@@ -37,6 +38,8 @@ export default function TemplateImportReview({state,dispatch}: ToolPropertiesPro
   const sv = useLanguage() === 'sv';
   const t = useT();
   const {pendingSvgText, pendingFileName, defaultStoneSize} = state.templateImportTool;
+  const reviewPanel = useRef<HTMLElement>(null);
+  useEffect(() => { reviewPanel.current?.focus(); }, []);
   const [usePaint, setPaint] = useState(false);
   const [copy, setCopy] = useState(false);
   const [width, setWidth] = useState('');
@@ -59,6 +62,9 @@ export default function TemplateImportReview({state,dispatch}: ToolPropertiesPro
   const template = parsed.needsScaleConfirmation && width && !invalid ? confirmSourceWidth(parsed.template, confirmedWidth) : parsed.template;
   const review = inspectImport(template);
   const suggestion = review.suggestedScale && makeImportCopy(template, review.suggestedScale);
+  const proposed = suggestion && { widthMm: suggestion.widthMm!, heightMm: suggestion.heightMm! };
+  const usingCopy = !!(copy && suggestion);
+  const selectedSize = usingCopy && proposed ? proposed : review;
   const holes = new Set(template.stones.map(s => Number(s.holeDiameterMm.toFixed(4))));
   const unknown = template.stones.some(s => s.metadata?.unidentifiedDiameter);
   const needsCheck = unknown || parsed.needsScaleConfirmation;
@@ -76,8 +82,11 @@ export default function TemplateImportReview({state,dispatch}: ToolPropertiesPro
         ? createBasicSvgExport(replacement, { decimalPlaces:6, paddingMm:0 })
         : pendingSvgText;
       const materialized = createImportedTemplate({svgText,defaultStoneSizeId:defaultStoneSize});
-      if (materialized.template.stones.length !== template.stones.length || (copy && suggestion && inspectImport(materialized.template).worst)) {
-        throw Error(sv ? 'Kopian ändrade antalet hål eller har för täta hål.' : 'The copy changed the hole count or has insufficient spacing.');
+      if (materialized.template.stones.length !== template.stones.length || (usingCopy && (
+        inspectImport(materialized.template).worst || materialized.template.stones.some((stone, i) =>
+          Math.abs(stone.holeDiameterMm - template.stones[i].holeDiameterMm) > 0.000001)
+      ))) {
+        throw Error(sv ? 'Kopian ändrade antalet hål, diametern eller har för täta hål.' : 'The copy changed hole count or diameter, or has insufficient spacing.');
       }
       dispatch({type:'UPDATE_TEMPLATE_IMPORT_TOOL',updates:{
         uploadedSvgText:svgText, svgFileName:pendingFileName, pendingSvgText:null, pendingFileName:null, importError:null,
@@ -88,10 +97,11 @@ export default function TemplateImportReview({state,dispatch}: ToolPropertiesPro
       dispatch({type:'UPDATE_TEMPLATE_IMPORT_TOOL',updates:{importError:String(error)}});
     }
   };
-  return <section className="space-y-2 rounded-xl border border-[var(--studio-border)] p-3 text-xs leading-5 text-[var(--studio-ink)]">
+  return <section ref={reviewPanel} tabIndex={-1} aria-label={sv ? 'Granska mall' : 'Review template'} className="space-y-2 rounded-xl border border-[var(--studio-border)] p-3 text-xs leading-5 text-[var(--studio-ink)]">
     <strong className="block break-words">{pendingFileName}</strong>
-    <p>{template.stones.length} {sv ? 'stenar' : 'stones'} · {review.widthMm.toFixed(3)} × {review.heightMm.toFixed(3)} mm</p>
+    <p>Original · {template.stones.length} {sv ? 'stenar' : 'stones'} · {review.widthMm.toFixed(3)} × {review.heightMm.toFixed(3)} mm</p>
     <p>{sv ? 'Hål' : 'Holes'} Ø {[...holes].join(', ')} mm</p>
+    {Math.max(review.widthMm, review.heightMm) > LARGE_DESIGN_MM && <p>{sv ? 'Originalet är över en meter. Kontrollera måtten.' : 'The original exceeds one metre. Check the dimensions.'}</p>}
     {parsed.needsScaleConfirmation && <label className="block">
       {sv ? 'Fysisk skala saknas. Kontrollera måttet eller korrigera hela mönstret inklusive hålen.' : 'No physical scale. Check the dimensions or correct the whole pattern including the holes.'}
       <span className="block">{sv ? 'Verklig bredd över yttersta hålen (mm)' : 'Actual hole pattern width (mm)'}</span>
@@ -105,17 +115,23 @@ export default function TemplateImportReview({state,dispatch}: ToolPropertiesPro
     {review.worst ? <>
       <p className="text-warning-600">{review.overlaps} {sv ? 'överlapp' : 'overlaps'} · {review.tight} {sv ? 'för täta par' : 'tight pairs'}</p>
       <ConflictPreview pair={review.worst} template={template} sv={sv}/>
-      {suggestion ? <>
-        <label className="block"><input type="checkbox" checked={copy} onChange={e=>setCopy(e.target.checked)}/> {sv ? 'Använd en bredare kopia med samma hål' : 'Use a wider copy with the same holes'}</label>
-        <p>{suggestion.widthMm!.toFixed(2)} × {suggestion.heightMm!.toFixed(2)} mm</p>
-        {Math.max(suggestion.widthMm!,suggestion.heightMm!)>1000 && <p className="text-warning-600">{sv ? 'Kopian blir över en meter. Kontrollera skärmattan.' : 'Copy exceeds one metre. Check mat fit.'}</p>}
-      </> : <p>{sv ? 'Sammanfallande hål måste redigeras.' : 'Coincident holes require editing.'}</p>}
-      {!copy && <p>{sv ? 'Originalet behöver rättas före export.' : 'The original needs correction before export.'}</p>}
+      {proposed ? <div className="space-y-1 rounded-lg border border-[var(--studio-border)] bg-[var(--studio-well)] p-2">
+        <label className="flex items-start gap-2 font-medium"><input type="checkbox" className="mt-1" checked={copy} onChange={e=>setCopy(e.target.checked)}/> {sv ? 'Använd en bredare kopia med samma hål' : 'Use a wider copy with the same holes'}</label>
+        <p>{proposed.widthMm.toFixed(2)} × {proposed.heightMm.toFixed(2)} mm</p>
+        {needsSizeReview(review.widthMm, proposed) && <p className="font-medium">
+          {Math.max(proposed.widthMm, proposed.heightMm) > LARGE_DESIGN_MM
+            ? (sv ? 'Kopian blir över en meter.' : 'The copy exceeds one metre.')
+            : (sv ? 'Kopian blir över 25 % bredare.' : 'The copy is over 25% wider.')}
+          {' '}{sv ? 'Granska de markerade hålen. De kan vara dubbletter.' : 'Check the highlighted holes for duplicates.'}
+        </p>}
+      </div> : <p>{sv ? 'Sammanfallande hål måste redigeras.' : 'Coincident holes require editing.'}</p>}
+      {!usingCopy && <p>{sv ? 'Originalet behöver rättas före export.' : 'The original needs correction before export.'}</p>}
     </> : <p>{sv ? 'Mellanrummen räcker.' : 'Spacing passes.'}</p>}
     {parsed.warnings.filter(w=>!w.startsWith('Confirm the physical')&&!w.startsWith('Unknown hole')).map(w=><p key={w}>{w}</p>)}
     {(usePaint || parsed.hasUnassignedPaint) && <label className="block"><input type="checkbox" checked={usePaint} onChange={e=>setPaint(e.target.checked)}/> {sv ? 'Använd ritningens färger som stenfärger' : 'Use drawing colours as stone colours'}</label>}
     {needsCheck && <label className="block"><input type="checkbox" checked={checked} onChange={e=>setChecked(e.target.checked)}/> {sv ? 'Jag har kontrollerat skalan och hålstorlekarna.' : 'I checked the physical scale and hole sizes.'}</label>}
-    <button type="button" disabled={invalid || (needsCheck&&!checked)} className="w-full rounded-lg bg-accent-500 py-2 text-sm text-ink-inverse disabled:opacity-50" onClick={confirm}>{t('Import stones to canvas')}</button>
+    {review.worst && <p role="status">{usingCopy ? (sv ? 'Kopia' : 'Copy') : 'Original'} · {selectedSize.widthMm.toFixed(2)} × {selectedSize.heightMm.toFixed(2)} mm</p>}
+    <button type="button" disabled={invalid || (needsCheck&&!checked)} className="w-full rounded-lg bg-accent-500 py-2 text-sm text-ink-inverse disabled:opacity-50" onClick={confirm}>{review.worst && !usingCopy ? (sv ? 'Öppna original för redigering' : 'Open original for editing') : t('Import stones to canvas')}</button>
     <button type="button" className="w-full py-1 underline" onClick={cancel}>{t('Cancel')}</button>
   </section>;
 }

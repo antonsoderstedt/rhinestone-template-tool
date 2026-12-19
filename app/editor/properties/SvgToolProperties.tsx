@@ -6,7 +6,7 @@ import { useState, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { isHeartPattern } from '@/src/lib/rhinestone-engine/artwork/heartRows';
 import { SourceDimensions } from '../controls/SourceDimensions';
-import { artworkShapes, galleryShapeId, isGalleryHeart } from '../../lib/artworkShapes';
+import { galleryShapeId, isGalleryHeart } from '../../lib/artworkShapes';
 import { inkNotice } from '@/src/lib/rhinestone-engine/artwork/featureDetails';
 import { ProtectedChoice } from '../auto/ProtectedChoice';
 import { autoInventory } from '../auto/inventory';
@@ -36,7 +36,6 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
   const { svgTool } = state;
   const calibration = useActiveCalibration();
   const readId=useRef(0);
-  const [advanced,setAdvanced]=useState(false);
   const [pilot, setPilot] = useState(false);
   const source = svgTool.assetKind === 'image' ? svgTool.uploadedImageDataUrl : svgTool.uploadedSvgText;
   const auto = !!svgTool.artworkPlacement && svgTool.artworkPlacement !== 'classic';
@@ -317,64 +316,33 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
           </div>
           {auto && <>
             {dimensions}
-            {!authored && <div role="group" aria-label={t('Placement')} className="grid grid-cols-3 gap-1">
-              {(['curves','area','focus'] as const).map(method=><button type="button" key={method}
-                className="rounded border border-border p-1 text-xs aria-pressed:border-accent-500 aria-pressed:bg-accent-50 aria-pressed:text-accent-700"
-                aria-pressed={svgTool.autoRows===method} onClick={()=>dispatch({type:'UPDATE_SVG_TOOL',updates:{autoRows:method}})}>
-                <svg aria-hidden="true" viewBox="0 0 46 28" className="mx-auto h-8" fill="currentColor">
-                 {Array.from({length:20},(_,i)=><circle key={i} cx={23+18*Math.cos(Math.PI*i/10)} cy={14+11*Math.sin(Math.PI*i/10)} r="1.5"/>)}
-                 {(method==='area'?[9,14,19]:method==='focus'?[14]:[]).map(y=><g key={y}>{[11,17,23,29,35].map(x=><circle key={x} cx={x} cy={method==='focus'?y+(x===23?3:-2):y} r="1.6"/>)}</g>)}
-                </svg>{method==='curves'?t('Lines'):method==='area'?t('Fill'):t('Details')}
-              </button>)}
-            </div>}
-            <button type="button" data-testid="protected-auto" aria-pressed={svgTool.autoRows==='protected'}
-              className="w-full rounded-lg border border-border px-2 py-2 text-sm font-medium aria-pressed:border-accent-500 aria-pressed:bg-accent-50 aria-pressed:text-accent-700"
-              onClick={()=>dispatch({type:'UPDATE_SVG_TOOL',updates:{autoRows:svgTool.autoRows==='protected'?'curves':'protected'}})}>
-              {t('Protected Auto · test')}
-            </button>
-            {svgTool.autoRows==='protected' && !artworkInfo?.pending && !artworkInfo?.error &&
-              typeof state.template?.metadata?.protectedProbe==='string' && <ProtectedChoice data={state.template.metadata.protectedProbe}/>}
-            {!authored && <button type="button" aria-pressed={hybrid}
-              className="w-full rounded-lg border border-border px-2 py-2 text-sm font-medium aria-pressed:border-accent-500 aria-pressed:bg-accent-50 aria-pressed:text-accent-700"
-              onClick={()=>dispatch({type:'UPDATE_SVG_TOOL',updates:{autoRows:'hybrid'}})}>
-              {t('Combine shape and details')}
-            </button>}
-            {hybrid && <div className="text-xs text-ink-secondary" aria-live="polite">
-              {artworkInfo?.pending ? t('Comparing lines, fill and details…') :
-                !artworkInfo?.error && state.template?.metadata?.generatedBy==='hybrid' ?
-                <div data-testid="hybrid-result">
-                  <p>{Number(state.template.metadata.hybridChanges)>0 ?
-                    t('Combined placements. Stones by method') : t('Kept one placement. Stones by method')}</p>
-                  <p>{t('Lines')} {hybridCounts.curves} · {t('Fill')} {hybridCounts.area} · {t('Details')} {hybridCounts.focus}</p>
-                </div> : !artworkInfo?.error && t('Compares the outline and separate details in your upload.')}
-            </div>}
-            {(!authored || heart) && <details open={heart || advanced} onToggle={e=>{if(!heart)setAdvanced(e.currentTarget.open);}}>
-              <summary className="cursor-pointer text-xs">{heart?t('Heart rows'):t('Advanced comparison')}</summary>
-              <label className="block text-xs text-ink-secondary">{t('Stone rows')}
+            {(!authored || heart) && <label className="block text-xs text-ink-secondary">{heart?t('Heart rows'):t('Stone rows')}
               <select aria-label={t('Stone rows')} className="mt-1 w-full rounded-lg border border-border bg-surface p-2 text-sm text-ink"
                 value={svgTool.autoRows ?? 'area'}
                 onChange={event => dispatch({ type: 'UPDATE_SVG_TOOL', updates: { autoRows: event.target.value as typeof svgTool.autoRows } })}>
-                <option value="protected">{t('Protected Auto · test')}</option>
-                <option value="curves">{t('Follow lines like gallery shapes')}</option>
-                {!authored && <option value="area">{t('Fill areas')}</option>}
-                {!authored && <option value="adaptive">{t('P · Adaptive fill')}</option>}
-                {!authored && <option value="shape">{t('Q · Shape-aware fill')}</option>}
-                {!authored && <option value="regions">{t('R · Local rows')}</option>}
-                {!authored && <option value="continuous">{t('S · Continuous rows')}</option>}
-                {!authored && <option value="flowing">{t('T · Adaptive curves')}</option>}
-                {!authored && <option value="density">{t('U · Visual density')}</option>}
-                {!authored && <option value="fitted">{t('V · Fitted rows')}</option>}
-                {!authored && <option value="interpret">{t('W · Complex artwork')}</option>}
-                {!authored && <option value="weight">{t('X · Line emphasis')}</option>}
+                <option value="protected">{t('Adapt to artwork')}</option>
+                <option value="curves">{t('Lines')}</option>
+                {!authored && <option value="area">{t('Fill')}</option>}
+                {!authored && <option value="focus">{t('Details')}</option>}
                 {!authored && <option value="hybrid">{t('Combine shape and details')}</option>}
-                {!authored && <option value="focus">{t('Y · Distinctive details')}</option>}
-                {heart && <>
-                  <option value="heartV" disabled={!single}>{t('P · V rows and arcs')}</option>
-                  <option value="heart3" disabled={!single}>{t('P · Three outlines')}</option>
-                  <option value="heart1" disabled={!single}>{t('P · Single outline')}</option>
-                </>}
+                {heart && <optgroup label={t('One size')}>
+                  <option value="heartV" disabled={!single}>{t('V rows and arcs')}</option>
+                  <option value="heart3" disabled={!single}>{t('Three outlines')}</option>
+                  <option value="heart1" disabled={!single}>{t('Single outline')}</option>
+                </optgroup>}
+                {!authored && <optgroup label={t('Advanced comparison')}>
+                  <option value="adaptive">{t('P · Adaptive fill')}</option>
+                  <option value="shape">{t('Q · Shape-aware fill')}</option>
+                  <option value="regions">{t('R · Local rows')}</option>
+                  <option value="continuous">{t('S · Continuous rows')}</option>
+                  <option value="flowing">{t('T · Adaptive curves')}</option>
+                  <option value="density">{t('U · Visual density')}</option>
+                  <option value="fitted">{t('V · Fitted rows')}</option>
+                  <option value="interpret">{t('W · Complex artwork')}</option>
+                  <option value="weight">{t('X · Line emphasis')}</option>
+                </optgroup>}
               </select>
-            </label></details>}
+            </label>}
             {(svgTool.autoRows === 'density' || svgTool.autoRows === 'fitted' || svgTool.autoRows === 'interpret' || svgTool.autoRows === 'weight' || svgTool.autoRows === 'focus') && <>
               <label className="block text-xs text-ink-secondary">{t('Target gap between visible stones')}
                 <select aria-label={t('Target gap between visible stones')} className="mt-1 w-full rounded-lg border border-border bg-surface p-2 text-sm text-ink"
@@ -428,8 +396,8 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
               <p className="text-xs text-ink-secondary" data-testid="shape-result">
                 {shapeRows ? t('Q fitted rows to the geometry of this design.') : t('Q kept the adaptive fill for this design.')}
               </p>}
-            {heart && !single && <p className="text-xs text-ink-secondary">{t('Select One size for the three P hearts.')}</p>}
-            {heartRows && <p className="text-xs text-ink-secondary">{t('P redraws the heart to fit the width. Height follows the rows.')}</p>}
+            {heart && !single && <p className="text-xs text-ink-secondary">{t('Choose one stone size to unlock the three heart styles.')}</p>}
+            {heartRows && <p className="text-xs text-ink-secondary">{t('Height follows the stone rows.')}</p>}
             <label className="block text-xs text-ink-secondary">{t('Placement style')}
               <select className="mt-1 w-full rounded-lg border border-border bg-surface p-2 text-sm text-ink"
                 value={svgTool.artworkPlacement}
@@ -473,6 +441,17 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
             <p className="text-xs text-ink-secondary">{single ? t('Only {size}. Test cut before production.', { size: policy }) :
               policy === 'both' ? t('Both sizes are required. Test cut before production.') :
               t('Auto uses one or both sizes. Test cut before production.')}</p>
+            {svgTool.autoRows==='protected' && !artworkInfo?.pending && !artworkInfo?.error &&
+              typeof state.template?.metadata?.protectedProbe==='string' && <ProtectedChoice data={state.template.metadata.protectedProbe}/>}
+            {hybrid && <div className="text-xs text-ink-secondary" aria-live="polite">
+              {artworkInfo?.pending ? t('Comparing lines, fill and details…') :
+                !artworkInfo?.error && state.template?.metadata?.generatedBy==='hybrid' ?
+                <div data-testid="hybrid-result">
+                  <p>{Number(state.template.metadata.hybridChanges)>0 ?
+                    t('Combined placements. Stones by method') : t('Kept one placement. Stones by method')}</p>
+                  <p>{t('Lines')} {hybridCounts.curves} · {t('Fill')} {hybridCounts.area} · {t('Details')} {hybridCounts.focus}</p>
+                </div> : !artworkInfo?.error && t('Compares the outline and separate details in your upload.')}
+            </div>}
             {artworkInfo?.warnings.filter(w=>w.startsWith('Branch missing near ')).map(w=><p role="alert" key={w} className="text-sm text-warning-700">{t('Part of the artwork is missing. Try a smaller stone or increase the width.')} {w}</p>)}
             {artworkInfo?.pending ? <p role="status" className="text-sm text-ink">{t('Placing stones…')}</p> :
               artworkInfo?.error ? <p role="alert" className="text-sm text-danger-600">{
@@ -497,7 +476,7 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
               </p>}
           </>}
           {enabled && <button type="button" className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-xs text-ink"
-            onClick={() => setPilot(true)}>{svgTool.autoRows==='protected'?t('Compare with Lines'):t('Compare placements')}</button>}
+            onClick={() => setPilot(true)}>{t('Compare placements')}</button>}
         </section>
       )}
       {enabled && pilot && source && <dialog className="ae-dialog" ref={el => { if (el && !el.open) el.showModal(); }}
@@ -579,7 +558,7 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
           setRecommendedSetup(null);
           dispatch({
             type: 'UPDATE_SVG_TOOL',
-            updates: { autoRows: artworkShapes.some(s => s.svg === shape.svg) ? 'curves' : 'area', artworkPlacement: auto ? svgTool.artworkPlacement : undefined, assetKind: 'svg', uploadedSvgText: shape.svg, svgFileName: shape.label, uploadedImageDataUrl: null, imageFileName: null, densityPreset: 'airy' },
+            updates: { artworkPlacement: auto ? svgTool.artworkPlacement : undefined, assetKind: 'svg', uploadedSvgText: shape.svg, svgFileName: shape.label, uploadedImageDataUrl: null, imageFileName: null, densityPreset: 'airy' },
           });
         }}
       />

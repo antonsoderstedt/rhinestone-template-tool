@@ -65,7 +65,7 @@ import { findAssetById, readWorkspaceSettings } from '../lib/workspaceVault';
 import { generateAndResolveTemplate } from './generateAndResolveTemplate';
 import { calculateCanvasWorkspaceBounds, MAX_CANVAS_ZOOM, MIN_CANVAS_ZOOM, validatePersistedCanvasView } from './canvasCoordinates';
 import { useT } from '../lib/i18n';
-import { CanvasActionStrip, MobilePanel, StudioContextPanel, StudioToolDrawer, StudioToolRail } from './shell/StudioChrome';
+import { CanvasActionStrip, MobilePanel, setToolSettingsCollapsed, StudioContextPanel, StudioToolDrawer, StudioToolRail } from './shell/StudioChrome';
 import { SKIP_GENERATION, produceSourceTemplate, replaceOutlineFontStatus } from './generation/produceSourceTemplate';
 import { parseGarmentPlacement } from '../lib/starterDesigns';
 
@@ -134,6 +134,7 @@ export default function EditorShell() {
   const [designSurface, setDesignSurface] = useState<'canvas' | 'garment'>('canvas');
   const [fitRequestId, setFitRequestId] = useState(0);
   // Phones and tablets: which panel the bottom bar has open under the canvas.
+  const [fullCanvas, setFullCanvas] = useState(false);
   const [mobilePanel, setMobilePanel] = useState<MobilePanel>('none');
   const isMobile = useIsMobileStudio();
   const [spacingAdjustmentNote, setSpacingAdjustmentNote] = useState<string | null>(null);
@@ -298,7 +299,11 @@ export default function EditorShell() {
     if (restoreTimerRef.current !== null) window.clearTimeout(restoreTimerRef.current);
     setActiveLibraryTemplateId(null);
     savedDesignSignatureRef.current = null;
+    setFullCanvas(false);
+    setMobilePanel('none');
     dispatch({ type: 'RESET_EDITOR' });
+    // The sample lettering is for a first visit. New opens the source choices on a blank canvas.
+    dispatch({ type: 'UPDATE_TEXT_TOOL', updates: { text: '' } });
     dispatch({ type: 'APPLY_WORKSPACE_DEFAULTS', settings: readWorkspaceSettings() });
   }, []);
 
@@ -1792,10 +1797,10 @@ export default function EditorShell() {
 
       <EditorDialog
         open={Boolean(pendingDialog)}
-        title={pendingDialog?.title ?? ''}
-        description={pendingDialog?.message ?? ''}
+        title={t(pendingDialog?.title ?? '')}
+        description={t(pendingDialog?.message ?? '')}
         details={pendingDialog?.details}
-        confirmLabel={pendingDialog?.confirmLabel ?? 'Confirm'}
+        confirmLabel={t(pendingDialog?.confirmLabel ?? 'Confirm')}
         onConfirm={handleDialogConfirm}
         onCancel={() => setPendingDialog(null)}
         tone={pendingDialog?.confirmTone ?? 'default'}
@@ -1806,7 +1811,7 @@ export default function EditorShell() {
       {toast && (
         <div className="absolute bottom-20 right-4 z-30 max-lg:bottom-auto max-lg:left-4 max-lg:top-16">
           <EditorToast
-            message={toast.message}
+            message={t(toast.message)}
             tone={toast.tone}
             action={toast.action}
             onDismiss={() => setToast(null)}
@@ -1814,11 +1819,14 @@ export default function EditorShell() {
         </div>
       )}
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--studio-bg)] lg:flex-row">
+      {/* Keep the panel components mounted, including unfinished inputs, while offering more canvas space. */}
+      <div className={`flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--studio-bg)] lg:flex-row ${fullCanvas ? 'lg:[&>aside]:hidden' : ''}`}>
         <StudioToolRail
           activeTool={state.activeTool}
           mobileOpen={mobilePanel === 'tools'}
           onSelectTool={(tool) => {
+            setFullCanvas(false);
+            if (!isMobile && tool !== 'select') setToolSettingsCollapsed(false);
             dispatch({ type: 'SET_ACTIVE_TOOL', tool });
             // On a phone, picking a tool opens that tool's settings (or the inspector for Select).
             setMobilePanel(tool === 'select' ? 'inspect' : 'design');
@@ -1834,6 +1842,8 @@ export default function EditorShell() {
             <>
               {!effectiveTemplate && <GettingStartedGuide />}
               <CanvasActionStrip
+                fullCanvas={fullCanvas}
+                togglePanels={() => setFullCanvas(current => !current)}
                 activeTool={state.activeTool}
                 hasTemplate={Boolean(effectiveTemplate)}
                 isEditable={state.editableTemplate.isEditable}
@@ -1859,8 +1869,19 @@ export default function EditorShell() {
             fitRequestId={fitRequestId}
             onManualViewChange={persistManualCanvasView}
           />
-          {state.activeTool === 'text' && state.textTool.text.trim() === '' && !effectiveTemplate && (
-            <EmptyCanvasPrompt onText={(text) => dispatch({ type: 'UPDATE_TEXT_TOOL', updates: { text } })} />
+          {state.activeTool === 'text' && state.textTool.text.trim() === '' && !effectiveTemplate && !(isMobile && mobilePanel !== 'none') && (
+            <EmptyCanvasPrompt onStart={tool => {
+              setFullCanvas(false);
+              if (!isMobile) setToolSettingsCollapsed(false);
+              setMobilePanel('design');
+              dispatch({ type: 'SET_ACTIVE_TOOL', tool });
+              if (tool === 'text') requestAnimationFrame(() => {
+                const input = Array.from(document.querySelectorAll<HTMLTextAreaElement>('[data-studio-text]')).find(el => el.closest('aside')?.getClientRects().length);
+                const section = input?.closest('details');
+                if (section) section.open = true;
+                input?.focus();
+              });
+            }} />
           )}
         </main>
 
@@ -1880,7 +1901,6 @@ export default function EditorShell() {
 
       <EditorStatusBar
         template={effectiveTemplate}
-        canvas={state.canvas}
         exportReady={exportReady}
         exportErrorCount={exportErrorCount}
         exportWarningCount={exportWarningCount}
@@ -1937,28 +1957,28 @@ export default function EditorShell() {
         items={[
           {
             id: 'tools',
-            label: EDITOR_TOOLS.find((tool) => tool.id === railToolFor(state.activeTool))?.label ?? 'Tools',
+            label: t(EDITOR_TOOLS.find((tool) => tool.id === railToolFor(state.activeTool))?.label ?? 'Tools'),
             icon: EDITOR_TOOLS.find((tool) => tool.id === railToolFor(state.activeTool))?.icon ?? Wrench,
             active: mobilePanel === 'tools',
             onSelect: () => setMobilePanel((current) => (current === 'tools' ? 'none' : 'tools')),
           },
           {
             id: 'design',
-            label: 'Design',
+            label: t('Design'),
             icon: SlidersHorizontal,
             active: mobilePanel === 'design',
             onSelect: () => setMobilePanel((current) => (current === 'design' ? 'none' : 'design')),
           },
           {
             id: 'inspect',
-            label: 'Inspect',
+            label: t('Inspect'),
             icon: ScanSearch,
             active: mobilePanel === 'inspect',
             onSelect: () => setMobilePanel((current) => (current === 'inspect' ? 'none' : 'inspect')),
           },
           {
             id: 'export',
-            label: 'Export',
+            label: t('Export'),
             icon: Download,
             primary: true,
             disabled: !effectiveTemplate,

@@ -35,9 +35,9 @@ export default function GettingStartedGuide() {
           </h2>
           <ol hidden={!expanded} className="mt-1.5 grid gap-x-4 gap-y-1 text-xs text-[var(--studio-ink-secondary)] sm:grid-cols-2 xl:grid-cols-4">
             {GETTING_STARTED_STEPS.map((step, index) => (
-              <li key={step.title} className="flex gap-2">
+              <li key={t(step.title)} className="flex gap-2">
                 <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-violet-500/20 text-xs font-semibold text-violet-200">{index + 1}</span>
-                <span><strong className="font-semibold text-[var(--studio-ink)]">{step.title}.</strong> {step.detail}</span>
+                <span><strong className="font-semibold text-[var(--studio-ink)]">{t(step.title)}.</strong> {t(step.detail)}</span>
               </li>
             ))}
           </ol>

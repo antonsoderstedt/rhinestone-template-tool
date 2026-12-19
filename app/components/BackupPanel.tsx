@@ -12,8 +12,7 @@ import {
   MAX_BACKUP_FILE_BYTES,
   buildBackupFilename,
   createWorkspaceBackup,
-  describeMergeSummary,
-
+  createConflictBackup,
   parseWorkspaceBackup,
   serializeWorkspaceBackup,
 } from '../lib/workspaceBackup';
@@ -53,7 +52,12 @@ export default function BackupPanel({ onRestored }: BackupPanelProps) {
 
   const [storageUsed, setStorageUsed] = useState<number | null>(null);
   useEffect(() => {
-    const used = measureLocalStorage(window.localStorage);
+    let used: number;
+    try {
+      used = measureLocalStorage(window.localStorage);
+    } catch {
+      return;
+    }
     queueMicrotask(() => setStorageUsed(used));
     void requestPersistentStorage();
   }, []);
@@ -69,11 +73,32 @@ export default function BackupPanel({ onRestored }: BackupPanelProps) {
       if (cancelled) return;
       const designCount = record.userTemplates.length + readWorkspaceVault().htvDesigns.length + readWorkspaceVault().papercraftDesigns.length;
       setBackupState({ lastBackupAt: readLastBackupAt(window.localStorage), designCount, now: new Date() });
+    }).catch(() => {
+      if (!cancelled) setNotice({tone: 'error', text: t('Local storage is unreadable. Open your backup in a separate browser profile.')});
     });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [t]);
+
+  const handleConflicts = (raw: boolean) => {
+    try {
+      const versions = savedConflicts();
+      if (raw) return downloadJson('sync-conflicts.json', JSON.stringify(versions));
+      const { backup, count, skipped } = createConflictBackup(versions, new Date().toISOString(), t('Recovered'), () => crypto.randomUUID());
+      if (!count) {
+        setNotice({ tone: 'info', text: t('No readable designs or profiles were found. Download the raw sync conflicts for other data.') });
+        return;
+      }
+      downloadJson('recovered-designs.backup.json', serializeWorkspaceBackup(backup));
+      setNotice({ tone: 'info', text: [
+        t('Downloaded {count} copies. Use Restore from backup to add them.', { count }),
+        skipped ? t('Other items remain in the sync conflict file.') : '',
+      ].join(' ') });
+    } catch {
+      setNotice({tone: 'error', text: t('Local storage is unreadable. Open your backup in a separate browser profile.')});
+    }
+  };
 
   const handleBackup = async () => {
     setBusy(true);
@@ -83,17 +108,22 @@ export default function BackupPanel({ onRestored }: BackupPanelProps) {
       const vault = readWorkspaceVault();
       const total = record.userTemplates.length + vault.htvDesigns.length + vault.papercraftDesigns.length;
       if (total === 0 && !vault.calibrationProfiles.length) {
-        setNotice({ tone: 'info', text: 'There is nothing to back up yet. Save a design in a studio first.' });
+        setNotice({ tone: 'info', text: t('Save a design before making a backup.') });
         return;
       }
       const createdAt = new Date().toISOString();
       const backup = createWorkspaceBackup({ rhinestoneDesigns: record.userTemplates, htvDesigns: vault.htvDesigns, papercraftDesigns: vault.papercraftDesigns, calibrationProfiles: vault.calibrationProfiles, createdAt });
-      downloadJson(buildBackupFilename(createdAt), serializeWorkspaceBackup(backup));
+      const serialized = serializeWorkspaceBackup(backup);
+      downloadJson(buildBackupFilename(createdAt), serialized);
+      if (parseWorkspaceBackup(serialized).skippedCount > 0) {
+        setNotice({ tone: 'error', text: t('Some designs could not be verified. Keep this file and export those designs separately.') });
+        return;
+      }
       writeLastBackupAt(window.localStorage, createdAt);
       await refreshBackupState();
       setNotice({
         tone: 'success',
-        text: `Backed up ${total} design(s) and ${vault.calibrationProfiles.length} calibration profile(s). Keep it somewhere safe; you can restore it in any browser.`,
+        text: t('Backup requested for {count} designs and {profiles} calibration profiles. Check your downloads.', { count: total, profiles: vault.calibrationProfiles.length }),
       });
     } catch (error) {
       setNotice({ tone: 'error', text: `Could not make the backup: ${error instanceof Error ? error.message : String(error)}` });
@@ -117,7 +147,7 @@ export default function BackupPanel({ onRestored }: BackupPanelProps) {
       });
       const restored = summary.addedCalibration + summary.updatedCalibration + summary.addedHtv + summary.updatedHtv +
         summary.addedPapercraft + summary.updatedPapercraft + summary.addedRhinestone + summary.updatedRhinestone;
-      const report = restored || summary.keptNewer || skippedCount ? describeMergeSummary(summary, skippedCount) : '';
+      const report = restored || summary.keptNewer || skippedCount ? t('Restored {count}. Kept {kept} existing items. Skipped {skipped} unreadable items.', { count: restored, kept: summary.keptNewer, skipped: skippedCount }) : '';
       const issue = failed.length ? t('Could not restore {count} items. Free space and retry.', { count: failed.length }) + ' ' + failed.join(', ') : '';
       const calibration = summary.addedCalibration + summary.updatedCalibration ? t('Activate a profile in Setup after a test cut.') : '';
       setNotice({tone: failed.length || skippedCount ? 'error' : 'success', text: [report,issue,calibration].filter(Boolean).join(' ') || t('The backup was empty.')});
@@ -164,16 +194,14 @@ export default function BackupPanel({ onRestored }: BackupPanelProps) {
                 role="status"
                 className={`mt-2 text-sm font-medium ${status.due ? 'text-amber-600' : 'text-ink-secondary'}`}
               >
-                {status.label}
-                {status.due ? '. It is a good time to make a new backup.' : '.'}
+                {t(status.label)}
+                {status.due ? '. ' + t('Time for a new backup.') : '.'}
               </p>
             );
           })()}
         </div>
         <div className="flex flex-wrap gap-3">
-          {conflicts && <button type="button" className="underline" onClick={() => downloadJson('sync-conflicts.json', JSON.stringify(savedConflicts()))}>
-            {t('Download sync conflicts')}
-          </button>}
+
           <button
             type="button"
             onClick={() => void handleBackup()}
@@ -203,6 +231,17 @@ export default function BackupPanel({ onRestored }: BackupPanelProps) {
           />
         </div>
       </div>
+      {conflicts && (
+        <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-border pt-4 text-sm">
+          <button type="button" disabled={busy} className="font-semibold underline" onClick={() => handleConflicts(false)}>
+            {t('Recover design copies')}
+          </button>
+          <button type="button" disabled={busy} className="underline" onClick={() => handleConflicts(true)}>
+            {t('Download sync conflicts')}
+          </button>
+          <p className="text-ink-secondary">{t('Download the copies, then use Restore from backup to add them with new names. The originals stay in place.')}</p>
+        </div>
+      )}
       <div role="status" aria-live="polite">
         {notice && <p className={`mt-4 rounded-xl border px-4 py-3 text-sm ${noticeClass}`}>{notice.text}</p>}
       </div>

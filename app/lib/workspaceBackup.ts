@@ -315,3 +315,40 @@ export function describeMergeSummary(summary: BackupMergeSummary, skippedCount: 
   if (skippedCount > 0) parts.push(`skipped ${skippedCount} that could not be read`);
   return parts.length > 0 ? `Restored: ${parts.join(', ')}.` : 'The backup had no designs in it.';
 }
+
+/** Package readable conflict versions as a normal backup. Assign new ids once
+ * at download time so restoring the file twice never replaces an original. */
+export function createConflictBackup(
+  versions: Record<string, string>, createdAt: string, label: string, nextId: () => string,
+) {
+  const backup = createWorkspaceBackup({ createdAt, rhinestoneDesigns: [], htvDesigns: [] });
+  let count = 0;
+  for (const [key, data] of Object.entries(versions)) {
+    let value: unknown;
+    try {
+      value = JSON.parse(data);
+    } catch {
+      continue;
+    }
+    const kind = key.split(':', 1)[0];
+    if (kind === 'template') {
+      const entry = readRhinestoneEntry(value);
+      if (!entry) continue;
+      backup.rhinestoneDesigns.push({ ...entry, templateId: nextId(), name: label + ' · ' + entry.name });
+    } else if (kind === 'htv') {
+      const entry = readHtvEntry(value);
+      if (!entry) continue;
+      backup.htvDesigns.push({ ...entry, designId: nextId(), name: label + ' · ' + entry.name, archived: false });
+    } else if (kind === 'papercraft') {
+      const entry = readPapercraftEntry(value);
+      if (!entry) continue;
+      (backup.papercraftDesigns ??= []).push({ ...entry, designId: nextId(), name: label + ' · ' + entry.name, archived: false });
+    } else if (kind === 'calibration') {
+      const profile = readCalibrationProfile(value);
+      if (!profile) continue;
+      (backup.calibrationProfiles ??= []).push({ ...profile, id: nextId(), name: label + ' · ' + profile.name, approvedAt: undefined });
+    } else continue;
+    count++;
+  }
+  return { backup, count, skipped: Object.keys(versions).length - count };
+}

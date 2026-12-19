@@ -36,7 +36,7 @@ export function CanvasToolbar({ onActualSize, contrast, onContrast, onZoomIn, on
   const mm = Number(length.replace(',', '.'));
   const valid = Number.isFinite(mm) && mm > 0;
   return (
-    <div className="absolute right-2 top-2 z-10 flex max-h-[calc(100%-1rem)] max-w-[calc(100%-1rem)] gap-1 overflow-auto rounded-md border border-[var(--studio-border)] bg-[var(--studio-well)]/95 p-1 shadow-md lg:flex-col">
+    <div className="absolute right-2 top-2 z-10 flex max-h-[calc(100%-1rem)] max-w-[calc(100%-1rem)] gap-1 overflow-auto rounded-md border border-[var(--studio-border)] bg-[var(--studio-well)]/95 p-1 shadow-md lg:flex-col [&>button]:text-[var(--studio-ink-secondary)] [&>button:hover]:bg-[var(--studio-hover-overlay)] [&>button[aria-pressed=true]]:bg-violet-600 [&>button[aria-pressed=true]]:text-white">
       <Modal open={measuring} titleId="actual-size-title" onClose={() => setMeasuring(false)}>
         <form className="flex w-[min(22rem,93vw)] flex-col gap-4 rounded-lg bg-[var(--studio-surface)] p-5 text-sm text-[var(--studio-ink)]" onSubmit={event => {
           event.preventDefault();
@@ -76,7 +76,7 @@ export function CanvasToolbar({ onActualSize, contrast, onContrast, onZoomIn, on
       <IconButton size="sm"
         onClick={onTogglePanMode}
         intent={panMode ? 'active' : 'default'}
-        title={panMode ? 'Stop moving the view with one finger' : 'Move the view with one finger or the mouse'}
+        title={panMode ? t('Stop moving the view with one finger') : t('Move the view with one finger or the mouse')}
         aria-label={t('Toggle hand tool')}
         aria-pressed={panMode}
       >
@@ -85,7 +85,7 @@ export function CanvasToolbar({ onActualSize, contrast, onContrast, onZoomIn, on
       <IconButton size="sm"
         onClick={onToggleRealisticStones}
         intent={realisticStones ? 'active' : 'default'}
-        title={realisticStones ? 'Show flat holes' : 'Show shiny stones'}
+        title={realisticStones ? t('Show flat holes') : t('Show shiny stones')}
         aria-label={t('Toggle shiny stones')}
         aria-pressed={realisticStones}
       >
@@ -94,7 +94,7 @@ export function CanvasToolbar({ onActualSize, contrast, onContrast, onZoomIn, on
       <IconButton size="sm"
         onClick={onTogglePreview}
         intent={preview ? 'active' : 'default'}
-        title={preview ? 'Back to the working view' : 'Preview the finished pressing'}
+        title={preview ? t('Back to the working view') : t('Preview the finished pressing')}
         aria-label={t('Toggle preview')}
         aria-pressed={preview}
       >
@@ -103,8 +103,9 @@ export function CanvasToolbar({ onActualSize, contrast, onContrast, onZoomIn, on
       <IconButton size="sm"
         onClick={onToggleGrid}
         intent={showGrid ? 'active' : 'default'}
-        title={showGrid ? 'Hide grid overlay' : 'Show grid overlay'}
+        title={showGrid ? t('Hide grid overlay') : t('Show grid overlay')}
         aria-label={t('Toggle grid')}
+        aria-pressed={showGrid}
       >
         <Grid2X2 className="h-4 w-4" />
       </IconButton>
@@ -120,7 +121,7 @@ export function CanvasToolbar({ onActualSize, contrast, onContrast, onZoomIn, on
       <IconButton size="sm"
         onClick={onToggleStoneCells}
         intent={showStoneCells ? 'active' : 'default'}
-        title={showStoneCells ? 'Hide the squares round the stones' : 'Show a square round each stone and snap the Pen to the free places'}
+        title={showStoneCells ? t('Hide the squares round the stones') : t('Show a square round each stone and snap the Pen to the free places')}
         aria-label={t('Toggle stone squares')}
         aria-pressed={showStoneCells}
       >

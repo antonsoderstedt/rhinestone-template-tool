@@ -50,49 +50,55 @@ export function extractContours(field: RegionField, level: number): ContourLoop[
       const d = v01 > 0;
       if (a === b && b === cc && cc === d) continue;
 
-      // Crossing points on the four edges (computed lazily).
-      const top = () => ({ id: hEdge(c, r), x: px(c) + (v00 / (v00 - v10)) * cell, y: py(r) });
-      const bottom = () => ({ id: hEdge(c, r + 1), x: px(c) + (v01 / (v01 - v11)) * cell, y: py(r + 1) });
-      const left = () => ({ id: vEdge(c, r), x: px(c), y: py(r) + (v00 / (v00 - v01)) * cell });
-      const right = () => ({ id: vEdge(c + 1, r), x: px(c + 1), y: py(r) + (v10 / (v10 - v11)) * cell });
+      crossCell(c, r, v00, v10, v11, v01, a, b, cc, d);
+    }
+  }
 
-      // Each cut isolates one corner; `inside` says whether that corner is inside the shape.
-      const cuts: Array<{ p: ReturnType<typeof top>; q: ReturnType<typeof top>; corner: [number, number]; inside: boolean }> = [];
-      const corner = { a: [px(c), py(r)], b: [px(c + 1), py(r)], c: [px(c + 1), py(r + 1)], d: [px(c), py(r + 1)] } as const;
-      const centre = (v00 + v10 + v11 + v01) / 4 > 0;
-      const caseIndex = (a ? 1 : 0) | (b ? 2 : 0) | (cc ? 4 : 0) | (d ? 8 : 0);
-      switch (caseIndex) {
-        case 1: case 14: cuts.push({ p: left(), q: top(), corner: [...corner.a], inside: a }); break;
-        case 2: case 13: cuts.push({ p: top(), q: right(), corner: [...corner.b], inside: b }); break;
-        case 4: case 11: cuts.push({ p: right(), q: bottom(), corner: [...corner.c], inside: cc }); break;
-        case 8: case 7: cuts.push({ p: bottom(), q: left(), corner: [...corner.d], inside: d }); break;
-        case 3: case 12: cuts.push({ p: left(), q: right(), corner: [...corner.a], inside: a }); break;
-        case 6: case 9: cuts.push({ p: top(), q: bottom(), corner: [...corner.b], inside: b }); break;
-        case 5: // a and c inside, b and d outside
-          if (centre) {
-            cuts.push({ p: top(), q: right(), corner: [...corner.b], inside: false }, { p: bottom(), q: left(), corner: [...corner.d], inside: false });
-          } else {
-            cuts.push({ p: left(), q: top(), corner: [...corner.a], inside: true }, { p: right(), q: bottom(), corner: [...corner.c], inside: true });
-          }
-          break;
-        case 10: // b and d inside, a and c outside
-          if (centre) {
-            cuts.push({ p: left(), q: top(), corner: [...corner.a], inside: false }, { p: right(), q: bottom(), corner: [...corner.c], inside: false });
-          } else {
-            cuts.push({ p: top(), q: right(), corner: [...corner.b], inside: true }, { p: bottom(), q: left(), corner: [...corner.d], inside: true });
-          }
-          break;
-      }
+  // Keep the closures for interpolation out of the hot loop over empty cells.
+  function crossCell(c: number, r: number, v00: number, v10: number, v11: number, v01: number,
+    a: boolean, b: boolean, cc: boolean, d: boolean) {
+    // Crossing points on the four edges (computed lazily).
+    const top = () => ({ id: hEdge(c, r), x: px(c) + (v00 / (v00 - v10)) * cell, y: py(r) });
+    const bottom = () => ({ id: hEdge(c, r + 1), x: px(c) + (v01 / (v01 - v11)) * cell, y: py(r + 1) });
+    const left = () => ({ id: vEdge(c, r), x: px(c), y: py(r) + (v00 / (v00 - v01)) * cell });
+    const right = () => ({ id: vEdge(c + 1, r), x: px(c + 1), y: py(r) + (v10 / (v10 - v11)) * cell });
 
-      for (const cut of cuts) {
-        // Orient so the inside is on the left of the direction of travel.
-        const mx = (cut.p.x + cut.q.x) / 2;
-        const my = (cut.p.y + cut.q.y) / 2;
-        const cross = (cut.q.x - cut.p.x) * (cut.corner[1] - my) - (cut.q.y - cut.p.y) * (cut.corner[0] - mx);
-        const forward = cut.inside ? cross < 0 : cross > 0;
-        const [s, t] = forward ? [cut.p, cut.q] : [cut.q, cut.p];
-        segments.push({ from: s.id, to: t.id, ax: s.x, ay: s.y, bx: t.x, by: t.y });
-      }
+    // Each cut isolates one corner; `inside` says whether that corner is inside the shape.
+    const cuts: Array<{ p: ReturnType<typeof top>; q: ReturnType<typeof top>; corner: [number, number]; inside: boolean }> = [];
+    const corner = { a: [px(c), py(r)], b: [px(c + 1), py(r)], c: [px(c + 1), py(r + 1)], d: [px(c), py(r + 1)] } as const;
+    const centre = (v00 + v10 + v11 + v01) / 4 > 0;
+    const caseIndex = (a ? 1 : 0) | (b ? 2 : 0) | (cc ? 4 : 0) | (d ? 8 : 0);
+    switch (caseIndex) {
+      case 1: case 14: cuts.push({ p: left(), q: top(), corner: [...corner.a], inside: a }); break;
+      case 2: case 13: cuts.push({ p: top(), q: right(), corner: [...corner.b], inside: b }); break;
+      case 4: case 11: cuts.push({ p: right(), q: bottom(), corner: [...corner.c], inside: cc }); break;
+      case 8: case 7: cuts.push({ p: bottom(), q: left(), corner: [...corner.d], inside: d }); break;
+      case 3: case 12: cuts.push({ p: left(), q: right(), corner: [...corner.a], inside: a }); break;
+      case 6: case 9: cuts.push({ p: top(), q: bottom(), corner: [...corner.b], inside: b }); break;
+      case 5: // a and c inside, b and d outside
+        if (centre) {
+          cuts.push({ p: top(), q: right(), corner: [...corner.b], inside: false }, { p: bottom(), q: left(), corner: [...corner.d], inside: false });
+        } else {
+          cuts.push({ p: left(), q: top(), corner: [...corner.a], inside: true }, { p: right(), q: bottom(), corner: [...corner.c], inside: true });
+        }
+        break;
+      case 10: // b and d inside, a and c outside
+        if (centre) {
+          cuts.push({ p: left(), q: top(), corner: [...corner.a], inside: false }, { p: right(), q: bottom(), corner: [...corner.c], inside: false });
+        } else {
+          cuts.push({ p: top(), q: right(), corner: [...corner.b], inside: true }, { p: bottom(), q: left(), corner: [...corner.d], inside: true });
+        }
+        break;
+    }
+
+    for (const cut of cuts) {
+      // Orient so the inside is on the left of the direction of travel.
+      const mx = (cut.p.x + cut.q.x) / 2;
+      const my = (cut.p.y + cut.q.y) / 2;
+      const cross = (cut.q.x - cut.p.x) * (cut.corner[1] - my) - (cut.q.y - cut.p.y) * (cut.corner[0] - mx);
+      const forward = cut.inside ? cross < 0 : cross > 0;
+      const [s, t] = forward ? [cut.p, cut.q] : [cut.q, cut.p];
+      segments.push({ from: s.id, to: t.id, ax: s.x, ay: s.y, bx: t.x, by: t.y });
     }
   }
 

@@ -1581,17 +1581,8 @@ export default function EditorCanvas({
     };
   }, [spacePressed]);
 
-  const hasCanvasContent = stones.length > 0 || cutShapes.length > 0;
-
   return (
     <div ref={containerRef} className="relative min-h-0 flex-1 overflow-hidden bg-[var(--studio-surface)]">
-      {state.activeTool !== 'manual' && !state.selectedStoneIds.size && <div className="pointer-events-none absolute bottom-2 left-2 z-10 max-w-[min(360px,calc(100%-2rem))] rounded-md max-lg:hidden border border-[var(--studio-border)] bg-[var(--studio-well)]/90 px-3 py-2 shadow-md backdrop-blur-sm">
-        <div className="text-xs font-medium uppercase tracking-[0.18em] text-[var(--studio-ink-subtle)]">{t('Canvas')}</div>
-        <div className="mt-1 text-xs text-[var(--studio-ink-muted)]">
-          {hasCanvasContent ? `${t('{n} stones', { n: stones.length })} · ${state.canvas.showGrid ? t('grid on') : t('grid off')}` : t('Pick a source or draw directly to start')}
-        </div>
-      </div>}
-
       <CanvasToolbar
         contrast={contrast}
         onContrast={() => setContrast(value => !value)}
@@ -1815,7 +1806,7 @@ export default function EditorCanvas({
                   cy={displayY}
                   r={r - STONE_STROKE_MM / 2}
                   fill={isPendingErase ? 'rgba(228,69,59,0.18)' : realistic ? `url(#${gemId(baseColor)})` : baseColor}
-                  fillOpacity={isPendingErase ? 0.18 : realistic || contrast ? 1 : showStoneColours ? 0.95 : isSelected ? 0.6 : isRecentlyPlaced ? 0.6 : 0.5}
+                  fillOpacity={isPendingErase ? 0.18 : realistic || contrast || isSelected || isRecentlyPlaced ? 1 : 0.95}
                   stroke={
                     isPendingErase
                       ? '#e4453b'

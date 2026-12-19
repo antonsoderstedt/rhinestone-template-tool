@@ -51,9 +51,11 @@ describe('Artwork motifs', () => {
   });
   it('matches comparison and rejects a motif that is too small', async () => {
     const svg = artworkShapes[0]!.svg;
-    const { template } = await generateArtwork({ ...current, uploadedSvgText: svg, targetWidthMm: 104, autoPolicy: 'SS6' });
+    const artwork = normalizeSvgToolUpdate(current, { uploadedSvgText: svg, autoPolicy: 'SS6' });
+    expect(artwork.autoRows).toBe('curves');
+    const { template } = await generateArtwork({ ...artwork, targetWidthMm: 104 });
     const comparison = await compute({ name: 'same', source: svg, pair: ['SS6', 'SS10'], width: 104, mode: 'auto', profile: 'magic-flock-cricut-maker' });
     expect(template.stones).toEqual(comparison.choices.small!.stones);
-    await expect(generateArtwork({ ...current, uploadedSvgText: svg, targetWidthMm: 5, autoPolicy: 'both' })).rejects.toThrow();
+    await expect(generateArtwork({ ...artwork, targetWidthMm: 5, autoPolicy: 'both' })).rejects.toThrow();
   });
 });

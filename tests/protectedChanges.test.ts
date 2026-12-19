@@ -47,7 +47,7 @@ it('restores provenance through saved editable stones',()=>{
 });
 it('keeps canvas, comparison, undo, redo and frozen project readback in sync',async()=>{
  const source='<svg viewBox="0 0 70 50"><path fill="#224488" d="M5 25L35 2L65 25L35 48Z"/></svg>';
- const tool={...normalizeSvgToolUpdate(DEFAULT_EDITOR_STATE.svgTool,{uploadedSvgText:source,autoPolicy:'SS10'}),targetWidthMm:55};
+ const tool={...normalizeSvgToolUpdate(DEFAULT_EDITOR_STATE.svgTool,{uploadedSvgText:source,autoPolicy:'SS10',autoRows:'curves'}),targetWidthMm:55};
  expect(tool.autoRows).toBe('curves');
  const initial=await generateArtwork(tool);
  const trial={...tool,autoRows:'protected' as const};

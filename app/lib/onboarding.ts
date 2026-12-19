@@ -29,7 +29,7 @@ export function resetOnboarding(storage: StorageLike | null | undefined): void {
 }
 
 export const GETTING_STARTED_STEPS = [
-  { title: 'Pick a stone size', detail: 'Choose SS6–SS20 in the panel on the right. SS10 is a good start.' },
+  { title: 'Pick a stone size', detail: 'Choose SS6–SS20 in the tool settings. SS10 is a good start.' },
   { title: 'Type your text', detail: 'Type a name or word, or tap an example. The design updates as you type.' },
   { title: 'Check the spacing', detail: 'If stones sit too close, switch Spacing to Safe. Warnings show in the status bar.' },
   { title: 'Export', detail: 'Press Export to preview the cut file and download the SVG for your cutter.' },

@@ -54,7 +54,7 @@ export default function EditorPropertiesPanel({ state, dispatch, mode, outlineFo
     const statusCopy = getEditableStatusCopy(state.editableTemplate.isEditable);
     const showTool = mode !== 'layers' && state.activeTool !== 'select';
     const showLayers = mode !== 'tool';
-    const selectHint = mode !== 'tool' && state.activeTool === 'select';
+    const selectHint = mode !== 'tool' && state.activeTool === 'select' && state.parts.length === 0;
     return (
       <div className="rhinestone-studio-panel flex h-full w-full flex-col gap-3 overflow-y-auto overscroll-contain bg-[var(--studio-surface)] p-3 backdrop-blur-xl">
         {selectHint && (
@@ -64,17 +64,7 @@ export default function EditorPropertiesPanel({ state, dispatch, mode, outlineFo
         )}
         {showTool && (
           <>
-            <PanelSection title={statusCopy.label} description={statusCopy.description} defaultOpen={false}>
-              <div className={`rounded-md border px-3 py-2 shadow-sm ${state.editableTemplate.isEditable ? 'border-sky-400/30 bg-sky-500/10 text-sky-200' : 'border-violet-400/30 bg-violet-500/15 text-violet-100'}`}>
-                <div className="flex items-center gap-2 text-sm font-medium">
-                  {state.editableTemplate.isEditable ? <PenLine className="h-4 w-4" /> : <Sparkles className="h-4 w-4" />}
-                  <span>{statusCopy.label}</span>
-                </div>
-                <p className="mt-2 text-xs text-[var(--studio-ink-muted)]">{statusCopy.actionHint}</p>
-              </div>
-            </PanelSection>
-
-            <PanelSection title={t(getToolTitle(sourceTool))}>
+            <PanelSection key={sourceTool} title={t(getToolTitle(sourceTool))}>
               {sourceTool === 'text' && <TextToolProperties state={state} dispatch={dispatch} outlineFontStatus={outlineFontStatus} />}
               {sourceTool === 'rhinestone-font' && <RhinestoneFontToolProperties state={state} dispatch={dispatch} outlineFontStatus={outlineFontStatus} />}
               {sourceTool === 'svg-alphabet' && <SvgAlphabetToolProperties state={state} dispatch={dispatch} outlineFontStatus={outlineFontStatus} />}
@@ -84,6 +74,16 @@ export default function EditorPropertiesPanel({ state, dispatch, mode, outlineFo
               {sourceTool === 'grid' && <GridToolProperties state={state} dispatch={dispatch} />}
               {sourceTool === 'manual' && <ManualToolProperties state={state} dispatch={dispatch} />}
             </PanelSection>
+            <PanelSection title={t(statusCopy.label)} defaultOpen={false}>
+              <div className={`rounded-md border px-3 py-2 shadow-sm ${state.editableTemplate.isEditable ? 'border-sky-400/30 bg-sky-500/10 text-sky-200' : 'border-violet-400/30 bg-violet-500/15 text-violet-100'}`}>
+                <div className="flex items-center gap-2 text-sm font-medium">
+                  {state.editableTemplate.isEditable ? <PenLine className="h-4 w-4" /> : <Sparkles className="h-4 w-4" />}
+                  <span>{t(statusCopy.description)}</span>
+                </div>
+                <p className="mt-2 text-xs text-[var(--studio-ink-muted)]">{t(statusCopy.actionHint)}</p>
+              </div>
+            </PanelSection>
+
           </>
         )}
         {showLayers && (

@@ -28,9 +28,14 @@ export function clearDeletion(key: string, stamp: string) {
 /** Keep an independent local copy before any conflicting update. No storage room means no overwrite. */
 export function preserveConflict(key: string, updatedAt: string, data: string): boolean {
   const name = CONFLICT_PREFIX + key + ':' + updatedAt;
-  const existing = globalThis.localStorage?.getItem(name);
-  if (existing === data) return true;
-  return put(existing ? name + ':' + new Date().toISOString() : name, data);
+  // A retry or several conflicts within one millisecond must neither fill
+  // storage with duplicates nor overwrite another version in the journal.
+  for (let i = 0; ; i++) {
+    const slot = i === 0 ? name : name + ':' + i;
+    const existing = globalThis.localStorage?.getItem(slot);
+    if (existing === data) return true;
+    if (existing == null) return put(slot, data);
+  }
 }
 
 export function savedConflicts(): Record<string,string> {

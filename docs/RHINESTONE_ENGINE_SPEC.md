@@ -1240,7 +1240,7 @@ physical aspect ratio and report the interpreted mask for review.
 
 ## Default placement for Artwork (ADR 0104)
 
-The current default for new files is Auto O with balanced design and free choice within SS6 and SS10. The alternate pairs are SS6 with SS16 and SS10 with SS16. The normal worker shares the full release configuration with the comparison view. SVG width determines uniform scale. Raster sources retain threshold, smoothing, colour count and inversion settings. Apply layer selection before planning and colour overrides after selection. Reject invalid output and never silently substitute Classic. The earlier opt-in sections describe the history of the rollout. Classic remains available, including for projects saved without an explicit placement.
+The phase O default for new files was Auto O with balanced design and free choice within SS6 and SS10. The alternate pairs are SS6 with SS16 and SS10 with SS16. The normal worker shares the full release configuration with the comparison view. SVG width determines uniform scale. Raster sources retain threshold, smoothing, colour count and inversion settings. Apply layer selection before planning and colour overrides after selection. Reject invalid output and never silently substitute Classic. The earlier opt-in sections describe the history of the rollout. Classic remains available, including for projects saved without an explicit placement.
 
 ## Size selection and gallery curves (ADR 0105)
 
@@ -1368,9 +1368,9 @@ Plan separate sheets per physical size and colour. Work in the usable area minus
 
 The optional `hybrid` recipe compares lines, area and feature-focused rows on one common upload mask. Existing recipes and gallery defaults are unchanged. Each inventory choice is evaluated separately. Visible components spanning at least 55% of the longest component participate in the outline decision. Smaller components may borrow complete valid layouts. Protect symmetric pairs, reject overlaps, recheck the complete inventory and retain the baseline when no candidate improves the score. The result records the base method, number of substituted components and method per mapped stone. See [decision 0122](decisions/0122-hybrid-rows.md) for limitations and thresholds.
 
-## Protected Auto experiment · research phases 0–2
+## Protected Auto · research phases 0–2
 
-The opt-in recipe `protected` is separate from the default `curves` and the previous `hybrid`. ADRs 0123 and 0124 define composition, safety and file readback. The physical grid is authoritative. A preview mask may be downsampled only for display. Rejected transfers keep the prior combination. New metadata stores source decisions and row provenance on the protected result. Reopening an editable result uses its saved stones.
+The recipe `protected` is separate from the former default `curves` and the previous `hybrid`. ADRs 0123 and 0124 define composition, safety and file readback. The physical grid is authoritative. A preview mask may be downsampled only for display. Rejected transfers keep the prior combination. New metadata stores source decisions and row provenance on the protected result. Reopening an editable result uses its saved stones.
 
 To freeze a local evaluation, create a JSON file such as the following. Use one stable family identifier across related images, crops and sizes. Keep known development material, including K2, out of the unseen cohort.
 
@@ -1378,7 +1378,7 @@ To freeze a local evaluation, create a JSON file such as the following. Use one 
 {"cases":[{"id":"leaf-1","family":"leaf","cohort":"development","file":"leaf.svg","widthMm":100,"policy":"SS10"}]}
 ```
 
-Run `node --import tsx scripts/compare-protected.ts cases.json fresh-results` from the repository root. The output contains private source copies. Store it outside version control. The runner records the actual upload default, hybrid and protected, each three times, plus failures, input settings, source hashes and duplicate signatures. An unavailable baseline is a failed attempt and must stay in the denominator. The test runner exits nonzero on incomplete or inconsistent results.
+Run `node --import tsx scripts/compare-protected.ts cases.json fresh-results` from the repository root. The output contains private source copies. Store it outside version control. The runner records curves, hybrid and protected, each three times, plus failures, input settings, source hashes and duplicate signatures. An unavailable baseline is a failed attempt and must stay in the denominator. The test runner exits nonzero on incomplete or inconsistent results.
 
 For regression tests run `npm test -- --maxWorkers=4 --testTimeout=60000`. The protected suite covers input masks, painted roles, registered details, pairs, missing marks, single-stock dots, inventory, held geometry and project round trips. Production SVG approval is a separate check on the serialized file. A successful test export is not physical validation or a release decision.
 
@@ -1388,10 +1388,14 @@ The experimental recipe now checks simple junctions and local gaps on eligible l
 
 Colour fields share a grid and a clearance check. Compare continuous rows and larger regions first. A complete extra dark outline is an explicit user choice. Never silently omit a whole colour. See ADR 0127. Validate the actual inventory of every proposal. Explain an impossible mandatory pair. For stone fonts a spacing suggestion changes the physical footprint while preserving holes and stone count. See ADR 0128.
 
-These refinements are opt-in. The legacy upload default remains unchanged. Digital measurements cannot establish the transfer tolerance of any particular material.
+These refinements are part of the protected recipe. Digital measurements cannot establish the transfer tolerance of any particular material.
 
 ## Garment pattern geometry (ADR 0129)
 
 Grid → Garment patterns resolves a validated printId on an area style. Coordinates in the artwork are dimensionless multiples of the resolved pitch. Curves are sampled after scaling. Minimum material bridge and rounding allowance are enforced with spatial buckets, including translated neighbours at the edges of periodic cells. Fit whole cells inside the requested millimetre bounds using both period and hole extent. Centre the result and retain the standard 10 mm coordinate origin. A job may contain up to 40,000 stones.
 
 repeatStepX and repeatStepY are translations in mm between corresponding stones on identical transfers. A zero step means no repeat on that axis. Borders have one step. The fade, square scarf and back pocket designs have none. Recheck all applicable joins when reading back SVG cuts. A4 registration windows belong to the separate paper guide only. Preserve printScale, printOffset, printVertical, printMirror, accentSize, seed and density through the project area settings.
+
+## Local Studio default (ADR 0133)
+
+Use protected rows for new uploads and filled gallery shapes. Preserve authored centre lines on the curves path, explicit overrides and saved recipes. For a restricted single-colour, unlocked donor, finish only the requested stock after region analysis. Keep the entire selection and retry logic for multiple colours. The same geometry, clearance, stock and calibrated SVG checks apply at export. Only contour cells that cross the requested level need interpolation. These changes supersede earlier experimental defaults.

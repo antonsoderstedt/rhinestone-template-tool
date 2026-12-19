@@ -63,9 +63,15 @@ function LayerName({ name, label, onRename, muted }: { name: string; label: stri
     );
   }
   return (
-    <span onDoubleClick={() => setEditing(true)} className={`min-w-0 flex-1 truncate text-sm ${muted ? 'text-[var(--studio-ink-muted)] line-through' : 'text-[var(--studio-ink)]'}`}>
+    <button type="button" onDoubleClick={() => setEditing(true)} onKeyDown={event => {
+      if (event.key === 'F2') {
+        event.preventDefault();
+        event.stopPropagation();
+        setEditing(true);
+      }
+    }} className={`min-w-0 flex-1 truncate text-left text-sm ${muted ? 'text-[var(--studio-ink-muted)] line-through' : 'text-[var(--studio-ink)]'}`}>
       {name}
-    </span>
+    </button>
   );
 }
 
@@ -79,7 +85,7 @@ export default function LayersPanel({ state, dispatch, artworkInfo = null }: { s
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [shape, setShape] = useState<BasicShape>('circle');
   const [stoneSize, setStoneSize] = useState<StoneSizeId>('SS10');
-  const [operation, setOperation] = useState<CombineOperation>('unite');
+  const [operation, setOperation] = useState<CombineOperation>('weld');
   const [bridgeNote, setBridgeNote] = useState<string | null>(null);
   // Dragging a row: which layer is held, and which one it is over (a line shows where it will land).
   const [dragging, setDragging] = useState<string | null>(null);
@@ -165,18 +171,18 @@ export default function LayersPanel({ state, dispatch, artworkInfo = null }: { s
     <section aria-label={t('Layers')} data-testid="layers-panel" className="rounded-md border border-[var(--studio-border)] bg-[var(--studio-surface)] p-3">
       <div className="mb-2 flex items-center justify-between gap-2">
         <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--studio-ink-muted)]">{t('Layers')}</h3>
-        <div className="flex gap-1">
-          <button type="button" className={`${iconButton} inline-flex items-center gap-1 px-2 text-xs`} disabled={!canGroup} onClick={() => { dispatch({ type: 'GROUP_PARTS', ids: markedIds, name: t('Group') }); setMarked(new Set()); }} title={t('Group the marked layers so they move together. Mark more with Shift or Cmd/Ctrl-click.')}>
+        {(layers.length >= 2 || groupToUndo) && <div className="flex flex-wrap gap-1">
+          {layers.length >= 2 && <button type="button" className={`${iconButton} inline-flex items-center gap-1 px-2 text-xs`} disabled={!canGroup} onClick={() => { dispatch({ type: 'GROUP_PARTS', ids: markedIds, name: t('Group') }); setMarked(new Set()); }} title={t('Group the marked layers so they move together. Mark more with Shift or Cmd/Ctrl-click.')}>
             <Group className="h-4 w-4" aria-hidden="true" />
             {t('Group')}
-          </button>
-          <button type="button" className={`${iconButton} inline-flex items-center gap-1 px-2 text-xs`} disabled={!groupToUndo} onClick={() => groupToUndo && dispatch({ type: 'UNGROUP_PARTS', id: groupToUndo.members[0]!.id })} title={t('Split the picked group into separate layers.')}>
+          </button>}
+          {groupToUndo && <button type="button" className={`${iconButton} inline-flex items-center gap-1 px-2 text-xs`} disabled={!groupToUndo} onClick={() => groupToUndo && dispatch({ type: 'UNGROUP_PARTS', id: groupToUndo.members[0]!.id })} title={t('Split the picked group into separate layers.')}>
             <Ungroup className="h-4 w-4" aria-hidden="true" />
             {t('Ungroup')}
-          </button>
-        </div>
+          </button>}
+        </div>}
       </div>
-      <div className="mb-2 flex flex-wrap items-center gap-1.5" data-testid="shape-tools">
+      <div className="mb-2 grid grid-cols-2 items-center gap-1.5" data-testid="shape-tools">
         <select aria-label={t('Shape')} value={shape} onChange={(event) => setShape(event.target.value as BasicShape)} className="rounded-md border border-[var(--studio-border)] bg-[var(--studio-well)] px-1.5 py-1 text-xs text-[var(--studio-ink)]">
           {BASIC_SHAPES.map((value) => (
             <option key={value} value={value}>{SHAPE_LABELS[value] ? t(SHAPE_LABELS[value]) : value}</option>
@@ -187,72 +193,77 @@ export default function LayersPanel({ state, dispatch, artworkInfo = null }: { s
             <option key={value} value={value}>{value}</option>
           ))}
         </select>
-        <button type="button" className={`${iconButton} border border-violet-400/40 px-2 text-xs`} onClick={() => dispatch({ type: 'ADD_SHAPE', shape, widthMm: 40, heightMm: 40, stoneSize, name: t(SHAPE_LABELS[shape]) })}>
+        <button type="button" className={`${iconButton} col-span-2 border border-violet-400/40 px-2 py-1.5 text-xs`} onClick={() => dispatch({ type: 'ADD_SHAPE', shape, widthMm: 40, heightMm: 40, stoneSize, name: t(SHAPE_LABELS[shape]) })}>
           {t('Add shape')}
         </button>
       </div>
-      <div className="mb-2 flex flex-wrap items-center gap-1.5" data-testid="combine-tools">
-        <select aria-label={t('Combine')} value={operation} onChange={(event) => setOperation(event.target.value as CombineOperation)} className="rounded-md border border-[var(--studio-border)] bg-[var(--studio-well)] px-1.5 py-1 text-xs text-[var(--studio-ink)]">
-          {COMBINE_OPERATIONS.filter((value) => value !== 'unite').map((value) => (
-            <option key={value} value={value}>{t(OPERATION_LABELS[value])}</option>
-          ))}
-        </select>
-        <button type="button" className={`${iconButton} inline-flex items-center gap-1 border border-[var(--studio-border)] px-2 text-xs`} disabled={!canCombine} title={t('Combine the marked shapes into one. Mark two or more shapes with Shift or Cmd/Ctrl-click. Subtract cuts the shapes above out of the lowest one.')} onClick={() => { dispatch({ type: 'COMBINE_PARTS', ids: markedIds, operation, name: t('Combined') }); setMarked(new Set()); }}>
-          <Combine className="h-4 w-4" aria-hidden="true" />
-          {t('Combine')}
-        </button>
-      </div>
-      <div className="mb-2 flex flex-wrap items-center gap-1.5" data-testid="outline-sources">
-        <button type="button" className={`${iconButton} border border-[var(--studio-border)] px-2 text-xs`} disabled={state.textTool.text.trim() === ''} title={t('Make the text of the Text tool into a shape that can be combined with other shapes.')} onClick={async () => {
-          const tool = state.textTool;
-          setBridgeNote(null);
-          try {
-            const outline = await createOutlineTextOutlinesAsync({
-              id: 'text-shape',
-              name: 'Text',
-              text: tool.text,
-              stoneSize: tool.stoneSize,
-              fontId: tool.fontId,
-              fontSizeMm: typeof tool.fontSizeMm === 'number' ? tool.fontSizeMm : 25,
-              align: tool.align,
-              letterSpacingMm: typeof tool.letterSpacingMm === 'number' ? tool.letterSpacingMm : 0,
-              lineSpacingMm: typeof tool.lineSpacingMm === 'number' ? tool.lineSpacingMm : 10,
-              curveAmount: tool.curveAmount,
-              targetWidthMm: typeof tool.targetWidthMm === 'number' ? tool.targetWidthMm : undefined,
-              targetHeightMm: typeof tool.targetHeightMm === 'number' ? tool.targetHeightMm : undefined,
-              preserveAspectRatio: tool.preserveAspectRatio,
-            });
-            if (outline.length === 0) setBridgeNote(t('This font has no letter shapes to combine. Choose a font with filled letters.'));
-            else dispatch({ type: 'ADD_OUTLINE', outline, name: tool.text.split('\n')[0]!.trim().slice(0, 24) || t('Text'), stoneSize: tool.stoneSize, spacingMm: clampCustomSpacing(tool.stoneSize, typeof tool.customSpacingMm === 'number' ? tool.customSpacingMm : undefined), source: { tool: 'text', settings: JSON.parse(JSON.stringify(tool)) as Record<string, unknown>, origin: { x: outlineBounds(outline)?.minX ?? 0, y: outlineBounds(outline)?.minY ?? 0 } } });
-          } catch {
-            setBridgeNote(t('The text could not be made into a shape.'));
-          }
-        }}>
-          {t('Text as shape')}
-        </button>
-        <button type="button" className={`${iconButton} border border-[var(--studio-border)] px-2 text-xs`} disabled={!artworkInfo || artworkInfo.source.length === 0} title={t('Make the artwork of the Artwork tool into a shape that can be combined with other shapes.')} onClick={() => {
-          const outline = outlineOfShapes(artworkInfo?.source ?? []);
-          if (outline.length === 0) setBridgeNote(t('This artwork has no closed shapes to combine.'));
-          else {
+      {layers.filter(layer => layer.members.every(member => member.outline !== undefined)).length >= 2 && (
+        <div className="mb-2 flex flex-wrap items-center gap-1.5" data-testid="combine-tools">
+          <select aria-label={t('Combine')} value={operation} onChange={(event) => setOperation(event.target.value as CombineOperation)} className="rounded-md border border-[var(--studio-border)] bg-[var(--studio-well)] px-1.5 py-1 text-xs text-[var(--studio-ink)]">
+            {COMBINE_OPERATIONS.filter((value) => value !== 'unite').map((value) => (
+              <option key={value} value={value}>{t(OPERATION_LABELS[value])}</option>
+            ))}
+          </select>
+          <button type="button" className={`${iconButton} inline-flex items-center gap-1 border border-[var(--studio-border)] px-2 text-xs`} disabled={!canCombine} title={t('Combine the marked shapes into one. Mark two or more shapes with Shift or Cmd/Ctrl-click. Subtract cuts the shapes above out of the lowest one.')} onClick={() => { dispatch({ type: 'COMBINE_PARTS', ids: markedIds, operation, name: t('Combined') }); setMarked(new Set()); }}>
+            <Combine className="h-4 w-4" aria-hidden="true" />
+            {t('Combine')}
+          </button>
+        </div>
+      )}
+      <details className="my-2 text-xs text-[var(--studio-ink-secondary)]">
+        <summary className="cursor-pointer rounded py-1 hover:text-[var(--studio-ink)]">{t('Convert to shape')}</summary>
+        <div className="my-2 flex flex-wrap items-center gap-1.5" data-testid="outline-sources">
+          <button type="button" className={`${iconButton} border border-[var(--studio-border)] px-2 text-xs`} disabled={state.textTool.text.trim() === ''} title={t('Make the text of the Text tool into a shape that can be combined with other shapes.')} onClick={async () => {
+            const tool = state.textTool;
             setBridgeNote(null);
-            dispatch({ type: 'ADD_OUTLINE', outline, name: (state.svgTool.assetKind === 'image' ? state.svgTool.imageFileName : state.svgTool.svgFileName)?.replace(/\.[a-z0-9]+$/i, '') || t('Artwork'), stoneSize: state.svgTool.stoneSize, spacingMm: clampCustomSpacing(state.svgTool.stoneSize, typeof state.svgTool.customSpacingMm === 'number' ? state.svgTool.customSpacingMm : undefined), ...((state.svgTool.assetKind === 'svg' && state.svgTool.uploadedSvgText) || (state.svgTool.assetKind === 'image' && state.svgTool.uploadedImageDataUrl) ? { source: { tool: 'svg' as const, settings: JSON.parse(JSON.stringify(state.svgTool.assetKind === 'image' ? { ...state.svgTool, uploadedSvgText: null, svgFileName: null } : { ...state.svgTool, uploadedImageDataUrl: null, imageFileName: null })) as Record<string, unknown>, origin: { x: outlineBounds(outline)?.minX ?? 0, y: outlineBounds(outline)?.minY ?? 0 } } } : {}) });
-          }
-        }}>
-          {t('Artwork as shape')}
-        </button>
-        <button type="button" className={`${iconButton} border border-[var(--studio-border)] px-2 text-xs`} disabled={!workingHas} title={t('Make the piece you are working on (an imported template, a grid, dots) into a shape that can be combined with other shapes. It is filled again with stones, so they will not sit exactly as now.')} onClick={() => {
-          const stones = state.editableTemplate.isEditable ? state.editableTemplate.stones : state.template?.stones ?? [];
-          const outline = outlineOfStones(stones);
-          if (outline.length === 0) setBridgeNote(t('This piece has no stones to make a shape of.'));
-          else {
-            setBridgeNote(null);
-            dispatch({ type: 'ADD_OUTLINE', outline, name: suggestName(state), stoneSize: stones[0]!.stoneSize });
-          }
-        }}>
-          {t('Piece as shape')}
-        </button>
-      </div>
-      {bridgeNote && <p className="mb-2 text-xs text-amber-300" role="status">{bridgeNote}</p>}
+            try {
+              const outline = await createOutlineTextOutlinesAsync({
+                id: 'text-shape',
+                name: 'Text',
+                text: tool.text,
+                stoneSize: tool.stoneSize,
+                fontId: tool.fontId,
+                fontSizeMm: typeof tool.fontSizeMm === 'number' ? tool.fontSizeMm : 25,
+                align: tool.align,
+                letterSpacingMm: typeof tool.letterSpacingMm === 'number' ? tool.letterSpacingMm : 0,
+                lineSpacingMm: typeof tool.lineSpacingMm === 'number' ? tool.lineSpacingMm : 10,
+                curveAmount: tool.curveAmount,
+                targetWidthMm: typeof tool.targetWidthMm === 'number' ? tool.targetWidthMm : undefined,
+                targetHeightMm: typeof tool.targetHeightMm === 'number' ? tool.targetHeightMm : undefined,
+                preserveAspectRatio: tool.preserveAspectRatio,
+              });
+              if (outline.length === 0) setBridgeNote(t('This font has no letter shapes to combine. Choose a font with filled letters.'));
+              else dispatch({ type: 'ADD_OUTLINE', outline, name: tool.text.split('\n')[0]!.trim().slice(0, 24) || t('Text'), stoneSize: tool.stoneSize, spacingMm: clampCustomSpacing(tool.stoneSize, typeof tool.customSpacingMm === 'number' ? tool.customSpacingMm : undefined), source: { tool: 'text', settings: JSON.parse(JSON.stringify(tool)) as Record<string, unknown>, origin: { x: outlineBounds(outline)?.minX ?? 0, y: outlineBounds(outline)?.minY ?? 0 } } });
+            } catch {
+              setBridgeNote(t('The text could not be made into a shape.'));
+            }
+          }}>
+            {t('Text as shape')}
+          </button>
+          <button type="button" className={`${iconButton} border border-[var(--studio-border)] px-2 text-xs`} disabled={!artworkInfo || artworkInfo.source.length === 0} title={t('Make the artwork of the Artwork tool into a shape that can be combined with other shapes.')} onClick={() => {
+            const outline = outlineOfShapes(artworkInfo?.source ?? []);
+            if (outline.length === 0) setBridgeNote(t('This artwork has no closed shapes to combine.'));
+            else {
+              setBridgeNote(null);
+              dispatch({ type: 'ADD_OUTLINE', outline, name: (state.svgTool.assetKind === 'image' ? state.svgTool.imageFileName : state.svgTool.svgFileName)?.replace(/\.[a-z0-9]+$/i, '') || t('Artwork'), stoneSize: state.svgTool.stoneSize, spacingMm: clampCustomSpacing(state.svgTool.stoneSize, typeof state.svgTool.customSpacingMm === 'number' ? state.svgTool.customSpacingMm : undefined), ...((state.svgTool.assetKind === 'svg' && state.svgTool.uploadedSvgText) || (state.svgTool.assetKind === 'image' && state.svgTool.uploadedImageDataUrl) ? { source: { tool: 'svg' as const, settings: JSON.parse(JSON.stringify(state.svgTool.assetKind === 'image' ? { ...state.svgTool, uploadedSvgText: null, svgFileName: null } : { ...state.svgTool, uploadedImageDataUrl: null, imageFileName: null })) as Record<string, unknown>, origin: { x: outlineBounds(outline)?.minX ?? 0, y: outlineBounds(outline)?.minY ?? 0 } } } : {}) });
+            }
+          }}>
+            {t('Artwork as shape')}
+          </button>
+          <button type="button" className={`${iconButton} border border-[var(--studio-border)] px-2 text-xs`} disabled={!workingHas} title={t('Make the piece you are working on (an imported template, a grid, dots) into a shape that can be combined with other shapes. It is filled again with stones, so they will not sit exactly as now.')} onClick={() => {
+            const stones = state.editableTemplate.isEditable ? state.editableTemplate.stones : state.template?.stones ?? [];
+            const outline = outlineOfStones(stones);
+            if (outline.length === 0) setBridgeNote(t('This piece has no stones to make a shape of.'));
+            else {
+              setBridgeNote(null);
+              dispatch({ type: 'ADD_OUTLINE', outline, name: suggestName(state), stoneSize: stones[0]!.stoneSize });
+            }
+          }}>
+            {t('Piece as shape')}
+          </button>
+        </div>
+        {bridgeNote && <p className="mb-2 text-xs text-amber-300" role="status">{bridgeNote}</p>}
+      </details>
       {layers.length === 0 && !workingHas && <p className="text-xs text-[var(--studio-ink-muted)]">{t('Add a shape to start, then add another and combine them.')}</p>}
       <ul className="flex flex-col gap-0.5">
         {workingHas && (
@@ -304,7 +315,12 @@ export default function LayersPanel({ state, dispatch, artworkInfo = null }: { s
           );
         })}
       </ul>
-      <p className="mt-2 text-xs text-[var(--studio-ink-muted)]">{t('Click a layer to pick it on the canvas. Double click a name to rename it. Shift-click marks several layers to group, and so does dragging a box round them on the canvas. Drag a row to change the order.')}</p>
+      {layers.length > 0 && (
+        <details className="mt-2 text-xs text-[var(--studio-ink-muted)]">
+          <summary className="cursor-pointer rounded py-1">{t('Layer shortcuts')}</summary>
+          <p>{t('Select a layer to move it. Double-click its name or press F2 to rename. Shift-click several layers to group them. Drag to reorder.')}</p>
+        </details>
+      )}
     </section>
   );
 }

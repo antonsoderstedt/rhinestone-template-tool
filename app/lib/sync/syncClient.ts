@@ -4,21 +4,21 @@
  */
 
 import { withBasePath } from '@/src/lib/rhinestone-engine/deploy/basePath';
-import { nextSyncedState, planSync, itemKey, type ItemRef, type RemoteRef, type SyncKind } from './syncPlan';
+import { nextSyncedState, planSync, itemKey, isKnownKind, type ItemRef, type RemoteRef, type SyncKind } from './syncPlan';
 import { deletionFor, clearDeletion, preserveConflict } from './syncJournal';
-import { applyRemoteItem, storesReadable, deleteLocalItem, listLocalItems, readLocalItemData } from './localItems';
+import { applyRemoteItem, dataFingerprint, storesReadable, deleteLocalItem, listLocalItems, readLocalItemData } from './localItems';
 
 export interface SyncDeps {
   /** null when this site has no sync server (GitHub Pages, local development). */
   fetchManifest(): Promise<RemoteRef[] | null>;
   putItem(kind: SyncKind, id: string, updatedAt: string, data: string | null, expected?: string): Promise<void>;
   getItem(kind: SyncKind, id: string): Promise<{ data: string; updatedAt: string } | null>;
-  listLocal(): ItemRef[];
+  listLocal(fingerprints?: Record<string, string>): ItemRef[];
   readLocal(kind: SyncKind, id: string): string | null;
   applyLocal(kind: SyncKind, id: string, data: string, updatedAt: string): boolean;
   deleteLocal(kind: SyncKind, id: string): boolean;
-  loadSynced(): Record<string, string>;
-  saveSynced(state: Record<string, string>): boolean | void;
+  loadSynced(receipts?: Record<string, string>): Record<string, string>;
+  saveSynced(state: Record<string, string>, receipts?: Record<string, string>): boolean | void;
   readable?(): boolean;
   deletionFor?(key: string): string | null;
   clearDeletion?(key: string, stamp: string): void;
@@ -44,21 +44,34 @@ export async function syncOnce(deps: SyncDeps): Promise<SyncOutcome> {
   if (remote === null) return EMPTY;
   if (deps.readable && !deps.readable()) return { ...EMPTY, status: 'damaged', failed: 1 };
 
-  const synced = deps.loadSynced();
-  const local = deps.listLocal();
+  const receipts: Record<string, string> = {};
+  const fingerprints: Record<string, string> = {};
+  const synced = deps.loadSynced(receipts);
+  const local = deps.listLocal(fingerprints);
   const localTimes = nextSyncedState(local);
   const remoteByKey = new Map(remote.map(r => [itemKey(r.kind, r.id), r]));
   const acknowledged = { ...synced };
   const deletions: Record<string,string> = {};
+  const verify = new Set<string>();
+  const hasReceipt = (key: string) =>
+    !!fingerprints[key] && receipts[key] === fingerprints[key] && synced[key] === localTimes[key];
   for (const [key, r] of remoteByKey) {
     const deletion = deps.deletionFor?.(key);
     if (deletion) {
       if (localTimes[key] || r.deleted) deps.clearDeletion?.(key, deletion);
       else deletions[key] = deletion;
     }
-    if (r.updatedAt === localTimes[key] && !r.deleted) acknowledged[key] = r.updatedAt;
+    // A v1 time on its own is not proof of equal edits on two offline devices.
+    // Compare the actual data once. Only verified, unchanged revisions use the fast path.
+    if (!r.deleted && isKnownKind(r.kind) && localTimes[key] &&
+        Date.parse(r.updatedAt) === Date.parse(localTimes[key]!) &&
+        (!hasReceipt(key) || r.updatedAt !== synced[key])) verify.add(key);
   }
   const actions = planSync(local, remote, synced, deps.now(), deletions);
+  for (const key of verify) {
+    const { kind, id } = remoteByKey.get(key)!;
+    actions.push({ type: 'pull', kind, id });
+  }
   const outcome: SyncOutcome = { ...EMPTY, status: 'ok' };
   const jobs = actions.map(action => ({ action, before: deps.readLocal(action.kind, action.id) }));
   for (const {action, before} of jobs) {
@@ -76,8 +89,12 @@ export async function syncOnce(deps: SyncDeps): Promise<SyncOutcome> {
     try {
       check();
       // Re-read the server revision before risking either side of an offline edit.
-      const diverged = previous && synced[key] && previous.updatedAt !== synced[key] && localTimes[key] !== synced[key];
-      if (diverged && before !== null && localTimes[key]) keep(localTimes[key]!,before);
+      const localChanged = localTimes[key] !== synced[key] || (!!fingerprints[key] && !hasReceipt(key));
+      const diverged = previous && previous.updatedAt !== synced[key] && localChanged;
+      if (action.type === 'delete-local' && before !== null && previous &&
+          (localChanged || Date.parse(previous.updatedAt) === Date.parse(localTimes[key]!))) {
+        keep(localTimes[key]!, before);
+      }
       if (action.type === 'pull' || (diverged && action.type === 'push' && !previous?.deleted)) {
         const item = await deps.getItem(kind,id);
         if (!item) throw Error('Download failed');
@@ -87,9 +104,25 @@ export async function syncOnce(deps: SyncDeps): Promise<SyncOutcome> {
         }
         check();
         if (action.type === 'pull') {
-          if (!deps.applyLocal(kind,id,item.data,item.updatedAt)) throw Error('Local write failed');
+          let saved = item.data;
+          if (before !== item.data) {
+            if (before !== null && (verify.has(key) || diverged) && localTimes[key] &&
+                !(kind === 'settings' && Date.parse(localTimes[key]!) === 0)) {
+              keep(localTimes[key]!, before);
+            }
+            if (!deps.applyLocal(kind,id,item.data,item.updatedAt)) throw Error('Local write failed');
+            // The vault normalizes old profiles, preferences and fonts. Keep
+            // the receipt for the resulting local form to avoid an endless
+            // conflict when an older device supplied no optional fields.
+            if (kind === 'font' || kind === 'calibration' || kind === 'fontpref' || kind === 'designpref' || kind === 'settings') {
+              const normalized = deps.readLocal(kind, id);
+              if (normalized === null) throw Error('Readback failed');
+              saved = normalized;
+            }
+            outcome.pulled++;
+          }
           acknowledged[key] = item.updatedAt;
-          outcome.pulled++;
+          receipts[key] = dataFingerprint(saved);
         } else keep(item.updatedAt,item.data);
       }
       if (action.type === 'push' || action.type === 'push-delete') {
@@ -98,9 +131,11 @@ export async function syncOnce(deps: SyncDeps): Promise<SyncOutcome> {
         await deps.putItem(kind,id,action.updatedAt,before,previous?.updatedAt ?? '');
         if (action.type === 'push') {
           acknowledged[key] = action.updatedAt;
+          receipts[key] = dataFingerprint(before!);
           outcome.pushed++;
         } else {
           delete acknowledged[key];
+          delete receipts[key];
           outcome.removedThere++;
         }
         check();
@@ -109,6 +144,7 @@ export async function syncOnce(deps: SyncDeps): Promise<SyncOutcome> {
         check();
         if (!deps.deleteLocal(kind,id)) throw Error('Local delete failed');
         delete acknowledged[key];
+        delete receipts[key];
         outcome.removedHere++;
       }
       if (deletions[key]) deps.clearDeletion?.(key,deletions[key]!);
@@ -117,7 +153,7 @@ export async function syncOnce(deps: SyncDeps): Promise<SyncOutcome> {
       outcome.failed++;
     }
   }
-  if (deps.saveSynced(acknowledged) === false) outcome.failed++;
+  if (deps.saveSynced(acknowledged, receipts) === false) outcome.failed++;
   if (outcome.failed > 0 && outcome.status === 'ok') outcome.status = 'partial';
   return outcome;
 }
@@ -140,7 +176,11 @@ export function createBrowserSyncDeps(fetcher: typeof fetch = fetch): SyncDeps {
         throw Error('Manifest unavailable');
       }
       const body = (await response.json()) as { items?: RemoteRef[] };
-      if (!Array.isArray(body.items)) throw Error('Invalid manifest');
+      if (!Array.isArray(body.items) || body.items.some(item =>
+        !item || typeof item.kind !== 'string' || typeof item.id !== 'string' ||
+        typeof item.updatedAt !== 'string' || !Number.isFinite(Date.parse(item.updatedAt)) ||
+        typeof item.deleted !== 'boolean'
+      )) throw Error('Invalid manifest');
       return body.items;
     },
     async putItem(kind, id, updatedAt, data, expected) {
@@ -153,6 +193,9 @@ export function createBrowserSyncDeps(fetcher: typeof fetch = fetch): SyncDeps {
       });
       if (response.status === 409) throw new Conflict();
       if (!response.ok) throw new Error(`Upload failed (${response.status})`);
+      // A login page reached by a redirect can return HTTP 200 too.
+      const receipt = await response.json() as { ok?: boolean; updatedAt?: string };
+      if (receipt.ok !== true || receipt.updatedAt !== updatedAt) throw new Conflict();
     },
     async getItem(kind, id) {
       const response = await fetcher(itemUrl(kind, id), { cache: 'no-store', credentials: 'same-origin' });
@@ -164,18 +207,23 @@ export function createBrowserSyncDeps(fetcher: typeof fetch = fetch): SyncDeps {
     readLocal: readLocalItemData,
     applyLocal: applyRemoteItem,
     deleteLocal: deleteLocalItem,
-    loadSynced() {
+    loadSynced(receipts) {
       try {
         const raw = globalThis.localStorage?.getItem(SYNC_STATE_STORAGE_KEY);
-        const parsed = raw ? (JSON.parse(raw) as { items?: Record<string, string> }) : null;
+        const parsed = raw ? (JSON.parse(raw) as { items?: Record<string, string>; receipts?: Record<string, string> }) : null;
+        if (receipts && parsed?.receipts && typeof parsed.receipts === 'object') {
+          for (const [key, value] of Object.entries(parsed.receipts)) {
+            if (key.includes(':') && typeof value === 'string') receipts[key] = value;
+          }
+        }
         return parsed && typeof parsed.items === 'object' && parsed.items ? parsed.items : {};
       } catch {
         return {};
       }
     },
-    saveSynced(state) {
+    saveSynced(state, receipts) {
       try {
-        const payload = JSON.stringify({ version: 1, syncedAt: new Date().toISOString(), items: state });
+        const payload = JSON.stringify({ version: 1, syncedAt: new Date().toISOString(), items: state, receipts });
         globalThis.localStorage?.setItem(SYNC_STATE_STORAGE_KEY, payload);
         return globalThis.localStorage?.getItem(SYNC_STATE_STORAGE_KEY) === payload;
       } catch {

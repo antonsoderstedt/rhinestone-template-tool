@@ -55,7 +55,8 @@ function readTemplateRecord(): StoredTemplateRecord {
   const raw = storage()?.getItem(DEFAULT_TEMPLATE_LIBRARY_STORAGE_KEY);
   if (raw == null) return { version: 1, builtInTemplates: [], userTemplates: [] };
   const parsed = JSON.parse(raw) as StoredTemplateRecord;
-  if (parsed?.version !== 1 || !Array.isArray(parsed.userTemplates)) throw Error('Unreadable template library');
+  if (parsed?.version !== 1 || !Array.isArray(parsed.userTemplates) ||
+      parsed.userTemplates.some(entry => typeof entry?.templateId !== 'string' || !isRecord(entry.snapshot) || !isRecord(entry.snapshot.project))) throw Error('Unreadable template library');
   return parsed;
 }
 
@@ -169,7 +170,7 @@ function stampedData(kind: SyncKind, id: string): string | null {
  * Settings and choices: a change gets the time it was first noticed. An item seen for the first time on this device gets the time
  * "never" when it is the untouched default, so a new device takes what the server has instead of overwriting it with defaults.
  */
-function listStamped(items: ItemRef[], stamps: Stamps, now: string): Stamps {
+function listStamped(items: ItemRef[], stamps: Stamps, now: string, fingerprints?: Record<string, string>): Stamps {
   const next: Stamps = {};
   const vault = readWorkspaceVault();
   const entries: Array<[SyncKind, string, string | null]> = [
@@ -187,6 +188,7 @@ function listStamped(items: ItemRef[], stamps: Stamps, now: string): Stamps {
     const known = stamps[key];
     const untouchedDefault = kind === 'settings' && id === SETTINGS_ID && hash === hashText(JSON.stringify(DEFAULT_WORKSPACE_SETTINGS));
     const stamp: Stamp = known && known.hash === hash ? known : { hash, updatedAt: !known && untouchedDefault ? EPOCH : now };
+    if (fingerprints) fingerprints[key] = data.length + '.' + hash;
     next[key] = stamp;
     items.push({ kind, id, updatedAt: stamp.updatedAt });
   }
@@ -195,21 +197,31 @@ function listStamped(items: ItemRef[], stamps: Stamps, now: string): Stamps {
 
 // ─── The list, and one item at a time ─────────────────────────────────────────
 
-export function listLocalItems(): ItemRef[] {
+export function dataFingerprint(data: string): string {
+  return data.length + '.' + hashText(data);
+}
+
+// Capture fingerprints during the existing traversal, without repeatedly
+// reading and parsing the entire design library for unchanged items.
+export function listLocalItems(fingerprints?: Record<string, string>): ItemRef[] {
   const items: ItemRef[] = [];
+  const add = (kind: SyncKind, id: string, value: { updatedAt: string }) => {
+    items.push({ kind, id, updatedAt: value.updatedAt });
+    if (fingerprints) fingerprints[kind + ':' + id] = dataFingerprint(JSON.stringify(value));
+  };
   for (const entry of readTemplateRecord().userTemplates) {
-    if (entry && typeof entry.templateId === 'string' && !entry.builtIn && !entry.readOnly) items.push({ kind: 'template', id: entry.templateId, updatedAt: entry.updatedAt });
+    if (entry && typeof entry.templateId === 'string' && !entry.builtIn && !entry.readOnly) add('template', entry.templateId, entry);
   }
   const vault = readWorkspaceVault();
-  for (const asset of vault.assets) items.push({ kind: 'asset', id: asset.assetId, updatedAt: asset.updatedAt });
-  for (const design of vault.htvDesigns) items.push({ kind: 'htv', id: design.designId, updatedAt: design.updatedAt });
-  for (const design of vault.papercraftDesigns) items.push({ kind: 'papercraft', id: design.designId, updatedAt: design.updatedAt });
-  for (const profile of vault.calibrationProfiles) items.push({ kind: 'calibration', id: profile.id, updatedAt: profile.updatedAt });
+  for (const asset of vault.assets) add('asset', asset.assetId, asset);
+  for (const design of vault.htvDesigns) add('htv', design.designId, design);
+  for (const design of vault.papercraftDesigns) add('papercraft', design.designId, design);
+  for (const profile of vault.calibrationProfiles) add('calibration', profile.id, profile);
   for (const font of vault.uploadedFonts) {
-    if (font.sourceKind !== 'workspace-installed') items.push({ kind: 'font', id: font.fontId, updatedAt: font.updatedAt });
+    if (font.sourceKind !== 'workspace-installed') add('font', font.fontId, font);
   }
   const stamps = readStamps();
-  const next = listStamped(items, stamps, new Date().toISOString());
+  const next = listStamped(items, stamps, new Date().toISOString(), fingerprints);
   if (JSON.stringify(next) !== JSON.stringify(stamps)) writeStamps(next);
   return items;
 }
@@ -268,7 +280,7 @@ export function applyRemoteItem(kind: SyncKind, id: string, data: string, update
   if (!isRecord(parsed)) return false;
 
   if (kind === 'template') {
-    if (parsed.templateId !== id || typeof parsed.updatedAt !== 'string' || !isRecord(parsed.snapshot) || parsed.builtIn === true) return false;
+    if (parsed.templateId !== id || typeof parsed.updatedAt !== 'string' || !isRecord(parsed.snapshot) || !isRecord(parsed.snapshot.project) || parsed.builtIn === true || parsed.readOnly === true) return false;
     const record = readTemplateRecord();
     const entry = parsed as StoredTemplateRecord['userTemplates'][number];
     return writeTemplateRecord({ ...record, userTemplates: upsert(record.userTemplates, (item) => item.templateId, entry) });
@@ -284,6 +296,7 @@ export function applyRemoteItem(kind: SyncKind, id: string, data: string, update
         if (id === LANGUAGE_ID) setLanguage(value as 'en' | 'sv');
         else setUnit(value as 'mm' | 'in');
       } else if (!stored(id === LANGUAGE_ID ? LANGUAGE_STORAGE_KEY : UNIT_STORAGE_KEY, value as string)) return false;
+      if (storage()?.getItem(id === LANGUAGE_ID ? LANGUAGE_STORAGE_KEY : UNIT_STORAGE_KEY) !== value) return false;
     } else if (id === ACTIVE_CALIBRATION_ID) {
       if (typeof parsed.profileId !== 'string' || parsed.profileId.trim().length === 0) return false;
       if (!stored(ACTIVE_CALIBRATION_PROFILE_STORAGE_KEY, parsed.profileId)) return false;

@@ -47,6 +47,15 @@ describe('access', () => {
 });
 
 describe('sync', () => {
+  it('accepts retries but never replaces an existing version with different data at the same time', async () => {
+    const path = '/api/sync/item?kind=htv&id=offline&updatedAt=2026-11-28T10:00:00.000Z';
+    expect((await send('PUT', path, 'first')).status).toBe(200);
+    expect((await send('PUT', path, 'first')).status).toBe(200);
+    expect((await send('PUT', path, 'other')).status).toBe(409);
+    expect((await send('PUT', path + '&deleted=1')).status).toBe(409);
+    expect(await (await call(path)).text()).toBe('first');
+  });
+
   it('stores, lists and returns an item, and refuses an older write', async () => {
     const t1 = '2026-11-28T10:00:00.000Z';
     expect((await send('PUT', `/api/sync/item?kind=template&id=heart&updatedAt=${t1}`, '{"stones":1}')).status).toBe(200);

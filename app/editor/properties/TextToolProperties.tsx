@@ -63,6 +63,7 @@ export function TextToolProperties({ state, dispatch, outlineFontStatus }: ToolP
       <label className="flex flex-col gap-1.5">
         <span className={editorFieldLabelClassName}>{t('Text')}</span>
         <textarea
+          data-studio-text=""
           value={textTool.text}
           onChange={(e) => dispatch({ type: 'UPDATE_TEXT_TOOL', updates: { text: e.target.value } })}
           rows={3}
@@ -70,33 +71,37 @@ export function TextToolProperties({ state, dispatch, outlineFontStatus }: ToolP
           className={`${editorTextareaClassName} resize-none font-mono`}
         />
       </label>
-      <div className="flex flex-wrap items-center gap-1.5" aria-label={t('Try an example')}>
-        <span className="text-xs uppercase tracking-[0.14em] text-[var(--studio-ink-muted)]">{t('Try')}</span>
-        {TEXT_EXAMPLES.map((example) => (
-          <button
-            key={example.label}
-            type="button"
-            onClick={() => dispatch({ type: 'UPDATE_TEXT_TOOL', updates: { text: example.text } })}
-            className="rounded-full border border-[var(--studio-border)] bg-[var(--studio-well)] px-2.5 py-1 text-xs text-[var(--studio-ink-secondary)] transition hover:border-violet-400/50 hover:text-[var(--studio-ink)]"
-          >
-            {example.label}
-          </button>
-        ))}
-      </div>
+      <details className="space-y-2 text-xs text-[var(--studio-ink-secondary)]">
+        <summary className="cursor-pointer rounded py-1 font-medium hover:text-[var(--studio-ink)]">{t('Examples and star signs')}</summary>
+        <div className="flex flex-wrap items-center gap-1.5" aria-label={t('Try an example')}>
+          <span className="text-xs uppercase tracking-[0.14em] text-[var(--studio-ink-muted)]">{t('Try')}</span>
+          {TEXT_EXAMPLES.map((example) => (
+            <button
+              key={t(example.label)}
+              type="button"
+              onClick={() => dispatch({ type: 'UPDATE_TEXT_TOOL', updates: { text: example.text } })}
+              className="rounded-full border border-[var(--studio-border)] bg-[var(--studio-well)] px-2.5 py-1 text-xs text-[var(--studio-ink-secondary)] transition hover:border-violet-400/50 hover:text-[var(--studio-ink)]"
+            >
+              {t(example.label)}
+            </button>
+          ))}
+        </div>
 
-      <div className="flex flex-wrap items-center gap-1.5" data-testid="zodiac-names" aria-label={t('Star signs')}>
-        <span className="text-xs uppercase tracking-[0.14em] text-[var(--studio-ink-muted)]">{t('Star signs')}</span>
-        {ZODIAC_NAMES.map((name) => (
-          <button
-            key={name}
-            type="button"
-            onClick={() => dispatch({ type: 'UPDATE_TEXT_TOOL', updates: { text: name } })}
-            className="rounded-full border border-[var(--studio-border)] bg-[var(--studio-well)] px-2 py-0.5 text-xs text-[var(--studio-ink-secondary)] transition hover:border-violet-400/50 hover:text-[var(--studio-ink)]"
-          >
-            {t(name.charAt(0) + name.slice(1).toLowerCase())}
-          </button>
-        ))}
-      </div>
+        <div className="flex flex-wrap items-center gap-1.5" data-testid="zodiac-names" aria-label={t('Star signs')}>
+          <span className="text-xs uppercase tracking-[0.14em] text-[var(--studio-ink-muted)]">{t('Star signs')}</span>
+          {ZODIAC_NAMES.map((name) => (
+            <button
+              key={name}
+              type="button"
+              onClick={() => dispatch({ type: 'UPDATE_TEXT_TOOL', updates: { text: name } })}
+              className="rounded-full border border-[var(--studio-border)] bg-[var(--studio-well)] px-2 py-0.5 text-xs text-[var(--studio-ink-secondary)] transition hover:border-violet-400/50 hover:text-[var(--studio-ink)]"
+            >
+              {t(name.charAt(0) + name.slice(1).toLowerCase())}
+            </button>
+          ))}
+        </div>
+
+      </details>
 
       {zodiacSignOfText(textTool.text) && textTool.mode === 'outline' && (
         <label className="flex items-center gap-2 text-xs text-[var(--studio-ink-secondary)]" data-testid="sign-symbol-above">

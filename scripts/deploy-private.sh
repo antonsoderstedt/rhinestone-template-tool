@@ -45,6 +45,9 @@ if [ "$WITH_LIBS" = "1" ] || [ "$MODE" = "dev" ]; then
   for lib in design-library font-library; do
     if [ -d "$ROOT/public/$lib" ]; then
       cp -R "$ROOT/public/$lib" "out/$lib"
+      if [ "$lib" = "design-library" ] && [ -f out/design-library/index.json ]; then
+        node_modules/.bin/tsx scripts/audit-design-library.ts out/design-library --index-copy
+      fi
       echo "Included $lib ($(find "out/$lib" -type f | wc -l | tr -d ' ') files)"
     else
       echo "No public/$lib here: skipped (run npm run import:designs / npm run build:fonts first)"

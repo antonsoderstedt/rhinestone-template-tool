@@ -51,6 +51,14 @@ describe('I1 / I2 / R05 · template import decisions',()=>{
     expect(r.template.stones[1]!.center.x).toBeGreaterThan(3.938);
     expect(r.template.stones[1]!.holeDiameterMm).toBe(3.43);
   });
+  it('flags oversized copies, preserves the original, and focuses the review',()=>{
+    const source='<svg width="100mm" viewBox="0 0 100 100"><circle cx="10" cy="10" r="1.715"/><circle cx="10.1" cy="10" r="1.715"/><circle cx="50" cy="10" r="1.715"/></svg>';
+    const v=preview(source);
+    expect(document.activeElement).toBe(v.getByRole('region',{name:'Review template'}));
+    expect(v.getByText(/The copy exceeds one metre/)).toBeTruthy();
+    fireEvent.click(v.getByRole('button',{name:'Open original for editing'}));
+    expect(v.dispatch.mock.calls[0][0].updates.uploadedSvgText).toBe(source);
+  });
   it('cancels without replacing the open design',()=>{
     const v=preview('<svg width="20mm" viewBox="0 0 20 20"><circle cx="5" cy="5" r="1.715"/></svg>');
     fireEvent.click(v.getByRole('button',{name:'Cancel'}));

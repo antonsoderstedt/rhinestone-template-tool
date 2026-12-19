@@ -3,17 +3,13 @@
 import { CheckCircle2, Clock3, PenSquare, WandSparkles } from 'lucide-react';
 import SyncStatusPill from '../components/SyncStatusPill';
 import { RhinestoneTemplate, getTemplatePhysicalSize } from '@/src/lib/rhinestone-engine/index';
-import { CanvasState } from './EditorState';
 import { getEditableStatusCopy } from './editorUi';
 import { useIsMobileStudio } from '../lib/useMediaQuery';
 
 import { useT } from '../lib/i18n';
-import LanguageSwitch from '../components/LanguageSwitch';
-import UnitSwitch from '../components/UnitSwitch';
-import { formatLength, formatSize, useUnit } from '../lib/units';
+import { formatSize, useUnit } from '../lib/units';
 interface EditorStatusBarProps {
   template: RhinestoneTemplate | null;
-  canvas: CanvasState;
   exportReady: boolean;
   exportErrorCount: number;
   exportWarningCount: number;
@@ -28,7 +24,6 @@ interface EditorStatusBarProps {
 
 export default function EditorStatusBar({
   template,
-  canvas,
   exportReady,
   exportErrorCount,
   exportWarningCount,
@@ -82,8 +77,8 @@ export default function EditorStatusBar({
         : 'border-[var(--studio-border)] bg-[var(--studio-hover-overlay-soft)] text-[var(--studio-ink-muted)]';
 
   return (
-    <footer tabIndex={isMobile ? 0 : undefined} aria-label={t('Design status')} className="flex flex-wrap items-center justify-between gap-3 max-lg:gap-y-1 max-lg:px-3 border-t border-[var(--studio-border)] bg-[var(--studio-well)] px-4 py-1.5 text-xs text-[var(--studio-ink-muted)]">
-      <div className="flex flex-wrap items-center gap-3">
+    <footer tabIndex={isMobile ? 0 : undefined} aria-label={t('Design status')} className="flex shrink-0 items-center justify-between gap-3 overflow-x-auto whitespace-nowrap max-lg:px-3 border-t border-[var(--studio-border)] bg-[var(--studio-well)] px-4 py-1.5 text-xs text-[var(--studio-ink-muted)]">
+      <div className="flex items-center gap-3">
         <span className="font-medium">{stoneCount === 1 ? t('{n} stone', { n: stoneCount }) : t('{n} stones', { n: stoneCount })}</span>
         <span className="font-mono">{physicalSize}</span>
         {spacingAdjustmentNote && (
@@ -91,46 +86,37 @@ export default function EditorStatusBar({
             {spacingAdjustmentNote}
           </span>
         )}
-        <span className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 ${isEditable ? 'border-info-500/30 bg-info-500/15 text-info-700' : 'border-accent-300 bg-accent-50 text-accent-700'}`} title={statusCopy.actionHint}>
+        <span className={`hidden items-center gap-1.5 rounded-full border px-2.5 py-1 lg:flex ${isEditable ? 'border-info-500/30 bg-info-500/15 text-info-700' : 'border-accent-300 bg-accent-50 text-accent-700'}`} title={t(statusCopy.actionHint)}>
           {isEditable ? <PenSquare className="h-3.5 w-3.5" /> : <WandSparkles className="h-3.5 w-3.5" />}
-          <span className="font-medium">{statusCopy.label}</span>
+          <span className="font-medium">{t(statusCopy.label)}</span>
         </span>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <SyncStatusPill className="!bg-transparent" />
+      <div className="flex items-center gap-2">
+        {isMobile && <SyncStatusPill className="!bg-transparent" />}
         <div className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 ${workflowToneClass}`}>
           {exportReady ? <CheckCircle2 className="h-3.5 w-3.5" /> : exportErrorCount > 0 ? <div className="h-2 w-2 rounded-full bg-danger-500" /> : needsCalibration ? <div className="h-2 w-2 rounded-full bg-warning-500" /> : template ? <div className="h-2 w-2 rounded-full bg-warning-500" /> : <Clock3 className="h-3.5 w-3.5" />}
-          <span className="font-medium">{workflowStateLabel}</span>
+          <span className="font-medium">{t(workflowStateLabel)}</span>
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex items-center gap-3">
         <span className={`max-lg:hidden inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 ${activeLibraryName ? 'border-success-500/30 bg-success-50 text-success-600' : 'border-[var(--studio-border)] bg-[var(--studio-hover-overlay-soft)] text-[var(--studio-ink-muted)]'}`}>
           <Clock3 className="h-3.5 w-3.5" />
           <span>{autosaveLabel}</span>
         </span>
         {activeLibraryName && (
-          <span className="max-lg:hidden">{t('Saved in My Designs')}: <span className="font-medium text-[var(--studio-ink-secondary)]">{activeLibraryName}</span></span>
+          <span title={activeLibraryName} className="hidden xl:block">{t('Saved in My Designs')}</span>
         )}
         {onShowVersions && (
           <button type="button" onClick={onShowVersions} className="underline-offset-2 hover:text-[var(--studio-ink)] hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400">
             {t('Earlier versions')}
           </button>
         )}
-        <UnitSwitch className="!border-[var(--studio-border)]" />
-        <LanguageSwitch className="!border-[var(--studio-border)]" />
         {onReportProblem && (
           <button type="button" onClick={onReportProblem} className="underline-offset-2 hover:text-[var(--studio-ink)] hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400">
             {t('Report a problem')}
           </button>
-        )}
-        <span className="max-lg:hidden">{t('Zoom')}: <span className="font-mono text-[var(--studio-ink-secondary)]">{Math.round(canvas.zoom * 100)}%</span></span>
-        {canvas.showGrid && (
-          <span className="text-[var(--studio-ink-muted)] max-lg:hidden">{t('Grid')}: {formatLength(canvas.gridSizeMm, unit)}</span>
-        )}
-        {canvas.showRulers && (
-          <span className="text-[var(--studio-ink-muted)] max-lg:hidden">{t('Rulers on')}</span>
         )}
       </div>
     </footer>

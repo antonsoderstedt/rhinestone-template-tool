@@ -61,6 +61,23 @@ export function chunkText(text: string, size = CHUNK_CHARS): string[] {
   return parts;
 }
 
+// Read version and payload from one SQLite snapshot. Two separate SELECTs
+// could otherwise label newer chunks with an older timestamp during a save.
+async function readItem(db: D1Database, owner: string, kind: string, id: string) {
+  const { results } = await db.prepare(`
+    SELECT items.updated_at, items.deleted, items.chunks AS count, chunks.n, chunks.data
+    FROM items LEFT JOIN chunks USING (owner, kind, id)
+    WHERE items.owner = ? AND items.kind = ? AND items.id = ? ORDER BY chunks.n
+  `).bind(owner, kind, id).all<{ updated_at: string; deleted: number; count: number; n: number | null; data: string | null }>();
+  const row = results[0];
+  if (!row) return null;
+  if (row.deleted === 1) return { updatedAt: row.updated_at, deleted: true, data: '', chunks: 0 };
+  if (results.length !== row.count || results.some((part, i) => part.n !== i || part.data === null)) {
+    throw Error('Incomplete sync item');
+  }
+  return { updatedAt: row.updated_at, deleted: false, data: results.map(part => part.data).join(''), chunks: row.count };
+}
+
 export async function handleSync(request: Request, env: SyncEnv, fetcher: typeof fetch = fetch, now: () => string = () => new Date().toISOString()): Promise<Response> {
   const access = await checkAccess(request, env, fetcher);
   if (!access.ok) return json({ error: access.message }, access.status);
@@ -80,11 +97,10 @@ export async function handleSync(request: Request, env: SyncEnv, fetcher: typeof
     if (!KIND_SET.has(kind) || !ID_PATTERN.test(id)) return json({ error: 'Bad kind or id.' }, 400);
 
     if (request.method === 'GET') {
-      const item = await db.prepare('SELECT updated_at, deleted, chunks FROM items WHERE owner = ? AND kind = ? AND id = ?').bind(owner, kind, id).first<{ updated_at: string; deleted: number; chunks: number }>();
+      const item = await readItem(db, owner, kind, id);
       if (!item) return json({ error: 'Not found.' }, 404);
-      const { results } = await db.prepare('SELECT data FROM chunks WHERE owner = ? AND kind = ? AND id = ? ORDER BY n').bind(owner, kind, id).all<{ data: string }>();
-      return new Response(results.map((row) => row.data).join(''), {
-        headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-sync-updated-at': item.updated_at, 'x-sync-deleted': item.deleted === 1 ? '1' : '0' },
+      return new Response(item.data, {
+        headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-sync-updated-at': item.updatedAt, 'x-sync-deleted': item.deleted ? '1' : '0' },
       });
     }
 
@@ -106,6 +122,16 @@ export async function handleSync(request: Request, env: SyncEnv, fetcher: typeof
       }
       if (existing && Date.parse(existing.updated_at) > Date.parse(updatedAt)) {
         return json({ error: 'The server has a newer version.', current: existing.updated_at }, 409);
+      }
+
+      // Never reuse a revision for another payload, even for older clients.
+      // An identical retry is safe after the first connection dropped.
+      if (existing && Date.parse(existing.updated_at) === Date.parse(updatedAt)) {
+        const item = await readItem(db, owner, kind, id);
+        if (!item || item.updatedAt !== updatedAt || item.deleted !== deleted || item.data !== body) {
+          return json({ error: 'This timestamp belongs to another revision.' }, 409);
+        }
+        return json({ ok: true, updatedAt, chunks: item.chunks });
       }
 
       const parts = deleted ? [] : chunkText(body);

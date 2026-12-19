@@ -1,3 +1,4 @@
+import { galleryShapeId } from '../../lib/artworkShapes';
 import { autoEnabled } from '../auto/availability';
 import { TemplateFillMode, TemplateCoverageMode, type GeneratorId, suggestSvgUploadMode, getPreferredTextCoverageMode, getSupportedTextCoverageModes, getPreferredRhinestoneFontStoneSize, getSupportedRhinestoneFontStoneSizes, getRhinestoneFontDefinition, isKnownRhinestoneFontId } from '@/src/lib/rhinestone-engine/index';
 import { EditorState, OutlineTextStyle, RhinestoneFontPresentationMode, RhinestoneFontToolState, SvgToolState, TextToolState } from './types';
@@ -71,7 +72,10 @@ export function normalizeSvgToolUpdate(current: SvgToolState, updates: Partial<S
     const fresh = updates.renderMode === undefined && updates.coverageMode === undefined;
     next.artworkPlacement = updates.artworkPlacement ??
       (fresh && autoEnabled(process.env.NEXT_PUBLIC_RHINESTONE_AUTO) ? 'balanced' : 'classic');
-    next.autoRows = updates.autoRows ?? (fresh ? 'curves' : 'area');
+    // Gallery drawings already encode the centre lines. Use the same rows
+    // when the user imports the exact artwork from a file.
+    next.autoRows = updates.autoRows ?? (!fresh ? 'area' :
+      galleryShapeId(updates.uploadedSvgText) ? 'curves' : 'protected');
     next.autoPair = updates.autoPair ?? (fresh ? current.autoPair : undefined) ?? 'SS6+SS10';
     next.autoPolicy = updates.autoPolicy ?? (fresh ? current.autoPolicy : undefined) ?? 'auto';
     if (fresh) {

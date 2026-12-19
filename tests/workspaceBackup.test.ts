@@ -199,3 +199,25 @@ it('reports actual writes after quota failure and retries a mixed backup without
   expect(vault.htvDesigns).toHaveLength(1);
   expect(vault.calibrationProfiles[0]?.approvedAt).toBeUndefined();
 });
+
+it('recovers conflict versions as distinct designs and unapproved profiles in a reusable backup', async () => {
+  const { createConflictBackup } = await import('../app/lib/workspaceBackup');
+  let id = 0;
+  const versions = {
+    'template:heart:1': JSON.stringify(rhinestoneEntry('heart','Heart')),
+    'template:heart:2': JSON.stringify(rhinestoneEntry('heart','Star')),
+    'htv:one:1': JSON.stringify(htvEntry('one','Tee')),
+    'calibration:p:1': JSON.stringify({id:'p', name:'P', createdAt:NOW, updatedAt:NOW, approvedAt:NOW, materialProfileId:'flock', overrides:[]}),
+    'template:bad': '{',
+    'asset:separate': '{}',
+  };
+  const { backup, count, skipped } = createConflictBackup(versions, NOW, 'Recovered', () => 'copy-' + ++id);
+  expect([count, skipped]).toEqual([4, 2]);
+  const parsed = parseWorkspaceBackup(serializeWorkspaceBackup(backup));
+  expect(parsed.skippedCount).toBe(0);
+  const merged = mergeWorkspaceBackup({ rhinestoneDesigns: [rhinestoneEntry('heart','Original')], htvDesigns: [] }, parsed.backup);
+  expect(merged.rhinestoneDesigns.map(d => d.name)).toEqual(['Original', 'Recovered · Heart', 'Recovered · Star']);
+  expect(merged.htvDesigns[0]?.designId).toBe('copy-3');
+  expect(merged.calibrationProfiles[0]?.approvedAt).toBeUndefined();
+  expect(mergeWorkspaceBackup(merged, parsed.backup).summary.keptNewer).toBe(4);
+});

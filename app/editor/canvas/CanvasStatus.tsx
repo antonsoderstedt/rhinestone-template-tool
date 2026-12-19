@@ -17,7 +17,7 @@ export function CanvasStatus({ state, stoneCount, hoverPosition, hoverSuggestedF
   const unit = useUnit();
   return (
     <>
-    {stoneCount === 0 && (
+    {stoneCount === 0 && state.activeTool !== 'manual' && !(state.activeTool === 'text' && !state.textTool.text.trim()) && (
       <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 px-8 text-center">
         <p className="text-base font-semibold text-[var(--studio-ink-secondary)]">{t('Nothing here yet')}</p>
         <p className="max-w-sm text-sm text-[var(--studio-ink-muted)]">{t('Type text or upload artwork to start.')}</p>

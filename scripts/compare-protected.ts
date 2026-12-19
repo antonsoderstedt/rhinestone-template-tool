@@ -25,7 +25,7 @@ type Case = {
   policy?:typeof autoPolicies[number]; pair?:typeof autoPairs[number]; hash?:string;
 };
 type Manifest = { cases: Case[]; knownFamilies?:string[]; knownHashes?:string[] };
-const methods = ['default','hybrid','protected'] as const;
+const methods = ['curves','hybrid','protected'] as const;
 type Method = typeof methods[number];
 const profile = 'magic-flock-cricut-maker';
 const sha = (data:Buffer|string) => createHash('sha256').update(data).digest('hex');
@@ -92,7 +92,7 @@ function prepare(c:Case,out:string,method:Method) {
     : {assetKind:'image',uploadedImageDataUrl:'data:image/'+(ext==='jpg'?'jpeg':ext)+';base64,'+bytes.toString('base64')});
   if (!initial.artworkPlacement || initial.artworkPlacement==='classic') throw Error('Auto disabled by UI configuration');
   const tool={...initial,targetWidthMm:c.widthMm,autoPolicy:c.policy??initial.autoPolicy,autoPair:c.pair??initial.autoPair,
-    autoRows:method==='default'?initial.autoRows:method};
+    autoRows:method};
   return {bytes,ext,tool};
 }
 

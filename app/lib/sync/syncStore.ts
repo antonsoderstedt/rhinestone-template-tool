@@ -46,9 +46,9 @@ export async function runSyncNow(force = false): Promise<void> {
         return;
       }
       set({ phase: outcome.status, ...(outcome.status === 'ok' ? { lastSyncedAt: new Date().toISOString() } : {}), outcome });
-      if (outcome.pulled > 0 || outcome.removedHere > 0) {
+      if (typeof window !== 'undefined' && (outcome.pulled > 0 || outcome.removedHere > 0 || outcome.status === 'conflict')) {
         // Other screens read the stores when they hear this (the same event the browser sends for another tab's change).
-        window.dispatchEvent(new Event('storage'));
+        if (outcome.pulled > 0 || outcome.removedHere > 0) window.dispatchEvent(new Event('storage'));
         window.dispatchEvent(new Event('rhinestone-sync-applied'));
       }
     };

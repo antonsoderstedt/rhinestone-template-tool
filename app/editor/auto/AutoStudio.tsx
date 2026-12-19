@@ -14,7 +14,7 @@ import './studio.css';
 
 export type Example = { name: string; source: string; width: number };
 type Session = { p: AutoProject; result?: Result };
-const names: Record<string, string> = { inkLine:'Sammanhängande kontur', contour:'Mörk kontur (+1 färg)', meet:'Mötande färgfält', dominant:'Större färgfält först', protected:'Skyddad Auto', original:'Linjer', outline:'Kontur', filled:'Fylld', combined:'Kombinera', details:'Detaljer', previous: 'Grundförslag N', guidedRows: 'Följ befintliga rader', ribbon: 'Parallella kurvor', rings: 'Konturrader', breathing: 'Mer luft', planned: 'Radval per del', base: 'Grundförslag M', cadence: 'Jämnare rader', open: 'Färre stödlinjer', contrast: 'Lättare fyllning', required: 'Kräv båda', auto: 'Fritt val', core: 'Små längs kanten', detail: 'Små vid detaljer', small: 'Bara små', large: 'Bara stora', legacy: 'Klassisk Solid', v1: 'Sparad version 1', local: 'Mix del för del' };
+const names: Record<string, string> = { inkLine:'Sammanhängande kontur', contour:'Mörk kontur (+1 färg)', meet:'Mötande färgfält', dominant:'Större färgfält först', protected:'Automatisk placering', original:'Linjer', outline:'Kontur', filled:'Fylld', combined:'Kombinera', details:'Detaljer', previous: 'Grundförslag N', guidedRows: 'Följ befintliga rader', ribbon: 'Parallella kurvor', rings: 'Konturrader', breathing: 'Mer luft', planned: 'Radval per del', base: 'Grundförslag M', cadence: 'Jämnare rader', open: 'Färre stödlinjer', contrast: 'Lättare fyllning', required: 'Kräv båda', auto: 'Fritt val', core: 'Små längs kanten', detail: 'Små vid detaljer', small: 'Bara små', large: 'Bara stora', legacy: 'Klassisk Solid', v1: 'Sparad version 1', local: 'Mix del för del' };
 const featureNames = { tip: 'Spets', notch: 'Inskärning', junction: 'Förgrening', end: 'Linjeslut', pair: 'Par av öppningar', opening: 'Öppning', accent: 'Accent' };
 const designNames = { elegant: 'Elegant', balanced: 'Balanserad', coverage: 'Maximal täckning' };
 const descriptions = {
@@ -191,7 +191,7 @@ export default function AutoStudio({ measurements, padding = 5, apply, settings,
       if (file) item = { name: file.name, width: newWidth, source: await decodeFile(file) };
       if (rev !== revision.current) return;
       const sameSource = item.source === examples[0]?.source;
-      const r = await client.run({ ...item, measurements, visualGap: sameSource ? visualGap : undefined, autoRows: sameSource || autoRows==='protected' ? autoRows : 'curves', settings: sameSource ? settings : undefined,
+      const r = await client.run({ ...item, measurements, visualGap: sameSource ? visualGap : undefined, autoRows: sameSource ? autoRows : 'protected', settings: sameSource ? settings : undefined,
         design, width: newWidth, pair: newPair.split('+') as [StoneSizeId, StoneSizeId], mode: newMode, profile: 'magic-flock-cricut-maker' });
       if (rev !== revision.current) return;
       const best = selectOptions(r, newMode)[0];
@@ -268,7 +268,7 @@ export default function AutoStudio({ measurements, padding = 5, apply, settings,
   const changes = preview?.stones.filter((s,i)=>p && distMoved(s,p.stones[i]!)>.0001);
   function distMoved(a:Stone,b:Stone){return Math.hypot(a.center.x-b.center.x,a.center.y-b.center.y);}
   const same=!!(result?.probe && p && baseline && !preview && !difference(baseline,p));
-  const referenceTitle=result?.probe ? (result.choices.original?'Linjer · standard':result.choices.outline?'Kontur · återställd bild':'Samma förslag') : 'Klassisk Solid';
+  const referenceTitle=result?.probe ? (result.choices.original?'Linjer':result.choices.outline?'Kontur · återställd bild':'Samma förslag') : 'Klassisk Solid';
   return <div className="ae-root"  lang="sv" onKeyDown={e => {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !busy && !(e.target instanceof HTMLInputElement)) {
       e.preventDefault(); undo();

@@ -23,10 +23,12 @@ export function ProtectedChoice({data}:{data:string}) {
     {info.extraInk && <p>{t('Compare placements to try a dark outline with one extra colour.')}</p>}
     {info.missingPaint && <p>{t('Fewer distinct colours were detected. Check the layers.')}</p>}
     {info.recovered && <p>{t('Recovered the shape from transparency. Check the openings.')}</p>}
-    {info.visible && <p>{t('Source frame')} {mm(info.frame.width)} × {mm(info.frame.height)} mm<br/>
-     {t('Visible artwork')} {mm(info.visible.width)} × {mm(info.visible.height)} mm</p>}
-    {mask && <svg viewBox={mask.box} role="img" aria-label={t('Detected shape')} className="mx-auto h-16 w-full text-ink-secondary">
-     <path d={mask.path} fill="currentColor"/>
-    </svg>}
+    {info.visible && <details>
+      <summary className="cursor-pointer">{t('Visible artwork')} {mm(info.visible.width)} × {mm(info.visible.height)} mm</summary>
+      <p>{t('Source frame')} {mm(info.frame.width)} × {mm(info.frame.height)} mm</p>
+      {mask && <svg viewBox={mask.box} role="img" aria-label={t('Detected shape')} className="mx-auto h-16 w-full text-ink-secondary">
+        <path d={mask.path} fill="currentColor"/>
+      </svg>}
+    </details>}
   </div>;
 }

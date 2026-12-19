@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useSyncExternalStore } from 'react';
-import { ChevronsLeft, ChevronsRight } from 'lucide-react';
+import { ChevronsLeft, ChevronsRight, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { DEFAULT_EDITOR_STATE, type EditorAction } from '../EditorState';
 import type { EditorState } from '../EditorState';
 import EditorPropertiesPanel from '../EditorPropertiesPanel';
@@ -27,7 +27,7 @@ export function StudioToolRail({
   const t = useT();
   return (
     <nav
-      className={`order-2 shrink-0 border-[var(--studio-border)] bg-[var(--studio-well)] max-lg:max-h-[44dvh] max-lg:overflow-y-auto max-lg:border-t max-lg:p-3 ${mobileOpen ? 'max-lg:grid max-lg:grid-cols-3 max-lg:gap-2 sm:max-lg:grid-cols-5' : 'max-lg:hidden'} lg:order-none lg:flex lg:h-full lg:w-[68px] lg:flex-col lg:gap-1 lg:border-r lg:px-1.5 lg:py-2`}
+      className={`order-2 shrink-0 border-[var(--studio-border)] bg-[var(--studio-well)] max-lg:max-h-[44dvh] max-lg:overflow-y-auto max-lg:border-t max-lg:p-3 ${mobileOpen ? 'max-lg:grid max-lg:grid-cols-3 max-lg:gap-2 sm:max-lg:grid-cols-5' : 'max-lg:hidden'} lg:order-none lg:flex lg:h-full lg:w-[76px] lg:flex-col lg:overflow-y-auto lg:gap-1 lg:border-r lg:px-1.5 lg:py-2`}
       aria-label={t('Studio tools')}
     >
       {RAIL_TOOLS.map((tool) => {
@@ -37,13 +37,13 @@ export function StudioToolRail({
           <button
             key={tool.id}
             onClick={() => onSelectTool(tool.id)}
-            title={tool.description}
-            aria-label={tool.label}
+            title={t(tool.description)}
+            aria-label={t(tool.label)}
             aria-pressed={active}
-            className={`flex min-h-16 flex-col items-center justify-center rounded-md px-2 py-2 text-xs transition lg:min-h-0 ${active ? 'bg-violet-500/35 text-white shadow-sm' : 'text-[var(--studio-ink-muted)] hover:bg-[var(--studio-hover-overlay)] hover:text-[var(--studio-ink)]'}`}
+            className={`flex min-h-16 flex-col items-center justify-center rounded-md px-2 py-2 text-xs transition lg:min-h-12 ${active ? 'bg-violet-600 text-white shadow-sm' : 'text-[var(--studio-ink-muted)] hover:bg-[var(--studio-hover-overlay)] hover:text-[var(--studio-ink)]'}`}
           >
-            <Icon className="h-5 w-5 lg:h-4 lg:w-4" />
-            <span className="mt-1 truncate">{tool.label}</span>
+            <Icon className="h-5 w-5 lg:h-[18px] lg:w-[18px]" />
+            <span className="mt-1 text-center leading-tight">{t(tool.label)}</span>
           </button>
         );
       })}
@@ -78,8 +78,8 @@ export function StudioContextPanel({
   mobilePanel: 'none' | 'tools' | 'design' | 'inspect';
 }) {
   const t = useT();
-  // Auto-switch: Inspect when select tool is active, Design (source settings) for generators.
-  const autoTab = state.activeTool === 'select' ? 'inspector' : 'source';
+  // A committed piece stays in view in Layers. Inspect follows individual stone selection.
+  const autoTab = state.activeTool === 'select' && (!state.parts.length || state.selectedStoneIds.size > 0) ? 'inspector' : 'source';
   const [manualTab, setManualTab] = useState<'source' | 'inspector' | null>(null);
   const [prevTool, setPrevTool] = useState(state.activeTool);
   if (prevTool !== state.activeTool) {
@@ -113,10 +113,19 @@ export function StudioContextPanel({
             key={item}
             id={`studio-tab-${item}`}
             role="tab"
+            tabIndex={tab === item ? 0 : -1}
+            onKeyDown={event => {
+              if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+              event.preventDefault();
+              event.stopPropagation();
+              const next = event.key === 'Home' ? 'source' : event.key === 'End' ? 'inspector' : item === 'source' ? 'inspector' : 'source';
+              setManualTab(next);
+              document.getElementById('studio-tab-' + next)?.focus();
+            }}
             aria-selected={tab === item}
             aria-controls="studio-panel"
             onClick={() => setManualTab(item === autoTab ? null : item)}
-            className={`flex-1 py-2 text-xs font-semibold uppercase tracking-[0.16em] transition ${tab === item ? 'border-b-2 border-violet-400 bg-[var(--studio-surface)] text-violet-300' : 'text-[var(--studio-ink-muted)] hover:bg-[var(--studio-hover-overlay)] hover:text-[var(--studio-ink)]'}`}
+            className={`flex-1 py-2 text-xs font-semibold uppercase tracking-[0.16em] transition ${tab === item ? 'border-b-2 border-violet-400 bg-[var(--studio-surface)] text-[var(--studio-ink)]' : 'text-[var(--studio-ink-muted)] hover:bg-[var(--studio-hover-overlay)] hover:text-[var(--studio-ink)]'}`}
           >
             {item === 'source' ? t('Design') : t('Inspect')}
           </button>
@@ -162,6 +171,16 @@ const readDrawerCollapsed = (): boolean => {
   }
 };
 
+export function setToolSettingsCollapsed(next: boolean) {
+  try {
+    window.localStorage.setItem(DRAWER_COLLAPSED_KEY, next ? '1' : '0');
+  } catch {
+    // storage disabled: the drawer is remembered until the page is closed
+    drawerFallback = next;
+  }
+  drawerListeners.forEach((notify) => notify());
+}
+
 export function StudioToolDrawer({
   state,
   dispatch,
@@ -176,30 +195,21 @@ export function StudioToolDrawer({
   const t = useT();
   // Kept in this browser, so the settings drawer stays shut (or open) the way the person left it. The first render is the server's.
   const collapsed = useSyncExternalStore(subscribeDrawer, () => readDrawerCollapsed(), () => false);
-  const setCollapsed = (next: boolean) => {
-    try {
-      window.localStorage.setItem(DRAWER_COLLAPSED_KEY, next ? '1' : '0');
-    } catch {
-      // storage disabled: the drawer is remembered until the page is closed
-      drawerFallback = next;
-    }
-    drawerListeners.forEach((notify) => notify());
-  };
   // Select has no settings of its own, so the drawer stays closed and the canvas keeps the room.
   if (state.activeTool === 'select') return null;
   if (collapsed) {
     return (
       <aside aria-label={t('Tool settings')} className="order-1 hidden min-h-0 shrink-0 border-[var(--studio-border)] bg-[var(--studio-surface)] lg:order-none lg:flex lg:h-full lg:w-9 lg:flex-col lg:items-center lg:border-r lg:py-2">
-        <button type="button" onClick={() => setCollapsed(false)} aria-label={t('Open tool settings')} title={t('Open tool settings')} className="rounded-md p-1.5 text-[var(--studio-ink-muted)] hover:bg-[var(--studio-hover-overlay)] hover:text-[var(--studio-ink)]">
+        <button type="button" onClick={() => setToolSettingsCollapsed(false)} aria-label={t('Open tool settings')} title={t('Open tool settings')} className="rounded-md p-1.5 text-[var(--studio-ink-muted)] hover:bg-[var(--studio-hover-overlay)] hover:text-[var(--studio-ink)]">
           <ChevronsRight className="h-4 w-4" />
         </button>
       </aside>
     );
   }
   return (
-    <aside aria-label={t('Tool settings')} className="relative order-1 hidden min-h-0 shrink-0 overflow-hidden border-[var(--studio-border)] lg:order-none lg:flex lg:h-full lg:w-[280px] lg:border-r">
+    <aside aria-label={t('Tool settings')} className="relative order-1 hidden min-h-0 shrink-0 overflow-hidden border-[var(--studio-border)] lg:order-none lg:flex lg:h-full lg:w-[280px] lg:border-r [&>div>details:first-child>summary]:pr-10">
       <EditorPropertiesPanel state={state} dispatch={dispatch} mode="tool" outlineFontStatus={outlineFontStatus} artworkInfo={artworkInfo} />
-      <button type="button" onClick={() => setCollapsed(true)} aria-label={t('Close tool settings')} title={t('Close tool settings')} className="absolute right-1.5 top-1.5 z-10 rounded-md p-1.5 text-[var(--studio-ink-muted)] hover:bg-[var(--studio-hover-overlay)] hover:text-[var(--studio-ink)]">
+      <button type="button" onClick={() => setToolSettingsCollapsed(true)} aria-label={t('Close tool settings')} title={t('Close tool settings')} className="absolute right-1.5 top-1.5 z-10 rounded-md p-1.5 text-[var(--studio-ink-muted)] hover:bg-[var(--studio-hover-overlay)] hover:text-[var(--studio-ink)]">
         <ChevronsLeft className="h-4 w-4" />
       </button>
     </aside>
@@ -210,11 +220,15 @@ export function StudioToolDrawer({
 
 export function CanvasActionStrip({
   activeTool,
+  fullCanvas,
+  togglePanels,
   hasTemplate,
   isEditable,
   dispatch,
 }: {
   activeTool: EditorState['activeTool'];
+  fullCanvas: boolean;
+  togglePanels: () => void;
   hasTemplate: boolean;
   isEditable: boolean;
   dispatch: React.Dispatch<EditorAction>;
@@ -231,11 +245,16 @@ export function CanvasActionStrip({
   // The row keeps the height it has with the button in it (39 px; 57 px where buttons are 44 px tall), so the canvas below does not jump when the button appears.
   return (
     <div className="flex min-h-[39px] shrink-0 items-center justify-between gap-3 border-b border-[var(--studio-border)] bg-[var(--studio-well)] px-3 py-1.5 max-lg:min-h-[57px] [@media(pointer:coarse)]:min-h-[57px]">
-      <p className="min-w-0 truncate text-xs text-[var(--studio-ink-muted)]">{t(hint)}</p>
+      <p title={t(hint)} className="min-w-0 flex-1 truncate text-xs text-[var(--studio-ink-muted)]">{t(hint)}</p>
+      <button type="button" className="hidden shrink-0 items-center gap-1.5 rounded px-2 py-1 text-xs text-[var(--studio-ink-secondary)] hover:bg-[var(--studio-hover-overlay)] lg:inline-flex"
+        onClick={togglePanels} title={fullCanvas ? t('Show panels') : t('Hide panels')} aria-label={fullCanvas ? t('Show panels') : t('Hide panels')}>
+        {fullCanvas ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+        <span className="max-xl:sr-only">{fullCanvas ? t('Show panels') : t('Hide panels')}</span>
+      </button>
       {primaryAction && (
         <button
           onClick={primaryAction.onClick}
-          className="shrink-0 rounded-md border border-violet-400/30 bg-violet-500/15 px-2.5 py-1 text-xs font-semibold uppercase tracking-[0.14em] text-violet-300 transition hover:bg-violet-500/25"
+          className="shrink-0 rounded-md border border-violet-400/30 bg-violet-500/15 px-2.5 py-1 text-xs font-semibold text-[var(--studio-ink)] transition hover:bg-violet-500/25"
         >
           {t(primaryAction.label)}
         </button>

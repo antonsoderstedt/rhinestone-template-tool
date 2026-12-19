@@ -86,3 +86,18 @@ describe('stage D', () => {
     expect(() => planSizes({ ...input, locks: [{ ...stone, stoneSize: 'SS20' }] })).toThrow(/lock/i);
   });
 });
+
+it('finishes only requested single-colour donors without changing their geometry', () => {
+  const job: SizeJob = { ...setup('synthetic/heart', 75), guided: true, compose: true,
+    design: 'balanced', scene: true, structure: true, balanceRows: true, character: true };
+  const full = planSizes(job);
+  for (const donorStock of ['small', 'large', 'both'] as const) {
+    const focused = planSizes({ ...job, donorStock });
+    const read = (p: typeof full) => donorStock === 'both' ? p.required : p.alternatives[donorStock];
+    expect(read(full)?.template.stones.length).toBeGreaterThan(0);
+    expect(read(focused)?.template.stones).toEqual(read(full)?.template.stones);
+    expect(focused.alternatives.core).toBeUndefined();
+    expect(focused.alternatives.detail).toBeUndefined();
+    expect(focused.auto).toBeUndefined();
+  }
+}, 30000);

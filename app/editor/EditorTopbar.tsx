@@ -1,7 +1,6 @@
 'use client';
 
-import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Download, FileDown, FolderOpen, LibraryBig, Menu, RotateCcw, RotateCw, Save, Settings2, Shirt, Sparkles } from 'lucide-react';
 import { EditorAction } from './EditorState';
 import type { StudioTheme } from '../lib/studioTheme';
@@ -13,9 +12,7 @@ import { useT } from '../lib/i18n';
 function ToolbarSection({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div role="group" aria-label={label} className="flex items-center gap-1 border-l border-[var(--studio-border)] px-2 py-1 first:border-l-0">
-      <div className="hidden px-1.5 text-xs font-medium uppercase tracking-[0.16em] text-[var(--studio-ink-subtle)] 2xl:block">{label}</div>
-      <div className="hidden h-5 w-px bg-[var(--studio-hover-overlay)] 2xl:block" />
-      <div className="flex flex-wrap items-center gap-1">{children}</div>
+      {children}
     </div>
   );
 }
@@ -78,15 +75,34 @@ export default function EditorTopbar({
 }: EditorTopbarProps) {
   const t = useT();
   const [menuOpen, setMenuOpen] = useState(false);
+  const projectMenu = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const dismiss = (event: Event) => {
+      const menu = projectMenu.current;
+      if (menu?.open && !menu.contains(event.target as Node)) menu.open = false;
+    };
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('focusin', dismiss);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss);
+      document.removeEventListener('focusin', dismiss);
+    };
+  }, []);
+  const closeMenu = () => {
+    const menu = projectMenu.current;
+    if (!menu) return;
+    menu.open = false;
+    menu.querySelector('summary')?.focus();
+  };
   const menuSections: StudioMenuSection[] = [
     {
       title: 'Project',
       items: [
-        { id: 'new', label: 'New project', icon: Sparkles, onSelect: onNewProject },
-        { id: 'save', label: 'Save to My Designs', icon: Save, onSelect: onSave },
-        { id: 'library', label: 'My Designs', icon: LibraryBig, onSelect: onOpenLibrary },
-        { id: 'open-file', label: 'Open project file…', icon: FolderOpen, onSelect: onOpenProject },
-        { id: 'export-file', label: 'Download project file', icon: FileDown, onSelect: onExportProjectFile },
+        { id: 'new', label: t('New project'), icon: Sparkles, onSelect: onNewProject },
+        { id: 'save', label: t('Save to My Designs'), icon: Save, onSelect: onSave },
+        { id: 'library', label: t('My Designs'), icon: LibraryBig, onSelect: onOpenLibrary },
+        { id: 'open-file', label: t('Open project file…'), icon: FolderOpen, onSelect: onOpenProject },
+        { id: 'export-file', label: t('Download project file'), icon: FileDown, onSelect: onExportProjectFile },
       ],
     },
     ...(recentDesigns.length > 0
@@ -98,25 +114,19 @@ export default function EditorTopbar({
     {
       title: 'Output',
       items: [
-        { id: 'canvas', label: 'Canvas view', pressed: designSurface === 'canvas', onSelect: () => onToggleDesignSurface('canvas') },
-        { id: 'garment', label: 'Garment preview', icon: Shirt, disabled: !canPreviewGarment, pressed: designSurface === 'garment', onSelect: () => { onOpenGarmentPreview(); onToggleDesignSurface('garment'); } },
-        { id: 'setup', label: 'Setup and calibration', icon: Settings2, onSelect: onOpenSetup },
+        { id: 'canvas', label: t('Canvas view'), pressed: designSurface === 'canvas', onSelect: () => onToggleDesignSurface('canvas') },
+        { id: 'garment', label: t('Garment preview'), icon: Shirt, disabled: !canPreviewGarment, pressed: designSurface === 'garment', onSelect: () => { onOpenGarmentPreview(); onToggleDesignSurface('garment'); } },
+        { id: 'setup', label: t('Setup and calibration'), icon: Settings2, onSelect: onOpenSetup },
       ],
     },
   ];
-  const exportStatus = !canExport
-    ? { label: 'No template', className: 'border-[var(--studio-border)] bg-[var(--studio-hover-overlay-soft)] text-[var(--studio-ink-muted)]' }
-    : exportReady
-    ? { label: 'Ready', className: 'border-emerald-400/30 bg-emerald-500/10 text-emerald-200' }
-    : exportErrorCount > 0
-      ? { label: `Blocked (${exportErrorCount})`, className: 'border-rose-400/30 bg-rose-500/10 text-rose-200' }
-      : needsCalibration
-        ? { label: 'Needs calibration', className: 'border-amber-400/30 bg-amber-500/10 text-amber-200' }
-        : exportWarningCount > 0
-        ? { label: `Warnings (${exportWarningCount})`, className: 'border-amber-400/30 bg-amber-500/10 text-amber-200' }
-        : { label: 'No template', className: 'border-[var(--studio-border)] bg-[var(--studio-hover-overlay-soft)] text-[var(--studio-ink-muted)]' };
+  const exportStatus = !canExport ? t('No template')
+    : exportReady ? t('Ready')
+    : exportErrorCount > 0 ? t('Blocked ({n})', { n: exportErrorCount })
+    : needsCalibration ? t('Needs calibration')
+    : t('Warnings ({n})', { n: exportWarningCount });
   return (
-    <section aria-label={t('Project actions')} className="flex items-center gap-2 border-b border-[var(--studio-border)] bg-[var(--studio-surface)] px-3 py-1.5 text-[var(--studio-ink)] lg:min-h-[60px] lg:flex-wrap">
+    <section aria-label={t('Project actions')} className="flex items-center gap-2 border-b border-[var(--studio-border)] bg-[var(--studio-surface)] px-3 py-1.5 text-[var(--studio-ink)] shrink-0 lg:min-h-[52px]">
       {/* Phones and tablets: menu, project name, undo/redo. Everything else is in the menu or the bottom bar. */}
       <div className="flex w-full items-center gap-1.5 lg:hidden">
         <button
@@ -157,7 +167,7 @@ export default function EditorTopbar({
         <StudioMenuSheet open={menuOpen} onClose={() => setMenuOpen(false)} sections={menuSections} theme={theme} onToggleTheme={onToggleTheme} />
       </div>
 
-      <div className="flex min-w-[200px] max-w-[360px] flex-1 items-center gap-2 rounded-md border border-[var(--studio-border)] bg-[var(--studio-well)] px-3 py-1 shadow-sm max-lg:hidden">
+      <div className="flex min-w-0 max-w-[360px] flex-1 items-center gap-2 rounded-md border border-[var(--studio-border)] bg-[var(--studio-well)] px-3 py-1 shadow-sm max-lg:hidden">
         <input
           type="text"
           value={projectName}
@@ -168,7 +178,7 @@ export default function EditorTopbar({
         />
       </div>
 
-      <div className="flex shrink-0 items-center max-lg:hidden">
+      <div className="flex flex-1 items-center justify-end gap-1 whitespace-nowrap max-lg:hidden">
         <ToolbarSection label={t('Project')}>
           <button
             onClick={onNewProject}
@@ -179,20 +189,26 @@ export default function EditorTopbar({
             {t('New')}
           </button>
           <div className="relative">
-            <details className="group">
+            <details ref={projectMenu} className="group" onKeyDown={event => {
+              if (event.key === 'Escape' && event.currentTarget.open) {
+                event.preventDefault();
+                event.stopPropagation();
+                closeMenu();
+              }
+            }}>
               <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-md px-2 py-1.5 text-xs font-medium text-[var(--studio-ink-secondary)] transition hover:bg-[var(--studio-hover-overlay)] hover:text-[var(--studio-ink)] focus-visible:ring-2 focus-visible:ring-violet-400 [&::-webkit-details-marker]:hidden">
                 <FolderOpen className="h-4 w-4" />
-                {t('Open')}
+                {t('Project')}
                 <ChevronDown className="h-3 w-3 opacity-60 transition group-open:rotate-180" />
               </summary>
-              <div className="absolute left-0 top-full z-30 mt-1 w-56 rounded-md border border-[var(--studio-border)] bg-[var(--studio-surface)] shadow-xl">
+              <div className="absolute left-0 top-full z-30 mt-1 max-h-[60dvh] w-64 overflow-y-auto rounded-md border border-[var(--studio-border)] bg-[var(--studio-surface)] shadow-xl">
                 {recentDesigns.length > 0 && (
                   <>
                     <div className="px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-[var(--studio-ink-muted)]">{t('Recent designs')}</div>
                     {recentDesigns.map((design) => (
                       <button
                         key={design.id}
-                        onClick={() => { onOpenRecent(design.id); (document.activeElement as HTMLElement | null)?.blur(); }}
+                        onClick={() => { closeMenu(); onOpenRecent(design.id); }}
                         className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-[var(--studio-ink-secondary)] transition hover:bg-[var(--studio-hover-overlay)] hover:text-[var(--studio-ink)]"
                       >
                         <FolderOpen className="h-3.5 w-3.5 shrink-0 text-[var(--studio-ink-muted)]" />
@@ -203,16 +219,24 @@ export default function EditorTopbar({
                 )}
                 <div className={`flex flex-col ${recentDesigns.length > 0 ? 'border-t border-[var(--studio-border)]' : ''}`}>
                   <button
-                    onClick={() => { onOpenLibrary(); (document.activeElement as HTMLElement | null)?.blur(); }}
+                    onClick={() => { closeMenu(); onOpenLibrary(); }}
                     className="px-3 py-2 text-left text-xs text-[var(--studio-ink-secondary)] transition hover:bg-[var(--studio-hover-overlay)] hover:text-[var(--studio-ink)]"
                   >
                     {t('My Designs…')}
                   </button>
                   <button
-                    onClick={() => { onOpenProject(); (document.activeElement as HTMLElement | null)?.blur(); }}
+                    onClick={() => { closeMenu(); onOpenProject(); }}
                     className="px-3 py-2 text-left text-xs text-[var(--studio-ink-secondary)] transition hover:bg-[var(--studio-hover-overlay)] hover:text-[var(--studio-ink)]"
                   >
                     {t('Open project file…')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { closeMenu(); onExportProjectFile(); }}
+                    className="flex items-center gap-2 px-3 py-2 text-left text-xs text-[var(--studio-ink-secondary)] transition hover:bg-[var(--studio-hover-overlay)] hover:text-[var(--studio-ink)]"
+                  >
+                    <FileDown className="h-4 w-4" aria-hidden="true" />
+                    {t('Download project file')}
                   </button>
                 </div>
               </div>
@@ -228,19 +252,11 @@ export default function EditorTopbar({
           </button>
           <button
             onClick={onOpenLibrary}
-            className="inline-flex items-center gap-2 rounded-md px-2 py-1.5 text-xs font-medium text-[var(--studio-ink-secondary)] transition hover:bg-[var(--studio-hover-overlay)] hover:text-[var(--studio-ink)] focus:outline-none focus:ring-2 focus:ring-violet-400"
+            className="hidden xl:inline-flex items-center gap-2 rounded-md px-2 py-1.5 text-xs font-medium text-[var(--studio-ink-secondary)] transition hover:bg-[var(--studio-hover-overlay)] hover:text-[var(--studio-ink)] focus:outline-none focus:ring-2 focus:ring-violet-400"
             title={t('Browse your saved designs and starter templates')}
           >
             <LibraryBig className="h-4 w-4" />
             {t('My Designs')}
-          </button>
-          <button
-            onClick={onExportProjectFile}
-            className="inline-flex items-center gap-2 rounded-md px-2 py-1.5 text-xs font-medium text-[var(--studio-ink-secondary)] transition hover:bg-[var(--studio-hover-overlay)] hover:text-[var(--studio-ink)] focus:outline-none focus:ring-2 focus:ring-violet-400"
-            title={t('Download a project file (.rhinestone.json) for backup or sharing')}
-          >
-            <FileDown className="h-4 w-4" />
-            {t('Export file')}
           </button>
         </ToolbarSection>
 
@@ -277,10 +293,10 @@ export default function EditorTopbar({
                   if (surface === 'garment') onOpenGarmentPreview();
                   onToggleDesignSurface(surface);
                 }}
-                className={`rounded px-2.5 py-1 text-xs font-medium uppercase tracking-[0.12em] transition disabled:cursor-not-allowed disabled:opacity-30 ${designSurface === surface ? 'bg-violet-500/35 text-white' : 'text-[var(--studio-ink-muted)] hover:bg-[var(--studio-hover-overlay)] hover:text-[var(--studio-ink)]'}`}
-                title={surface === 'garment' && !canPreviewGarment ? 'Create or open a design before previewing' : undefined}
+                className={`rounded px-2.5 py-1 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-30 ${designSurface === surface ? 'bg-violet-600 text-white' : 'text-[var(--studio-ink-muted)] hover:bg-[var(--studio-hover-overlay)] hover:text-[var(--studio-ink)]'}`}
+                title={surface === 'garment' && !canPreviewGarment ? t('Create or open a design before previewing') : undefined}
               >
-                {surface === 'canvas' ? 'Canvas' : <><Shirt className="inline h-3 w-3 mr-1" />{t('Garment')}</>}
+                {surface === 'canvas' ? t('Canvas') : <><Shirt className="inline h-3 w-3 mr-1" />{t('Garment')}</>}
               </button>
             ))}
           </div>
@@ -290,24 +306,17 @@ export default function EditorTopbar({
               tabIndex={0}
               onClick={onExport}
               disabled={!canExport}
-              className="inline-flex items-center gap-2 rounded-md bg-violet-600 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-400 disabled:cursor-not-allowed disabled:bg-[var(--studio-hover-overlay)] disabled:text-[var(--studio-ink-subtle)]"
-              title={canExport ? 'Export the current design as SVG' : 'Create or open a design before exporting'}
+              className="inline-flex items-center gap-2 rounded-md bg-violet-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-400 disabled:cursor-not-allowed disabled:bg-[var(--studio-hover-overlay)] disabled:text-[var(--studio-ink-subtle)]"
+              aria-describedby="studio-export-status"
+              title={canExport ? t('Export the current design as SVG') : t('Create or open a design before exporting')}
             >
               <Download className="h-4 w-4" />
               {t('Export')}
             </button>
-            <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold uppercase tracking-[0.14em] ${exportStatus.className}`}>
-              {exportStatus.label}
-            </span>
+            <span id="studio-export-status" className="sr-only">{exportStatus}</span>
           </div>
         </ToolbarSection>
 
-        <Link
-          href="/htv"
-          className="ml-2 hidden rounded-md border border-[var(--studio-border)] bg-[var(--studio-hover-overlay-soft)] px-2.5 py-1.5 text-xs font-medium text-[var(--studio-ink-muted)] transition hover:bg-[var(--studio-hover-overlay)] hover:text-[var(--studio-ink)] xl:inline-flex"
-        >
-          {t('HTV Studio')}
-        </Link>
         <button
           onClick={onOpenSetup}
           className="ml-1 inline-flex items-center justify-center gap-2 rounded-md border border-[var(--studio-border)] bg-[var(--studio-hover-overlay-soft)] px-2.5 py-1 text-xs font-medium text-[var(--studio-ink-secondary)] transition hover:bg-[var(--studio-hover-overlay)] hover:text-[var(--studio-ink)] focus:outline-none focus:ring-2 focus:ring-violet-400"

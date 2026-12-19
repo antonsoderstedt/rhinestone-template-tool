@@ -15,16 +15,15 @@ test('Auto exports the actual artwork dots through the regular editor', async ({
   await page.getByRole('button', { name: 'Artwork', exact: true }).first().click();
   await page.locator('#artwork-upload-input').setInputFiles('tests/fixtures/artwork/synthetic/heart.svg');
   await expect(page.getByTestId('auto-counts')).toBeVisible({ timeout: 30_000 });
-  const advanced=page.getByText('Advanced comparison',{exact:true});
-  if(await advanced.count()) await advanced.click();
   const rows = page.getByRole('combobox', { name: 'Stone rows' });
-  await expect(rows).toHaveValue('curves');
+  await expect(rows).toHaveValue('protected');
   const circles = page.locator('main svg.touch-none circle');
   const count = await circles.count();
   expect(count).toBeGreaterThan(50);
-  await rows.selectOption('area');
-  await expect.poll(() => circles.count(), { timeout: 30_000 }).toBeGreaterThan(count);
   await rows.selectOption('curves');
+  await expect.poll(() => circles.count(), { timeout: 30_000 }).toBeLessThan(count);
+  await rows.selectOption('protected');
+  await expect(page.getByTestId('protected-result')).toBeVisible();
   await expect(circles).toHaveCount(count, { timeout: 30_000 });
   await page.getByRole('button', { name: /^Export$/ }).first().click();
   const dialog = page.getByRole('dialog');
@@ -252,7 +251,9 @@ test('a coloured design gets an order list by size and colour that adds up to th
   const counts: string[] = [];
   for (let i = 0; i < (await spans.count()); i++) counts.push((await spans.nth(i).textContent()) ?? '');
   const sum = counts.reduce((total, text) => total + Number(text.replace('×', '')), 0);
-  const shown = await page.getByText(/\d+ stones/).first().textContent();
+  // Buying recommendations include spare stones. Check the actual design.
+  const shown = await page.getByLabel('Design status').getByText(/\d+ stones/).textContent();
+  expect(sum).toBe(await page.locator('main svg.touch-none circle').count());
   expect(sum).toBe(Number(shown?.match(/(\d[\d,]*) stones/)?.[1]?.replace(/,/g, '')));
   expect(errors).toEqual([]);
 });
@@ -365,10 +366,8 @@ test('the filled heart switches between the original and P rows without changing
   const gallery = page.getByRole('group', { name: 'Ready-made shapes' });
   await gallery.getByRole('button', { name: 'Filled shapes', exact: true }).click();
   await gallery.getByRole('button', { name: 'Heart', exact: true }).click();
-  const advanced=page.getByText('Advanced comparison',{exact:true});
-  if(await advanced.count()) await advanced.click();
   const rows = page.getByRole('combobox', { name: 'Stone rows' });
-  await expect(rows).toHaveValue('area');
+  await expect(rows).toHaveValue('protected');
   await page.getByRole('combobox', { name: 'Size selection' }).selectOption('one');
   await page.getByRole('group', { name: 'Available stone sizes' }).getByRole('button', { name: 'SS6', exact: true }).click();
   const counts = page.getByTestId('auto-counts');
@@ -385,10 +384,8 @@ test('uploaded artwork switches from P to Q and back with one size', async ({ pa
   await page.goto('/rhinestone/');
   await page.getByRole('button', { name: 'Artwork', exact: true }).first().click();
   await page.locator('#artwork-upload-input').setInputFiles('tests/fixtures/artwork/synthetic/heart.svg');
-  const advanced=page.getByText('Advanced comparison',{exact:true});
-  if(await advanced.count()) await advanced.click();
   const rows = page.getByRole('combobox', { name: 'Stone rows' });
-  await expect(rows).toHaveValue('curves');
+  await expect(rows).toHaveValue('protected');
   await page.getByRole('combobox', { name: 'Size selection' }).selectOption('one');
   await page.getByRole('group', { name: 'Available stone sizes' }).getByRole('button', { name: 'SS10', exact: true }).click();
   await rows.selectOption('adaptive');
@@ -412,10 +409,8 @@ test('uploaded artwork switches from Q to R to S to T to U to V to W to X to Y a
     name: 'butterfly.svg', mimeType: 'image/svg+xml',
     buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><path d="M50 44C22 0 0 4 7 28Q10 45 26 52C1 65 17 106 40 83L50 71L60 83C83 106 99 65 74 52Q90 45 93 28C100 4 78 0 50 44Z"/></svg>')
   });
-  const advanced=page.getByText('Advanced comparison',{exact:true});
-  if(await advanced.count()) await advanced.click();
   const rows = page.getByRole('combobox', { name: 'Stone rows' });
-  await expect(rows).toHaveValue('curves');
+  await expect(rows).toHaveValue('protected');
   await page.getByRole('combobox', { name: 'Size selection' }).selectOption('one');
   await page.getByRole('group', { name: 'Available stone sizes' }).getByRole('button', { name: 'SS10', exact: true }).click();
   await rows.selectOption('shape');
@@ -497,10 +492,11 @@ test('hybrid borrows details on uploaded artwork and returns to the previous row
   const count=page.getByTestId('auto-counts');
   await expect(count).toHaveText(/^\d+ × SS10$/,{timeout:30000});
   const first=await count.innerText();
-  await page.getByRole('button',{name:'Combine shape and details'}).click();
+  const rows=page.getByRole('combobox',{name:'Stone rows'});
+  await rows.selectOption('hybrid');
   await expect(page.getByTestId('hybrid-result')).toContainText('Combined placements',{timeout:30000});
   await expect(count).toHaveText(/^\d+ × SS10$/);
-  await page.getByRole('button',{name:'Lines',exact:true}).first().click();
+  await rows.selectOption('protected');
   await expect(page.getByTestId('hybrid-result')).toHaveCount(0);
   await expect(count).toHaveText(first,{timeout:30000});
   expect(errors).toEqual([]);

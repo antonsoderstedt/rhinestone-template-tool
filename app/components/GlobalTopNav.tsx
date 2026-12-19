@@ -196,6 +196,9 @@ export default function GlobalTopNav() {
           <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-violet-400/40 bg-violet-500/20 text-xs font-black text-violet-100 shadow-md shadow-black/20">
             {t('RT')}
           </div>
+          {pathname.startsWith('/rhinestone') && (
+            <span className="hidden text-sm font-semibold text-zinc-100 lg:block">{t('Rhinestone Studio')}</span>
+          )}
           {/* The name has no room next to nine menu items: only the logo there. */}
           <div className="min-w-0 max-w-[16rem] lg:hidden">
             <div className="text-xs font-medium tracking-[0.18em] text-zinc-400 uppercase">{t('Rhinestone OS')}</div>
@@ -233,7 +236,7 @@ export default function GlobalTopNav() {
           onClick={() => setMenuOpenFor(menuOpen ? null : pathname)}
           aria-expanded={menuOpen}
           aria-controls="global-nav-menu"
-          className={`inline-flex h-11 shrink-0 items-center gap-2 rounded-md border border-white/10 bg-white/5 px-3 text-sm font-medium text-zinc-200 transition hover:bg-white/10 ${studioRoute ? '' : 'min-[1860px]:hidden'}`}
+          className={`inline-flex h-11 shrink-0 items-center gap-2 rounded-md border border-white/10 bg-white/5 px-3 text-sm font-medium text-zinc-200 transition hover:bg-white/10 ${studioRoute ? 'lg:mr-auto' : 'min-[1860px]:hidden'}`}
         >
           {menuOpen ? <X className="h-4 w-4" aria-hidden="true" /> : <Menu className="h-4 w-4" aria-hidden="true" />}
           {t('Menu')}

@@ -17,6 +17,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, extname, join, relative, resolve, sep } from 'node:path';
 import { compactFromStones, importRhinestoneTemplate } from '../src/lib/rhinestone-engine/index';
+import { checkDesign, type DesignQuality } from '../src/lib/library/designQuality';
 
 const MAX_SVG_BYTES = 25 * 1024 * 1024;
 
@@ -32,6 +33,7 @@ export interface DesignCollectionEntry {
   /** The most common stone (hole) diameter in the design, mm. */
   stoneMm: number;
   file: string;
+  quality?: DesignQuality;
 }
 
 function slug(text: string): string {
@@ -139,9 +141,18 @@ function main() {
     const titleBase = pretty(basename(entryName)) ;
     const title = !titleBase || /^\d+$/.test(titleBase) || titleBase.length < 3 ? `${pretty(zipName ?? category)} ${titleBase}`.trim() : titleBase;
     const id = `${slug(category)}-${slug(zipName ?? '')}-${slug(basename(entryName, '.svg'))}-${hash.slice(0, 6)}`;
-    writeFileSync(join(out, 'd', `${id}.json`), JSON.stringify(compactFromStones(result.stones)));
+    const compact = compactFromStones(result.stones);
+    let quality: DesignQuality | undefined;
+    try {
+      quality = checkDesign(compact);
+    } catch {
+      // Retain difficult imports as unchecked. They must go through review.
+      console.warn('Check the original scale and count for ' + id);
+    }
+    writeFileSync(join(out, 'd', `${id}.json`), JSON.stringify(compact));
     entries.push({
       id,
+      quality,
       title,
       category,
       source: zipName ? `${relPath} › ${entryName}` : relPath,

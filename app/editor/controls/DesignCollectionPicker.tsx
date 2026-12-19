@@ -5,9 +5,10 @@ import { LayoutGrid } from 'lucide-react';
 import { withBasePath } from '@/src/lib/rhinestone-engine/deploy/basePath';
 import { compactToDots, compactToSvg, type CompactDesign } from '@/src/lib/rhinestone-engine/index';
 import { designsWithUploads } from '@/src/lib/library/libraryItems';
-import { useT } from '../../lib/i18n';
+import { designGroup, type DesignQuality, type QualityGroup } from '@/src/lib/library/designQuality';
+import { useLanguage, useT } from '../../lib/i18n';
 import { loadLibrary } from '../../lib/library/libraryClient';
-import { editorFieldLabelClassName, editorSelectClassName } from './controlStyles';
+import { editorFieldLabelClassName, editorInputClassName, editorSelectClassName } from './controlStyles';
 
 /** One design in the collection built by `npm run import:designs` (see scripts/import-design-bundle.ts). */
 export interface DesignCollectionEntry {
@@ -19,6 +20,7 @@ export interface DesignCollectionEntry {
   heightMm: number;
   stoneMm: number;
   file: string;
+  quality?: DesignQuality;
 }
 
 const BASE = withBasePath('/design-library');
@@ -64,6 +66,7 @@ function loadDesign(file: string): Promise<CompactDesign | null> {
       .then((design) => (design && design.v === 1 && Array.isArray(design.s) && Array.isArray(design.c) ? design : null))
       .catch(() => null);
     designCache.set(file, pending);
+    void pending.then(value => { if (!value) designCache.delete(file); });
   }
   return pending;
 }
@@ -104,11 +107,25 @@ function DesignThumb({ file }: { file: string }) {
   );
 }
 
-/** Filters by words in the title or category, and by category. Pure, so it can be tested. */
-export function filterDesigns(designs: readonly DesignCollectionEntry[], query: string, category: string): DesignCollectionEntry[] {
+interface DesignFilters {
+  group?: QualityGroup | 'all';
+  width?: number;
+  height?: number;
+}
+
+export function filterDesigns(designs: readonly DesignCollectionEntry[], query: string, category: string, filters: DesignFilters = {}): DesignCollectionEntry[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   return designs.filter((design) => {
     if (category !== 'all' && design.category !== category) return false;
+    const group = designGroup(design.quality);
+    if (filters.group && filters.group !== 'all' && filters.group !== group) return false;
+    if (filters.width || filters.height) {
+      // Only count a known, measured version. A fitting original that needs
+      // more space than the user has after correction is not a match.
+      if (group === 'unchecked' || !design.quality) return false;
+      const size = design.quality.copy ?? design.quality;
+      if ((filters.width && size.widthMm > filters.width + 1e-8) || (filters.height && size.heightMm > filters.height + 1e-8)) return false;
+    }
     if (words.length === 0) return true;
     const haystack = `${design.title} ${design.category}`.toLowerCase();
     return words.every((word) => haystack.includes(word));
@@ -121,6 +138,20 @@ export function filterDesigns(designs: readonly DesignCollectionEntry[], query: 
  */
 export default function DesignCollectionPicker({ onPick }: { onPick: (svgText: string, fileName: string, design: DesignCollectionEntry) => void }) {
   const t = useT();
+  const sv = useLanguage() === 'sv';
+  const mm = useMemo(() => new Intl.NumberFormat(sv ? 'sv-SE' : 'en-US', { maximumFractionDigits: 2 }).format, [sv]);
+  const [group, setGroup] = useState<QualityGroup | 'all'>('all');
+  const [width, setWidth] = useState('');
+  const [height, setHeight] = useState('');
+  const groups = {
+    original: sv ? 'Avstånd OK' : 'Spacing OK',
+    copy: sv ? 'Bredare kopia' : 'Wider copy',
+    review: sv ? 'Kontrollera mått' : 'Check size',
+    unchecked: sv ? 'Ej granskad' : 'Not checked',
+  };
+  const maxWidth = Number(width.replace(',', '.'));
+  const maxHeight = Number(height.replace(',', '.'));
+  const invalid = (width !== '' && !(maxWidth > 0 && Number.isFinite(maxWidth))) || (height !== '' && !(maxHeight > 0 && Number.isFinite(maxHeight)));
   const [open, setOpen] = useState(false);
   const [designs, setDesigns] = useState<DesignCollectionEntry[] | null | undefined>(undefined);
   const [query, setQuery] = useState('');
@@ -134,7 +165,13 @@ export default function DesignCollectionPicker({ onPick }: { onPick: (svgText: s
     for (const design of designs ?? []) counts.set(design.category, (counts.get(design.category) ?? 0) + 1);
     return [...counts].sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true }));
   }, [designs]);
-  const matching = useMemo(() => filterDesigns(designs ?? [], query, category), [designs, query, category]);
+  const counts = useMemo(() => {
+    const totals = { original: 0, copy: 0, review: 0, unchecked: 0 };
+    for (const design of designs ?? []) totals[designGroup(design.quality)]++;
+    return totals;
+  }, [designs]);
+  const matching = useMemo(() => invalid ? [] : filterDesigns(designs ?? [], query, category, { group, width: maxWidth, height: maxHeight }),
+    [designs, query, category, group, maxWidth, maxHeight, invalid]);
 
   const toggle = () => {
     const next = !open;
@@ -200,26 +237,61 @@ export default function DesignCollectionPicker({ onPick }: { onPick: (svgText: s
               <option key={name} value={name}>{name} ({count})</option>
             ))}
           </select>
-          <p className="text-xs text-[var(--studio-ink-muted)]">{t('{n} designs', { n: matching.length })}</p>
+          {counts.unchecked < designs.length && <>
+            <select className={editorSelectClassName} aria-label={sv ? 'Mellanrum och mått' : 'Spacing and dimensions'} value={group}
+              onChange={event => { setGroup(event.target.value as typeof group); setLimit(PAGE_SIZE); }}>
+              <option value="all">{sv ? 'Alla mallar' : 'All templates'} ({designs.length})</option>
+              {(Object.keys(counts) as QualityGroup[]).filter(key => counts[key]).map(key =>
+                <option key={key} value={key}>{groups[key]} ({counts[key]})</option>)}
+            </select>
+            <details className="text-xs text-[var(--studio-ink-secondary)]">
+              <summary className="cursor-pointer py-1">{sv ? 'Måttgräns' : 'Size limit'}{width || height ? ' · ' + (width || '–') + ' × ' + (height || '–') + ' mm' : ''}</summary>
+              <div className="mt-1 grid grid-cols-2 gap-2">
+                <label>{sv ? 'Maxbredd (mm)' : 'Max width (mm)'}
+                  <input inputMode="decimal" value={width} className={editorInputClassName} onChange={e => { setWidth(e.target.value); setLimit(PAGE_SIZE); }}/>
+                </label>
+                <label>{sv ? 'Maxhöjd (mm)' : 'Max height (mm)'}
+                  <input inputMode="decimal" value={height} className={editorInputClassName} onChange={e => { setHeight(e.target.value); setLimit(PAGE_SIZE); }}/>
+                </label>
+              </div>
+              <p className="mt-1">{sv ? 'Måttet gäller yttersta hålen utan marginaler. När en bredare kopia finns används kopians mått. Ej granskade mallar döljs när du anger en gräns.' : 'Measured across outer holes without margins. Uses the wider copy where available. Setting a limit hides unchecked designs.'}</p>
+            </details>
+          </>}
+          {invalid && <p role="alert" className="text-xs">{sv ? 'Ange positiva mått i mm.' : 'Enter positive dimensions in mm.'}</p>}
+          <div className="flex items-center justify-between gap-1 text-xs text-[var(--studio-ink-secondary)]">
+            <span role="status">{t('{n} designs', { n: matching.length })}</span>
+            {(query || category !== 'all' || group !== 'all' || width || height) && <button type="button" className="underline" onClick={() => {
+              setQuery(''); setCategory('all'); setGroup('all'); setWidth(''); setHeight(''); setLimit(PAGE_SIZE);
+            }}>{sv ? 'Rensa filter' : 'Clear filters'}</button>}
+          </div>
           {matching.length === 0 && <p className="text-xs text-[var(--studio-ink-muted)]">{t('No designs match.')}</p>}
           <ul className="grid max-h-80 grid-cols-2 gap-1.5 overflow-y-auto pr-1">
-            {matching.slice(0, limit).map((design) => (
-              <li key={design.id}>
-                <button
-                  type="button"
-                  disabled={loading !== null}
-                  aria-label={`${design.title}, ${design.stones} stones, ${design.widthMm} × ${design.heightMm} mm`}
-                  onClick={() => void pick(design)}
-                  className="flex h-full w-full flex-col gap-1 rounded-lg border border-[var(--studio-border)] bg-[var(--studio-well)] p-1.5 text-left transition hover:border-violet-400/50 focus:outline-none focus:ring-2 focus:ring-accent-400 disabled:opacity-60"
-                >
-                  <DesignThumb file={design.file} />
-                  <span className="line-clamp-2 text-xs font-medium leading-tight text-[var(--studio-ink)]">{design.title}</span>
-                  <span className="text-xs text-[var(--studio-ink-muted)]">
-                    {loading === design.id ? t('Opening…') : `${design.stones} · ${design.widthMm}×${design.heightMm} mm`}
-                  </span>
-                </button>
-              </li>
-            ))}
+            {matching.slice(0, limit).map((design) => {
+              const status = designGroup(design.quality);
+              const measured = status === 'unchecked' ? undefined : design.quality;
+              const bounds = measured ?? design;
+              return (
+                <li key={design.id}>
+                  <button
+                    type="button"
+                    disabled={loading !== null}
+                    onClick={() => void pick(design)}
+                    className="flex h-full w-full flex-col gap-1 rounded-lg border border-[var(--studio-border)] bg-[var(--studio-well)] p-1.5 text-left transition hover:border-violet-400/50 focus:outline-none focus:ring-2 focus:ring-accent-400 disabled:opacity-60"
+                  >
+                    <DesignThumb file={design.file} />
+                    <span className="line-clamp-2 text-xs font-medium leading-tight text-[var(--studio-ink)]">{design.title}</span>
+                    <span className="text-xs text-[var(--studio-ink-muted)]">
+                      {loading === design.id ? t('Opening…') : `${design.stones} ${sv ? 'stenar' : 'stones'}`}
+                      <span className="block">{mm(bounds.widthMm)} × {mm(bounds.heightMm)} mm</span>
+                    </span>
+                    <span className="mt-auto text-xs font-medium text-[var(--studio-ink)]">
+                      {groups[status]}
+                      {measured?.copy && <span className="block text-[var(--studio-ink-secondary)]">→ {mm(measured.copy.widthMm)} × {mm(measured.copy.heightMm)} mm</span>}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
           </ul>
           {matching.length > limit && (
             <button

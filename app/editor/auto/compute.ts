@@ -51,7 +51,7 @@ export function rasterOptions(tool: UploadSettings) {
 
 export type Request = Recipe & { settings?: UploadSettings; comparison?: 'F' | 'G' | 'H' | 'I' | 'J' | 'K' | 'L' | 'M' | 'N' };
 // The normal editor and the comparison studio must use the same release settings.
-function singlePlan(artwork: Awaited<ReturnType<typeof sizeLayers>>, recipe: Recipe, comparison?: Request['comparison']) {
+function singlePlan(artwork: Awaited<ReturnType<typeof sizeLayers>>, recipe: Recipe, comparison?: Request['comparison'], donor = false) {
   if (!comparison && isHeartPattern(recipe.autoRows)) {
     if (!isGalleryHeart(recipe.source)) throw Error('HEART_UNAVAILABLE');
     return heartPlan(artwork, recipe, recipe.autoRows);
@@ -62,6 +62,7 @@ function singlePlan(artwork: Awaited<ReturnType<typeof sizeLayers>>, recipe: Rec
   const guided = comparison !== 'F';
   const structure = !comparison || ['J', 'K', 'L', 'M', 'N'].includes(comparison);
   return compareSizes({
+    donorStock: donor && recipe.mode !== 'auto' ? recipe.mode : undefined,
     focusDetails: !comparison && recipe.autoRows === 'focus',
     lineWeight: !comparison && (recipe.autoRows === 'weight' || recipe.autoRows === 'focus'),
     interpret: !comparison && interpretArtwork(recipe),
@@ -139,7 +140,7 @@ export async function preparePlan(source: SizeSource, recipe: Recipe,
   }
   if (trial) {
     const result=await protectedPlan(source,recipe,artwork,recovered,
-      async (art,autoRows)=>singlePlan(art,{...recipe,autoRows}),review);
+      async (art,autoRows)=>singlePlan(art,{...recipe,autoRows},undefined,true),review);
     return {artwork,result};
   }
   if (!comparison && recipe.autoRows === 'focus' && source.type === 'raster' && !source.invert &&
