@@ -483,3 +483,25 @@ test('uploaded artwork switches from Q to R to S to T to U to V to W to X to Y a
   await expect(count).toHaveText(original, { timeout: 30000 });
   expect(errors).toEqual([]);
 });
+
+test('hybrid borrows details on uploaded artwork and returns to the previous rows', async ({page})=>{
+  const errors=watchErrors(page);
+  await page.goto('/rhinestone/');
+  await page.getByRole('button',{name:'Artwork',exact:true}).first().click();
+  await page.locator('#artwork-upload-input').setInputFiles({
+    name:'face.svg',mimeType:'image/svg+xml',
+    buffer:Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 80"><path fill-rule="evenodd" d="M0 0H100V80H0Z M4 4H96V76H4Z M28 28H32V36H28Z M68 28H72V36H68Z M44 46H56L50 56Z"/></svg>')
+  });
+  await page.getByRole('combobox',{name:'Size selection'}).selectOption('one');
+  await page.getByRole('group',{name:'Available stone sizes'}).getByRole('button',{name:'SS10',exact:true}).click();
+  const count=page.getByTestId('auto-counts');
+  await expect(count).toHaveText(/^\d+ × SS10$/,{timeout:30000});
+  const first=await count.innerText();
+  await page.getByRole('button',{name:'Combine shape and details'}).click();
+  await expect(page.getByTestId('hybrid-result')).toContainText('Combined placements',{timeout:30000});
+  await expect(count).toHaveText(/^\d+ × SS10$/);
+  await page.getByRole('button',{name:'Lines',exact:true}).first().click();
+  await expect(page.getByTestId('hybrid-result')).toHaveCount(0);
+  await expect(count).toHaveText(first,{timeout:30000});
+  expect(errors).toEqual([]);
+});

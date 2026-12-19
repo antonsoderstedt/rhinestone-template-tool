@@ -1363,3 +1363,7 @@ Raster dots are measured at full input resolution, before mask downsampling. Use
 A short user-designated straight line may move only interior stones of the same size and part. The endpoints stay in place. Validate the entire design after the operation, including stock, IDs, physical clearances and protected openings. A gap marker describes a measured gap on a traced row. A continuous row needs no marker.
 
 Plan separate sheets per physical size and colour. Work in the usable area minus both margins. A long mat permits a quarter turn. Preserve original IDs, offsets and grouping so trial SVG can be checked against the entire source. A valid digital placement is insufficient evidence of an acceptable physical cut.
+
+## Hybrid rows for uploaded artwork
+
+The optional `hybrid` recipe compares lines, area and feature-focused rows on one common upload mask. Existing recipes and gallery defaults are unchanged. Each inventory choice is evaluated separately. Visible components spanning at least 55% of the longest component participate in the outline decision. Smaller components may borrow complete valid layouts. Protect symmetric pairs, reject overlaps, recheck the complete inventory and retain the baseline when no candidate improves the score. The result records the base method, number of substituted components and method per mapped stone. See [decision 0122](decisions/0122-hybrid-rows.md) for limitations and thresholds.

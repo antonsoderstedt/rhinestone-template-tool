@@ -47,6 +47,12 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
   const inventory = autoInventory(svgTool);
   const counts: Record<string, number> = {};
   if (auto && state.template) for (const stone of state.template.stones) counts[stone.stoneSize] = (counts[stone.stoneSize] ?? 0) + 1;
+  const hybrid = !authored && svgTool.autoRows === 'hybrid';
+  const hybridCounts = { curves:0, area:0, focus:0 };
+  if (hybrid && state.template) for (const stone of state.template.stones) {
+    const method = stone.metadata?.hybridSource ?? state.template.metadata?.hybridShape;
+    if (method === 'curves' || method === 'area' || method === 'focus') hybridCounts[method]++;
+  }
   const fittedLayout = svgTool.autoRows === 'fitted' && state.template?.stones.find(
     s => String(s.metadata?.layout).startsWith('fitted-'))?.metadata?.layout;
   const densityApplied = svgTool.autoRows === 'density' && state.template?.stones.some(
@@ -320,6 +326,20 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
                 </svg>{method==='curves'?t('Lines'):method==='area'?t('Fill'):t('Details')}
               </button>)}
             </div>}
+            {!authored && <button type="button" aria-pressed={hybrid}
+              className="w-full rounded-lg border border-border px-2 py-2 text-sm font-medium aria-pressed:border-accent-500 aria-pressed:bg-accent-50 aria-pressed:text-accent-700"
+              onClick={()=>dispatch({type:'UPDATE_SVG_TOOL',updates:{autoRows:'hybrid'}})}>
+              {t('Combine shape and details')}
+            </button>}
+            {hybrid && <div className="text-xs text-ink-secondary" aria-live="polite">
+              {artworkInfo?.pending ? t('Comparing lines, fill and details…') :
+                !artworkInfo?.error && state.template?.metadata?.generatedBy==='hybrid' ?
+                <div data-testid="hybrid-result">
+                  <p>{Number(state.template.metadata.hybridChanges)>0 ?
+                    t('Combined placements. Stones by method') : t('Kept one placement. Stones by method')}</p>
+                  <p>{t('Lines')} {hybridCounts.curves} · {t('Fill')} {hybridCounts.area} · {t('Details')} {hybridCounts.focus}</p>
+                </div> : !artworkInfo?.error && t('Compares the outline and separate details in your upload.')}
+            </div>}
             {(!authored || heart) && <details open={heart || advanced} onToggle={e=>{if(!heart)setAdvanced(e.currentTarget.open);}}>
               <summary className="cursor-pointer text-xs">{heart?t('Heart rows'):t('Advanced comparison')}</summary>
               <label className="block text-xs text-ink-secondary">{t('Stone rows')}
@@ -337,6 +357,7 @@ export function SvgToolProperties({ state, dispatch, artworkInfo = null }: ToolP
                 {!authored && <option value="fitted">{t('V · Fitted rows')}</option>}
                 {!authored && <option value="interpret">{t('W · Complex artwork')}</option>}
                 {!authored && <option value="weight">{t('X · Line emphasis')}</option>}
+                {!authored && <option value="hybrid">{t('Combine shape and details')}</option>}
                 {!authored && <option value="focus">{t('Y · Distinctive details')}</option>}
                 {heart && <>
                   <option value="heartV" disabled={!single}>{t('P · V rows and arcs')}</option>

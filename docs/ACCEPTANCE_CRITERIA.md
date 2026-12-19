@@ -1085,3 +1085,11 @@ These must hold across all phases:
 - [x] Keep all 27 dots at 351 mm with approved ring adjustment. Refuse an undersized pattern without silently losing dots.
 - [ ] Conduct the independent preference test, novice tasks, Safari on a real device and material test cuts.
 - [ ] Confirm missing private assets and usage rights, production access, backups and recovery with a responsible operator. Decide rollout separately.
+
+## Hybrid trial
+
+- [x] Preserve the 81 outer centres of the 124 mm raster cat and use three SS10 stones for the triangular mark and four for the two paired marks. Verify both-size output separately.
+- [x] Reject invalid swaps across seams, asymmetrical pairs, inappropriate inventory, foreign layers and changes to a locked baseline. Verify repeatability and an alternative outer row.
+- [x] Round-trip the recipe, retain component ownership for openings, compare editor and comparison geometry and count circles in the exported SVG.
+- [x] Verify switching between lines and hybrid on an upload in Chrome.
+- [ ] Assess human preference for the composed result on independent illustrations and verify physical cuts before considering a default change.

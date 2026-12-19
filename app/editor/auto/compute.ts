@@ -1,3 +1,5 @@
+import { combineRows, hybridRegions } from '@/src/lib/rhinestone-engine/artwork/hybridRows';
+import { createRhinestoneTemplate } from '@/src/lib/rhinestone-engine/template/createTemplate';
 import { fitGenerated, applyHoleValues } from '@/src/lib/rhinestone-engine/profiles/productionCalibration';
 import { illustrationInk, inkNotice } from '@/src/lib/rhinestone-engine/artwork/featureDetails';
 import { defaultVisualGap } from '@/src/lib/rhinestone-engine/project/projectFormat';
@@ -48,7 +50,7 @@ export function rasterOptions(tool: UploadSettings) {
 
 export type Request = Recipe & { settings?: UploadSettings; comparison?: 'F' | 'G' | 'H' | 'I' | 'J' | 'K' | 'L' | 'M' | 'N' };
 // The normal editor and the comparison studio must use the same release settings.
-export function planArtwork(artwork: Awaited<ReturnType<typeof sizeLayers>>, recipe: Recipe, comparison?: Request['comparison']) {
+function singlePlan(artwork: Awaited<ReturnType<typeof sizeLayers>>, recipe: Recipe, comparison?: Request['comparison']) {
   if (!comparison && isHeartPattern(recipe.autoRows)) {
     if (!isGalleryHeart(recipe.source)) throw Error('HEART_UNAVAILABLE');
     return heartPlan(artwork, recipe, recipe.autoRows);
@@ -72,6 +74,53 @@ export function planArtwork(artwork: Awaited<ReturnType<typeof sizeLayers>>, rec
     balanceRows: structure || comparison === 'I', structure, design: recipe.design, character: !comparison || comparison === 'L' || comparison === 'M' || comparison === 'N',
     scene: !comparison || comparison === 'M' || comparison === 'N', portfolio: !comparison || comparison === 'N', rowPlan: !comparison,
     artwork, small, large, profile: recipe.profile });
+}
+
+type SourcePlan = Awaited<ReturnType<typeof singlePlan>>;
+
+// Every candidate sees the same visible paint, scale and layer roles. In particular
+// never transfer coordinates from a separately cropped or re-thresholded image.
+export async function planArtwork(artwork: Awaited<ReturnType<typeof sizeLayers>>, recipe: Recipe, comparison?: Request['comparison']) {
+  if (comparison || recipe.autoRows!=='hybrid' || galleryShapeId(recipe.source)) return singlePlan(artwork,recipe,comparison);
+  const curves=await singlePlan(artwork,{...recipe,autoRows:'curves'});
+  const warnings=[...artwork.warnings];
+  async function alternative(autoRows:'area'|'focus') {
+    try { return await singlePlan(artwork,{...recipe,autoRows}); }
+    catch (e) {
+      if (!(e instanceof Error) || !/Too many parts|Component analysis budget exceeded|Size comparison exceeds/.test(e.message)) throw e;
+      warnings.push('Some methods exceeded the artwork analysis limit.');
+    }
+  }
+  let regions:ReturnType<typeof hybridRegions>;
+  try { regions=hybridRegions(artwork,recipe); }
+  catch(e) {
+    if (!(e instanceof Error) || !e.message.includes('Component analysis budget exceeded')) throw e;
+    regions=[];
+  }
+  if (!regions.length) return {...curves,warnings:[...curves.warnings,'Some methods exceeded the artwork analysis limit.']};
+  const plans = {curves,area:await alternative('area'),focus:await alternative('focus')};
+  function compose(mode:Recipe['mode']){
+    function choice(p?:SourcePlan){
+      return mode==='auto'?p?.auto:mode==='both'?p?.required:p?.alternatives[mode];
+    }
+    const selected={curves:choice(plans.curves),area:choice(plans.area),focus:choice(plans.focus)};
+    const mixed=combineRows(artwork,{...recipe,mode},{
+      curves:selected.curves?.template.stones, area:selected.area?.template.stones, focus:selected.focus?.template.stones
+    },regions);
+    if (!mixed) return;
+    const base=selected[mixed.shape]!;
+    if (mode===recipe.mode) warnings.push(...(plans[mixed.shape]?.warnings??[]));
+    const n=mixed.stones.filter(s=>s.stoneSize===recipe.pair[0]).length;
+    const template=createRhinestoneTemplate({id:'hybrid',name:recipe.name,stones:mixed.stones,
+      metadata:{...base.template.metadata,generatedBy:'hybrid',hybridShape:mixed.shape,hybridChanges:mixed.changes}});
+    return {template,counts:{small:n,large:mixed.stones.length-n},focus:base.focus,
+      branchLoss:'branchLoss' in base?base.branchLoss:undefined};
+  }
+  const alternatives={small:compose('small'),large:compose('large')};
+  const required=compose('both');
+  const auto=compose('auto')??required??alternatives.large??alternatives.small;
+  const parts=regions.map(({part},i)=>({id:'hybrid-'+i,holes:part.holes,role:part.role}));
+  return {...curves,auto,required,alternatives,parts,warnings:[...new Set(warnings)]};
 }
 
 // Keep the editor and comparison on the same mask. A single-colour outline

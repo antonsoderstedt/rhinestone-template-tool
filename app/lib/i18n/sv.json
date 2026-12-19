@@ -2732,5 +2732,10 @@
   "Type your text. The design updates as you type.": "Skriv din text. Designen uppdateras medan du skriver.",
   "Type a word to compose it from the SVG alphabet.": "Skriv ett ord för att bygga det med SVG-alfabetet.",
   "Type a word to spell it with letter stencils.": "Skriv ett ord för att skapa det med bokstavsschabloner.",
-  "Set rows, columns and spacing to get an even stone grid.": "Välj rader, kolumner och avstånd för att få ett jämnt rutnät av stenar."
+  "Set rows, columns and spacing to get an even stone grid.": "Välj rader, kolumner och avstånd för att få ett jämnt rutnät av stenar.",
+  "Combine shape and details": "Kombinera form och detaljer",
+  "Comparing lines, fill and details…": "Jämför linjer, fyllning och detaljer…",
+  "Combined placements. Stones by method": "Kombinerade placeringar. Antal stenar per metod",
+  "Kept one placement. Stones by method": "Behöll en placering. Antal stenar per metod",
+  "Compares the outline and separate details in your upload.": "Jämför konturen och fristående detaljer i din bild."
 }

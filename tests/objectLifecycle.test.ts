@@ -126,7 +126,7 @@ it('solves mixed hole sizes at a requested outer width with unchanged diameters'
 });
 
 describe('cross-version project fixtures', () => {
-  const modes = ['curves', 'area', 'adaptive', 'shape', 'regions', 'continuous', 'flowing', 'density', 'fitted', 'interpret', 'weight', 'focus', 'heartV', 'heart3', 'heart1'] as const;
+  const modes = ['curves', 'area', 'adaptive', 'shape', 'regions', 'continuous', 'flowing', 'density', 'fitted', 'interpret', 'weight', 'focus', 'hybrid', 'heartV', 'heart3', 'heart1'] as const;
   it.each(modes)('loads and saves original and kept %s artwork', autoRows => {
     const s = fresh();
     s.activeTool = 'svg';
