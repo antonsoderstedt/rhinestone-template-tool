@@ -393,3 +393,20 @@ describe('project name from the text (plan A11)', () => {
     expect(projectNameFromText('   \n ')).toBe('Untitled Project');
   });
 });
+
+it('applies a library pattern as one reversible change even after hand edits', () => {
+  const draft = makeEditableState();
+  const pattern = makeTemplate([stone('new', 30, 30)]);
+  const next = editorReducer(draft, {
+    type: 'APPLY_PATTERN', template: pattern,
+    updates: { areaStyle: { printId: 'seraph', printMirror: true }, mode: 'area' },
+  });
+  expect(next.template?.stones[0]?.id).toBe('new');
+  expect(next.editableTemplate.isEditable).toBe(false);
+  const original = editorReducer(next, { type: 'UNDO_ANY' });
+  expect(original.editableTemplate).toEqual(draft.editableTemplate);
+  expect(original.gridTool).toEqual(draft.gridTool);
+  const again = editorReducer(original, { type: 'REDO_ANY' });
+  expect(again.gridTool).toEqual(next.gridTool);
+  expect(again.template).toEqual(next.template);
+});

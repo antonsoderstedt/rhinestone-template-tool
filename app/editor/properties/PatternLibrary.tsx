@@ -38,7 +38,7 @@ export function patternLibraryUpdates(
 
 // Keep the useful manual presets and their size packs. Legacy ids still load,
 // but the garment gallery supersedes the generated mixtures and animal approximations.
-const MANUAL_PRESETS = PATTERN_PRESETS.filter(p => [
+export const MANUAL_PRESETS = PATTERN_PRESETS.filter(p => [
   'grid', 'offset', 'diagonal', 'diamond', 'stripes-across', 'stripes-down', 'stripes-diagonal', 'waves',
   'border-1', 'border-2', 'border-3', 'fade-up', 'fade-right', 'rings-out', 'vignette', 'scatter',
 ].includes(p.id));

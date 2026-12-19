@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useSyncExternalStore } from 'react';
-import { ChevronsLeft, ChevronsRight, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { Fragment, useState, useSyncExternalStore } from 'react';
+import { SwatchBook, ChevronsLeft, ChevronsRight, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { DEFAULT_EDITOR_STATE, type EditorAction } from '../EditorState';
 import type { EditorState } from '../EditorState';
 import EditorPropertiesPanel from '../EditorPropertiesPanel';
@@ -10,21 +10,24 @@ import { useIsMobileStudio } from '../../lib/useMediaQuery';
 import { type ArtworkInfo } from '../artworkGeneration';
 import { RAIL_TOOLS, getCanvasHint, railToolFor } from '../editorUi';
 import type { ExportReadinessResult } from '@/src/lib/rhinestone-engine/index';
-import { useT } from '../../lib/i18n';
+import { useLanguage, useT } from '../../lib/i18n';
 
 export type MobilePanel = 'none' | 'tools' | 'design' | 'inspect';
 
 export function StudioToolRail({
   activeTool,
   mobileOpen,
+  onOpenPatterns,
   onSelectTool,
 }: {
   activeTool: typeof DEFAULT_EDITOR_STATE.activeTool;
   /** Phones/tablets: the Tools tab is open, so the rail shows as a grid under the canvas. */
   mobileOpen: boolean;
+  onOpenPatterns: () => void;
   onSelectTool: (tool: typeof DEFAULT_EDITOR_STATE.activeTool) => void;
 }) {
   const t = useT();
+  const sv = useLanguage() === 'sv';
   return (
     <nav
       className={`order-2 shrink-0 border-[var(--studio-border)] bg-[var(--studio-well)] max-lg:max-h-[44dvh] max-lg:overflow-y-auto max-lg:border-t max-lg:p-3 ${mobileOpen ? 'max-lg:grid max-lg:grid-cols-3 max-lg:gap-2 sm:max-lg:grid-cols-5' : 'max-lg:hidden'} lg:order-none lg:flex lg:h-full lg:w-[76px] lg:flex-col lg:overflow-y-auto lg:gap-1 lg:border-r lg:px-1.5 lg:py-2`}
@@ -34,17 +37,26 @@ export function StudioToolRail({
         const Icon = tool.icon;
         const active = railToolFor(activeTool) === tool.id;
         return (
-          <button
-            key={tool.id}
-            onClick={() => onSelectTool(tool.id)}
-            title={t(tool.description)}
-            aria-label={t(tool.label)}
-            aria-pressed={active}
-            className={`flex min-h-16 flex-col items-center justify-center rounded-md px-2 py-2 text-xs transition lg:min-h-12 ${active ? 'bg-violet-600 text-white shadow-sm' : 'text-[var(--studio-ink-muted)] hover:bg-[var(--studio-hover-overlay)] hover:text-[var(--studio-ink)]'}`}
-          >
-            <Icon className="h-5 w-5 lg:h-[18px] lg:w-[18px]" />
-            <span className="mt-1 text-center leading-tight">{t(tool.label)}</span>
-          </button>
+          <Fragment key={tool.id}>
+            {tool.id === 'grid' && (
+              <button type="button" aria-haspopup="dialog" title={t('Pattern library')} aria-label={t('Pattern library')}
+                data-testid="open-pattern-library" onClick={onOpenPatterns}
+                className="flex min-h-16 flex-col items-center justify-center rounded-md bg-violet-500/10 py-2 text-xs font-medium text-[var(--studio-ink)] transition hover:bg-violet-500/20 lg:min-h-12">
+                <SwatchBook className="h-5 w-5 lg:h-[18px] lg:w-[18px]" />
+                <span className="mt-1 leading-tight">{sv ? 'Mönster' : 'Patterns'}</span>
+              </button>
+            )}
+            <button
+              onClick={() => onSelectTool(tool.id)}
+              title={t(tool.description)}
+              aria-label={t(tool.label)}
+              aria-pressed={active}
+              className={`flex min-h-16 flex-col items-center justify-center rounded-md px-2 py-2 text-xs transition lg:min-h-12 ${active ? 'bg-violet-600 text-white shadow-sm' : 'text-[var(--studio-ink-muted)] hover:bg-[var(--studio-hover-overlay)] hover:text-[var(--studio-ink)]'}`}
+            >
+              <Icon className="h-5 w-5 lg:h-[18px] lg:w-[18px]" />
+              <span className="mt-1 text-center leading-tight">{t(tool.label)}</span>
+            </button>
+          </Fragment>
         );
       })}
     </nav>

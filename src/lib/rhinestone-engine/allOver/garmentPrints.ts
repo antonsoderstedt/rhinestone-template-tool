@@ -127,7 +127,9 @@ export function garmentPrint(o: PrintOptions) {
     drawBandana(brush, span - 0.1);
   } else {
     if (span < 16) throw RangeError('Minimum ' + Math.ceil(16 * pitch + hole) + ' mm');
-    drawPocket(brush.local(0, 0, span / 25), d.id);
+    const face = brush.local(0, 0, span / 25);
+    if (d.draw) d.draw(face);
+    else drawPocket(face, d.id);
   }
   if (!points.length) throw RangeError('No complete design fits.');
   function fit(axis: 'x' | 'y', limit: number, period: number) {

@@ -1,3 +1,4 @@
+import { DENIM_COLLECTION } from './denimCollection';
 import type { Pen } from './printDrawing';
 
 export const PRINT_GROUPS = ['denim', 'repeat', 'bandana', 'trim', 'pocket'] as const;
@@ -8,7 +9,8 @@ function design(id: string, group: PrintGroup, en: string, sv: string, w: number
 
 // For repeated designs w and h are the fundamental period in centre spacings.
 // A panel or a pocket is drawn once, inside the customer's measurements.
-export const GARMENT_PRINTS = [
+export type PrintDesign = ReturnType<typeof design> & { draw?: (p: Pen) => void };
+export const GARMENT_PRINTS: PrintDesign[] = [
   design('classic', 'denim', 'Straight rows', 'Raka rader', 1, 1, 2.85),
   design('honey', 'denim', 'Honeycomb', 'Bikaka', 1, Math.sqrt(3), 1.37),
   design('bias', 'denim', 'On the bias', 'På diagonal', Math.SQRT2, Math.SQRT2, 2.15),
@@ -41,8 +43,8 @@ export const GARMENT_PRINTS = [
   design('ribbon', 'pocket', 'Silk bow', 'Sidenrosett', 0, 0),
   design('pocket-paisley', 'pocket', 'Paisley & bloom', 'Paisley och blomma', 0, 0),
   design('comet', 'pocket', 'Shooting star', 'Stjärnfall', 0, 0),
+  ...DENIM_COLLECTION,
 ];
-export type PrintDesign = (typeof GARMENT_PRINTS)[number];
 export const findPrint = (id: unknown) => GARMENT_PRINTS.find((d) => d.id === id);
 
 function animal(p: Pen, leopard: boolean) {
@@ -136,6 +138,7 @@ export const canOffset = (id: string) => ['hearts', 'love', 'daisy', 'stellar', 
 
 export function printCell(d: PrintDesign, p: Pen, random: () => number, offset = false) {
   const { w, h, id } = d;
+  if (d.draw) return d.draw(p);
   if (d.group === 'trim') return trim(p, id, w, h);
   if (id === 'classic') return p.dot(0, 0);
   if (['honey', 'bias', 'stagger'].includes(id)) {

@@ -183,6 +183,19 @@ function reduceEditor(state: EditorState, action: EditorAction): EditorState {
       return { ...withPartsHistory(state, state.parts.filter((part) => !gone.has(part.id)), null), markedLayers: [] };
     }
 
+    case 'APPLY_PATTERN': {
+      // Preserve a layer being edited. Replacing the draft is a single undo step.
+      const base = state.editableTemplate.editingPart
+        ? reduceEditor(state, { type: 'KEEP_WORKING', name: state.editableTemplate.editingPart.name })
+        : withPartsHistory(state, state.parts, null);
+      return {
+        ...base, activeTool: 'grid', workingIdle: false, gridTool: { ...base.gridTool, ...action.updates },
+        template: translateTemplate(action.template, base.workingOffset.x, base.workingOffset.y),
+        selectedObjectId: null, markedLayers: [], selectedStoneIds: new Set(),
+        editableTemplate: DEFAULT_EDITOR_STATE.editableTemplate,
+      };
+    }
+
     case 'SET_ACTIVE_TOOL':
       return { ...state, activeTool: action.tool, workingIdle: action.tool === 'select' && state.workingIdle };
     

@@ -57,7 +57,7 @@ function template(id: string) {
     style: { printId: id, accentSize: o.accentSize },
   });
 }
-it('reads back all 32 actual SVGs after rounding, with no registration graphics in the cut', () => {
+it('reads back all actual SVGs after rounding, with no registration graphics in the cut', () => {
   const settings = { uncalibratedOverride: true };
   for (const design of GARMENT_PRINTS) {
     const t = template(design.id);
@@ -115,4 +115,19 @@ it('prints the true transfer step and both sides of the seam on paper', () => {
   expect(guide).toContain('fill="white"');
   expect(guide).toContain('fill="#171725"');
   expect(guide.match(/<svg /g)).toHaveLength(2);
+});
+
+it('keeps stable unique print ids and mirrors pockets without resampling the stones', () => {
+  expect(new Set(GARMENT_PRINTS.map(d => d.id)).size).toBe(GARMENT_PRINTS.length);
+  for (const design of GARMENT_PRINTS.filter(d => d.group === 'pocket')) {
+    const options = printDefaults(design, 'SS10');
+    const original = garmentPrint(options);
+    const reverse = garmentPrint({ ...options, mirror: true });
+    expect(reverse.stones.length).toBe(original.stones.length);
+    for (const [i,stone] of original.stones.entries()) {
+      const mirrored = reverse.stones[i]!;
+      expect(mirrored.center.y).toBe(stone.center.y);
+      expect(mirrored.center.x + stone.center.x).toBeCloseTo(options.widthMm + 20, 3);
+    }
+  }
 });
