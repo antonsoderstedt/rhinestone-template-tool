@@ -1,3 +1,4 @@
+import { lineWeightPlanner } from './lineWeight';
 import { fitBetween, interpretPart } from './complexParts';
 import { densityPlanner } from './densityRows';
 import { flowPlanner } from './flowRows';
@@ -44,6 +45,7 @@ export interface SizeJob {
   visualGapMm?: number;
   fitted?: boolean;
   interpret?: boolean;
+  lineWeight?: boolean;
   small: StoneSizeId;
   large: StoneSizeId;
   profile?: string;
@@ -310,6 +312,7 @@ function propose(job: SizeJob, extra: number) {
   const scene = job.scene && active.length ? planScene(active.map(l => l.mask), regions, pair, targets,
     regions.map((_, i) => !!copies[i] || copies.some(c => c?.j === i)), job.design ?? 'balanced') : undefined;
   const protectedChoices = new Map<Dot[], Composed>();
+  const weighted = job.lineWeight ? lineWeightPlanner(pair, job.visualGapMm ?? 2.4) : undefined;
   const fitted = job.fitted && job.visualGapMm !== undefined ? densityPlanner(pair, job.visualGapMm, true) : undefined;
   const density = job.visualGapMm !== undefined ? densityPlanner(pair, job.visualGapMm) : undefined;
   const flow = job.flowing || density ? flowPlanner(pair, job.design ?? 'balanced') : undefined;
@@ -387,7 +390,7 @@ function propose(job: SizeJob, extra: number) {
       choices[i] = next;
     }
     const arranged = scene ? scene.arrange(choices) : choices;
-    for (const refine of [shapeChoice, localChoice, continuous, flow, density, fitted]) if (refine) for (const [i, choice] of arranged.entries()) {
+    for (const refine of [shapeChoice, localChoice, continuous, flow, density, fitted, weighted]) if (refine) for (const [i, choice] of arranged.entries()) {
       if (repeated[i] || copies[i] || copies.some(c => c?.j === i)) continue;
       const next = refine(regions[i]!.part, choice);
       if (next === choice || arranged.some((other, j) => i !== j &&

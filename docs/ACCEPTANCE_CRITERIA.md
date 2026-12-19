@@ -1059,3 +1059,11 @@ These must hold across all phases:
 - [x] Save the W mode and gap, reproduce editor coordinates in comparison, and switch between V and W without changing the default.
 - [x] Repeat the 50 V cases, then test 20 additional multi-contour symbols at their original settings. Count failed exports. Check positions, diameters and clearance on all valid SVGs.
 - [ ] Obtain human preference and test cuts before considering a default change.
+
+## Phase X – line emphasis
+
+- [x] Use sustained width contrast to follow the heavier arm through a crossing. Keep the four endpoints and the requested stock. Check the density difference on a single-size cross.
+- [x] In an explicit two-size cross, place the large stock on the heavier line. Preserve equal-width geometry, fills and locked locations.
+- [x] Persist the X recipe, match editor and comparison geometry and verify switching W → X → W in the browser.
+- [x] Compare 70 previous cases, 12 new raster line drawings and 8 additional inventory settings. Read back all 237 successful SVG exports. Report unavailable cases.
+- [ ] Obtain human preference on actual uploaded illustrations and physical test cuts before considering a default change.

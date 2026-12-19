@@ -11,6 +11,16 @@ import { createArtworkTemplate } from '@/src/lib/rhinestone-engine/artwork/artwo
 import { importSvgArtwork } from '@/src/lib/rhinestone-engine/svg/svgImport';
 import { autoProject, checkRecipe, type AutoProject, type Recipe } from '@/src/lib/rhinestone-engine/project/autoProject';
 
+export function interpretArtwork({ autoRows }: Recipe) {
+  return autoRows === 'interpret' || autoRows === 'weight';
+}
+
+export function recoverSilhouette(recipe: Recipe) {
+  return interpretArtwork(recipe) || recipe.autoRows === 'shape' || recipe.autoRows === 'regions' ||
+    recipe.autoRows === 'continuous' || recipe.autoRows === 'flowing' ||
+    recipe.autoRows === 'density' || recipe.autoRows === 'fitted';
+}
+
 async function decode(r: Recipe): Promise<SizeSource> {
   const widthMm = r.width;
   if (!r.source.startsWith('data:')) return { type: 'svg', svg: r.source, widthMm };
@@ -47,9 +57,10 @@ export function planArtwork(artwork: Awaited<ReturnType<typeof sizeLayers>>, rec
   const guided = comparison !== 'F';
   const structure = !comparison || ['J', 'K', 'L', 'M', 'N'].includes(comparison);
   return compareSizes({
-    interpret: !comparison && recipe.autoRows === 'interpret',
-    fitted: !comparison && (recipe.autoRows === 'fitted' || recipe.autoRows === 'interpret'),
-    visualGapMm: !comparison && (recipe.autoRows === 'density' || recipe.autoRows === 'fitted' || recipe.autoRows === 'interpret') ? Number(recipe.visualGap ?? defaultVisualGap) : undefined,
+    lineWeight: !comparison && recipe.autoRows === 'weight',
+    interpret: !comparison && interpretArtwork(recipe),
+    fitted: !comparison && (recipe.autoRows === 'fitted' || interpretArtwork(recipe)),
+    visualGapMm: !comparison && (recipe.autoRows === 'density' || recipe.autoRows === 'fitted' || interpretArtwork(recipe)) ? Number(recipe.visualGap ?? defaultVisualGap) : undefined,
     flowing: !comparison && recipe.autoRows === 'flowing',
     continuous: !comparison && recipe.autoRows === 'continuous',
     regional: !comparison && recipe.autoRows === 'regions',
@@ -68,8 +79,8 @@ export async function compute({ comparison, design, settings, ...sourceRecipe }:
   if (!recipe.source || recipe.source.length > 24000000 || recipe.width > 1000) throw Error('Kontrollera filen och välj en bredd upp till 1 000 mm.');
   const source = await decode(recipe);
   const artwork = await sizeLayers(source.type === 'raster' && settings ? { ...source, ...rasterOptions(settings) } : source,
-    guided, !comparison && (recipe.autoRows === 'shape' || recipe.autoRows === 'regions' || recipe.autoRows === 'continuous' || recipe.autoRows === 'flowing' || recipe.autoRows === 'density' || recipe.autoRows === 'fitted' || recipe.autoRows === 'interpret'),
-    !comparison && recipe.autoRows === 'interpret');
+    guided, !comparison && recoverSilhouette(recipe),
+    !comparison && interpretArtwork(recipe));
   for (const layer of artwork.layers) {
     const role = settings?.layerRoles?.[layer.colour];
     if (role) layer.role = role;

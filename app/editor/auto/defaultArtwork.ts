@@ -6,7 +6,7 @@ import type { SvgToolState } from '../EditorState';
 import { generateSvgArtwork, type ArtworkGeneration } from '../artworkCore';
 import { sizeLayers } from '../sizeComparison';
 import { autoInventory } from './inventory';
-import { planArtwork, rasterOptions } from './compute';
+import { interpretArtwork, planArtwork, rasterOptions, recoverSilhouette } from './compute';
 
 export async function generateArtwork(tool: SvgToolState, image?: RasterImage): Promise<ArtworkGeneration> {
   const design = tool.artworkPlacement;
@@ -21,8 +21,7 @@ export async function generateArtwork(tool: SvgToolState, image?: RasterImage): 
   const recipe: Recipe = { name, source, visualGap: tool.visualGap, autoRows: tool.autoRows, pair, width, design, mode, profile: 'magic-flock-cricut-maker' };
   const artwork = await sizeLayers(image ? {
     type: 'raster', image, widthMm: width, ...rasterOptions(tool)
-  } : { type: 'svg', svg: source, widthMm: width }, true, recipe.autoRows === 'shape' || recipe.autoRows === 'regions' || recipe.autoRows === 'continuous' || recipe.autoRows === 'flowing' || recipe.autoRows === 'density' || recipe.autoRows === 'fitted' || recipe.autoRows === 'interpret',
-    recipe.autoRows === 'interpret');
+  } : { type: 'svg', svg: source, widthMm: width }, true, recoverSilhouette(recipe), interpretArtwork(recipe));
   for (const layer of artwork.layers) {
     const role = tool.layerRoles?.[layer.colour];
     if (role) layer.role = role;
