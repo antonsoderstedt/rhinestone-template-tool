@@ -1,4 +1,5 @@
 'use client';
+import { stoneColourOf } from '../stoneColours';
 import { memo, useMemo, useState } from 'react';
 import { Download, ArrowRightLeft, RotateCw, Shuffle } from 'lucide-react';
 import {
@@ -53,42 +54,47 @@ const Thumb = memo(function Thumb({ design: d }: { design: PrintDesign }) {
   const path = useMemo(() => {
     const o = printDefaults(d, 'SS10');
     if (d.group === 'denim' && d.id !== 'fade') o.widthMm = o.heightMm = Math.max(112, Math.ceil(o.pitch * d.w + 6));
-    if (d.group === 'trim') o.widthMm = 190;
+    if (d.group === 'trim') o.widthMm = Math.max(190, Math.ceil(o.pitch * d.w + 6));
     const { stones } = garmentPrint(o);
     const ratio = d.group === 'trim' ? 2 : 1.28;
     const w = d.id === 'fade' ? o.widthMm : Math.max(o.heightMm * ratio, o.widthMm);
     const h = d.id === 'fade' ? o.heightMm : w / ratio;
     const viewBox = [10 + (o.widthMm - w) / 2, 10 + (o.heightMm - h) / 2, w, h].join(' ');
-    // One path for the thumbnail avoids thousands of DOM nodes. Export uses real circles.
-    const dots = stones
-      .map((s) => {
-        const r = Math.max(w / 300, s.holeDiameterMm * 0.45);
-        return (
+    // One path per colour avoids thousands of DOM nodes. Export uses real circles.
+    const layers = new Map<string, string[]>();
+    for (const s of stones) {
+      const colour = stoneColourOf(s) ?? '#f3f0ff';
+      if (!layers.has(colour)) layers.set(colour, []);
+      const r = Math.max(w / 300, s.holeDiameterMm * 0.45);
+      layers
+        .get(colour)!
+        .push(
           'M' +
-          (s.center.x - r) +
-          ' ' +
-          s.center.y +
-          'a' +
-          r +
-          ' ' +
-          r +
-          ' 0 1 0 ' +
-          2 * r +
-          ' 0a' +
-          r +
-          ' ' +
-          r +
-          ' 0 1 0 ' +
-          -2 * r +
-          ' 0'
+            (s.center.x - r) +
+            ' ' +
+            s.center.y +
+            'a' +
+            r +
+            ' ' +
+            r +
+            ' 0 1 0 ' +
+            2 * r +
+            ' 0a' +
+            r +
+            ' ' +
+            r +
+            ' 0 1 0 ' +
+            -2 * r +
+            ' 0',
         );
-      })
-      .join('');
-    return { viewBox, dots };
+    }
+    return { viewBox, layers };
   }, [d]);
   return (
     <svg viewBox={path.viewBox} className="w-full rounded bg-[#171724] aspect-[1.4]" aria-hidden>
-      <path fill="#f3f0ff" d={path.dots} />
+      {Array.from(path.layers, ([colour, dots]) => (
+        <path key={colour} d={dots.join('')} fill={colour} />
+      ))}
     </svg>
   );
 });
@@ -197,7 +203,11 @@ export function GarmentGallery({ grid: g, update, design: d, template }: Props) 
       </div>
       <div className="flex items-center justify-between gap-2">
         <strong className="text-sm">{sv ? d.sv : d.en}</strong>
-        <button type="button" className="text-xs underline underline-offset-2" onClick={() => update(choosePrint(d, size))}>
+        <button
+          type="button"
+          className="text-xs underline underline-offset-2"
+          onClick={() => update(choosePrint(d, size))}
+        >
           {tr('Reset pattern', 'Återställ mönster')}
         </button>
       </div>
@@ -343,7 +353,8 @@ export function GarmentGallery({ grid: g, update, design: d, template }: Props) 
       ) : (
         <div className="text-xs leading-5 space-y-2 bg-[var(--studio-well)] rounded-lg p-3" data-testid="print-info">
           <p>
-            {current.stones.length} {tr('stones', 'stenar')} · {tr('Base pitch', 'Grundsteg')} {+current.pitch.toFixed(3)} mm
+            {current.stones.length} {tr('stones', 'stenar')} · {tr('Base pitch', 'Grundsteg')}{' '}
+            {+current.pitch.toFixed(3)} mm
           </p>
           {mixed && (
             <p>
@@ -354,7 +365,10 @@ export function GarmentGallery({ grid: g, update, design: d, template }: Props) 
           )}
           {current.pitch > Number(g.customSpacingMm) + 0.001 && (
             <p>
-              {tr('Spacing increased for safe hole clearance.', 'Avståndet ökades för att lämna material mellan hålen.')}
+              {tr(
+                'Spacing increased for safe hole clearance.',
+                'Avståndet ökades för att lämna material mellan hålen.',
+              )}
             </p>
           )}
           {(single || (mixed && style.accentSize && style.accentSize !== size)) && (

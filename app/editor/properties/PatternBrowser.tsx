@@ -14,6 +14,7 @@ import {
 import { printDefaults } from '@/src/lib/rhinestone-engine/allOver/garmentPrints';
 import { GARMENT_PRINTS, type PrintDesign, type PrintGroup } from '@/src/lib/rhinestone-engine/allOver/printLibrary';
 import type { GridToolState } from '../editorState/types';
+import { stoneColourOf } from '../stoneColours';
 import { choosePrint } from './GarmentGallery';
 import { MANUAL_PRESETS, patternLibraryUpdates } from './PatternLibrary';
 import styles from './PatternBrowser.module.css';
@@ -32,6 +33,22 @@ const groups: Record<Group, [string, string]> = {
 const sizes: StoneSizeId[] = ['SS6', 'SS8', 'SS10', 'SS12', 'SS16', 'SS20'];
 const densities: PatternDensity[] = ['tight', 'standard', 'open'];
 const featured = [
+  'heart-net',
+  'glasswing',
+  'puppy',
+  'visitor',
+  'devil-heart',
+  'satin-tail',
+  'flower-check',
+  'inferno',
+  'pendant',
+  'razor-wing',
+  'zodiac-leo',
+  'tongue',
+  'wyrm',
+  'melt',
+  'puppy-duo',
+  'magic-horse',
   'heart-on-fire',
   'seraph',
   'cherry-bomb',
@@ -65,11 +82,17 @@ const tags: Record<string, string> = {
   speed: '90s 90-tal tattoo flames eld',
   twin: 'y2k tribal',
   lucky: '90s 90-tal retro',
-  sugar: 'y2k punk',
+  sugar: 'y2k punk döskalle',
   thorn: 'y2k tattoo',
   'lace-bow': 'y2k coquette',
   'heart-chain': 'y2k chain kedja',
   pins: 'coquette y2k',
+  flight: 'fjäril butterfly butterflies',
+  kiss: 'mun mouth lips',
+  monarch: 'fjärilar butterfly butterflies',
+  stellar: 'stjärna star',
+  hearts: 'hjärta heart',
+  love: 'hjärta heart',
   wild: 'animal djurmönster',
   zebra: 'animal djurmönster',
   leopard: 'animal djurmönster',
@@ -118,23 +141,27 @@ const Preview = memo(function Preview({ template }: { template: RhinestoneTempla
     top = Infinity,
     right = -Infinity,
     bottom = -Infinity;
-  const paths: string[] = [];
+  const paths = new Map<string, string[]>();
   for (const {
     center: { x, y },
     holeDiameterMm: d,
+    metadata,
   } of template.stones) {
     const r = d / 2;
     left = Math.min(left, x - r);
     top = Math.min(top, y - r);
     right = Math.max(right, x + r);
     bottom = Math.max(bottom, y + r);
-    paths.push(`M${(x - r).toFixed(2)} ${y.toFixed(2)}a${r} ${r} 0 1 0 ${d} 0a${r} ${r} 0 1 0 ${-d} 0`);
+    const colour = stoneColourOf({ metadata }) ?? '#fcfaff';
+    if (!paths.has(colour)) paths.set(colour, []);
+    paths.get(colour)!.push(`M${(x - r).toFixed(2)} ${y.toFixed(2)}a${r} ${r} 0 1 0 ${d} 0a${r} ${r} 0 1 0 ${-d} 0`);
   }
-  const dots = paths.join('');
-  if (!dots) return null;
+  if (!paths.size) return null;
   return (
     <svg aria-hidden="true" viewBox={[left - 3, top - 3, right - left + 6, bottom - top + 6].join(' ')}>
-      <path d={dots} fill="#fcfaff" />
+      {Array.from(paths, ([colour, dots]) => (
+        <path key={colour} d={dots.join('')} fill={colour} />
+      ))}
     </svg>
   );
 });
@@ -180,7 +207,7 @@ export default function PatternBrowser({ grid, replacesDraft, onClose, onChoose 
       [
         item.id,
         title(item),
-        'group' in item ? item.en + ' ' + item.sv : item.label,
+        'group' in item ? [item.en, item.sv, item.keywords].join(' ') : item.label,
         ...groups[groupOf(item)],
         tags[item.id] ?? '',
       ].join(' '),
@@ -221,7 +248,7 @@ export default function PatternBrowser({ grid, replacesDraft, onClose, onChoose 
               setExpanded(false);
             }}
             aria-label={tr('Search patterns', 'Sök mönster')}
-            placeholder={tr('Search for wings, Y2K…', 'Sök efter vingar, Y2K…')}
+            placeholder={tr('Butterflies, zodiac, Y2K…', 'Fjärilar, stjärntecken, Y2K…')}
           />
         </label>
         <button type="button" aria-label={tr('Close library', 'Stäng bibliotek')} onClick={onClose}>

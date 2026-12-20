@@ -83,7 +83,7 @@ export function pen(dot: Sink, scaleFactor = 1) {
     path([-0.8, 4], [2, 2, 1, -1, 3, -2]);
     path([3.2, 3], [6, 0, 10, 3, 7, 5], [5, 6, 4.5, 3.5, 6, 3.4]);
   }
-  return { dot, local, path, ring, star, heart, flower, butterfly, paisley };
+  return { scaleFactor, dot, local, path, ring, star, heart, flower, butterfly, paisley };
 }
 export type Pen = ReturnType<typeof pen>;
 

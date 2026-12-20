@@ -1,3 +1,4 @@
+import { POP_COLLECTION } from './popCollection';
 import { DENIM_COLLECTION } from './denimCollection';
 import type { Pen } from './printDrawing';
 
@@ -9,7 +10,12 @@ function design(id: string, group: PrintGroup, en: string, sv: string, w: number
 
 // For repeated designs w and h are the fundamental period in centre spacings.
 // A panel or a pocket is drawn once, inside the customer's measurements.
-export type PrintDesign = ReturnType<typeof design> & { draw?: (p: Pen) => void };
+export type PrintDesign = ReturnType<typeof design> & {
+  draw?: (p: Pen) => void;
+  keywords?: string;
+  minSpan?: number;
+  palette?: [string, string];
+};
 export const GARMENT_PRINTS: PrintDesign[] = [
   design('classic', 'denim', 'Straight rows', 'Raka rader', 1, 1, 2.85),
   design('honey', 'denim', 'Honeycomb', 'Bikaka', 1, Math.sqrt(3), 1.37),
@@ -44,6 +50,7 @@ export const GARMENT_PRINTS: PrintDesign[] = [
   design('pocket-paisley', 'pocket', 'Paisley & bloom', 'Paisley och blomma', 0, 0),
   design('comet', 'pocket', 'Shooting star', 'Stjärnfall', 0, 0),
   ...DENIM_COLLECTION,
+  ...POP_COLLECTION,
 ];
 export const findPrint = (id: unknown) => GARMENT_PRINTS.find((d) => d.id === id);
 
@@ -94,7 +101,10 @@ function animal(p: Pen, leopard: boolean) {
         const u = (tau * i) / 32,
           v = (tau * j) / 28;
         const phi = 4 * v + u + 1.9 * Math.sin(u) + 1.4 * Math.cos(2 * u + v) + 0.42 * Math.sin(3 * u - 2 * v);
-        if (Math.cos(phi) > 0.35 + 0.43 * Math.cos(2 * u - v) || Math.cos(phi + 2.25) > 0.88 + 0.28 * Math.sin(u + 2 * v))
+        if (
+          Math.cos(phi) > 0.35 + 0.43 * Math.cos(2 * u - v) ||
+          Math.cos(phi + 2.25) > 0.88 + 0.28 * Math.sin(u + 2 * v)
+        )
           p.dot(i, j);
       }
   }
@@ -134,7 +144,8 @@ function trim(p: Pen, id: string, w: number, h: number) {
   }
 }
 
-export const canOffset = (id: string) => ['hearts', 'love', 'daisy', 'stellar', 'flight', 'kiss', 'paisley'].includes(id);
+export const canOffset = (id: string) =>
+  ['hearts', 'love', 'daisy', 'stellar', 'flight', 'kiss', 'paisley'].includes(id);
 
 export function printCell(d: PrintDesign, p: Pen, random: () => number, offset = false) {
   const { w, h, id } = d;

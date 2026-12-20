@@ -1405,3 +1405,9 @@ Use protected rows for new uploads and filled gallery shapes. Preserve authored 
 A registered drawing receives a pen in centre-spacing coordinates. Periodic motifs use the print cell origin and the existing wrapped clearance checks. Borders repeat on the long axis. Pocket drawings use a centred 25-unit reference square inside the measured area. Resample curves after scaling. Mirror the accepted centres about the panel midline so opposite pockets keep the same count and hole diameters. Keep the 10 mm template origin when reflecting coordinates.
 
 Gallery cards use SS10 samples. The selected full-sheet preview and applied template share the grid generator, with seed 1 for a new preset. Paths used to paint preview dots stay in the UI. Cut SVGs contain only the production circles. A digital check cannot validate physical transfer or machine calibration.
+
+### Pop motifs (decision 0135)
+
+Custom prints may specify a minimum span in pitches. Apply that minimum both in the default panel and in generation. The lettering matrix uses one pitch per pixel. Sample filled motifs at the transformed pitch, then run all centres through the same clearance checks as the outline. Optional base and accent colours travel as stoneColour metadata. Artwork aliases are for gallery search only.
+
+The heart lattice must generate 44 holes per cell. At standard SS6 verify a 55 mm repeat on both axes, 880 holes in the initial sheet, and steps of 220 × 275 mm. Use the actual repeat steps when lining up adjacent transfers.

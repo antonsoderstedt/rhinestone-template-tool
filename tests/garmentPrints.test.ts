@@ -118,16 +118,57 @@ it('prints the true transfer step and both sides of the seam on paper', () => {
 });
 
 it('keeps stable unique print ids and mirrors pockets without resampling the stones', () => {
-  expect(new Set(GARMENT_PRINTS.map(d => d.id)).size).toBe(GARMENT_PRINTS.length);
-  for (const design of GARMENT_PRINTS.filter(d => d.group === 'pocket')) {
+  expect(new Set(GARMENT_PRINTS.map((d) => d.id)).size).toBe(GARMENT_PRINTS.length);
+  for (const design of GARMENT_PRINTS.filter((d) => d.group === 'pocket')) {
     const options = printDefaults(design, 'SS10');
     const original = garmentPrint(options);
     const reverse = garmentPrint({ ...options, mirror: true });
     expect(reverse.stones.length).toBe(original.stones.length);
-    for (const [i,stone] of original.stones.entries()) {
+    for (const [i, stone] of original.stones.entries()) {
       const mirrored = reverse.stones[i]!;
       expect(mirrored.center.y).toBe(stone.center.y);
       expect(mirrored.center.x + stone.center.x).toBeCloseTo(options.widthMm + 20, 3);
     }
   }
+});
+
+it('uses a 55 mm heart repeat and full diagonals at standard SS6, through the editor template', () => {
+  const d = GARMENT_PRINTS.find((d) => d.id === 'heart-net')!;
+  const o = printDefaults(d, 'SS6');
+  const sheet = createAllOverTemplate({
+    id: d.id,
+    name: d.en,
+    pattern: 'motifs',
+    stoneSize: o.stoneSize,
+    widthMm: o.widthMm,
+    heightMm: o.heightMm,
+    densityPreset: 'custom',
+    customSpacingMm: o.pitch,
+    style: { printId: d.id },
+  });
+  expect(sheet.metadata).toMatchObject({ repeatStepX: 220, repeatStepY: 275 });
+  expect(sheet.stones).toHaveLength(4 * 5 * 2 * (12 + 2 * 5));
+  const coords = new Set(sheet.stones.map(({ center: c }) => [c.x.toFixed(3), c.y.toFixed(3)].join(',')));
+  for (const { center: c } of sheet.stones.slice(0, 44)) {
+    expect(coords.has([(c.x + 55).toFixed(3), c.y.toFixed(3)].join(','))).toBe(true);
+    expect(coords.has([c.x.toFixed(3), (c.y + 55).toFixed(3)].join(','))).toBe(true);
+  }
+});
+it('keeps every letter dot even with large stones, and rejects undersized lettering', () => {
+  const d = GARMENT_PRINTS.find((d) => d.id === 'off-duty')!;
+  for (const size of sizes)
+    for (const density of ['tight', 'standard', 'open'] as const) {
+      const o = printDefaults(d, size, density);
+      expect(garmentPrint(o).stones).toHaveLength(100);
+      expect(() => garmentPrint({ ...o, widthMm: 23 * o.pitch })).toThrow(/Minimum/);
+    }
+});
+it('preserves both devil heart colours without changing stone size', () => {
+  const stones = template('devil-heart').stones;
+  expect(new Set(stones.map((s) => s.metadata?.stoneColour))).toEqual(new Set(['#f5f5ff', '#e93147']));
+  expect(new Set(stones.map((s) => s.stoneSize))).toEqual(new Set(['SS10']));
+});
+it('keeps all twelve signs individually accessible by stable IDs', () => {
+  expect(new Set(GARMENT_PRINTS.map((d) => d.id)).size).toBe(GARMENT_PRINTS.length);
+  expect(GARMENT_PRINTS.filter((d) => d.id.startsWith('zodiac-'))).toHaveLength(12);
 });
