@@ -1,6 +1,7 @@
 import type { TemplateCoverageMode, TemplateFillMode } from '@/src/lib/rhinestone-engine/index';
 import { isLegacyLibraryCopy } from '@/src/lib/rhinestone-engine/index';
 import { writeStorageItem } from './storageQuota';
+import { isStudio2Design, type Studio2Design } from './studio2Project';
 import { normalizeGarmentType } from '../components/garmentPreview/garmentCatalog';
 import { DEFAULT_PREVIEW_TEXT } from './fontLaunch';
 import type { HtvHistoryEntry, HtvState } from '../htv/HtvState';
@@ -147,6 +148,8 @@ export interface WorkspaceVault {
   htvDesigns: HtvDesignEntry[];
   /** Saved Papercraft models (missing in a vault written by an older version). */
   papercraftDesigns: PapercraftDesignEntry[];
+  /** Latest Studio 2.0 snapshots. Older workspaces have no such collection. */
+  studio2Designs?: Studio2Design[];
   designPreferences: DesignPreference[];
   settings: WorkspaceSettings;
   calibrationProfiles: CalibrationProfile[];
@@ -249,6 +252,7 @@ function normalizeVault(raw: Partial<WorkspaceVault> | null | undefined): Worksp
     fontPreferences: Array.isArray(raw?.fontPreferences) ? raw.fontPreferences : [],
     htvDesigns: Array.isArray(raw?.htvDesigns) ? raw.htvDesigns : [],
     papercraftDesigns: Array.isArray(raw?.papercraftDesigns) ? raw.papercraftDesigns.filter(isPapercraftEntry) : [],
+    ...(Array.isArray(raw?.studio2Designs) ? { studio2Designs: raw.studio2Designs.filter(isStudio2Design) } : {}),
     designPreferences: Array.isArray(raw?.designPreferences) ? raw.designPreferences : [],
     settings: sanitizeWorkspaceSettings(raw?.settings),
     calibrationProfiles,
@@ -308,11 +312,12 @@ export function inspectWorkspaceVault(): { status: 'empty' | 'ok' | 'damaged' | 
     if (raw === null) return { status: 'empty', vault: empty };
     const parsed = JSON.parse(raw);
     if (parsed?.version !== 1) return { status: 'damaged', vault: empty };
-    for (const key of ['assets','uploadedFonts','htvDesigns','papercraftDesigns','fontPreferences','designPreferences','calibrationProfiles']) {
+    for (const key of ['assets','uploadedFonts','htvDesigns','papercraftDesigns','studio2Designs','fontPreferences','designPreferences','calibrationProfiles']) {
       if (key in parsed && !Array.isArray(parsed[key])) return { status: 'damaged', vault: empty };
     }
     const normalized = normalizeVault(parsed);
     if (normalized.papercraftDesigns.length !== (parsed.papercraftDesigns?.length ?? 0) ||
+        new Set(normalized.studio2Designs?.map(item => item.designId)).size !== (parsed.studio2Designs?.length ?? 0) ||
         normalized.calibrationProfiles.length !== (parsed.calibrationProfiles?.length ?? 0) ||
         parsed.calibrationProfiles?.some((p: CalibrationProfile) => !validMeasurements(p))) {
       return { status: 'damaged', vault: normalized };
@@ -327,6 +332,26 @@ export function readWorkspaceVault(): WorkspaceVault {
   return inspectWorkspaceVault().vault;
 }
 
+/** Studio 2.0 autosaves must leave legacy records exactly as stored, including unknown fields.
+ * Only replace this collection after comparing the revision the caller actually read. */
+export function writeStudio2Designs(designs: Studio2Design[], expected: WorkspaceVault): boolean {
+  try {
+    const storage = getStorage();
+    if (!storage || !designs.every(isStudio2Design) || new Set(designs.map(d => d.designId)).size !== designs.length) return false;
+    const raw = storage.getItem(WORKSPACE_VAULT_STORAGE_KEY);
+    const current = inspectWorkspaceVault();
+    if (current.status === 'damaged' || current.status === 'unavailable' ||
+        JSON.stringify(current.vault.studio2Designs) !== JSON.stringify(expected.studio2Designs)) return false;
+    const base = raw === null ? EMPTY_WORKSPACE_VAULT : JSON.parse(raw);
+    const next = JSON.stringify({ ...base, studio2Designs: designs });
+    return storage.getItem(WORKSPACE_VAULT_STORAGE_KEY) === raw &&
+      writeStorageItem(storage, WORKSPACE_VAULT_STORAGE_KEY, next) === 'ok' &&
+      storage.getItem(WORKSPACE_VAULT_STORAGE_KEY) === next;
+  } catch {
+    return false;
+  }
+}
+
 /** Pass expected when the caller edits a snapshot that may have gone stale in another tab. */
 export function writeWorkspaceVault(vault: WorkspaceVault, expected?: WorkspaceVault): boolean {
   try {
@@ -335,7 +360,9 @@ export function writeWorkspaceVault(vault: WorkspaceVault, expected?: WorkspaceV
     const current = inspectWorkspaceVault();
     if (current.status === 'damaged' || current.status === 'unavailable') return false;
     if (expected && JSON.stringify(current.vault) !== JSON.stringify(normalizeVault(expected))) return false;
-    if (!vault.calibrationProfiles.every(validMeasurements)) return false;
+    if (!vault.calibrationProfiles.every(validMeasurements) || vault.studio2Designs?.some(d => !isStudio2Design(d))) return false;
+    // Screens saving unrelated fields may still hold a snapshot from before the most recent Studio autosave.
+    if (!expected && current.vault.studio2Designs && JSON.stringify(vault.studio2Designs) !== JSON.stringify(current.vault.studio2Designs)) return false;
     const data = JSON.stringify(vault);
     return writeStorageItem(storage, WORKSPACE_VAULT_STORAGE_KEY, data) === 'ok'
       && storage.getItem(WORKSPACE_VAULT_STORAGE_KEY) === data;

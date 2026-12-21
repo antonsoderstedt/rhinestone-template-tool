@@ -1,0 +1,401 @@
+:focus-visible {
+  outline: 2px solid #5b42c7;
+  outline-offset: 2px;
+}
+.box input[data-factor] {
+  min-width: 0;
+  width: 100%;
+  padding: 0 2px;
+  background: none;
+  border: 0;
+  text-align: center;
+  color: var(--ink);
+  font-weight: 550;
+  margin: 0;
+}
+.box:focus-within {
+  box-shadow: 0 0 0 2px #6043d6;
+}
+#fillMessage4 {
+  position: absolute;
+  z-index: 6;
+  left: 50%;
+  bottom: 58px;
+  transform: translateX(-50%);
+  background: #fff5df;
+  color: #633801;
+  padding: 10px 14px;
+  max-width: 90%;
+  width: max-content;
+  border-radius: 8px;
+  box-shadow: 0 4px 20px #2c265422;
+}
+#fillMessage4 button {
+  margin-left: 8px;
+}
+.pairPanel4 {
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+}
+.pairPanel4 label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pairPanel4 p,
+.hint4 {
+  font-size: 13px;
+  color: #565b72;
+  line-height: 1.55;
+}
+.hint4 {
+  padding: 0 20px;
+}
+.pairPanel4 .row,
+.half4 {
+  display: flex;
+  gap: 12px;
+}
+.pairOption4,
+.half4 > div {
+  flex: 1;
+  min-width: 0;
+}
+.pairOption4 {
+  height: auto;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 8px 8px 13px;
+  gap: 9px;
+  white-space: normal;
+}
+.pairOption4:hover {
+  border-color: var(--accent);
+  background: #f6f4ff;
+}
+.pairOption4 canvas,
+.half4 canvas,
+#comboCanvas4,
+#repeatCanvas4,
+#importPreview4 {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  background: #191b32;
+  border-radius: 7px;
+  touch-action: none;
+}
+.pairOption4 canvas {
+  pointer-events: none;
+}
+.half4 canvas {
+  margin-top: 5px;
+}
+.diff4 {
+  overflow: auto;
+  max-height: 24vh;
+}
+.diff4 .row {
+  justify-content: start;
+  padding: 5px;
+}
+.diff4 i {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+}
+.diff4 b {
+  margin-left: auto;
+}
+.recent4 {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(224px, 100%), 1fr));
+  gap: 16px;
+  padding: 12px 20px 24px;
+  overflow: auto;
+  max-height: 70dvh;
+}
+.recent4 > section {
+  min-width: 0;
+  border: 1px solid var(--line);
+  padding: 10px;
+  border-radius: 12px;
+}
+.projectCard4 {
+  flex-direction: column;
+  align-items: start;
+  gap: 10px;
+  padding: 0 0 10px;
+  width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.projectCard4 img {
+  width: 100%;
+  height: auto;
+  border-radius: 8px;
+}
+.recent4 section > button:not(.projectCard4) {
+  font-size: 12px;
+  padding: 0 6px;
+}
+#drawer .heading {
+  gap: 4px;
+  padding-inline: 12px;
+}
+#drawer .heading button {
+  padding: 0;
+  min-width: 28px;
+}
+#right .props .block > small {
+  font-size: 12px;
+  line-height: 1.45;
+  color: #51576d;
+}
+#right .wearSettings {
+  padding-top: 12px;
+  gap: 10px;
+}
+#right .wearSettings .row button {
+  font-size: 12px;
+}
+#right .wearSettings .row button svg {
+  width: 16px;
+}
+#app .floating {
+  box-shadow:
+    0 2px 6px #17153414,
+    0 8px 22px #17153410;
+}
+#app .swatch {
+  min-width: 20px;
+  min-height: 20px;
+  position: relative;
+}
+#app .swatch:before {
+  content: '';
+  position: absolute;
+  inset: -2px;
+}
+#app .swatches {
+  gap: 5px;
+  flex-wrap: wrap;
+}
+#app .layer button {
+  min-height: 28px;
+}
+#unit {
+  min-width: 24px;
+  min-height: 24px;
+}
+#toast {
+  pointer-events: none;
+}
+#dialog .filemenu .box {
+  height: 40px;
+}
+@media (min-width: 971px) {
+  #app:not(.drawer) #right {
+    width: clamp(268px, 20vw, 306px);
+  }
+}
+@media (max-width: 745px) {
+  #app #drawer,
+  #app #right {
+    height: var(--panel4, min(40dvh, 360px));
+  }
+  #app.drawer:not(.minimal) #stage,
+  #app.inspector:not(.minimal) #stage {
+    margin-bottom: var(--panel4, min(40dvh, 360px));
+  }
+  #drawer > .heading,
+  #right > .heading:first-child {
+    touch-action: none;
+    cursor: ns-resize;
+    position: relative;
+    padding-top: 6px;
+  }
+  #drawer > .heading:after,
+  #right > .heading:first-child:after {
+    content: '';
+    position: absolute;
+    top: 5px;
+    left: calc(50% - 21px);
+    height: 4px;
+    width: 42px;
+    border-radius: 4px;
+    background: #a7abbd;
+  }
+  #drawer > .heading button,
+  #right > .heading button {
+    min-height: 38px;
+    min-width: 38px;
+  }
+  #bar button {
+    min-height: 34px;
+  }
+  #app .swatches {
+    gap: 10px;
+  }
+  #app .swatch {
+    min-width: 25px;
+    min-height: 25px;
+  }
+  .pairOption4 b {
+    font-size: 13px;
+  }
+  .pairOption4 small {
+    font-size: 11px;
+  }
+}
+@media (pointer: coarse) {
+  #rail button,
+  .filemenu button,
+  .props .outline {
+    min-height: 44px;
+  }
+  .grip:before {
+    inset: -10px;
+  }
+}
+
+#dialog input[type='checkbox'],
+#right input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+  margin: 0 6px 0 0;
+  flex: none;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+#dialog .im4 input[type='range'] {
+  margin: 8px 0;
+}
+#dialog .im4 .row label {
+  min-width: 0;
+  flex: 1;
+}
+#dialog .im4 label select {
+  margin-top: 7px;
+}
+#dialog .filemenu .row:has(#showCross4) {
+  justify-content: start;
+}
+#dialog .filemenu label:has(input[type='checkbox']):not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#app #bar .demoStarter4 {
+  color: var(--accent);
+  font-weight: 620;
+}
+#app #bar .demoStarter4:hover {
+  background: #eeeaff;
+}
+#right .garmentPeek4 {
+  display: block;
+  position: relative;
+  max-height: 160px;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #edf0f7;
+}
+.garmentPeek4 > svg,
+.garmentPeek4 > canvas {
+  display: block;
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 100%;
+  height: auto;
+  transform: translateY(-50%);
+}
+#right .garmentPeek4 {
+  height: clamp(112px, 17vh, 155px);
+}
+.garmentPeek4 > span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 570;
+  position: absolute;
+  bottom: 7px;
+  right: 7px;
+  border-radius: 6px;
+  padding: 5px 8px;
+  font-size: 12px;
+  background: #fff;
+  color: #212139;
+}
+#right .previewPanel4 {
+  gap: 9px;
+}
+#dialog .pairPanel4 input {
+  margin: 0;
+}
+#toast.on {
+  z-index: 300;
+}
+
+.faces4 canvas {
+  height: 27px;
+  width: 35px;
+  background: #1a1b32;
+  border-radius: 4px;
+  pointer-events: none;
+}
+#app .faces4 button {
+  min-height: 37px;
+  font-size: 12px;
+  gap: 6px;
+  padding: 3px 4px;
+}
+#dialog .filemenu .hintReps4 {
+  display: grid;
+  gap: 8px;
+}
+#dialog .filemenu .hintReps4 button {
+  font-size: 13px;
+  width: 100%;
+}
+@media (min-width: 746px) and (max-height: 785px) {
+  #right .wearSettings {
+    gap: 6px;
+  }
+}
+
+#app [data-act='minimal'],
+#app [data-act='original'] {
+  min-width: 26px;
+  min-height: 26px;
+}
+#app .swatches {
+  justify-content: flex-start;
+  gap: 6px;
+}
+#app .swatch {
+  min-width: 24px;
+  min-height: 24px;
+}
+#app .swatches input[type='color'] {
+  height: 24px;
+  width: 24px;
+}
+@media (pointer: coarse) {
+  #app .swatch {
+    min-height: 31px;
+    min-width: 31px;
+  }
+  #app .drawTools button,
+  #app .sizes button,
+  #app .faces4 button {
+    min-height: 44px;
+  }
+}

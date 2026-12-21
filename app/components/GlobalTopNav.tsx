@@ -206,6 +206,11 @@ export default function GlobalTopNav() {
           </div>
         </Link>
 
+        {/^\/rhinestone\/?$/.test(pathname) && (
+          <Link href="/rhinestone/studio/" className="shrink-0 rounded-md bg-violet-100 px-3 py-1.5 text-xs font-semibold text-violet-950 hover:bg-white focus-visible:outline-2">
+            Studio 2.0
+          </Link>
+        )}
         <nav aria-label={t('Main')} className={`hidden items-center gap-1 rounded-lg border border-white/10 bg-white/[0.03] p-1 shadow-sm ${studioRoute ? '' : 'min-[1860px]:flex'}`}>
           {NAV_ITEMS.map((item) => {
             const active = isActive(pathname, item.href);

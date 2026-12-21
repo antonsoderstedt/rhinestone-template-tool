@@ -6,6 +6,7 @@
  *   asset        files in the Library                            the workspace vault
  *   htv          saved HTV designs                               the workspace vault
  *   papercraft   saved Papercraft models                         the workspace vault
+ *   studio2      saved Rhinestone Studio 2.0 projects           the workspace vault
  *   calibration  calibration profiles                            the workspace vault
  *   font         fonts the user uploaded                         the workspace vault
  *   fontpref     favourite / archived / tags of one font         the workspace vault
@@ -25,6 +26,7 @@ import {
   inspectWorkspaceVault,
   readWorkspaceVault,
   writeWorkspaceVault,
+  writeStudio2Designs,
   type CalibrationProfile,
   type DesignPreference,
   type FontPreference,
@@ -34,6 +36,7 @@ import {
   type UploadedWorkspaceFont,
   type WorkspaceAsset,
 } from '../workspaceVault';
+import { isStudio2Design } from '../studio2Project';
 import { DEFAULT_WORKSPACE_SETTINGS, sanitizeWorkspaceSettings } from '../workspaceSettings';
 import { LANGUAGE_STORAGE_KEY, isLanguage, setLanguage } from '../i18n';
 import { UNIT_STORAGE_KEY, isLengthUnit, setUnit } from '../units';
@@ -216,6 +219,7 @@ export function listLocalItems(fingerprints?: Record<string, string>): ItemRef[]
   for (const asset of vault.assets) add('asset', asset.assetId, asset);
   for (const design of vault.htvDesigns) add('htv', design.designId, design);
   for (const design of vault.papercraftDesigns) add('papercraft', design.designId, design);
+  for (const design of vault.studio2Designs ?? []) add('studio2', design.designId, design);
   for (const profile of vault.calibrationProfiles) add('calibration', profile.id, profile);
   for (const font of vault.uploadedFonts) {
     if (font.sourceKind !== 'workspace-installed') add('font', font.fontId, font);
@@ -238,6 +242,7 @@ export function readLocalItemData(kind: SyncKind, id: string): string | null {
     kind === 'asset' ? vault.assets.find((item) => item.assetId === id)
     : kind === 'htv' ? vault.htvDesigns.find((item) => item.designId === id)
     : kind === 'papercraft' ? vault.papercraftDesigns.find((item) => item.designId === id)
+    : kind === 'studio2' ? vault.studio2Designs?.find((item) => item.designId === id)
     : kind === 'font' ? vault.uploadedFonts.find((item) => item.fontId === id)
     : vault.calibrationProfiles.find((item) => item.id === id);
   return found ? JSON.stringify(found) : null;
@@ -342,6 +347,10 @@ export function applyRemoteItem(kind: SyncKind, id: string, data: string, update
     if (parsed.designId !== id || !isPapercraftEntry(parsed)) return false;
     return writeWorkspaceVault({ ...vault, papercraftDesigns: upsert(vault.papercraftDesigns, (item) => item.designId, parsed as unknown as PapercraftDesignEntry) });
   }
+  if (kind === 'studio2') {
+    if (!isStudio2Design(parsed) || parsed.designId !== id || (updatedAt && parsed.updatedAt !== updatedAt)) return false;
+    return writeStudio2Designs(upsert(vault.studio2Designs ?? [], item => item.designId, parsed), vault);
+  }
   if (parsed.id !== id || typeof parsed.updatedAt !== 'string') return false;
   return writeWorkspaceVault({ ...vault, calibrationProfiles: upsert(vault.calibrationProfiles, (item) => item.id, parsed as unknown as CalibrationProfile) });
 }
@@ -375,5 +384,6 @@ export function deleteLocalItem(kind: SyncKind, id: string): boolean {
   if (kind === 'asset') return writeWorkspaceVault({ ...vault, assets: vault.assets.filter((item) => item.assetId !== id) });
   if (kind === 'htv') return writeWorkspaceVault({ ...vault, htvDesigns: vault.htvDesigns.filter((item) => item.designId !== id) });
   if (kind === 'papercraft') return writeWorkspaceVault({ ...vault, papercraftDesigns: vault.papercraftDesigns.filter((item) => item.designId !== id) });
+  if (kind === 'studio2') return writeStudio2Designs((vault.studio2Designs ?? []).filter(item => item.designId !== id), vault);
   return writeWorkspaceVault({ ...vault, calibrationProfiles: vault.calibrationProfiles.filter((item) => item.id !== id) });
 }

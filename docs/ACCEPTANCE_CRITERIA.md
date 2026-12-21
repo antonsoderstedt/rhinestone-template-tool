@@ -1093,3 +1093,15 @@ These must hold across all phases:
 - [x] Round-trip the recipe, retain component ownership for openings, compare editor and comparison geometry and count circles in the exported SVG.
 - [x] Verify switching between lines and hybrid on an upload in Chrome.
 - [ ] Assess human preference for the composed result on independent illustrations and verify physical cuts before considering a default change.
+
+## Rhinestone Studio 2.0 · local test release
+
+- [x] Open the new route independently. Keep the previous editor available. Start with a demo, blank project, garment or project file.
+- [x] Save a local revision, reopen it, detect a competing tab, recover with a copy and transfer through a workspace backup. Reject damaged imports without replacing the active project.
+- [x] Use the same project in the design, garment and stone views. Move layers with snapping, handle grouped and locked layers, edit individual stones and retain edits through undo and regeneration.
+- [x] Filter the private library by origin, stock and fit. Load a portable copy. Build the runtime without tracking private designs, alphabets or garment photographs.
+- [x] Compare six actions in Designhjälp. Cancel, apply, undo, restore the original after reopening and interpret an uploaded design with the shared worker.
+- [x] Check overlaps, calibrated and fixed diameters, PROV labelling and single and multi-sheet readback. Reassemble 30,000 exported holes and reject an altered or incomplete result.
+- [x] Verify the local static build and the narrow-screen example in Chrome. Check types, lint and automated suites.
+- [ ] Physical test cut, transfer alignment and approval on the user's actual equipment. The user will perform this separately.
+- [ ] Evaluate the test build before deciding on a production rollout. No remote deployment is part of this test release.

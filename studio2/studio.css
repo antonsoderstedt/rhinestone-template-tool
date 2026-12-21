@@ -1,0 +1,302 @@
+.grip * {
+  pointer-events: none;
+}
+.grip {
+  width: 13px;
+  height: 13px;
+  z-index: 2;
+  user-select: none;
+}
+.grip:before {
+  content: '';
+  position: absolute;
+  inset: -5px;
+}
+.grip.rot {
+  width: 29px;
+  height: 29px;
+  left: calc(100% + 24px);
+  top: 0;
+  box-shadow: 0 2px 6px #16184030;
+}
+.grip.rot:active {
+  cursor: grabbing;
+}
+.grip.n,
+.grip.s {
+  left: 50%;
+  width: 21px;
+  height: 9px;
+  cursor: ns-resize;
+}
+.grip.w,
+.grip.e {
+  top: 50%;
+  width: 9px;
+  height: 21px;
+  cursor: ew-resize;
+}
+.grip.s {
+  top: 100%;
+}
+.grip.n {
+  top: 0;
+}
+.grip.e {
+  left: 100%;
+}
+.grip.w {
+  left: 0;
+}
+.dimensions {
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  pointer-events: none;
+  border-radius: 6px;
+  padding: 5px 9px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.015em;
+  font-variant-numeric: tabular-nums;
+  background: #5737c7;
+  color: white;
+  box-shadow: 0 2px 6px #14133f30;
+}
+#penTip {
+  position: absolute;
+  pointer-events: none;
+  display: none;
+  border-radius: 50%;
+  border: 1.5px solid white;
+  box-shadow:
+    0 0 0 1px #5f45da,
+    0 1px 5px #0002;
+  transform: translate(-50%, -50%);
+  background: #8c78ff33;
+}
+#penTip.eraseTip {
+  box-shadow: 0 0 0 1.5px #ff7195;
+  background: #f94b713d;
+}
+#stage.withRules .topleft,
+#stage.withRules .topright,
+#stage.withRules .done {
+  top: 30px;
+}
+#stage.withRules .topleft,
+#stage.withRules .bottomleft {
+  left: 30px;
+}
+#stage:not(.withRules) #unit {
+  display: none;
+}
+#unit {
+  position: absolute;
+  pointer-events: auto;
+  font: 600 10px 'Public Sans';
+  left: 0;
+  top: 0;
+  background: #e8e4fa;
+  color: #5436b6;
+  width: 22px;
+  height: 22px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 0;
+}
+.drawTools {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+.drawTools button {
+  border: 1px solid var(--line);
+  font-size: 12px;
+  min-height: 34px;
+  padding: 6px 3px;
+  gap: 4px;
+}
+.drawTools button.active {
+  border-color: var(--accent);
+  background: var(--tint);
+  color: var(--accent);
+}
+.drawTools button svg {
+  width: 15px;
+}
+.drawTools button[data-act='brush:eraser'] {
+  grid-column: span 2;
+}
+.drawing h3,
+.drawing p {
+  margin: 0;
+}
+.drawing .range {
+  padding: 3px 0;
+}
+#frame .grip:hover {
+  border-color: var(--accent);
+  background: #ebe7ff;
+}
+#app .floating {
+  z-index: 1;
+}
+#app #frame {
+  z-index: 2;
+}
+@media (max-width: 670px) {
+  .bottomleft button,
+  .zoom button {
+    padding: 0 4px;
+    min-height: 28px;
+  }
+  .bottomleft,
+  .zoom {
+    bottom: 8px;
+  }
+  .dimensions {
+    font-size: 10px;
+    padding: 4px 6px;
+  }
+  #stage.withRules .bottomleft {
+    left: 24px;
+  }
+  .grip.rot {
+    left: calc(100% + 14px);
+    top: -12px;
+    width: 25px;
+    height: 25px;
+  }
+}
+
+.board {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  min-height: 0;
+}
+#bar {
+  display: flex;
+  align-items: center;
+  justify-content: safe center;
+  padding: 3px 6px;
+  min-height: 40px;
+  overflow-x: auto;
+  background: white;
+  border-bottom: 1px solid var(--line);
+  gap: 2px;
+  scrollbar-width: thin;
+}
+#bar button {
+  font-size: 12px;
+  padding: 4px 7px;
+  gap: 4px;
+  min-height: 30px;
+  flex: none;
+  white-space: nowrap;
+}
+#bar button svg {
+  width: 15px;
+  height: 15px;
+}
+.preview #bar,
+.minimal #bar,
+#bar:empty {
+  display: none;
+}
+.ops {
+  padding: 18px;
+  display: grid;
+  gap: 13px;
+}
+.opgrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+.opgrid button {
+  flex-direction: column;
+  padding: 14px 5px;
+  gap: 10px;
+  font-size: 12px;
+  border: 1px solid var(--line);
+  min-height: 75px;
+}
+.opgrid button:hover:not(:disabled) {
+  background: var(--tint);
+  color: var(--accent);
+  border-color: #b6a4ff;
+}
+.opgrid svg {
+  width: 23px;
+  height: 23px;
+}
+.ops p {
+  margin: 0;
+}
+.ops label.row {
+  justify-content: start;
+}
+@media (min-width: 971px) and (max-width: 1320px) {
+  #bar button {
+    padding: 4px 5px;
+  }
+  #bar button:not(:first-child) svg {
+    display: none;
+  }
+}
+@media (max-width: 970px) {
+  #bar {
+    justify-content: start;
+  }
+  #bar button {
+    font-size: 11px;
+  }
+}
+
+.meter {
+  font-size: 12px;
+  line-height: 24px;
+  padding: 0 7px;
+  background: var(--tint);
+  white-space: nowrap;
+  color: #503ab9;
+  font-weight: 600;
+  border-radius: 6px;
+  margin-right: 3px;
+}
+#stage.withRules #frame .grip.rot {
+  z-index: 5;
+}
+@media (max-width: 670px) {
+  .meter {
+    font-size: 10px;
+    padding: 0 4px;
+  }
+}
+
+#bar > span {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  margin: 0 10px;
+}
+#bar .primary {
+  margin-left: 7px;
+}
+@media (max-width: 670px) {
+  #bar > span {
+    display: none;
+  }
+  #bar > span:first-child:last-of-type {
+    display: block;
+  }
+}
+
+@media (max-width: 670px) {
+  #bar > span.activeBrush {
+    display: none !important;
+  }
+}

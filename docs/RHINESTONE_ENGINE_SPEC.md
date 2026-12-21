@@ -1411,3 +1411,11 @@ Gallery cards use SS10 samples. The selected full-sheet preview and applied temp
 Custom prints may specify a minimum span in pitches. Apply that minimum both in the default panel and in generation. The lettering matrix uses one pitch per pixel. Sample filled motifs at the transformed pitch, then run all centres through the same clearance checks as the outline. Optional base and accent colours travel as stoneColour metadata. Artwork aliases are for gallery search only.
 
 The heart lattice must generate 44 holes per cell. At standard SS6 verify a 55 mm repeat on both axes, 880 holes in the initial sheet, and steps of 220 × 275 mm. Use the actual repeat steps when lining up adjacent transfers.
+
+### Studio 2.0 geometry (decision 0136)
+
+Resolve each hole in millimetres. A fixed source diameter wins over a local override, workspace measurement and profile default, in that order. Approval also requires a match to the expected diameter. Bind the local confirmation to the material profile, SS and target diameter. Invalidate transferred confirmations. Keep the stone diameter used for display separate from the hole diameter.
+
+For a proposed uniform centre scale, compare neighbouring pairs against half the sum of their diameters plus the requested edge clearance. The largest required ratio bounds the scale from below. Coincident centres cannot be fixed by scaling. To reduce stone usage, remove stones with the most neighbours first, updating the degrees after each removal and using deterministic interleaved tie ordering. Recheck the resulting layout across visible layers. Never shrink holes to fit an area.
+
+Each sheet owns whole holes. During readback use the sheet offsets to recover the source positions. Verify dimensions, material and one-to-one assignment for every hole. Check the spacing across sheet boundaries using the engine's shift allowance. Only non-cut instructions may contain assembly guides.

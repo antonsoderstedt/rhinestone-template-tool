@@ -40,16 +40,18 @@ export async function restoreWorkspaceBackup(backup: WorkspaceBackup, ops: Resto
     ...backup, rhinestoneDesigns: [],
     calibrationProfiles: backup.calibrationProfiles?.map(profile => ({ ...profile, approvedAt: undefined })),
   });
-  const { htvDesigns, papercraftDesigns, calibrationProfiles, summary } = merged;
+  const { htvDesigns, papercraftDesigns, studio2Designs, calibrationProfiles, summary } = merged;
   const changed = [
     ...htvDesigns.filter(e => !latest.htvDesigns.includes(e)).map(e => 'HTV · ' + e.name),
     ...papercraftDesigns.filter(e => !latest.papercraftDesigns.includes(e)).map(e => 'Papercraft · ' + e.name),
+    ...studio2Designs.filter(e => !latest.studio2Designs?.includes(e)).map(e => 'Studio 2.0 · ' + e.snapshot.doc.name),
     ...calibrationProfiles.filter(e => !latest.calibrationProfiles.includes(e)).map(e => 'Calibration · ' + e.name),
   ];
-  if (changed.length && !ops.write({ ...latest, htvDesigns, papercraftDesigns, calibrationProfiles }, latest)) {
+  if (changed.length && !ops.write({ ...latest, htvDesigns, papercraftDesigns, ...(studio2Designs.length ? { studio2Designs } : {}), calibrationProfiles }, latest)) {
     failed.push(...changed);
     summary.addedHtv = summary.addedPapercraft = summary.addedCalibration = 0;
     summary.updatedHtv = summary.updatedPapercraft = summary.updatedCalibration = 0;
+    summary.addedStudio2 = summary.updatedStudio2 = 0;
   }
   summary.addedRhinestone = added;
   summary.updatedRhinestone = updated;

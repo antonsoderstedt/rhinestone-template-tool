@@ -1,0 +1,66 @@
+.drawing .drawTools button[data-act='brush:eraser'] {
+  grid-column: auto;
+}
+.seamSettings {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 7px;
+  min-width: 0;
+}
+.drawing .step4 {
+  background: var(--tint);
+  padding: 10px;
+  border-radius: 8px;
+  color: #433094;
+}
+.seamSettings .row {
+  justify-content: space-between;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.seamSettings .row button {
+  padding: 0 6px;
+  font-size: 12px;
+}
+#seamCount4 {
+  font-size: 12px;
+  color: #55497a;
+}
+#drawHint4 {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+#drawHint4 canvas {
+  position: absolute;
+  width: 102px;
+  height: 102px;
+  border-radius: 50%;
+  background: #24243e;
+  border: 2px solid white;
+  box-shadow: 0 3px 14px #20183538;
+}
+.ring4 {
+  position: absolute;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  border: 1.75px solid #fff;
+}
+.hit4 {
+  background: #ff3164a0;
+  border-color: #ffc1cf;
+}
+.suggest4 {
+  background: #9377ffc4;
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.drawAlert4 {
+  position: absolute;
+  font-size: 12px;
+  color: white;
+  background: #492ea2;
+  padding: 4px 10px;
+  border-radius: 6px;
+  white-space: nowrap;
+}

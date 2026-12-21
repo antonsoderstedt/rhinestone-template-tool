@@ -68,7 +68,12 @@ export default function DesignsPage() {
   const [undoState, setUndoState] = useState<UndoState | null>(null);
   const [now, setNow] = useState<Date | null>(null);
 
-  const savedCount = rhinestoneDesigns.length + vault.htvDesigns.length + vault.papercraftDesigns.length;
+  const studio2 = vault.studio2Designs ?? [];
+  const savedCount = rhinestoneDesigns.length + studio2.length + vault.htvDesigns.length + vault.papercraftDesigns.length;
+  const visibleStudio2 = (studioFilter === 'all' || studioFilter === 'rhinestone') && statusFilter !== 'archived'
+    ? studio2.filter(d => d.snapshot.doc.name.toLowerCase().includes(query.trim().toLowerCase()))
+      .sort((a, b) => sortMode === 'name' ? a.snapshot.doc.name.localeCompare(b.snapshot.doc.name) : Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
+    : [];
   const calibrationGate = useMemo(
     () => getCalibrationGateSummary(vault, activeProfileId),
     [activeProfileId, vault],
@@ -84,6 +89,9 @@ export default function DesignsPage() {
     void repository.list().then((record) => {
       setRhinestoneDesigns(record.userTemplates);
     });
+    const refresh = () => setVault(readWorkspaceVault());
+    window.addEventListener('storage', refresh);
+    return () => window.removeEventListener('storage', refresh);
   }, []);
 
   const visibleDesigns = useMemo(() => {
@@ -296,7 +304,7 @@ export default function DesignsPage() {
 
         <section className="grid gap-4 md:grid-cols-5">
           <WorkspaceMetricCard label={t('Total saved')} value={savedCount} />
-          <WorkspaceMetricCard label={t('Rhinestone')} value={rhinestoneDesigns.length} />
+          <WorkspaceMetricCard label={t('Rhinestone')} value={rhinestoneDesigns.length + studio2.length} />
           <WorkspaceMetricCard label={t('HTV')} value={vault.htvDesigns.length} />
           <WorkspaceMetricCard label={t('Papercraft')} value={vault.papercraftDesigns.length} />
           <WorkspaceMetricCard label={t('Calibration')} value={calibrationGate.approvedCalibrationCount > 0 ? `${calibrationGate.approvedCalibrationCount} approved` : 'Pending'} />
@@ -338,6 +346,22 @@ export default function DesignsPage() {
             </select>
           </div>
         </WorkspaceSurface>
+
+        {visibleStudio2.length > 0 && (
+          <WorkspaceSurface className="p-5">
+            <h2 className="flex items-center gap-2 text-base font-semibold text-ink"><Gem className="h-4 w-4" /> Rhinestone Studio 2.0</h2>
+            <div className="mt-3 max-h-80 divide-y divide-border overflow-auto">
+              {visibleStudio2.map(d => (
+                <button key={d.designId} type="button" className="flex w-full items-center gap-4 py-3 text-left hover:text-brand-600"
+                  onClick={() => router.push('/rhinestone/studio/?project=' + encodeURIComponent(d.designId))}>
+                  <span className="min-w-0 flex-1 truncate font-medium">{d.snapshot.doc.name}</span>
+                  <span className="text-xs text-ink-muted">v{d.revision} · {new Date(d.updatedAt).toLocaleDateString()}</span>
+                  <span className="text-sm font-semibold">{t('Open')}</span>
+                </button>
+              ))}
+            </div>
+          </WorkspaceSurface>
+        )}
 
         <section className="grid gap-5 xl:grid-cols-2">
           {visibleDesigns.map((design) => (
@@ -468,7 +492,7 @@ export default function DesignsPage() {
           ))}
         </section>
 
-        {visibleDesigns.length === 0 && (
+        {visibleDesigns.length === 0 && visibleStudio2.length === 0 && (
           savedCount === 0 ? (
             <WorkspaceEmptyState
               title={t('No saved designs yet')}

@@ -48,7 +48,7 @@ jobs:
       - name: Exclude local and private libraries from the public artifact
         run: |
           mkdir -p public-site
-          rsync -a --exclude='/fonts/rhinestone/' --exclude='/fonts/rhinestone-library/' --exclude='/fonts/workspace-installed/' --exclude='/font-library/' out/ public-site/
+          rsync -a --exclude='/fonts/rhinestone/' --exclude='/fonts/rhinestone-library/' --exclude='/fonts/workspace-installed/' --exclude='/font-library/' --exclude='/design-library/' out/ public-site/
 
       - name: Do not run the site through Jekyll
         run: touch public-site/.nojekyll

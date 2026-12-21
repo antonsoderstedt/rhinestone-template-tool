@@ -64,14 +64,16 @@ export default function BackupPanel({ onRestored }: BackupPanelProps) {
 
   const refreshBackupState = async () => {
     const record = await new LocalStorageTemplateLibraryRepository().list();
-    const designCount = record.userTemplates.length + readWorkspaceVault().htvDesigns.length + readWorkspaceVault().papercraftDesigns.length;
+    const vault = readWorkspaceVault();
+    const designCount = record.userTemplates.length + vault.htvDesigns.length + vault.papercraftDesigns.length + (vault.studio2Designs?.length ?? 0);
     setBackupState({ lastBackupAt: readLastBackupAt(window.localStorage), designCount, now: new Date() });
   };
   useEffect(() => {
     let cancelled = false;
     void new LocalStorageTemplateLibraryRepository().list().then((record) => {
       if (cancelled) return;
-      const designCount = record.userTemplates.length + readWorkspaceVault().htvDesigns.length + readWorkspaceVault().papercraftDesigns.length;
+      const vault = readWorkspaceVault();
+      const designCount = record.userTemplates.length + vault.htvDesigns.length + vault.papercraftDesigns.length + (vault.studio2Designs?.length ?? 0);
       setBackupState({ lastBackupAt: readLastBackupAt(window.localStorage), designCount, now: new Date() });
     }).catch(() => {
       if (!cancelled) setNotice({tone: 'error', text: t('Local storage is unreadable. Open your backup in a separate browser profile.')});
@@ -106,13 +108,13 @@ export default function BackupPanel({ onRestored }: BackupPanelProps) {
       if (!storesReadable()) throw Error(t('Local storage is unreadable. Open your backup in a separate browser profile.'));
       const record = await new LocalStorageTemplateLibraryRepository().list();
       const vault = readWorkspaceVault();
-      const total = record.userTemplates.length + vault.htvDesigns.length + vault.papercraftDesigns.length;
+      const total = record.userTemplates.length + vault.htvDesigns.length + vault.papercraftDesigns.length + (vault.studio2Designs?.length ?? 0);
       if (total === 0 && !vault.calibrationProfiles.length) {
         setNotice({ tone: 'info', text: t('Save a design before making a backup.') });
         return;
       }
       const createdAt = new Date().toISOString();
-      const backup = createWorkspaceBackup({ rhinestoneDesigns: record.userTemplates, htvDesigns: vault.htvDesigns, papercraftDesigns: vault.papercraftDesigns, calibrationProfiles: vault.calibrationProfiles, createdAt });
+      const backup = createWorkspaceBackup({ rhinestoneDesigns: record.userTemplates, htvDesigns: vault.htvDesigns, papercraftDesigns: vault.papercraftDesigns, studio2Designs: vault.studio2Designs, calibrationProfiles: vault.calibrationProfiles, createdAt });
       const serialized = serializeWorkspaceBackup(backup);
       downloadJson(buildBackupFilename(createdAt), serialized);
       if (parseWorkspaceBackup(serialized).skippedCount > 0) {
@@ -146,7 +148,8 @@ export default function BackupPanel({ onRestored }: BackupPanelProps) {
         write: writeWorkspaceVault,
       });
       const restored = summary.addedCalibration + summary.updatedCalibration + summary.addedHtv + summary.updatedHtv +
-        summary.addedPapercraft + summary.updatedPapercraft + summary.addedRhinestone + summary.updatedRhinestone;
+        summary.addedPapercraft + summary.updatedPapercraft + summary.addedRhinestone + summary.updatedRhinestone +
+        (summary.addedStudio2 ?? 0) + (summary.updatedStudio2 ?? 0);
       const report = restored || summary.keptNewer || skippedCount ? t('Restored {count}. Kept {kept} existing items. Skipped {skipped} unreadable items.', { count: restored, kept: summary.keptNewer, skipped: skippedCount }) : '';
       const issue = failed.length ? t('Could not restore {count} items. Free space and retry.', { count: failed.length }) + ' ' + failed.join(', ') : '';
       const calibration = summary.addedCalibration + summary.updatedCalibration ? t('Activate a profile in Setup after a test cut.') : '';
@@ -175,7 +178,7 @@ export default function BackupPanel({ onRestored }: BackupPanelProps) {
             <DatabaseBackup className="h-4 w-4" aria-hidden="true" />
             {t('Backup')}
           </div>
-          <h2 className="mt-2 text-lg font-semibold text-ink">{t('Back up all designs to a file')}</h2>
+          <h2 id="workspace-backup" className="mt-2 text-lg font-semibold text-ink">{t('Back up all designs to a file')}</h2>
           <p className="mt-1 text-sm leading-6 text-ink-secondary">
             {t('This file includes Rhinestone, HTV, Papercraft and calibration profiles. Restoring keeps the newest copy. Back up uploaded fonts, separate assets and settings separately.')}
           </p>

@@ -22,7 +22,12 @@
     "deploy:cloudflare:libs": "scripts/deploy-private.sh --with-libs",
     "backup:d1": "scripts/backup-d1.sh",
     "restore:d1": "scripts/backup-d1.sh restore",
-    "test:e2e": "playwright test --project=chromium"
+    "test:e2e": "playwright test --project=chromium",
+    "studio2:catalog": "tsx scripts/prepare-studio2-catalog.ts",
+    "studio2:assets": "node scripts/prepare-studio2-assets.mjs",
+    "studio2:build": "node scripts/build-studio2.mjs",
+    "predev": "npm run studio2:build",
+    "prebuild": "npm run studio2:build"
   },
   "dependencies": {
     "@fontsource/anton": "^5.3.0",
@@ -62,6 +67,7 @@
     "@types/opentype.js": "^1.3.10",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "esbuild": "0.28.2",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "jsdom": "^29.1.1",

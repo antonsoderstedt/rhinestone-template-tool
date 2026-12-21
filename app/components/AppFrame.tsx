@@ -13,7 +13,7 @@ function isStudioRoute(pathname: string): boolean {
 
 /** The page a customer opens from a view link: no menu, nothing of the studio. */
 function isBareRoute(pathname: string): boolean {
-  return pathname.startsWith('/share');
+  return pathname.startsWith('/share') || /^\/rhinestone\/studio\/?$/.test(pathname);
 }
 
 export default function AppFrame({ children }: { children: React.ReactNode }) {

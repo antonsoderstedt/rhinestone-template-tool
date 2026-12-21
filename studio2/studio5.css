@@ -1,0 +1,513 @@
+#ink5 {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+#app .actions .lab5,
+.inline5 {
+  display: flex;
+  color: #5133b7;
+  background: #f1eeff;
+  gap: 6px;
+  min-height: 34px;
+  font-size: 13px;
+  font-weight: 620;
+  padding: 0 12px;
+}
+#app .lab5:hover,
+.inline5:hover {
+  background: #e5dfff;
+}
+#drawer > .inline5 {
+  margin: 10px 12px 0;
+  flex: none;
+}
+dialog.labMenu5 {
+  width: min(540px, 95vw);
+}
+.labList5 {
+  padding: 9px;
+}
+.labList5 button {
+  display: flex;
+  width: 100%;
+  text-align: left;
+  height: auto;
+  padding: 12px;
+  gap: 14px;
+  white-space: normal;
+  justify-content: start;
+}
+.labList5 i {
+  flex: none;
+  color: #6242ce;
+  background: #f0ecff;
+  width: 39px;
+  height: 39px;
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+}
+.labList5 i svg {
+  width: 21px;
+  height: 21px;
+}
+.labList5 button > svg {
+  margin-left: auto;
+  color: #7a7a96;
+  flex: none;
+}
+.labList5 b {
+  font-size: 15px;
+  font-weight: 630;
+  line-height: 1.55;
+}
+.labInfo5 small,
+.labList5 small {
+  display: block;
+  color: #575c73;
+  font-weight: 420;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.labInfo5 {
+  display: grid;
+  gap: 6px;
+  padding: 14px 22px 18px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.labInfo5 label {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  cursor: pointer;
+}
+#app #right .props .inline5 {
+  width: 100%;
+  margin-top: 5px;
+}
+@media (min-width: 1191px) and (max-width: 1340px) {
+  .actions .saved svg {
+    display: none;
+  }
+  .actions .saved {
+    font-size: 11px;
+  }
+  .actions {
+    gap: 4px;
+  }
+}
+@media (max-width: 970px) {
+  #app .actions button.lab5 {
+    width: 36px;
+    padding: 0;
+    flex: none;
+  }
+  #app .actions .lab5 span {
+    display: none;
+  }
+  .actions {
+    gap: 4px;
+  }
+  .project .doc {
+    max-width: 108px;
+  }
+}
+@media (max-width: 440px) {
+  header {
+    padding-inline: 6px;
+  }
+  .project .doc {
+    max-width: calc(100vw - 280px);
+  }
+  .project button {
+    padding-inline: 5px;
+  }
+  .actions .primary svg,
+  .project .doc svg {
+    display: none;
+  }
+  .labList5 button {
+    gap: 10px;
+    padding: 8px;
+  }
+  .labList5 i {
+    width: 34px;
+    height: 34px;
+  }
+  .labList5 small {
+    font-size: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::after,
+  *::before {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+.studioDialog5[open] {
+  display: flex;
+  flex-direction: column;
+  width: min(980px, 95vw);
+  max-height: 93dvh;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+.studioDialog5 .heading,
+.foot5 {
+  min-height: 56px;
+  flex-shrink: 0;
+  padding: 10px 20px;
+}
+.studioDialog5 .heading h2 {
+  font-size: 18px;
+  letter-spacing: -0.4px;
+}
+.studioDialog5 .split5 {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr);
+  min-height: 0;
+  overflow: auto;
+  align-items: stretch;
+}
+.studioDialog5 .mock5 {
+  background: #edeff5;
+  padding: 20px;
+  align-content: center;
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+}
+#seamScene5 {
+  position: relative;
+  background: #354161;
+  aspect-ratio: 1;
+  width: min(100%, 54vh);
+  border-radius: 11px;
+  overflow: hidden;
+  touch-action: none;
+}
+#seamScene5 svg,
+#seamScene5 canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#seamScene5 canvas {
+  cursor: crosshair;
+}
+.studioDialog5 button {
+  font-size: 13px;
+  font-weight: 580;
+  gap: 6px;
+  min-height: 36px;
+}
+.studioDialog5 .mock5 button {
+  background: white;
+}
+.studioDialog5 .mock5 button.active {
+  background: #6141d6;
+  color: #fff;
+}
+.studioDialog5 p,
+.studioDialog5 small {
+  margin: 0;
+  color: #515873;
+  line-height: 1.55;
+  font-size: 13px;
+}
+.studioDialog5 .form5 {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  overflow: auto;
+  padding: 20px;
+  max-height: calc(93dvh - 130px);
+}
+.stack5 {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 550;
+}
+.stack5 span,
+.foot5 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.stack5 output {
+  color: #5235b6;
+}
+.form5 :is(textarea, select, input:not([type='checkbox'])) {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 450;
+  margin: 0;
+}
+.form5 textarea {
+  font: inherit;
+  line-height: 1.45;
+  resize: vertical;
+  min-height: 62px;
+  border: 1px solid #d5d8e5;
+  border-radius: 8px;
+  padding: 10px;
+}
+.form5 input[type='range'] {
+  accent-color: #6043d6;
+}
+.cmdActions5 {
+  margin: 7px 0;
+}
+.grid5 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  align-items: center;
+  font-size: 13px;
+}
+.foot5 {
+  border-top: 1px solid var(--line);
+  gap: 10px;
+  justify-content: flex-end;
+}
+.foot5 b {
+  margin-right: auto;
+  font-size: 13px;
+}
+@media (max-width: 720px) {
+  .studioDialog5 .split5 {
+    display: block;
+  }
+  .studioDialog5 .form5 {
+    max-height: none;
+    overflow: visible;
+    padding: 14px;
+  }
+  .studioDialog5 .mock5 {
+    padding: 10px;
+  }
+  #seamScene5 {
+    width: min(100%, 35vh);
+  }
+  .studioDialog5 .mock5 button {
+    font-size: 11px;
+    padding: 4px 7px;
+  }
+  .studioDialog5 .foot5 {
+    padding-inline: 10px;
+    gap: 3px;
+  }
+  .studioDialog5 .foot5 button {
+    padding: 0 10px;
+  }
+  .foot5 b {
+    font-size: 11px;
+  }
+}
+
+#app.preview #bar {
+  display: flex;
+  flex: none;
+  justify-content: center;
+  height: auto;
+  min-height: 48px;
+  padding: 6px 12px;
+}
+.lights5,
+.lights5 label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 550;
+}
+.lights5 {
+  gap: 15px;
+  flex-wrap: wrap;
+}
+.lights5 select,
+.lights5 button {
+  width: auto;
+  height: 34px;
+  padding-inline: 10px;
+  font-size: 13px;
+}
+.lights5 output {
+  width: 37px;
+  font-variant-numeric: tabular-nums;
+}
+.lights5 input {
+  width: clamp(72px, 10vw, 160px);
+  accent-color: #6043cd;
+}
+.lights5 button[aria-pressed='true'] {
+  color: white;
+  background: #6141d6;
+}
+@media (max-width: 850px) {
+  .lights5 {
+    gap: 6px;
+  }
+  .lights5 select,
+  .lights5 button {
+    padding-inline: 6px;
+    font-size: 12px;
+  }
+  .lights5 label {
+    font-size: 12px;
+    gap: 3px;
+  }
+  #app.preview #bar {
+    padding: 5px;
+  }
+}
+
+.budgetDialog5[open] {
+  width: min(1090px, 96vw);
+}
+.budgetDialog5 .split5 {
+  grid-template-columns: minmax(0, 1.9fr) minmax(280px, 1fr);
+}
+.budgetStage5 {
+  background: #f2f3f8;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+  padding: 18px;
+  min-width: 0;
+}
+.compare5 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  align-items: stretch;
+}
+.budgetStage5 .tone5 {
+  display: block;
+  position: relative;
+  padding: 0;
+  white-space: normal;
+  height: auto;
+  min-width: 0;
+  overflow: hidden;
+  border: 2px solid #dfe1ea;
+  background: white;
+  border-radius: 12px;
+}
+.tone5[aria-pressed='true'] {
+  border-color: #6043d6;
+  box-shadow: 0 2px 6px #6249c21c;
+  color: #5033c4;
+}
+.tone5:hover {
+  border-color: #8e7ddd;
+}
+.swatch5 {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  background: #e5e7ee;
+  height: clamp(204px, 48vh, 495px);
+  border-bottom: 1px solid #e6e5ec;
+}
+.budgetDialog5 .swatch5 :is(canvas, svg) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  pointer-events: none;
+}
+.details5 {
+  display: grid;
+  padding: 12px 4px;
+  gap: 3px;
+  line-height: 1.35;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.details5 strong {
+  font-size: 15px;
+}
+.tone5[aria-pressed='true'] strong::before {
+  content: '✓ ';
+  font-weight: 700;
+}
+.details5 small {
+  font-size: 12px;
+}
+#usage5 {
+  text-align: center;
+  min-height: 40px;
+}
+#mix5 {
+  align-self: end;
+}
+.budgetDialog5 input:invalid {
+  border-color: #cd4351;
+}
+@media (max-width: 720px) {
+  .budgetStage5 {
+    padding: 10px;
+    gap: 8px;
+  }
+  .compare5 {
+    gap: 4px;
+  }
+  .swatch5 {
+    height: 30vh;
+  }
+  .details5 {
+    padding: 7px 1px;
+    font-size: 12px;
+  }
+  .details5 small {
+    font-size: 10px;
+  }
+  .details5 strong {
+    font-size: 13px;
+  }
+  .budgetDialog5 .foot5 b {
+    font-size: 12px;
+  }
+  .budgetDialog5 .split5 {
+    display: block;
+  }
+}
+
+#app .actions button.lab5 svg {
+  display: block;
+  flex: none;
+}
+#app.preview #hud :is(.topright, .topleft) {
+  display: none;
+}
+@media (min-width: 380px) and (max-width: 970px) {
+  #app .actions button.lab5 {
+    width: auto;
+    padding-inline: 8px;
+    font-size: 12px;
+  }
+  #app .actions .lab5 span {
+    display: inline;
+  }
+  #app .actions .lab5 svg {
+    display: none;
+  }
+}
