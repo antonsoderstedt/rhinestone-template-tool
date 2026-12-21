@@ -276,7 +276,7 @@ test('a project file with duplicate layer IDs cannot replace the open design', a
   expect(await page.evaluate(key => localStorage.getItem(key), vaultKey)).toBe(before);
 });
 
-test('recent downloads use the selected project and its selected revision while another is open', async ({ page }) => {
+test('recent downloads use the selected project and its selected revision while another is open', async ({ page, browserName }) => {
   await open(page);
   const frame = editor(page);
   await nameProject(page, 'A original');
@@ -298,7 +298,9 @@ test('recent downloads use the selected project and its selected revision while 
     const [download] = await Promise.all([
       page.waitForEvent('download'), card.getByRole('button', { name: label, exact: true }).click(),
     ]);
-    expect(download.suggestedFilename()).toBe(filename);
+    // WebKit on Linux can replace spaces in the suggested filename with underscores.
+    const filenames = browserName === 'webkit' ? [filename, filename.replaceAll(' ', '_')] : [filename];
+    expect(filenames).toContain(download.suggestedFilename());
     expect(JSON.parse(await readDownload(download)).doc.name).toBe(name);
   }
 });

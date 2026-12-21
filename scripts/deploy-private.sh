@@ -30,6 +30,13 @@ done
 NAME="${CF_WORKER_NAME:-rhinestone-studio}"
 DB_NAME="${CF_DB_NAME:-rhinestone-sync}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# The temporary build copy excludes .git. Resolve the revision here, before
+# copying, so a staged or deployed site can be matched to the reviewed commit.
+REVISION=""
+if [ "$MODE" != dev ] && git -C "$ROOT" rev-parse --verify HEAD >/dev/null 2>&1; then
+  REVISION="$(git -C "$ROOT" rev-parse --verify HEAD)"
+  if [ -n "$(git -C "$ROOT" status --porcelain)" ]; then REVISION="$REVISION-modified"; fi
+fi
 if [ "$MODE" = deploy ] && [ -f "$ROOT/.env.cloudflare" ]; then
   set -a; . "$ROOT/.env.cloudflare"; set +a
 fi
@@ -54,6 +61,7 @@ cd "$WORK"
 node scripts/prepare-pages-build.mjs
 node scripts/build-studio2.mjs
 GITHUB_PAGES=true NEXT_PUBLIC_STUDIO_PRIVATE="$WITH_LIBS" NEXT_PUBLIC_BASE_PATH= NEXT_PUBLIC_SYNC_ENABLED=1 npx next build
+if [ -n "$REVISION" ]; then printf '%s\n' "$REVISION" > out/studio-version.txt; fi
 
 if [ "$WITH_LIBS" = "1" ]; then
   # Only ship the indexed library. Rebuild the packed version from the exact

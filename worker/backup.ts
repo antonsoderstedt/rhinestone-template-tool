@@ -55,18 +55,23 @@ function checkSyncRows(items: Row[], chunks: Row[]) {
 }
 
 /** Every table (CREATE statement, then its rows) and then every index, as SQL text. */
-export async function dumpDatabase(db: D1Database): Promise<{ sql: string; tables: number; rows: number }> {
-  const schema = "SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE '_cf%' AND name NOT LIKE 'sqlite%' AND sql IS NOT NULL ORDER BY type DESC, name";
+export async function dumpDatabase(db: D1Database, requiredTables: string[] = []): Promise<{ sql: string; tables: number; rows: number }> {
+  const schema = "SELECT type, name, sql FROM sqlite_master WHERE name NOT GLOB '_cf*' AND name NOT GLOB 'sqlite_*' AND sql IS NOT NULL ORDER BY type DESC, name";
   const { results } = await db.prepare(schema).all<MasterRow>();
   const tables = results.filter((r) => r.type === 'table');
   const indexes = results.filter((r) => r.type === 'index');
   if (!tables.length) throw Error('No tables to back up');
+  if (requiredTables.some(name => !tables.some(table => table.name === name))) throw Error('Missing required table');
+  const auto = tables.filter(table => /\bAUTOINCREMENT\b/i.test(table.sql ?? ''));
   // The initial lookup only supplies table names for the batch. All row reads
   // share one transaction, even if an upload changes the number of chunks.
   const [verified, ...rowsByTable] = await db.batch([
     db.prepare(schema),
     ...tables.map(table => db.prepare(`SELECT * FROM ${quoteName(table.name)} ORDER BY rowid`)),
+    ...(auto.length ? [db.prepare('SELECT name, seq FROM sqlite_sequence ORDER BY name')] : []),
   ]) as { results: Row[] }[];
+  const sequences = auto.length ? rowsByTable.pop()?.results : [];
+  if (!sequences) throw Error('Missing database sequences');
   if (JSON.stringify(verified.results) !== JSON.stringify(results) || rowsByTable.length !== tables.length)
     throw Error('Database schema changed during backup');
   const data = new Map(tables.map((table, i) => [table.name, rowsByTable[i].results]));
@@ -84,6 +89,14 @@ export async function dumpDatabase(db: D1Database): Promise<{ sql: string; table
     data.delete(table.name);
   }
   for (const index of indexes) out.push(`${index.sql};`);
+  // The highest id may have been deleted. Inserting the surviving rows alone
+  // would then reuse an id that SQLite had already allocated.
+  for (const { name, seq } of sequences) {
+    if (!auto.some(table => table.name === name)) continue;
+    if (!Number.isSafeInteger(seq)) throw Error('Invalid database sequence');
+    out.push(`DELETE FROM sqlite_sequence WHERE name = ${sqlValue(name)};`);
+    out.push(`INSERT INTO sqlite_sequence (name, seq) VALUES (${sqlValue(name)}, ${seq});`);
+  }
   return { sql: `${out.join('\n')}\n`, tables: tables.length, rows };
 }
 

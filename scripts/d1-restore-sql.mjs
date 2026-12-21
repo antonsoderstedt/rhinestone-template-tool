@@ -37,6 +37,8 @@ function tokenize(values) {
       end++;
     } else {
       while (end < values.length && values[end] !== ',') end++;
+      // Only data literals may be reused in an UPDATE predicate.
+      if (!/^(?:NULL|[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)$/.test(values.slice(i, end).trim())) return null;
     }
     tokens.push(values.slice(i, end).trim());
     i = end;
@@ -69,30 +71,43 @@ function pieces(text, bytes) {
 /** One statement, as written (a single INSERT that is short enough is returned as it is). */
 export function splitStatement(line) {
   if (Buffer.byteLength(line) <= MAX_STATEMENT_BYTES) return [line];
-  const match = /^INSERT INTO "([A-Za-z_]+)" \(([^)]*)\) VALUES ?\((.*)\);$/s.exec(line);
-  if (!match) throw new Error(`A statement is too long and is not a plain INSERT: ${line.slice(0, 80)}...`);
+  const match = /^INSERT INTO "([A-Za-z_][A-Za-z_0-9]*)" \(([^)]*)\) VALUES ?\((.*)\);$/s.exec(line);
+  if (!match) throw new Error('A statement is too long and is not a plain INSERT.');
   const [, table, columnList, valueList] = match;
-  const columns = columnList.split(',').map((c) => c.trim());
+  const names = columnList.split(',').map((column) => {
+    const id = /^(?:"([a-z_][a-z_0-9]*)"|([a-z_][a-z_0-9]*))$/i.exec(column.trim());
+    if (!id) throw new Error(`Invalid column in ${table}.`);
+    return (id[1] ?? id[2]).toLowerCase();
+  });
+  if (new Set(names).size !== names.length) throw new Error(`Duplicate column in ${table}.`);
+  const columns = names.map(name => `"${name}"`);
   const tokens = tokenize(valueList);
   if (!tokens || tokens.length !== columns.length) throw new Error(`Cannot read the values of an INSERT into ${table}.`);
 
-  // The one long text is the column that gets cut; every other column identifies the row for the UPDATEs.
-  let longIndex = 0;
-  tokens.forEach((t, i) => {
-    if (t.length > tokens[longIndex].length) longIndex = i;
-  });
-  const long = tokens[longIndex];
-  if (!long.startsWith("'")) throw new Error(`The long value in ${table} is not text.`);
-  const parts = pieces(long.slice(1, -1).replace(/''/g, "'"), PIECE_BYTES);
-
-  const firstTokens = tokens.map((t, i) => (i === longIndex ? quote(parts[0]) : t));
-  const out = [`INSERT INTO "${table}" (${columnList}) VALUES(${firstTokens.join(',')});`];
-  const where = columns
-    .map((c, i) => (i === longIndex ? null : tokens[i] === 'NULL' ? `${c} IS NULL` : `${c} = ${tokens[i]}`))
-    .filter(Boolean)
-    .join(' AND ');
-  const col = columns[longIndex];
-  for (const part of parts.slice(1)) out.push(`UPDATE "${table}" SET ${col} = ${col} || ${quote(part)} WHERE ${where};`);
+  // Both share payloads can exceed D1's statement limit. Use the share's primary
+  // key alone so neither payload ever becomes part of the other's predicate.
+  const share = table.toLowerCase() === 'shares';
+  const token = names.indexOf('token');
+  if (share && !tokens[token]?.startsWith("'")) throw new Error('Missing share token.');
+  const payloads = share
+    ? ['preview', 'project'].map(name => names.indexOf(name)).filter(i => i !== -1)
+    : [tokens.reduce((max, t, i) => Buffer.byteLength(t) > Buffer.byteLength(tokens[max]) ? i : max, 0)];
+  const selectors = share ? [token] : columns.map((_, i) => i).filter(i => !payloads.includes(i));
+  if (!selectors.length || !payloads.length) throw new Error(`Cannot identify the row or payload in ${table}.`);
+  const where = selectors.map(i => tokens[i] === 'NULL' ? `${columns[i]} IS NULL` : `${columns[i]} = ${tokens[i]}`).join(' AND ');
+  const first = [...tokens];
+  const updates = [];
+  for (const i of payloads) {
+    const value = tokens[i];
+    if (!value.startsWith("'")) throw new Error(`The long value in ${table} is not text.`);
+    const parts = pieces(value.slice(1, -1).replace(/''/g, "'"), PIECE_BYTES);
+    // At most one escaped piece in the INSERT, even with multiple text columns.
+    first[i] = quote(i === payloads[0] ? parts.shift() ?? '' : '');
+    const col = columns[i];
+    for (const part of parts) updates.push(`UPDATE "${table}" SET ${col} = ${col} || ${quote(part)} WHERE ${where};`);
+  }
+  const out = [`INSERT INTO "${table}" (${columns.join(',')}) VALUES(${first.join(',')});`, ...updates];
+  if (out.some(sql => Buffer.byteLength(sql) > MAX_STATEMENT_BYTES)) throw new Error(`Oversized row selector or metadata in ${table}.`);
   return out;
 }
 

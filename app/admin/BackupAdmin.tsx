@@ -44,7 +44,7 @@ export default function BackupAdmin() {
   if (load.state === 'loading') return <p className="px-2 text-sm text-ink-secondary" role="status">{t('Loading the backups…')}</p>;
   if (load.state === 'failed') return <WorkspaceEmptyState title={t('The backups could not be loaded')} description={t('This needs the private site. Reload the page and sign in, or try again in a moment.')} />;
   if (!load.list.enabled) {
-    return <WorkspaceEmptyState title={t('No backup bucket yet')} description={t('Make an R2 bucket (npx wrangler r2 bucket create <name>), add CF_BACKUP_BUCKET=<name> to .env.cloudflare and deploy again: the database is then backed up every night.')} />;
+    return <WorkspaceEmptyState title={t('R2 is not connected')} description={t('This panel only lists R2 backups. Check separate nightly backups in Cloudflare Workers KV.')} />;
   }
   const latest = load.list.backups[0];
   return (

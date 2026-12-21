@@ -16,32 +16,19 @@ test('the Build view draws the parts in 3D and its canvas is drawn', async ({ pa
   await page.getByRole('button', { name: 'Build', exact: true }).click();
   const view = page.getByRole('img', { name: /The parts in 3D/ });
   await expect(view).toBeVisible();
-  const canvas = view.locator('canvas');
-  await expect(canvas).toBeVisible();
-  const box = (await canvas.boundingBox())!;
-  expect(box.width).toBeGreaterThan(200);
-  expect(box.height).toBeGreaterThan(200);
-
-  // The picture is not blank: the canvas holds more than one colour.
-  const png = await canvas.screenshot();
-  const colours = await page.evaluate(async (b64) => {
-    const image = new Image();
-    image.src = `data:image/png;base64,${b64}`;
-    await image.decode();
-    const c = document.createElement('canvas');
-    c.width = 40;
-    c.height = 40;
-    const g = c.getContext('2d')!;
-    g.drawImage(image, 0, 0, 40, 40);
-    const seen = new Set<string>();
-    const data = g.getImageData(0, 0, 40, 40).data;
-    for (let i = 0; i < data.length; i += 4) seen.add(`${data[i]! >> 4},${data[i + 1]! >> 4},${data[i + 2]! >> 4}`);
-    return seen.size;
-  }, png.toString('base64'));
-  expect(colours).toBeGreaterThan(3);
-
+  await expectRendered(page, view.locator('canvas'));
   expect(errors).toEqual([]);
 });
+
+async function expectRendered(page: import('@playwright/test').Page, canvas: import('@playwright/test').Locator) {
+  await expect(canvas).toBeVisible();
+  // React Three Fiber can expose the default 300 × 150 canvas before sizing it and drawing its first frame.
+  await expect.poll(async () => {
+    const box = await canvas.boundingBox();
+    return box ? Math.min(box.width, box.height) : 0;
+  }).toBeGreaterThan(200);
+  await expect.poll(() => coloursIn(page, canvas)).toBeGreaterThan(3);
+}
 
 /** The number of different colours in a canvas, from a screenshot of it (more than a few means something is drawn). */
 async function coloursIn(page: import('@playwright/test').Page, canvas: import('@playwright/test').Locator): Promise<number> {
@@ -73,12 +60,7 @@ test('the finished model is drawn in 3D, the flat parts and the pages follow, an
 
   // 3D view of the built-in model: a canvas that holds a picture, not a blank.
   await page.getByRole('button', { name: '3D model', exact: true }).click();
-  const model = page.locator('canvas').first();
-  await expect(model).toBeVisible();
-  // the canvas gets its size a moment after it appears: wait for it instead of measuring at once
-  await expect.poll(async () => (await model.boundingBox())?.width ?? 0).toBeGreaterThan(200);
-  await expect.poll(async () => (await model.boundingBox())?.height ?? 0).toBeGreaterThan(200);
-  await expect.poll(() => coloursIn(page, model)).toBeGreaterThan(3);
+  await expectRendered(page, page.locator('canvas').first());
 
   // The flat parts and the pages are drawn too (vector views: shapes in an svg).
   await page.getByRole('button', { name: 'Pattern', exact: true }).click();
