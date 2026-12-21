@@ -74,8 +74,10 @@ describe('planSync', () => {
       expect(planSync([], [settingRemote('unit', T3, true)], {}, NOW)).toEqual([]);
     });
 
-    it('still deletes the choice of an active calibration profile when it was cleared elsewhere', () => {
-      expect(planSync([setting('active-calibration', T1)], [settingRemote('active-calibration', T2, true)], { 'settings:active-calibration': T1 }, NOW)).toEqual([{ type: 'delete-local', kind: 'settings', id: 'active-calibration' }]);
+    it('ignores every legacy active-machine choice, including deletes', () => {
+      expect(planSync([setting('active-calibration', T1)], [settingRemote('active-calibration', T2, true)], { 'settings:active-calibration': T1 }, NOW)).toEqual([]);
+      expect(planSync([], [settingRemote('active-calibration', T2)], {}, NOW)).toEqual([]);
+      expect(planSync([setting('active-calibration', T1)], [], {}, NOW)).toEqual([]);
     });
 
     it('leaves items of a kind it does not know alone', () => {

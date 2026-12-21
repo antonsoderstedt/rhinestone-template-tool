@@ -30,7 +30,8 @@ for (let design of [...GARMENT_PRINTS, ...PATTERN_PRESETS.filter((d) => manual[d
   const { id, group = 'basic', sv = manual[id], en = design.label, keywords = '' } = design;
   const size = id === 'heart-net' ? 'SS6' : 'SS10';
   let w, h, pitch;
-  function make(width, height, ss, step) {
+  const accent = (ss) => printDefaults(design, ss).accentSize;
+  function make(width, height, ss, step, uniform = false) {
     let result;
     if (group === 'basic') {
       const settings = resolvePatternPreset(design, ss, 'standard');
@@ -46,12 +47,27 @@ for (let design of [...GARMENT_PRINTS, ...PATTERN_PRESETS.filter((d) => manual[d
         customSpacingMm: step,
         seed: 1,
       });
-    } else result = garmentPrint({ design, widthMm: width, heightMm: height, stoneSize: ss, pitch: step, seed: 1 });
-    return result.stones.map((s) => [
+    } else
+      result = garmentPrint({
+        design,
+        widthMm: width,
+        heightMm: height,
+        stoneSize: ss,
+        accentSize: uniform ? undefined : accent(ss),
+        pitch: step,
+        seed: 1,
+      });
+    const points = result.stones.map((s) => [
       s.center.x - 10 - width / 2,
       s.center.y - 10 - height / 2,
       s.metadata?.stoneColour,
+      s.stoneSize,
+      // Recommended diameters follow the active cutting profile by size.
+      // Reserve fixed overrides for actual non-standard holes.
+      s.holeDiameterMm === getRecommendedHoleDiameter(s.stoneSize) ? undefined : s.holeDiameterMm,
     ]);
+    if (result.stepX || result.stepY) Object.assign(points, { stepX: result.stepX, stepY: result.stepY });
+    return points;
   }
   if (group === 'basic') {
     w = h = 140;
@@ -74,6 +90,9 @@ for (let design of [...GARMENT_PRINTS, ...PATTERN_PRESETS.filter((d) => manual[d
     pitch,
     pts,
     make,
+    accent: group !== 'basic' && accent(size) ? accent : null,
+    stepX: pts.stepX,
+    stepY: pts.stepY,
     period: design.w ? [design.w, group === 'trim' ? 0 : design.h] : null,
   };
 }

@@ -129,6 +129,37 @@ function rememberMove20(before) {
     dy = item.y - (source?.y ?? y);
   repeatMove20 = Math.hypot(dx, dy) > 1e-7 ? { list, dx, dy, source } : null;
 }
+// The clipboard can outlive a project switch. Keep the decoded image as
+// well as its source and re-key a colliding destination without changing it.
+let clipImages20 = new Map();
+function copyLayers20() {
+  const layers = structuredClone(current());
+  const images = new Map();
+  for (const { image } of layerTree(layers)) {
+    if (!image) continue;
+    if (!assetMap[image] || !maskImages[image]) {
+      clip = null;
+      clipImages20.clear();
+      return toast('Bilden är inte inläst. Försök kopiera igen.');
+    }
+    images.set(image, [assetMap[image], maskImages[image]]);
+  }
+  clipImages20 = images;
+  clip = layers;
+}
+function pasteLayers20() {
+  const layers = structuredClone(clip);
+  const keys = new Map();
+  for (const [image, [url, decoded]] of clipImages20) {
+    let key = image;
+    while (Object.hasOwn(assetMap, key) && assetMap[key] !== url) key = uid();
+    keys.set(image, key);
+    assetMap[key] = url;
+    maskImages[key] = decoded;
+  }
+  for (const o of layerTree(layers)) if (o.image) o.image = keys.get(o.image);
+  duplicate20(layers, false);
+}
 function duplicate20(list, useRepeat = true) {
   if (!list.length || list.some((o) => o.locked || o.hidden)) return;
   const { dx, dy } = (useRepeat && repeatFor20(list)) || { dx: 10, dy: 10 };
@@ -219,7 +250,7 @@ function applyStone20(key, value) {
       .flatMap(points);
     if (
       stoneBins4(other).clearance(x, y, hole20(value).d) > 1e-6 ||
-      geometry({ ...o, stoneEdits20: edits }).blocked20
+      !canvasGeometry20.repairAllowed(geometry(o), geometry({ ...o, stoneEdits20: edits }))
     )
       return toast('Otillräckligt mellanrum. Flytta stenen eller välj en mindre storlek.');
   }
@@ -272,8 +303,7 @@ function detailPanel20(o) {
     html += button('done', 'Check', 'Klar', undefined, 'outline full') + '</div>';
   }
   if (dots.pending20)
-    html +=
-      '<small class="notice">Några stenändringar ryms inte i den nya placeringen. De finns sparade och visas igen när de får plats.</small>';
+    html += '<small class="notice">' + e(pendingNotice20(dots)) + ' Justera stenarna eller återställ ändringarna i Produktion.</small>';
   if (o.stoneEdits20?.length || o.moves || o.edits?.length || o.jumps4?.length)
     html += button(
       'resetStones20',
@@ -363,6 +393,9 @@ function canvasAction20(action, value, o) {
     case 'resetStones20':
       resetEdits20(o);
       break;
+    case 'uniform20':
+      if (o && !o.locked) change(() => (o.uniform20 = !o.uniform20));
+      break;
     case 'restoreSizes20':
       if (o && !o.locked && o.sizeOverride20)
         change(() => {
@@ -375,11 +408,11 @@ function canvasAction20(action, value, o) {
       exactSpacing20(value);
       break;
     case 'copy20':
-      clip = structuredClone(current());
-      toast('Kopierat');
+      copyLayers20();
+      if (clip?.length) toast('Kopierat');
       break;
     case 'paste20':
-      if (clip?.length) duplicate20(clip, false);
+      if (clip?.length) pasteLayers20();
       break;
     case 'editText20':
       if (o?.type === 'text') editText(o);

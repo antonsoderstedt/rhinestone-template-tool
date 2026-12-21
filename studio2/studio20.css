@@ -370,3 +370,159 @@ dialog.assistant20 {
     padding: 9px;
   }
 }
+/* Keep the active tool and the canvas side by side on short screens. */
+@media (min-width: 480px) and (max-width: 970px) and (max-height: 580px),
+  (max-width: 479px) and (orientation: landscape) {
+  #app header {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-rows: 1fr;
+    height: 50px;
+    gap: 5px;
+    padding-inline: 8px;
+  }
+  #app .modes {
+    grid-area: auto;
+    align-self: center;
+  }
+  #app .modes button {
+    padding-inline: 7px;
+  }
+  #app .modes svg,
+  #app .actions .primary svg,
+  #app .actions .lab5 span {
+    display: none;
+  }
+  #app .actions .lab5 svg {
+    display: block;
+  }
+  #app .project button:not(.doc),
+  #app .actions button {
+    flex-shrink: 0;
+  }
+  #app main {
+    flex-direction: row;
+  }
+  #app #rail {
+    flex-direction: column;
+    width: 65px;
+    padding: 4px 2px;
+    overflow: auto;
+    border: 0;
+    border-right: 1px solid var(--line);
+  }
+  #app #rail button {
+    min-height: 48px;
+    gap: 3px;
+  }
+  #app #drawer,
+  #app #right {
+    position: static;
+    width: clamp(228px, 36vw, 268px);
+    height: auto;
+    border-radius: 0;
+    box-shadow: none;
+    overflow: auto;
+    border-block: 0;
+  }
+  #app #drawer {
+    border-right: 1px solid var(--line);
+  }
+  #app #right {
+    border-left: 1px solid var(--line);
+  }
+  #app.drawer:not(.minimal) #stage,
+  #app.inspector:not(.minimal) #stage {
+    margin-bottom: 0;
+  }
+  #app :is(#drawer, #right) > .heading {
+    cursor: auto;
+    touch-action: auto;
+    padding: 0 6px 0 12px;
+  }
+  #app :is(#drawer, #right) > .heading::after {
+    display: none;
+  }
+  #app #drawer .cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #drawer .catalogControls {
+    grid-template-columns: 1fr;
+    gap: 5px;
+    margin-inline: 9px;
+  }
+  #drawer .catalogControls select {
+    font-size: 12px;
+    padding-inline: 6px;
+  }
+  #drawer .proofFields4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #drawer .proofFields4 > label:first-child {
+    grid-column: 1/-1;
+  }
+  #drawer .faces,
+  #drawer #results,
+  #right .props {
+    min-height: 145px;
+    overflow: auto;
+  }
+  #drawer .faces .faceGrid {
+    grid-template-columns: 1fr;
+    min-height: 124px;
+  }
+  #app .bottomleft,
+  #app .zoom {
+    bottom: 6px;
+  }
+  #app :is(.bottomleft, .zoom) button {
+    padding-inline: 4px;
+  }
+  #app .zoom {
+    right: 6px;
+  }
+  @media (max-width: 610px) {
+    #app :is(.bottomleft, .zoom) button {
+      padding-inline: 2px;
+    }
+    #app .zoom i {
+      margin-inline: 1px;
+    }
+  }
+  @media (max-width: 560px) {
+    #app:is(.drawer, .inspector) .bottomleft {
+      bottom: 46px;
+    }
+  }
+  @media (max-width: 479px) {
+    #app .modes span,
+    #app .actions .primary span {
+      display: none;
+    }
+    #app .modes svg,
+    #app .actions .primary svg {
+      display: block;
+    }
+    #app #drawer,
+    #app #right {
+      width: min(48vw, 212px);
+    }
+  }
+}
+#inline {
+  z-index: 6;
+  max-width: calc(100% - 12px);
+}
+@media (max-width: 1190px) {
+  .editingText20 .saved {
+    display: flex;
+    position: fixed;
+    z-index: 8;
+    bottom: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    color: #73350d;
+    padding: 5px 8px;
+    border-radius: 6px;
+    background: #fff3da;
+  }
+}

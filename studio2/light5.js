@@ -10,8 +10,10 @@ const light5 = {
   cache: new Map(),
   pointer: null,
 };
-const onCloth5 = () => mode === 'preview' && !light5.flat && ['area', 'all'].includes(light5.ground);
+const onCloth5 = () =>
+  mode === 'preview' && !light5.flat && wearId(doc) !== 'blank' && ['area', 'all'].includes(light5.ground);
 function setView5() {
+  if (wearId(doc) === 'blank' && ['area', 'all'].includes(light5.ground)) light5.ground = 'work';
   if (mode === 'garment') light5.ground = focusPocket ? 'area' : 'all';
   light5.flat = false;
 }
@@ -34,7 +36,12 @@ function lightBar5() {
     disabled +
     '>' +
     options(
-      { area: 'Närbild på plagg', all: 'Hela plagget', work: 'Arbetsyta', dark: 'Grafit', cream: 'Porslin' },
+      {
+        ...(wearId(doc) === 'blank' ? {} : { area: 'Närbild på plagg', all: 'Hela plagget' }),
+        work: 'Arbetsyta',
+        dark: 'Grafit',
+        cream: 'Porslin',
+      },
       a.ground
     ) +
     '</select><select id="finish5" aria-label="Simulerad ytfinish" ' +
@@ -106,7 +113,7 @@ function pointLight5(ev) {
   paint();
 }
 canvas.addEventListener('pointerdown', (ev) => {
-  if (mode !== 'preview' || tool === 'pan' || moveKey || ev.button !== 0 || light5.flat) return;
+  if (mode !== 'preview' || tool === 'pan' || moveKey || ev.button !== 0 || light5.flat || contacts20.size) return;
   canvas.setPointerCapture(ev.pointerId);
   light5.pointer = ev.pointerId;
   pointLight5(ev);

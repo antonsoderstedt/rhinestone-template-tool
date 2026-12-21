@@ -11,18 +11,16 @@
  *   font         fonts the user uploaded                         the workspace vault
  *   fontpref     favourite / archived / tags of one font         the workspace vault
  *   designpref   whether a saved design is archived              the workspace vault
- *   settings     the workspace settings, the active calibration  the workspace vault, "rhinestone-active-calibration-profile",
- *                profile, the language and the length unit       "rt-language", "rt-unit"
+ *   settings     workspace settings, language and length unit    the workspace vault, "rt-language", "rt-unit"
  *
  * Settings and the two kinds of choices have no change time of their own. A change is noticed by comparing the content with what
  * it was at the last look, and the time of the change is kept in a small side table ("stamps").
  *
- * Not synced, on purpose: the theme (light or dark), which is about this screen and not about the work.
+ * The theme, garment photos, active machine and physical approvals stay on this device.
  */
 
 import { DEFAULT_TEMPLATE_LIBRARY_STORAGE_KEY } from '@/src/lib/rhinestone-engine/templateLibrary/repository';
 import {
-  ACTIVE_CALIBRATION_PROFILE_STORAGE_KEY,
   inspectWorkspaceVault,
   readWorkspaceVault,
   writeWorkspaceVault,
@@ -36,7 +34,8 @@ import {
   type UploadedWorkspaceFont,
   type WorkspaceAsset,
 } from '../workspaceVault';
-import { isStudio2Design } from '../studio2Project';
+import { hasStudio2Photo, isStudio2Design, readStudio2Project, studio2ForSync } from '../studio2Project';
+import { carryApproval } from '@/src/lib/rhinestone-engine/profiles/productionCalibration';
 import { DEFAULT_WORKSPACE_SETTINGS, sanitizeWorkspaceSettings } from '../workspaceSettings';
 import { LANGUAGE_STORAGE_KEY, isLanguage, setLanguage } from '../i18n';
 import { UNIT_STORAGE_KEY, isLengthUnit, setUnit } from '../units';
@@ -130,7 +129,6 @@ export function decodeSyncId(encoded: string): string {
 
 const STAMPED_KINDS: ReadonlySet<SyncKind> = new Set(['settings', 'fontpref', 'designpref']);
 const SETTINGS_ID = 'workspace';
-const ACTIVE_CALIBRATION_ID = 'active-calibration';
 const LANGUAGE_ID = 'language';
 const UNIT_ID = 'unit';
 
@@ -144,11 +142,6 @@ const choiceData = (id: typeof LANGUAGE_ID | typeof UNIT_ID) => {
   return value ? JSON.stringify({ value }) : null;
 };
 
-function readActiveProfileId(): string | null {
-  const value = storage()?.getItem(ACTIVE_CALIBRATION_PROFILE_STORAGE_KEY);
-  return value && value.trim().length > 0 ? value : null;
-}
-
 const fontPrefData = (item: FontPreference) => JSON.stringify({ fontKey: item.fontKey, tags: item.tags, favorite: item.favorite, archived: item.archived });
 const designPrefData = (item: DesignPreference) => JSON.stringify({ designKey: item.designKey, archived: item.archived });
 
@@ -158,8 +151,7 @@ function stampedData(kind: SyncKind, id: string): string | null {
   if (kind === 'settings') {
     if (id === SETTINGS_ID) return JSON.stringify(vault.settings);
     if (id === LANGUAGE_ID || id === UNIT_ID) return choiceData(id);
-    const active = readActiveProfileId();
-    return id === ACTIVE_CALIBRATION_ID && active ? JSON.stringify({ profileId: active }) : null;
+    return null;
   }
   if (kind === 'fontpref') {
     const found = vault.fontPreferences.find((item) => item.fontKey === decodeSyncId(id));
@@ -178,7 +170,6 @@ function listStamped(items: ItemRef[], stamps: Stamps, now: string, fingerprints
   const vault = readWorkspaceVault();
   const entries: Array<[SyncKind, string, string | null]> = [
     ['settings', SETTINGS_ID, JSON.stringify(vault.settings)],
-    ['settings', ACTIVE_CALIBRATION_ID, readActiveProfileId() ? JSON.stringify({ profileId: readActiveProfileId() }) : null],
     ['settings', LANGUAGE_ID, choiceData(LANGUAGE_ID)],
     ['settings', UNIT_ID, choiceData(UNIT_ID)],
     ...vault.fontPreferences.map((item): [SyncKind, string, string | null] => ['fontpref', encodeSyncId(item.fontKey), fontPrefData(item)]),
@@ -208,7 +199,7 @@ export function dataFingerprint(data: string): string {
 // reading and parsing the entire design library for unchanged items.
 export function listLocalItems(fingerprints?: Record<string, string>): ItemRef[] {
   const items: ItemRef[] = [];
-  const add = (kind: SyncKind, id: string, value: { updatedAt: string }) => {
+  const add = <T extends { updatedAt: string }>(kind: SyncKind, id: string, value: T) => {
     items.push({ kind, id, updatedAt: value.updatedAt });
     if (fingerprints) fingerprints[kind + ':' + id] = dataFingerprint(JSON.stringify(value));
   };
@@ -219,8 +210,8 @@ export function listLocalItems(fingerprints?: Record<string, string>): ItemRef[]
   for (const asset of vault.assets) add('asset', asset.assetId, asset);
   for (const design of vault.htvDesigns) add('htv', design.designId, design);
   for (const design of vault.papercraftDesigns) add('papercraft', design.designId, design);
-  for (const design of vault.studio2Designs ?? []) add('studio2', design.designId, design);
-  for (const profile of vault.calibrationProfiles) add('calibration', profile.id, profile);
+  for (const design of vault.studio2Designs ?? []) add('studio2', design.designId, studio2ForSync(design));
+  for (const profile of vault.calibrationProfiles) add('calibration', profile.id, { ...profile, approvedAt: undefined });
   for (const font of vault.uploadedFonts) {
     if (font.sourceKind !== 'workspace-installed') add('font', font.fontId, font);
   }
@@ -238,14 +229,27 @@ export function readLocalItemData(kind: SyncKind, id: string): string | null {
     return entry ? JSON.stringify(entry) : null;
   }
   const vault = readWorkspaceVault();
+  if (kind === 'studio2') {
+    const project = vault.studio2Designs?.find(item => item.designId === id);
+    return project ? JSON.stringify(studio2ForSync(project)) : null;
+  }
+  if (kind === 'calibration') {
+    const profile = vault.calibrationProfiles.find(item => item.id === id);
+    return profile ? JSON.stringify({ ...profile, approvedAt: undefined }) : null;
+  }
   const found =
     kind === 'asset' ? vault.assets.find((item) => item.assetId === id)
     : kind === 'htv' ? vault.htvDesigns.find((item) => item.designId === id)
     : kind === 'papercraft' ? vault.papercraftDesigns.find((item) => item.designId === id)
-    : kind === 'studio2' ? vault.studio2Designs?.find((item) => item.designId === id)
-    : kind === 'font' ? vault.uploadedFonts.find((item) => item.fontId === id)
-    : vault.calibrationProfiles.find((item) => item.id === id);
+    : vault.uploadedFonts.find((item) => item.fontId === id);
   return found ? JSON.stringify(found) : null;
+}
+
+/** A conflict copy must retain the photo that was deliberately omitted from the wire. */
+export function privateProjectCopy(kind: SyncKind, id: string): string | null {
+  if (kind !== 'studio2') return null;
+  const project = readWorkspaceVault().studio2Designs?.find(item => item.designId === id);
+  return project && hasStudio2Photo(project.snapshot) ? JSON.stringify(project) : null;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -302,9 +306,6 @@ export function applyRemoteItem(kind: SyncKind, id: string, data: string, update
         else setUnit(value as 'mm' | 'in');
       } else if (!stored(id === LANGUAGE_ID ? LANGUAGE_STORAGE_KEY : UNIT_STORAGE_KEY, value as string)) return false;
       if (storage()?.getItem(id === LANGUAGE_ID ? LANGUAGE_STORAGE_KEY : UNIT_STORAGE_KEY) !== value) return false;
-    } else if (id === ACTIVE_CALIBRATION_ID) {
-      if (typeof parsed.profileId !== 'string' || parsed.profileId.trim().length === 0) return false;
-      if (!stored(ACTIVE_CALIBRATION_PROFILE_STORAGE_KEY, parsed.profileId)) return false;
     } else if (id === SETTINGS_ID) {
       const vault = readWorkspaceVault();
       if (!writeWorkspaceVault({ ...vault, settings: sanitizeWorkspaceSettings(parsed) })) return false;
@@ -349,10 +350,19 @@ export function applyRemoteItem(kind: SyncKind, id: string, data: string, update
   }
   if (kind === 'studio2') {
     if (!isStudio2Design(parsed) || parsed.designId !== id || (updatedAt && parsed.updatedAt !== updatedAt)) return false;
-    return writeStudio2Designs(upsert(vault.studio2Designs ?? [], item => item.designId, parsed), vault);
+    const incoming = { ...parsed, snapshot: { ...parsed.snapshot, doc: readStudio2Project(parsed.snapshot).doc } };
+    return writeStudio2Designs(upsert(vault.studio2Designs ?? [], item => item.designId, incoming), vault);
   }
-  if (parsed.id !== id || typeof parsed.updatedAt !== 'string') return false;
-  return writeWorkspaceVault({ ...vault, calibrationProfiles: upsert(vault.calibrationProfiles, (item) => item.id, parsed as unknown as CalibrationProfile) });
+  if (parsed.id !== id || typeof parsed.updatedAt !== 'string' || typeof parsed.name !== 'string' ||
+      typeof parsed.materialProfileId !== 'string' || !Array.isArray(parsed.overrides) ||
+      parsed.overrides.some(o => !isRecord(o) || typeof o.stoneSize !== 'string' ||
+        typeof o.holeDiameterMm !== 'number' || !Number.isFinite(o.holeDiameterMm) || o.holeDiameterMm <= 0)) return false;
+  const incoming = parsed as unknown as CalibrationProfile;
+  const previous = vault.calibrationProfiles.find(item => item.id === id);
+  // Only an explicit local approval for this exact profile, material and
+  // diameter set may survive. Never adopt an older client's approval flag.
+  incoming.approvedAt = previous?.name === incoming.name ? carryApproval(previous, incoming) : undefined;
+  return writeWorkspaceVault({ ...vault, calibrationProfiles: upsert(vault.calibrationProfiles, (item) => item.id, incoming) });
 }
 
 /** Removes an item from this device because it was deleted on another. */
@@ -361,14 +371,7 @@ export function deleteLocalItem(kind: SyncKind, id: string): boolean {
     const record = readTemplateRecord();
     return writeTemplateRecord({ ...record, userTemplates: record.userTemplates.filter((item) => item.templateId !== id) });
   }
-  if (kind === 'settings') {
-    // The settings themselves, the language and the unit are never deleted (nothing in the app can remove them); only the choice of
-    // an active calibration profile can go.
-    if (id !== ACTIVE_CALIBRATION_ID) return true;
-    storage()?.removeItem(ACTIVE_CALIBRATION_PROFILE_STORAGE_KEY);
-    stampAs(kind, id, EPOCH);
-    return true;
-  }
+  if (kind === 'settings') return true;
   const vault = readWorkspaceVault();
   if (kind === 'fontpref') {
     const ok = writeWorkspaceVault({ ...vault, fontPreferences: vault.fontPreferences.filter((item) => item.fontKey !== decodeSyncId(id)) });

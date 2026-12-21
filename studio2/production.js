@@ -1,8 +1,8 @@
 // Render the same plan that is later checked against the serialized circles.
 const prod4 = (() => {
   const E = cutEngine4;
-  const { n, profile, gap, preset, stockOf, inventory, defaults, prepare, createPage, checkPage, checkAll } =
-    createStudioPlanner(() => measurements20);
+  const { n, profile, gap, preset, stockOf, inventory, defaults, customHole, prepare, createPage, checkPage, checkAll } =
+    createStudioPlanner(() => measurements20, () => machineToken20);
   const nextTick = () => new Promise((r) => setTimeout(r, 8));
   let active = null;
   window.prodStock4 = () => inventory(doc.prod4);
@@ -45,6 +45,99 @@ const prod4 = (() => {
   function money(x) {
     return x.toLocaleString('sv-SE', { style: 'currency', currency: 'SEK' });
   }
+  function pendingUI(o) {
+    if (!o) return '';
+    const ps = geometry(o),
+      pending = new Set(ps.unresolved20),
+      indices = ps.flatMap((p, i) => (pending.has(p.anchor20) ? [i + 1] : []));
+    const text = indices.length
+      ? 'Sten ' + indices.slice(0, 10).join(', ') + (indices.length > 10 ? ' …' : '')
+      : 'Ändringen saknar en ursprunglig sten.';
+    return (
+      '<p>' +
+      e(o.name) +
+      ' · ' +
+      text +
+      '</p>' +
+      (o.locked
+        ? '<p>Lås upp lagret för att justera stenarna.</p>'
+        : '<div class="p4actions">' +
+          action('editPending', indices.length ? 'Justera sten' : 'Granska lagret', 'Gem', 'outline') +
+          action('resetPending', 'Återställ bara berörda ändringar (' + pending.size + ')', 'Undo2', 'outline') +
+          '</div>')
+    );
+  }
+  function placement(s, objects, zones) {
+    const model = wearId(doc),
+      fallback = zoneKey4(doc),
+      byId = new Map(objects.map((o) => [o.id, Object.hasOwn(zones, o.zone) ? o.zone : fallback])),
+      grouped = new Map();
+    for (const p of s.pts) {
+      const key = byId.get(p.id);
+      if (!grouped.has(key)) grouped.set(key, []);
+      grouped.get(key).push(p);
+    }
+    const measured = [];
+    for (const [key, holes] of grouped) {
+      const custom = doc.measure4?.[model + '-' + doc.side + '-' + key],
+        margin = doc.photo ? zoneMargin4(doc) : custom?.margin || 0,
+        area = canvasGeometry20.zonePlacement(holes, zones[key], doc.dx, doc.dy, margin);
+      area.key = key;
+      area.measured = !!custom || !!doc.photo;
+      if (model === 'blank') area.misses = 0;
+      measured.push(area);
+    }
+    s.zones = measured;
+    s.reference = measured.find((z) => z.key === fallback) || measured[0];
+    s.repeats = repeatGuide20(objects);
+    // Photo polygons already have a stricter, non-overridable preflight.
+    if (!doc.photo && measured.some((z) => z.measured && z.misses)) {
+      s.zoneKey = JSON.stringify([onlySelection, doc.side, measured, s.cfg.holes]);
+      if (s.zoneKey !== active.acceptedZone)
+        s.errors.push({ msg: 'Flytta motivet eller godkänn överhänget för den här exporten.' });
+    }
+  }
+  function zoneText(z) {
+    const edges = { left: 'vänster', right: 'höger', top: 'upptill', bottom: 'nedtill' };
+    const excess = Object.entries(z.overflow)
+      .filter(([, v]) => v > 1e-7)
+      .map(([k, v]) => edges[k] + ' ' + n(v, 3) + ' mm')
+      .join(', ');
+    return (
+      z.name +
+      (z.measured ? ' · uppmätt' : ' · uppskattad') +
+      ' · ' +
+      n(z.w, 3) +
+      ' × ' +
+      n(z.h, 3) +
+      ' mm · sömsmån ' +
+      n(z.margin, 3) +
+      ' mm. Hålens övre vänstra hörn X/Y ' +
+      n(z.left, 3) +
+      ' / ' +
+      n(z.top, 3) +
+      ' mm.' +
+      (z.misses ? ' Utanför säker zon eller i sömsmån · ' + z.misses + ' hål. Överhäng ' + excess + '.' : '')
+    );
+  }
+  function placementUI(s) {
+    const details =
+      wearId(doc) === 'blank'
+        ? ''
+        : s.zones.map((z) => (z.misses ? issue(zoneText(z)) : '<p>' + e(zoneText(z)) + '</p>')).join('');
+    return (
+      details +
+      (s.zoneKey
+        ? action(
+            'acceptZone',
+            s.zoneKey === active.acceptedZone ? 'Överhäng godkänt · ångra' : 'Godkänn avsiktligt överhäng',
+            'Check',
+            'outline full'
+          )
+        : '') +
+      s.repeats.map((line) => '<p>' + e(line) + '</p>').join('')
+    );
+  }
   function overview(s) {
     const c = s.cfg,
       mapped = s.rows.some((r) => r.color !== r.mapped),
@@ -59,6 +152,8 @@ const prod4 = (() => {
       free = s.free;
     return (
       actions +
+      pendingUI(s.pending) +
+      placementUI(s) +
       (s.errors.length ? action('refresh', 'Kontrollera underlaget igen', 'RefreshCw', 'outline') : '') +
       '<div class="p4pair">' +
       choice('height', 'Skäryta (mm)', c.height, [
@@ -95,7 +190,10 @@ const prod4 = (() => {
       tag('Underlag', s.errors.some((err) => !err.pair) ? 'Granska' : n(s.pts.length) + ' hål') +
       tag('Minsta mellanrum', Number.isFinite(min) ? n(min, 3) + ' mm' : '–') +
       tag('Profil · Magic Flock', s.approved ? 'Provskuren' : 'Prov behövs') +
-      tag('Material', s.stock.length + ' varianter' + (mapped ? ' · mappade' : '')) +
+      tag(
+        'Material',
+        s.stock.length + (s.stock.length === 1 ? ' variant' : ' varianter') + (mapped ? ' · färgbyte' : '')
+      ) +
       tag(
         'Lager',
         miss ? n(miss) + ' saknas' : s.stock.some((r) => r.available == null) ? 'Ej angivet' : 'Räcker'
@@ -191,7 +289,10 @@ const prod4 = (() => {
               'map:' + i,
               '',
               r.mapped,
-              s.rows.filter((a) => a.ss === r.ss).map((a) => [a.color, a.color])
+              [...new Set(s.rows.filter((a) => a.ss === r.ss).flatMap((a) => [a.color, a.mapped]))].map((color) => [
+                color,
+                color,
+              ])
             ).replace('<select ', '<select aria-label="Färg för ' + r.ss + ' ' + r.color + '" ') +
             '</div>'
         )
@@ -490,9 +591,9 @@ const prod4 = (() => {
           ' / ' +
           n(b.y + first.dy - page.y + s.cfg.pad, 3) +
           '</td><td>' +
-          n(x, 3) +
+          n(b.x - s.reference.x, 3) +
           ' / ' +
-          n(y, 3) +
+          n(b.y - s.reference.y, 3) +
           '</td><td>' +
           n(b.w, 3) +
           ' × ' +
@@ -528,13 +629,24 @@ const prod4 = (() => {
       diagram +
       '<h2>Passning · alla mått i mm</h2><p>Kryssen visar ytterhörnen på varje del räknat från hålens ytterkanter. Mät från övre vänstra hörnet, X åt höger och Y nedåt. Arkets X/Y utgår från SVG-sidans hörn med ' +
       n(s.cfg.pad) +
-      ' mm marginal inkluderad. Plaggets X/Y utgår från hela motivets hörn. Kontrollera måtten på plagget.</p>' +
+      ' mm marginal inkluderad. Alla delars X/Y utgår från det yttre övre vänstra hörnet på ' +
+      e(s.reference.name) +
+      ', före eventuell sömsmån.</p>' +
+      (wearId(doc) === 'blank' ? '' : s.zones.map((z) => '<p>' + e(zoneText(z)) + '</p>').join('')) +
+      (s.zoneKey && s.zoneKey === active.acceptedZone
+        ? '<p>Avsiktligt överhäng godkänt för denna export.</p>'
+        : '') +
+      (s.repeats.length
+        ? '<h2>Upprepning i motivets riktning</h2>' + s.repeats.map((line) => '<p>' + e(line) + '</p>').join('')
+        : '') +
       '<p>' +
       (packed
         ? 'Klipp isär transfertejpen mellan grupperna. Placera varje grupp för sig enligt kartan.'
         : 'Tejpen kan behöva trimmas mellan hålen vid överlappande arkgränser. Placera nästa del med hjälp av X/Y. Ingen sten ska placeras två gånger.') +
       '</p>' +
-      '<table><tr><th>Del</th><th>Ark</th><th>Ark X / Y</th><th>Plagg X / Y</th><th>B × H</th></tr>' +
+      '<table><tr><th>Del</th><th>Ark</th><th>Ark X / Y</th><th>' +
+      (wearId(doc) === 'blank' ? 'Yta' : 'Plagg') +
+      ' X / Y</th><th>B × H</th></tr>' +
       rows +
       '</table>' +
       '<h2>Material</h2><table><tr><th>Storlek</th><th>Hål (mm)</th><th>Färg och artikel</th><th>Antal</th><th>Saknas</th><th>Kostnad</th></tr>' +
@@ -588,12 +700,17 @@ const prod4 = (() => {
       obs = (onlySelection ? current() : visible()).filter((o) => !o.hidden),
       raw = obs.flatMap(points);
     let problems = typeof fillIssues4 === 'function' ? fillIssues4(obs) : [];
+    const fontError = textResourceError20(obs);
+    if (fontError) problems.push(fontError);
     if (window.photoIssues5) problems = problems.concat(window.photoIssues5(obs));
     const omitted = obs.filter((o) => !geometry(o).length);
     if (!problems.length && omitted.length)
       problems = [...problems, omitted.length + ' objekt saknar stenar. Granska eller dölj dem.'];
     try {
-      a.state = prepare(obs, raw, a.cfg, a.pack, wearCalc(doc).zones, problems);
+      const zones = wearCalc(doc).zones;
+      a.state = prepare(obs, raw, a.cfg, a.pack, zones, problems);
+      placement(a.state, obs, zones);
+      a.state.pending = obs.find((o) => geometry(o).pending20);
     } catch (err) {
       console.warn('Arkplan', err);
       return dialog(
@@ -639,14 +756,14 @@ const prod4 = (() => {
         break;
       case 'ok':
       case 'diam': {
+        if (key === 'ok' && readMeasurements20()) {
+          refresh(true);
+          return toast('Profilen har ändrats. Granska måtten och provskär igen.');
+        }
         const d = key === 'diam' ? +v : s.holes.find((h) => h.ss === ix).d,
           approved = key === 'ok' && el.checked;
-        a.cfg.holes[ix] = {
-          approved,
-          d,
-          profile: profile.id,
-          confirmation: approved ? [profile.id, ix, d].join('/') : null,
-        };
+        a.cfg.holes[ix] = customHole(ix, d, approved);
+        if (approved && !a.cfg.holes[ix].approved) toast('Godkännandet kunde inte sparas. Kontrollera webbläsarens lagring.');
         break;
       }
       case 'map':
@@ -693,6 +810,38 @@ const prod4 = (() => {
     setTimeout(() => alert.remove(), 3400);
     toast('Granska de två markerade stenarna i mitten.');
   }
+  function reviewPending(o, reset) {
+    if (!o || o.locked || !doc.objects.includes(o)) return;
+    const ps = geometry(o),
+      pending = new Set(ps.unresolved20);
+    if (reset) {
+      change(() => {
+        o.stoneEdits20 = o.stoneEdits20.filter((edit) => !pending.has(edit));
+        if (!o.stoneEdits20.length) delete o.stoneEdits20;
+      });
+      return refresh(true);
+    }
+    $dialog.close();
+    const at = ps.findIndex((p) => pending.has(p.anchor20));
+    sel = [o.id];
+    mode = 'design';
+    panel = '';
+    tool = 'edit';
+    mini = false;
+    rightOpen = true;
+    selectStone20(o, at);
+    resetView();
+    render();
+    if (at >= 0) {
+      const [x, y] = world(o, ps[at][0], ps[at][1]);
+      measure();
+      view.zoom = Math.min(8, Math.max(1, Math.min(vp.W, vp.H) / (35 * vp.z)));
+      measure();
+      view.x = -vp.z * x;
+      view.y = -vp.z * y;
+      paint();
+    }
+  }
   function trial(ss) {
     const values = preset[ss].calibrationValuesMm;
     const pts = values.flatMap((d, i) =>
@@ -730,6 +879,12 @@ const prod4 = (() => {
         return renderDialog(true);
       case 'refresh':
         return refresh(true);
+      case 'acceptZone':
+        a.acceptedZone = a.acceptedZone === s.zoneKey ? null : s.zoneKey;
+        return refresh();
+      case 'editPending':
+      case 'resetPending':
+        return reviewPending(s.pending, act === 'resetPending');
       case 'side':
       case 'selection':
         onlySelection = act === 'selection';
@@ -780,6 +935,7 @@ const prod4 = (() => {
       case 'verify':
         return verify();
       case 'guide':
+        if (s.errors.length || !s.pages.length) return;
         return download(guide(s), 'text/html;charset=utf-8', '-' + side() + '-placering.html');
       case 'png':
         return png(s.pts);

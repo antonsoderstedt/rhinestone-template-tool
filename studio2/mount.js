@@ -3,30 +3,9 @@ window.Studio2Vault = window.parent.Studio2Vault;
 async function mountStudio(start) {
   const surface = document.getElementById('startup');
   try {
-    let pack = {};
-    if (document.documentElement.dataset.private === 'yes') {
-      const controller = new AbortController(),
-        timer = setTimeout(() => controller.abort(), 9000);
-      try {
-        const reply = await fetch(studioRoot + '/design-library/studio2/pack.json', {
-          signal: controller.signal,
-          cache: 'no-store',
-        });
-        if (reply.ok) pack = await reply.json();
-      } catch {
-        /* Continue with built-in assets if offline. */
-      } finally {
-        clearTimeout(timer);
-      }
-    }
-    await start(pack);
+    // Project recovery and the built-in tools are independent of optional assets.
+    await start();
     surface.remove();
-    if (document.documentElement.dataset.private === 'yes' && !pack.stoneFonts) {
-      const el = document.getElementById('toast');
-      el.textContent = 'Privata resurser kunde inte hämtas. Grundbiblioteket är tillgängligt.';
-      el.classList.add('on');
-      setTimeout(() => el.classList.remove('on'), 7000);
-    }
   } catch (err) {
     console.error(err);
     surface.hidden = false;
@@ -85,7 +64,7 @@ function studioAlphabet() {
     for (let y = 0; y < 7; y++)
       for (let x = 0; x < 5; x++)
         if (parseInt(str.slice(y * 2, y * 2 + 2), 16) & (16 >> x)) {
-          data += String.fromCharCode((x * 160) >> 8, (x * 160) & 255, (y * 160) >> 8, (y * 160) & 255, 0);
+          data += String.fromCharCode((x * 160) & 255, (x * 160) >> 8, (y * 160) & 255, (y * 160) >> 8, 0);
         }
     g['ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'[index]] = btoa(data);
   }

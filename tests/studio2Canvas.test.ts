@@ -8,6 +8,22 @@ const area = { w: 100, h: 120, x: 0, y: 0 };
 const rect = (x: number, y = 0, w = 10, h = 10, a = 0) => ({ x, y, w, h, a });
 
 describe('Studio 2 object guides', () => {
+  it('measures overflow from rotated hole edges with a fixed outer reference and an inner seam', () => {
+    const zone = ['Bakficka', -106, 185, 80, 80];
+    const holes = [
+      { x: 10, y: 29, d: 2.64 },
+      { x: 10, y: -7, d: 2.54 },
+    ];
+    const a = math.zonePlacement(holes, zone, -106, 185, 10);
+    expect([a.x, a.y]).toEqual([-40, -40]);
+    expect(a.misses).toBe(1);
+    expect(a.overflow.bottom).toBeCloseTo(0.32, 6);
+    const moved = holes.map((p) => ({ ...p, x: p.x + 12, y: p.y - 3 }));
+    const b = math.zonePlacement(moved, zone, -106, 185, 10);
+    expect(b.misses).toBe(0);
+    expect(b.left - a.left).toBeCloseTo(12, 6);
+    expect(b.top - a.top).toBeCloseTo(-3, 6);
+  });
   it('uses the closest feature on each axis and ignores invisible targets', () => {
     const others = math.units([rect(18, 30), rect(20, 33), { ...rect(9.8, 33), hidden: true }]);
     const result = math.snap(rect(9.8, 28.1), others, [area], 2);
@@ -110,7 +126,7 @@ describe('Studio 2 local stone changes', () => {
     expect(result.pending20).toBe(0);
     const blocked = math.editStones([...regenerated, [-10, -5]], data, sizes);
     expect(blocked.blocked20).toBe(true);
-    expect(blocked[0][0]).toBe(-7.9);
+    expect(blocked[0][0]).toBe(-10);
     expect(math.editStones(regenerated, data, sizes)[0][0]).toBe(-10);
     expect(math.editStones([[12, 0]], data, sizes).pending20).toBe(2);
   });
@@ -127,7 +143,59 @@ describe('Studio 2 local stone changes', () => {
     expect(math.editStones(original, data, sizes).pending20).toBe(0);
     const larger = math.editStones(original, data, sizes, { ...sizes, SS6: 2.8 });
     expect(larger.blocked20).toBe(true);
-    expect(larger[0][0]).toBe(-4);
+    expect(larger[0][0]).toBe(-3);
+  });
+
+  it('keeps both moves, identifies just the blocked one and recovers without moving the other centre', () => {
+    const sizes = { SS6: 2.54 };
+    const valid = { u: 0.5, v: 0, x: 0.6, y: 0 };
+    const conflict = { u: 0.25, v: 0, x: -0.095, y: 0 };
+    const missing = { u: -1, v: 0, color: '#123456' };
+    const data = { ...o, stoneEdits20: [valid, conflict, missing] };
+    const points = [
+      [-5, 0],
+      [5, 0],
+      [10, 0],
+    ];
+    const first = math.editStones(points, data, sizes);
+    expect(first.pending20).toBe(1);
+    const tighter = math.editStones(points, data, sizes, { SS6: 2.64 });
+    expect(tighter.map(([x]: number[]) => x)).toEqual([-5, -1.9, 12]);
+    expect(tighter.pending20).toBe(2);
+    expect(tighter.unresolved20).toEqual([conflict, missing]);
+    const kept = data.stoneEdits20.filter((edit) => !tighter.unresolved20.includes(edit));
+    const reset = math.editStones(points, { ...data, stoneEdits20: kept }, sizes, { SS6: 2.64 });
+    expect(reset.pending20).toBe(0);
+    expect(reset.map(([x]: number[]) => x)).toEqual([-5, 5, 12]);
+  });
+
+  it('flags both moves when the colliding pair consists of two edited stones', () => {
+    const a = { u: -0.2, v: 0, x: -0.04, y: 0 };
+    const b = { u: 0, v: 0, x: 0.04, y: 0 };
+    const result = math.editStones(original, { ...o, stoneEdits20: [a, b] }, sizes);
+    expect(result.unresolved20).toEqual([a, b]);
+    expect(result.blocked20).toBe(true);
+  });
+
+  it('lets the editor repair disjoint conflicts one at a time and rejects replacement conflicts', () => {
+    const original = [
+      [-8, 0],
+      [-4, 0],
+      [4, 0],
+      [8, 0],
+    ];
+    const left = { u: -0.2, v: 0, x: -0.3, y: 0 };
+    const right = { u: 0.2, v: 0, x: 0.3, y: 0 };
+    const resolve = (a: number, b = right) =>
+      math.editStones(original, { ...o, stoneEdits20: [{ ...left, x: a }, b] }, sizes);
+    const blocked = resolve(left.x);
+    const half = resolve(-0.2);
+    const clear = resolve(-0.2, { ...right, x: 0.2 });
+    expect(half.pending20).toBe(1);
+    expect(math.repairAllowed(blocked, half)).toBe(true);
+    expect(math.repairAllowed(half, clear)).toBe(true);
+    expect(math.repairAllowed(blocked, resolve(-0.31, { ...right, x: 0.2 }))).toBe(false);
+    expect(math.repairAllowed(half, blocked)).toBe(false);
   });
 
   it('keeps a colour on the correct mirrored half after a long move along a curved path', () => {

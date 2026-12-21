@@ -16,19 +16,26 @@ const projectChanged4 = () => window.dispatchEvent(new Event('studio2-projects-c
 
 function state4(label) {
   saveState = label;
+  if (pendingText20) label = 'Ej sparat';
   const s = $('.saved'),
     detail = $('#projectStatus4');
   if (s) s.innerHTML = I(label === 'Synkat' ? 'CloudCheck' : 'HardDrive') + e(label);
   if (detail) detail.textContent = projectStatus4();
 }
 function projectStatus4() {
+  if (pendingText20) return 'Namnet är inte sparat. Bekräfta med Enter eller avbryt med Esc.';
   if (head4.conflict) return 'Projektet har ändrats på annat håll. Spara en kopia för att behålla dina ändringar.';
   if (head4.dirty && !writing4) return 'Ändringarna är inte sparade. Hämta en projektfil innan du lämnar sidan.';
   if (!head4.rev) return saveState;
   const version = 'Version ' + head4.rev + ' · ';
   if (head4.vaultError)
-    return version + 'Bara lokalt. Valvet kunde inte ta emot denna version. Hämta en projektfil.';
-  return version + saveState + ' · Säkerhetskopian i Mina designer omfattar den senaste versionen i valvet.';
+    return version + 'Bara lokalt. Den här versionen saknas i säkerhetskopian. Hämta projektfilen innan du frigör plats.';
+  const photoInfo = doc.photo
+    ? ' Plaggfotot ingår i hämtade filer och säkerhetskopior. Synk tar bara med motivbilder.'
+    : doc.kind === 'blank' && doc.photoExcluded
+      ? ' Plaggfotot finns på den ursprungliga enheten. Använd projektfilen därifrån för att föra över det.'
+      : '';
+  return version + saveState + ' · Nästa säkerhetskopia i Mina designer omfattar versionen i valvet.' + photoInfo;
 }
 function savedState4() {
   if (head4.conflict) return state4('Spara kopia');
@@ -43,6 +50,7 @@ function savedState4() {
       offline: 'Offline · sparat',
       signin: 'Logga in för synk',
       conflict: 'Synkkonflikt',
+      clock: 'Kontrollera klockan och synka igen',
       damaged: 'Synk pausad',
       partial: 'Ofullständig synk',
       error: 'Synkfel',
@@ -65,7 +73,7 @@ function readDB4(id, db = studioDB4) {
     req.onerror = () => fail(req.error);
   });
 }
-function writeDB4(row, token) {
+function writeDB4(row, token, restoredPhoto = false) {
   return new Promise((ok, fail) => {
     const tx = studioDB4.transaction('projects', 'readwrite'),
       st = tx.objectStore('projects'),
@@ -78,7 +86,7 @@ function writeDB4(row, token) {
         return;
       }
       if (last) {
-        if (JSON.stringify(last.data) === JSON.stringify(row.data)) row.previous = last.previous;
+        if (restoredPhoto || JSON.stringify(last.data) === JSON.stringify(row.data)) row.previous = last.previous;
         else {
           delete last.previous;
           row.previous = last;
@@ -119,13 +127,19 @@ function payload4() {
     fav: fav.slice(),
     assets: usedAssets(),
   };
+  captureTextLayouts20(layerTree(both4(data.doc)));
+  vault4?.clearStaleApprovals?.(data);
   validate4(data);
   return data;
 }
 function validate4(data) {
   const x = data.doc,
     hex = (v) => typeof v === 'string' && /^#[a-f0-9]{6}$/i.test(v),
-    validId = (v) => typeof v === 'string' && /^[a-z0-9]+$/i.test(v);
+    validId = validProjectId4;
+  const checkIds = (layers) => {
+    if (new Set(layers.map((o) => o.id)).size !== layers.length)
+      throw Error('Två lager har samma ID. Kontrollera projektfilen.');
+  };
   if (
     !x ||
     !Array.isArray(x.objects) ||
@@ -162,7 +176,10 @@ function validate4(data) {
     (!validId(x.photo) || !Number.isFinite(x.photoW) || x.photoW < 50 || x.photoW > 3500 || !data.assets?.[x.photo])
   )
     throw Error('Bilden saknas');
+  checkIds(x.objects);
+  if (x.otherSide) checkIds(x.otherSide.objects);
   for (const o of layerTree(both4(x))) {
+    if (o.sources) checkIds(o.sources.items);
     validateDraw4(o);
     if (
       !validId(o.id) ||
@@ -194,13 +211,14 @@ function validate4(data) {
       throw Error('Ogiltig text');
     if (
       (o.type === 'shape' && !Object.hasOwn(shapes, o.shape)) ||
-      (o.type === 'motif' && !catalog.includes(o.key) && !['luna', 'spark'].includes(o.key))
+      (o.type === 'motif' && !Object.hasOwn(lib, o.key) && !['luna', 'spark'].includes(o.key))
     )
       throw Error('Okänt motiv');
     if (o.image && (!validId(o.image) || !data.assets?.[o.image])) throw Error('Bilden saknas');
   }
 }
 async function unpack(data) {
+  await waitForTextAndMotifs20(data.doc);
   validate4(data);
   const x = data.doc,
     oldAssets = assetMap,
@@ -246,15 +264,36 @@ function remember4() {
     /* IndexedDB is still readable from My Projects when localStorage is full. */
   }
 }
-function mirror4(row) {
-  const entry = {
+function localEntry4(row) {
+  return {
     designId: row.id,
     revision: row.rev,
     revisionId: row.token,
     updatedAt: new Date(row.time).toISOString(),
     snapshot: row.data,
   };
-  return vault4?.save(entry, row.baseToken) || 'unavailable';
+}
+function mirror4(row) {
+  return vault4?.save(localEntry4(row), row.baseToken) || 'unavailable';
+}
+async function retryMirror4() {
+  const head = head4;
+  try {
+    const row = await readDB4(head.id);
+    if (head !== head4 || head.dirty || writing4) return;
+    if (!row || row.token !== head.token) head.conflict = true;
+    else {
+      const status = mirror4(row);
+      if (status === 'ok') {
+        head.vaultToken = row.token;
+        head.vaultError = false;
+        projectChanged4();
+      } else if (status === 'conflict') head.conflict = true;
+      else toast('Valvet kunde inte spara versionen. Hämta projektfilen och kontrollera ledigt utrymme.');
+    }
+  } catch {
+    toast('Det lokala projektet kunde inte läsas. Hämta en projektfil.');
+  }
 }
 function save() {
   syncLinks4();
@@ -326,18 +365,20 @@ function save() {
   return pending4;
 }
 window.addEventListener('beforeunload', (ev) => {
-  if (writing4 || head4.dirty) {
+  if (pendingText20 || writing4 || head4.dirty) {
     ev.preventDefault();
     ev.returnValue = true;
   }
 });
-function downloadProject4(data) {
+function downloadProject4(data, revision) {
   try {
     if (!data) {
       syncLinks4();
       syncBaselines4();
     }
-    download(JSON.stringify(data || payload4()), 'application/json', '.studio.json');
+    const snapshot = data || payload4(),
+      name = (snapshot.doc?.name || 'Projekt') + (revision ? ' · v' + revision : '');
+    download(JSON.stringify(snapshot), 'application/json', '.studio.json', name);
     if (!data && head4.dirty) {
       head4.downloadRequested = true;
       toast('Kontrollera att filen har hämtats innan du stänger projektet.');
@@ -382,16 +423,17 @@ function startProject4(d, head) {
 function localHead4(row) {
   const workspace = vault4?.read(),
     entry = workspace?.designs.find((d) => d.designId === row.id);
-  const matches = entry?.revisionId === row.token;
+  const missingPhoto = entry && vault4?.restoresPhoto?.(entry, localEntry4(row));
+  const matches = entry?.revisionId === row.token && !missingPhoto;
   const unavailable = !workspace || workspace.status === 'damaged' || workspace.status === 'unavailable';
   return {
     id: row.id,
     rev: row.rev,
     token: row.token,
     time: row.time,
-    vaultToken: matches ? row.token : row.baseToken,
+    vaultToken: matches || missingPhoto ? row.token : row.baseToken,
     vaultError: !matches || unavailable,
-    conflict: !unavailable && !matches && (entry?.revisionId ?? null) !== row.baseToken,
+    conflict: !unavailable && !matches && !missingPhoto && (entry?.revisionId ?? null) !== row.baseToken,
   };
 }
 function vaultRow4(id) {
@@ -407,8 +449,17 @@ function vaultRow4(id) {
     image: null,
   };
 }
-function readProject4(key) {
-  return key.startsWith('vault_') ? vaultRow4(key.slice(6)) : readDB4(key);
+// A manual backup can complete the same synced revision without advancing
+// its token. Only prefer the photo when the whole shared design matches.
+function restoredPhoto4(row) {
+  if (!row?.data?.doc?.photoExcluded || !vault4?.restoresPhoto) return false;
+  const full = vault4.read().designs.find((entry) => entry.designId === row.id);
+  return full && vault4.restoresPhoto(localEntry4(row), full);
+}
+async function readProject4(key) {
+  if (key.startsWith('vault_')) return vaultRow4(key.slice(6));
+  const row = await readDB4(key);
+  return restoredPhoto4(row) ? { ...vaultRow4(row.id), previous: row.previous, restoredPhoto: true } : row;
 }
 // An incoming vault version is only made active by an explicit open. Keep the prior local version.
 async function pickProject4(key, previous = false) {
@@ -419,7 +470,7 @@ async function pickProject4(key, previous = false) {
     if (head4.dirty && !head4.downloadRequested) return toast('Spara först en kopia av dina ändringar.');
     const source = await readProject4(key),
       row = previous ? source.previous : source;
-    const fromVault = key.startsWith('vault_');
+    const fromVault = key.startsWith('vault_') || source.restoredPhoto;
     const last = fromVault && studioDB4 ? await readDB4(row.id) : null;
     const before = head4,
       no = saveIndex4;
@@ -431,7 +482,10 @@ async function pickProject4(key, previous = false) {
     }
     if (fromVault && studioDB4) {
       if (vaultRow4(row.id).token !== row.token) throw Error('conflict');
-      await writeDB4(row, last?.token ?? null);
+      if (source.restoredPhoto && last?.token !== row.token) throw Error('conflict');
+      const restoredPhoto = row.restoredPhoto;
+      delete row.restoredPhoto;
+      await writeDB4(row, last?.token ?? null, restoredPhoto);
     }
     startProject4(d, localHead4(row));
     projectChanged4();
@@ -502,6 +556,7 @@ async function recent4() {
         '</small></button>' +
         (r.previous ? button('restore4:' + r.id, 'History', 'Föregående version') : '') +
         button('raw4:' + r.id, 'Download', 'Hämta fil') +
+        (r.previous ? button('raw4:previous_' + r.id, 'Download', 'Hämta föregående version') : '') +
         '</section>'
     )
     .join('');
@@ -532,11 +587,10 @@ function fileMenu() {
       button('save', 'FileDown', 'Spara projektfil') +
       button('open', 'FolderOpen', 'Öppna projektfil') +
       button('legacy4', 'Archive', 'Äldre projekt och konfliktkopior') +
-      (vault4?.enabled()
-        ? button('sync4', 'RefreshCw', 'Synka nu')
-        : head4.vaultError
-          ? button('saveVault4', 'Save', 'Försök spara i valvet igen')
-          : '') +
+      (head4.vaultError && !head4.conflict && vault4
+        ? button('saveVault4', 'Save', 'Försök spara i valvet igen')
+        : '') +
+      (vault4?.enabled() ? button('sync4', 'RefreshCw', 'Synka nu') : '') +
       (vault4 ? projectLink4(vault4.backupUrl, 'Säkerhetskopiera eller återställ') : '') +
       button('pngAll', 'Image', 'Spara förhandsbild') +
       button('heartDemo4', 'Heart', 'Prova söm på jeans') +
@@ -630,6 +684,16 @@ async function importProject4(input, asCopy = false, href) {
     const data = vault4 ? vault4.parse(input) : structuredClone(input);
     if (!vault4 && !['studio-2', 'studio-4', 'studio-5', 'rhinestone-studio-2.0'].includes(data.version))
       throw Error('version');
+    // The standalone editor has no host parser to clear approvals on import.
+    if (!vault4) {
+      for (const page of [data.doc, data.doc.otherSide]) {
+        for (const hole of Object.values(page?.prod4?.holes || {})) {
+          hole.approved = false;
+          hole.confirmation = null;
+          delete hole.machineToken;
+        }
+      }
+    }
     const before = head4,
       no = saveIndex4;
     const d = await unpack(data);
@@ -653,7 +717,11 @@ async function projectAction4(a, k) {
   if (a === 'recent4') return recent4();
   if (a === 'raw4') {
     try {
-      return downloadProject4((await readProject4(k)).data);
+      const previous = k.startsWith('previous_'),
+        head = await readProject4(previous ? k.slice(9) : k),
+        row = previous ? head.previous : head;
+      if (!row?.data) throw Error('missing');
+      return downloadProject4(row.data, previous ? row.rev : undefined);
     } catch {
       return toast('Projektfilen kunde inte hämtas.');
     }
@@ -666,7 +734,7 @@ async function projectAction4(a, k) {
   }
   if (a === 'sync4' || a === 'saveVault4') {
     await pending4;
-    if (head4.vaultError && !head4.conflict) await save();
+    if (head4.vaultError && !head4.conflict) await retryMirror4();
     if (a === 'sync4') await vault4?.sync();
     savedState4();
     return;
@@ -690,10 +758,16 @@ async function recoverProject4() {
   const unsubscribe = vault4?.subscribe(() => {
     if (!writing4 && head4.rev && !head4.dirty) {
       const current = vault4.read();
+      const shared = current.designs.find((d) => d.designId === head4.id);
+      if (current.status === 'ok' && head4.vaultError && shared?.revisionId === head4.token &&
+          !(doc.photo && shared.snapshot.doc.photoExcluded)) {
+        head4.vaultToken = head4.token;
+        head4.vaultError = false;
+      }
       if (
         !head4.vaultError &&
         current.status === 'ok' &&
-        current.designs.find((d) => d.designId === head4.id)?.revisionId !== head4.token
+        (shared?.revisionId !== head4.token || (doc.photoExcluded && shared.snapshot.doc.photo))
       )
         head4.conflict = true;
       savedState4();
@@ -713,7 +787,9 @@ async function recoverProject4() {
   let id;
   try {
     id = localStorage.getItem(activeKey4);
-    fav = JSON.parse(localStorage.getItem(projectDB4 + '.fav') || '[]').filter((x) => catalog.includes(x));
+    fav = JSON.parse(localStorage.getItem(projectDB4 + '.fav') || '[]').filter(
+      (x) => typeof x === 'string' && /^[a-z0-9_-]+$/i.test(x)
+    );
   } catch {
     /* My Projects remains available when the last selection cannot be read. */
   }
@@ -757,6 +833,7 @@ async function recoverProject4() {
   try {
     row = await readDB4(id);
     if (!row) return;
+    if (restoredPhoto4(row)) return pickProject4(id);
     doc = await unpack(row.data);
     sel = [];
     head4 = localHead4(row);

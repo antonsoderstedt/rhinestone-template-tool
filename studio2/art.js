@@ -159,6 +159,7 @@ function sourceGeometry20(o) {
     o.gap,
     o.text,
     o.font,
+    o.stoneLayout,
     o.italic,
     o.bold,
     o.tracking,
@@ -178,6 +179,7 @@ function sourceGeometry20(o) {
     o.seed4,
     o.offset4,
     o.sizeOverride20,
+    o.uniform20,
   ]);
   if (cache.has(key)) return cache.get(key);
   let d = sizes[o.ss],
@@ -201,17 +203,29 @@ function sourceGeometry20(o) {
     if (o.policy === 'fitted4') ps = fittedCatalogPoints4(o);
     else if (o.policy !== 'fixed')
       try {
-        ps = ref.make(o.w, o.h, o.ss, pitch);
+        ps = ref.make(o.w, o.h, o.ss, pitch, o.uniform20);
       } catch {}
-    if (!ps.length) ps = ref.pts.map(([x, y, c]) => [(x * o.w) / ref.w, (y * o.h) / ref.h, c]);
+    if (!ps.length) {
+      const sx = o.w / ref.w,
+        sy = o.h / ref.h,
+        accent = !o.uniform20 && ref.accent?.(o.ss);
+      ps = ref.pts.map(([x, y, c, ss]) => [x * sx, y * sy, c, accent && ss !== ref.ss ? accent : o.ss]);
+      if (ref.stepX || ref.stepY) Object.assign(ps, { stepX: ref.stepX * sx, stepY: ref.stepY * sy });
+    }
+  } else if (typeof missingStoneFace20 === 'function' && missingStoneFace20(o) && !hasSavedText20(o)) {
+    ps.problem4 = 'Alfabetet saknas. Läs in originalet eller välj ett annat alfabet.';
   } else if (isStoneText(o)) ps = stoneWordPoints(p);
   else if (o.type === 'text' && o.font === 'Strass' && o.fill === 'outline' && /^[A-Z ]+$/i.test(o.text))
     ps = dotText(p);
   else ps = maskDots(p, lib);
   if (o.type === 'motif' && o.fill && o.fill !== 'outline' && ps.length)
     ps = maskDots({ ...p, motifPoints20: ps }, lib);
-  const warning = ps.problem4;
-  if (!o.exact4) ps = safeDots(ps, d + 0.5);
+  const warning = ps.problem4,
+    { stepX, stepY } = ps;
+  // Engine tiles have already been checked with their individual radii.
+  // Uniform thinning can drop smaller accents and alter a complete tile.
+  const tile = stepX || stepY || ps.mixed20;
+  if (!o.exact4 && !tile) ps = safeDots(ps, d + 0.5);
   if (o.moves)
     ps = ps.map(([x, y, ...rest]) => {
       const m = o.moves[x + ',' + y];
@@ -229,7 +243,19 @@ function sourceGeometry20(o) {
       });
     }
   }
-  if (!o.exact4 && o.moves) ps = safeDots(ps, d + 0.5);
+  if (!o.exact4 && !tile && o.moves) ps = safeDots(ps, d + 0.5);
+  if (tile) {
+    Object.assign(ps, { stepX, stepY });
+    const holes = ps.map(([x, y, , ss, dia]) => ({ x, y, d: dia || sizes[ss || o.ss] }));
+    try {
+      ps.tileConflicts20 = cutClearance4(holes).conflicts;
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+      ps.length = 0;
+      ps.problem4 = 'Hålen ligger för tätt för att kontrolleras. Öka motivets storlek.';
+      return ps;
+    }
+  }
   if (warning) {
     ps.problem4 = warning;
     ps.length = 0;
@@ -254,15 +280,18 @@ function local(o, x, y) {
 }
 const stoneMaterial20 = cutEngine4.getDefaultMaterialProfile().id;
 let measurements20 = new Map();
+let machineToken20 = '';
 function readMeasurements20() {
-  let profile;
+  let profile, token = '';
   try {
     profile = window.parent.studioCalibration?.();
+    token = vault4 ? vault4.machineToken?.() || '' : machineToken20 || revisionKey4();
   } catch {
     /* disconnected storage */
   }
   const next = cutEngine4.measuredHoles(profile);
-  const changed = next.size !== measurements20.size || [...next].some(([ss, d]) => measurements20.get(ss) !== d);
+  const changed = token !== machineToken20 || next.size !== measurements20.size || [...next].some(([ss, d]) => measurements20.get(ss) !== d);
+  machineToken20 = token;
   measurements20 = next;
   return changed;
 }

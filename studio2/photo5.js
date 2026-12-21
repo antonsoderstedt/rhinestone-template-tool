@@ -363,6 +363,7 @@ const photoTool5 = (() => {
         '<div id="pp5viewport"><div id="pp5frame"><canvas id="pp5base" aria-label="Plaggfoto"></canvas><svg id="pp5lines" aria-hidden="true"></svg><div id="pp5pins"></div></div><canvas id="pp5lens" width="216" height="216" hidden aria-hidden="true"></canvas></div>' +
         '<p id="pp5hint" role="status">Läser bilden…</p></section>' +
         '<section class="p5form">' +
+        '<p>Synk tar med motivbilder. Plaggfotot och dess förhandsbild synkas inte. Projektfiler och hämtade säkerhetskopior innehåller fotot.</p>' +
         '<div class="p5step"><h3>Markera ytan</h3><div class="seg stretch"><button id="pp5pocket" aria-pressed="true">Ficka</button><button id="pp5rect">Fri yta</button></div><p>Klicka mitt på fickan. Dra punkterna till sömmen eller flytta dem med piltangenterna.</p></div>' +
         '<div class="p5step"><h3>Kalibrera fotot</h3><p>Fotografera rakt uppifrån med en linjal på tyget. Lägg A och B på två kända streck.</p><div class="p5fields">' +
         field('ref', 'Avstånd A–B') +
@@ -383,7 +384,7 @@ const photoTool5 = (() => {
             (hint ? '' : 'checked') +
             '>Centrera motivet utan att skala om</label>'
           : '') +
-        '</div></section></div><div class="p5actions"><small>Fotot stannar på din enhet.</small><button id="pp5cancel">Avbryt</button><button id="pp5apply" class="primary" disabled>Visa på plagg</button></div>',
+        '</div></section></div><div class="p5actions"><small>Plaggfotot synkas inte.</small><button id="pp5cancel">Avbryt</button><button id="pp5apply" class="primary" disabled>Visa på plagg</button></div>',
       'p5dialog'
     );
     const host = $('.p5dialog'),
@@ -763,6 +764,7 @@ const photoTool5 = (() => {
       const props = {
         ...wearModel('tee'),
         photo: m.photo,
+        photoExcluded: false,
         photoW: W,
         photoRatio: m.uh / m.uw,
         side: face,

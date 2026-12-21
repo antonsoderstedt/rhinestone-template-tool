@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { FolderOpen, Ruler } from 'lucide-react';
 import { useT } from '../lib/i18n';
-import { EMPTY_WORKSPACE_VAULT, readWorkspaceVault } from '../lib/workspaceVault';
+import { EMPTY_WORKSPACE_VAULT, readActiveCalibrationProfileId, readWorkspaceVault } from '../lib/workspaceVault';
 import { getWorkspaceRecoverySummary, hasAnythingToRecover, type WorkspaceRecoverySummary } from '../lib/workspaceRecovery';
 
 /** "Pick up where you left off": shown only when there is a draft or saved work, so a new visitor sees nothing here. */
@@ -16,7 +16,7 @@ export default function WorkspaceRecoveryPanel() {
     const sync = () => {
       const vault = readWorkspaceVault();
       const rawAutosave = window.localStorage.getItem('rhinestone-template-library-autosave');
-      const next = getWorkspaceRecoverySummary(vault, Boolean(rawAutosave && rawAutosave.trim().length > 0));
+      const next = getWorkspaceRecoverySummary(vault, Boolean(rawAutosave?.trim()), readActiveCalibrationProfileId());
       queueMicrotask(() => setSummary(next));
     };
     sync();
@@ -30,7 +30,7 @@ export default function WorkspaceRecoveryPanel() {
 
   if (!hasAnythingToRecover(summary)) return null;
 
-  const calibrated = summary.approvedCalibrationCount > 0;
+  const calibrated = summary.activeCalibrationProfileName !== null;
   return (
     <section aria-label={t('Pick up where you left off')} className="rounded-[2rem] border border-border/80 bg-[rgba(255,255,255,0.9)] p-5 shadow-sm">
       <h2 className="text-xl font-semibold text-ink">{t('Pick up where you left off')}</h2>

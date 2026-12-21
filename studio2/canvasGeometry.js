@@ -178,10 +178,39 @@ const canvasGeometry20 = (() => {
     );
   }
 
+  // Hit testing uses the visible stones. Keep their source positions reserved
+  // so an eraser crossing a moved stone's old position cannot undo its move
+  // or transfer it to a neighbour. Drawn rows store the gap separately.
+  function eraseEdits(o, hits) {
+    const anchors = new Set(hits.map((p) => p.anchor20).filter(Boolean));
+    if (o.row4) {
+      // Row gaps remove the same sample on both mirrored halves.
+      const gaps = new Map();
+      for (const { row4: { row, t, n, loop } } of hits) {
+        if (!gaps.has(row)) gaps.set(row, { n, loop, samples: new Set() });
+        gaps.get(row).samples.add(Math.round(t * n));
+      }
+      return o.stoneEdits20.filter((edit) => {
+        if (anchors.has(edit)) return false;
+        const gap = gaps.get(edit.row20?.row);
+        if (!gap) return true;
+        const sample = Math.round(edit.row20.t * gap.n);
+        return !gap.samples.has(gap.loop ? sample % gap.n : sample);
+      });
+    }
+    const edits = o.stoneEdits20.map((edit) => (anchors.has(edit) ? { ...edit, hidden: true } : edit));
+    for (const p of hits)
+      if (!p.anchor20) edits.push({ u: p[0] / o.w, v: p[1] / o.h, hidden: true });
+    return edits;
+  }
+
   // Resolve each edit once against its original anchor, never against a
   // previously moved result. A new pattern can regenerate its own stones.
   function editStones(points, o, sizes, diameters = sizes) {
     const pitch = sizes[o.ss] + o.gap;
+    // Fixed point layers scale their centres with the frame. A missing
+    // centre in an older erased layer cannot be replaced by a nearby one.
+    const fixed = o.type === 'stroke' && !o.path;
     const cells = new Map(),
       claimed = new Map(),
       rows = new Map();
@@ -216,7 +245,7 @@ const canvasGeometry20 = (() => {
       const cx = Math.floor(x / pitch),
         cy = Math.floor(y / pitch);
       let at = -1,
-        distance = pitch + epsilon;
+        distance = fixed ? epsilon : pitch + epsilon;
       for (let a = cx - 1; a <= cx + 1; a++)
         for (let b = cy - 1; b <= cy + 1; b++) {
           for (const i of cells.get(key(a, b)) || []) {
@@ -232,8 +261,7 @@ const canvasGeometry20 = (() => {
     }
 
     const result = [],
-      changed = [],
-      stationary = [];
+      changed = [];
     const diameter = (p) => p[4] || diameters[p[3] || o.ss];
     let maxD = sizes[o.ss];
     for (let i = 0; i < points.length; i++) {
@@ -256,48 +284,89 @@ const canvasGeometry20 = (() => {
           p[3] = edit.ss;
           p[4] = undefined;
         }
-        changed.push([p, src]);
-      } else stationary.push(p);
+        changed.push(p);
+      }
       maxD = Math.max(maxD, diameter(p));
       result.push(p);
     }
-    // Reflow can invalidate a previously free position. Keep the edits in
-    // the project and show unmodified positions until the layout fits again.
-    result.pending20 = o.stoneEdits20.length - claimed.size;
+    // Keep every requested centre visible. Changing a profile must never
+    // silently undo even a single move in the drawing sent to production.
+    const resolved = new Set(claimed.values());
     if (changed.length) {
       cells.clear();
       const cell = maxD + 0.51;
-      function place(p, check) {
-        const x = Math.floor(p[0] / cell),
-          y = Math.floor(p[1] / cell);
-        if (check) {
-          for (let a = x - 1; a <= x + 1; a++)
-            for (let b = y - 1; b <= y + 1; b++) {
-              for (const q of cells.get(key(a, b)) || []) {
-                const min = (diameter(p) + diameter(q)) / 2 + 0.508;
-                if (Math.hypot(p[0] - q[0], p[1] - q[1]) < min - epsilon) return false;
-              }
-            }
-        }
-        const bucket = key(x, y);
+      for (const p of result) {
+        const bucket = key(Math.floor(p[0] / cell), Math.floor(p[1] / cell));
         if (!cells.has(bucket)) cells.set(bucket, []);
         cells.get(bucket).push(p);
-        return true;
       }
-      for (const p of stationary) place(p, false);
-      if (changed.some(([p]) => !place(p, true))) {
-        for (const [p, src] of changed) {
-          p[0] = src[0];
-          p[1] = src[1];
-          p[3] = src[3];
-          p[4] = src[4];
-        }
-        result.pending20 += changed.length;
+      function blocked(p) {
+        const x = Math.floor(p[0] / cell),
+          y = Math.floor(p[1] / cell);
+        for (let a = x - 1; a <= x + 1; a++)
+          for (let b = y - 1; b <= y + 1; b++)
+            for (const q of cells.get(key(a, b)) || []) {
+              if (p === q) continue;
+              const min = (diameter(p) + diameter(q)) / 2 + 0.508;
+              if (Math.hypot(p[0] - q[0], p[1] - q[1]) < min - 1e-8) return true;
+            }
+        return false;
+      }
+      for (const p of changed) {
+        if (!blocked(p)) continue;
+        resolved.delete(p.anchor20);
         result.blocked20 = true;
       }
     }
+    result.unresolved20 = o.stoneEdits20.filter((edit) => !resolved.has(edit));
+    result.pending20 = result.unresolved20.length;
+    if (points.stepX || points.stepY) Object.assign(result, { stepX: points.stepX, stepY: points.stepY });
     return result;
   }
 
-  return { box, units, arrange, snap, validEdits, editStones };
+  function repeatTile(points, stepX, stepY) {
+    const result = [];
+    for (let j = -1; j <= 1; j++)
+      for (let i = -1; i <= 1; i++)
+        for (const [x, y, color, ss, d] of points) result.push([x + i * stepX, y + j * stepY, color, ss, d]);
+    return result;
+  }
+
+  // A new drag/size edit creates a new anchor object. A partial fix may
+  // leave only a strict subset of the original unresolved anchors.
+  function repairAllowed(before, after) {
+    if (!after.pending20) return !after.blocked20;
+    if (!(after.pending20 < before.pending20)) return false;
+    const unresolved = new Set(before.unresolved20);
+    return after.unresolved20.every((edit) => unresolved.has(edit));
+  }
+
+  // Coordinates use the outer upper-left corner as a stationary origin.
+  // Evaluate the physical hole edges against the inset rectangle.
+  function zonePlacement(points, [name, cx, cy, w, h], dx, dy, margin = 0) {
+    const x = cx - dx - w / 2,
+      y = cy - dy - h / 2;
+    let left = Infinity,
+      top = Infinity,
+      right = Infinity,
+      bottom = Infinity,
+      misses = 0;
+    for (const p of points) {
+      const r = p.d / 2,
+        fromLeft = p.x - x - r,
+        fromTop = p.y - y - r,
+        fromRight = x + w - p.x - r,
+        fromBottom = y + h - p.y - r;
+      if (Math.min(fromLeft, fromTop, fromRight, fromBottom) < margin - epsilon) misses++;
+      left = Math.min(left, fromLeft);
+      top = Math.min(top, fromTop);
+      right = Math.min(right, fromRight);
+      bottom = Math.min(bottom, fromBottom);
+    }
+    const excess = (v) => Math.max(0, margin - v);
+    const overflow = { left: excess(left), top: excess(top), right: excess(right), bottom: excess(bottom) };
+    return { name, x, y, w, h, margin, left, top, overflow, misses };
+  }
+
+  return { box, units, arrange, snap, validEdits, eraseEdits, editStones, repeatTile, repairAllowed, zonePlacement };
 })();

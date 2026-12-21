@@ -3,7 +3,7 @@ import { readDownload } from './helpers';
 
 const path = '/rhinestone/studio/';
 if (process.env.E2E_CHANNEL) test.use({ channel: process.env.E2E_CHANNEL });
-const vaultKey = 'rhinestone-workspace-vault';
+const vaultKey = 'rhinestone-studio2-vault';
 const editor = (page: Page) => page.frameLocator('iframe[title="Rhinestone Studio 2.0"]');
 const fileButton = (page: Page) => editor(page).locator('button.doc');
 async function open(page: Page) {
@@ -227,4 +227,145 @@ test('2.0 links ask which revision to open and retain the prior device copy afte
   await frame.locator('[data-act="recent4"]').click();
   await frame.locator('[data-act^="restore4:"]').click();
   await expect.poll(() => names(page)).toEqual(['Valvet', 'Enheten · återställd']);
+});
+
+test('a translated V1 working layer and a fixed part keep both centres, colours and holes in the SVG', async ({ page }) => {
+  await open(page);
+  const frame = editor(page);
+  const stones = [{ id: 'moved', x: 35, y: 20, stoneColour: '#c8262d', holeDiameterMm: 3.42, stoneSize: 'SS10' }];
+  const moved = {
+    schemaVersion: 1, savedAt: '2026-01-01', projectName: 'Flyttad', objectVersion: 1,
+    generatorState: { generatorId: 'manual-editor', includeGuideBox: false, paddingMm: 3, stones },
+    editableState: { isEditable: true, stones, originalGeneratorState: null },
+    workingOffset: { x: 20, y: 10 },
+    parts: [{ id: 'part', name: 'Ficka', offsetX: 3, offsetY: -4,
+      stones: [{ id: 'fixed', x: 2, y: 14, stoneColour: '#123456', holeDiameterMm: 2.54, stoneSize: 'SS6' }],
+    }],
+  };
+  await frame.locator('#project').setInputFiles({
+    name: 'v1.rhinestone.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(moved)),
+  });
+  await expect(fileButton(page)).toHaveText('Flyttad');
+  await frame.locator('[data-act=produce]').first().click();
+  await frame.locator('[data-prod=verify]').click();
+  const [file] = await Promise.all([page.waitForEvent('download'), frame.locator('[data-prod=one]').click()]);
+  const holes = [...(await readDownload(file)).matchAll(/<circle\b[^>]+>/g)].map(([tag]) => {
+    const attrs = Object.fromEntries([...tag.matchAll(/([\w-]+)="([^"]+)"/g)].map(([, k, v]) => [k, v]));
+    return [+attrs.cx, +attrs.cy, +attrs.r * 2, attrs['data-stone-colour'], attrs['data-stone-size']];
+  });
+  expect(holes).toHaveLength(2);
+  expect(holes).toContainEqual([5, 10, 2.54, '#123456', 'SS6']);
+  expect(holes).toContainEqual([35, 20, 3.42, '#c8262d', 'SS10']);
+});
+
+test('a project file with duplicate layer IDs cannot replace the open design', async ({ page }) => {
+  await open(page);
+  await nameProject(page, 'Behåll');
+  await expect.poll(() => names(page)).toEqual(['Behåll']);
+  const frame = editor(page);
+  await frame.locator('[data-act="close"]').click();
+  const before = await page.evaluate(key => localStorage.getItem(key)!, vaultKey);
+  const bad = JSON.parse(before).studio2Designs[0].snapshot;
+  bad.doc.name = 'Dublett';
+  bad.doc.objects[1].id = bad.doc.objects[0].id;
+  await frame.locator('#project').setInputFiles({
+    name: 'duplicate.studio.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(bad)),
+  });
+  await expect(frame.locator('#toast')).toContainText('Originalet ligger kvar');
+  await expect(fileButton(page)).toHaveText('Behåll');
+  expect(await page.evaluate(key => localStorage.getItem(key), vaultKey)).toBe(before);
+});
+
+test('recent downloads use the selected project and its selected revision while another is open', async ({ page }) => {
+  await open(page);
+  const frame = editor(page);
+  await nameProject(page, 'A original');
+  await expect.poll(() => names(page)).toEqual(['A original']);
+  await frame.locator('[data-act="close"]').click();
+  await nameProject(page, 'A senast');
+  await expect.poll(() => names(page)).toEqual(['A senast']);
+  await frame.locator('[data-act="fork4"]').click();
+  await frame.locator('#forkName4').fill('B');
+  await frame.locator('[data-act="forkSave4"]').click();
+  await expect(fileButton(page)).toHaveText('B');
+  await fileButton(page).click();
+  await frame.locator('[data-act="recent4"]').click();
+  const card = frame.locator('.recent4 section').filter({ hasText: 'A senast' });
+  for (const [label, name, filename] of [
+    ['Hämta fil', 'A senast', 'A senast.studio.json'],
+    ['Hämta föregående version', 'A original', 'A original · v1.studio.json'],
+  ]) {
+    const [download] = await Promise.all([
+      page.waitForEvent('download'), card.getByRole('button', { name: label, exact: true }).click(),
+    ]);
+    expect(download.suggestedFilename()).toBe(filename);
+    expect(JSON.parse(await readDownload(download)).doc.name).toBe(name);
+  }
+});
+
+test('importing measured holes and changing machines each require a new local approval', async ({ page }) => {
+  await page.goto('/setup/');
+  await page.locator('#setup-tab-approve').click();
+  await page.locator('#setup-panel-approve input[type=file]').setInputFiles({
+    name: 'profile.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify([{
+      id: 'measured', name: 'Machine A', approvedAt: '2026-09-10T00:00:00.000Z',
+      materialProfileId: 'magic-flock-cricut-maker', overrides: [{ stoneSize: 'SS10', holeDiameterMm: 3.42 }],
+    }])),
+  });
+  const approval = page.getByRole('button', { name: 'Approve', exact: true });
+  const confirm = page.getByRole('checkbox', { name: /this machine.*Machine A.*3.42/ });
+  const active = () => page.evaluate(() => localStorage.getItem('rhinestone-active-calibration-profile'));
+  await expect(approval).toBeDisabled();
+  await expect.poll(active).toBeNull();
+  await confirm.check();
+  await approval.click();
+  await expect.poll(active).toBe('measured');
+  await page.getByRole('button', { name: 'Machine, blade or material changed' }).click();
+  await expect.poll(active).toBeNull();
+  await expect(confirm).not.toBeChecked();
+  await expect(approval).toBeDisabled();
+  await confirm.check();
+  await approval.click();
+  await expect.poll(active).toBe('measured');
+});
+
+test('My Designs exports the local-only revision and retries the same revision after quota recovery', async ({ page }) => {
+  await open(page);
+  await nameProject(page, 'Valvversion');
+  await expect.poll(() => names(page)).toEqual(['Valvversion']);
+  await editor(page).locator('[data-act="close"]').click();
+  // Fill only this test's fresh browser context. Leave IndexedDB operational.
+  await page.evaluate(() => {
+    let length = 0;
+    for (let size = 8 * 1024 * 1024; size >= 1; size /= 2) {
+      try {
+        localStorage.setItem('test-padding', 'x'.repeat(length + size));
+        length += size;
+      } catch (error) {
+        if (!(error instanceof DOMException) || error.name !== 'QuotaExceededError') throw error;
+      }
+    }
+  });
+  await nameProject(page, 'Senaste lokalt');
+  await expect(editor(page).locator('.saved')).toHaveText('Bara lokalt');
+  await page.goto('/designs/');
+  const latest = page.locator('article').filter({ hasText: 'Senaste lokalt' });
+  await expect(latest).toContainText('Local only');
+  await expect(page.locator('article').filter({ hasText: 'Valvversion' })).toContainText('Included in the next backup');
+  const [copy] = await Promise.all([page.waitForEvent('download'), latest.getByRole('button', { name: 'Download project file' }).click()]);
+  const file = JSON.parse(await readDownload(copy));
+  expect(file.doc.name).toBe('Senaste lokalt');
+  await page.evaluate(() => localStorage.removeItem('test-padding'));
+  await latest.getByRole('button', { name: 'Retry saving to workspace' }).click();
+  await expect(latest).toContainText('Included in the next backup');
+  await expect.poll(() => names(page)).toEqual(['Senaste lokalt']);
+  const [backup] = await Promise.all([
+    page.waitForEvent('download'), page.getByRole('button', { name: 'Back up all designs', exact: true }).click(),
+  ]);
+  const json = JSON.parse(await readDownload(backup));
+  expect(json.version).toBe(2);
+  expect(json.studio2Designs).toHaveLength(1);
+  expect(json.studio2Designs[0].revision).toBe(2);
+  expect(json.studio2Designs[0].snapshot).toEqual(file);
 });

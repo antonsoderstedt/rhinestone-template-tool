@@ -543,7 +543,7 @@ function detailStep4(d, p, flow, exact = false) {
     else editAnchor20(o, pts[i], { x: s / o.w, y: t / o.h }, o.stoneEdits20);
   }
   const result = geometry(o);
-  if (result.length !== pts.length || result.blocked20 || o.stoneEdits20?.length > 20000) {
+  if (result.length !== pts.length || !canvasGeometry20.repairAllowed(pts, result) || o.stoneEdits20?.length > 20000) {
     [o.stoneEdits20, o.jumps4] = previous;
     d.suggestion = { need: step };
   }

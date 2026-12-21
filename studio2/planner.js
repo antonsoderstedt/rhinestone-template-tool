@@ -2,7 +2,7 @@
 import * as E from './cutEngine';
 import { cutBounds4, cutClearance4, sheetPlan } from './check';
 
-export function createStudioPlanner(measurements = () => new Map()) {
+export function createStudioPlanner(measurements = () => new Map(), machineToken = () => '') {
   const profile = E.getDefaultMaterialProfile(),
     gap = profile.minimumEdgeSpacingMm;
   const hex = (v) => typeof v === 'string' && /^#[a-f0-9]{6}$/i.test(v),
@@ -11,6 +11,16 @@ export function createStudioPlanner(measurements = () => new Map()) {
   const clean = (v) => (typeof v === 'string' ? v.slice(0, 65) : '');
   const quantity = (v) => (Number.isSafeInteger(value(v)) ? value(v) : null);
   const preset = Object.fromEntries(profile.holePresets.map((q) => [q.stoneSize, q]));
+  function customHole(ss, d, checked) {
+    const token = checked && machineToken();
+    return {
+      approved: !!token,
+      d,
+      profile: profile.id,
+      confirmation: token ? [profile.id, ss, d].join('/') : null,
+      ...(token ? { machineToken: token } : {}),
+    };
+  }
   function stockOf(key, config) {
     const row = config?.stock?.[key],
       article = clean(row?.article),
@@ -61,7 +71,8 @@ export function createStudioPlanner(measurements = () => new Map()) {
         p = preset[ss],
         saved = cfg.holes[ss];
       if (!holes.has(ss)) {
-        const { d, ok } = E.studioHole(ss, p.holeDiameterMm, profile.id, measurements(), saved),
+        const local = saved?.approved && (!saved.machineToken || saved.machineToken !== machineToken()) ? { d: saved.d } : saved;
+        const { d, ok } = E.studioHole(ss, p.holeDiameterMm, profile.id, measurements(), local),
           vis = E.getStoneSizeProfile(ss).stoneDiameterMm;
         holes.set(ss, { ss, d, vis, p, count: 0, exact: new Set(), ok });
       }
@@ -259,6 +270,7 @@ export function createStudioPlanner(measurements = () => new Map()) {
     };
   }
   function createPage(state, page, i) {
+    if (state.errors.length) throw Error('Granska underlaget före export.');
     const template = {
       id: 'ark-' + (i + 1),
       name: 'Studio ' + (state.approved ? '' : 'PROV ') + (i + 1),
@@ -317,5 +329,5 @@ export function createStudioPlanner(measurements = () => new Map()) {
       throw Error('Avstånd eller skarv efter sammansättning.');
   }
 
-  return { n, profile, gap, preset, stockOf, inventory, defaults, prepare, createPage, checkPage, checkAll };
+  return { n, profile, gap, preset, stockOf, inventory, defaults, customHole, prepare, createPage, checkPage, checkAll };
 }

@@ -326,25 +326,32 @@
       Math.abs(x) <= X + 1e-6 &&
       Math.abs(y) <= Y + 1e-6 &&
       !!mask[clamp(Math.floor((y / H + 0.5) * h), 0, h - 1) * w + clamp(Math.floor((x / W + 0.5) * w), 0, w - 1)];
-    const dots = [],
+    const fill = o.fill || 'outline',
+      accent = !o.uniform20 && lib[fill]?.accent?.(o.ss),
+      dots = [],
       bins = new Map(),
-      gap = Math.max(d + 0.508, pitch * 0.935);
+      gap = Math.max(d + 0.508, pitch * 0.935, accent ? window.sizes[accent] + 0.508 : 0);
     const stride = Math.ceil(W / gap) + 5;
-    function put(x, y) {
-      if (dots.length >= limit || !(Math.abs(x) <= X + 1e-6 && Math.abs(y) <= Y + 1e-6)) return;
+    function put(x, y, tilePoint) {
+      const diameter = tilePoint?.[4] || window.sizes?.[tilePoint?.[3]] || d;
+      if (dots.length >= limit || Math.abs(x) * 2 + diameter > W + 1e-6 || Math.abs(y) * 2 + diameter > H + 1e-6)
+        return;
       const k = Math.floor(x / gap) + Math.floor(y / gap) * stride;
       for (let j = -1; j <= 1; j++)
         for (let i = -1; i <= 1; i++) {
           const a = bins.get(k + j * stride + i);
-          if (a) for (const p of a) if ((x - p[0]) ** 2 + (y - p[1]) ** 2 < gap * gap - 1e-9) return;
+          if (a)
+            for (const p of a) {
+              const min = tilePoint ? (diameter + (p[4] || window.sizes?.[p[3]] || d)) / 2 + 0.508 : gap;
+              if ((x - p[0]) ** 2 + (y - p[1]) ** 2 < min * min - 1e-9) return;
+            }
         }
-      const p = [x, y];
+      const p = tilePoint ? [x, y, tilePoint[2], tilePoint[3], tilePoint[4]] : [x, y];
       dots.push(p);
       if (!bins.has(k)) bins.set(k, []);
       bins.get(k).push(p);
     }
     const outline = () => trace(mask, w, h, (2 * X) / w, (2 * Y) / h, pitch, put);
-    const fill = o.fill || 'outline';
     let seed = o.seed4 || 213578299;
     const random = () => {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -384,16 +391,24 @@
         let tile = {
           w: entry.w * factor,
           h: entry.h * factor,
-          pts: entry.pts.map(([x, y]) => [x * factor, y * factor]),
+          pts: entry.pts.map(([x, y, color, size]) => [
+            x * factor,
+            y * factor,
+            color,
+            accent && size !== entry.ss ? accent : o.ss,
+          ]),
         };
         // Repeat the actual motif cell, not a whole sheet with its blank margins.
         if (entry.period?.[0] > 0 && entry.period[1] > 0 && entry.make) {
           const ss = o.ss || Object.keys(window.sizes || {}).find((key) => Math.abs(window.sizes[key] - d) < 0.001);
-          const tw = entry.period[0] * pitch,
-            th = entry.period[1] * pitch;
+          const maxD = accent ? Math.max(d, window.sizes[accent]) : d,
+            spacing = Math.max(pitch, (d + maxD) / 2 + 0.52),
+            tw = entry.period[0] * spacing,
+            th = entry.period[1] * spacing;
           if (ss)
             try {
-              tile = { w: tw, h: th, pts: entry.make(tw + d, th + d, ss, pitch) };
+              const pts = entry.make(tw + maxD, th + maxD, ss, pitch, o.uniform20);
+              tile = { w: pts.stepX || tw, h: pts.stepY || th, pts };
             } catch {
               /* Use the precomputed preview for unsupported minimum sizes. */
             }
@@ -403,7 +418,8 @@
         let budget = 4000000;
         outer: for (let row = -ny; row <= ny; row++)
           for (let col = -nx; col <= nx; col++) {
-            for (const [u, v] of tile.pts) {
+            for (const p of tile.pts) {
+              const [u, v] = p;
               if (--budget < 0 || dots.length >= limit) {
                 put.limit4 = true;
                 break outer;
@@ -411,9 +427,10 @@
               const x = u + col * tile.w + ((o.offset4?.[0] || 0) % tile.w),
                 y = v + row * tile.h + ((o.offset4?.[1] || 0) % tile.h);
               if (budget % 8000 === 0) yield (row + ny) / (2 * ny + 1);
-              if (inside(x, y)) put(x, y);
+              if (inside(x, y)) put(x, y, p);
             }
           }
+        if (accent) dots.mixed20 = true;
       } else {
         const hex = fill !== 'solid',
           dy = hex ? (pitch * Math.sqrt(3)) / 2 : pitch;

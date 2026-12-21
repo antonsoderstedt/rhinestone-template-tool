@@ -47,6 +47,7 @@ function computeFill4(o, task) {
     o.pitch,
     o.seed4,
     o.offset4,
+    o.uniform20,
     o.text,
     o.font,
     o.bold,
@@ -94,10 +95,19 @@ function computeFill4(o, task) {
   setTimeout(work, 42);
   return job.dots;
 }
+function pendingNotice20(ps) {
+  return (
+    'Export stoppad. ' +
+    ps.pending20 +
+    (ps.pending20 === 1 ? ' stenändring behöver granskas.' : ' stenändringar behöver granskas.') +
+    (ps.blocked20 ? ' Hålen sitter för nära.' : ' Ursprunglig sten saknas.')
+  );
+}
 function fillIssues4(obs = visible()) {
   const issues = [];
   for (const t of obs) {
     const ps = geometry(t);
+    if (ps.pending20 || ps.blocked20) issues.push(t.name + ' · ' + pendingNotice20(ps));
     if (ps.problem4 || !ps.length) issues.push(t.name + ' · ' + (ps.problem4 || 'Inga stenar får plats.'));
   }
   return issues;
@@ -146,7 +156,8 @@ function special4(o) {
   if (o.link4) s += button('unlink4', 'Link2Off', 'Frigör från speglingen', undefined, 'outline full');
   if (o.sources?.op) s += button('combo4', 'Combine', 'Redigera delarna', undefined, 'outline full');
   if (o.attach) s += '<small>Placering låst på arket</small>';
-  if (o.exact4) {
+  const design = lib[o.type === 'motif' ? o.key : o.fill];
+  if (o.exact4 || design?.accent) {
     const count = new Map();
     for (const p of geometry(o)) {
       let size = p[3] || o.ss;
@@ -155,8 +166,23 @@ function special4(o) {
     if (count.size > 1)
       s += '<small>Flera storlekar · ' + [...count].map(([ss, n]) => n + ' ' + e(ss)).join(' · ') + '</small>';
   }
+  if (geometry(o).tileConflicts20)
+    s +=
+      '<small class="notice">Hålen sitter för nära. Öka måtten eller kontrollera avstånden i Produktion.</small>';
+  if (design?.accent)
+    s += button(
+      'uniform20',
+      'Gem',
+      o.uniform20 ? 'Använd även ' + design.accent(o.ss) + ' som accent' : 'Använd bara ' + o.ss,
+      undefined,
+      'outline full'
+    );
   if (o.exact4) s += '<small>Hål sparade per sten. Kontrollera avstånd efter skalning.</small>';
-  if (['shape', 'image'].includes(o.type) || ['denim', 'repeat', 'basic', 'trim'].includes(lib[o.key]?.group))
+  if (
+    ['shape', 'image'].includes(o.type) ||
+    design?.period ||
+    ['denim', 'repeat', 'basic', 'trim'].includes(lib[o.key]?.group)
+  )
     s += button('repeat4', 'Grid3X3', 'Granska upprepning', undefined, 'outline full');
   return s ? '<div class="block">' + s + '</div>' : '';
 }
@@ -393,13 +419,57 @@ function editCompound4(o) {
   };
 }
 
+function changedStep20(ps, w, h) {
+  return (ps.stepX && Math.abs(w - ps.stepX) > 0.0001) || (ps.stepY && Math.abs(h - ps.stepY) > 0.0001);
+}
+function repeatGuide20(objects) {
+  const lines = [],
+    linked = new Set();
+  for (const o of objects) {
+    const ps = geometry(o);
+    if (o.tiles4 && linked.has(o.tiles4)) continue;
+    if (o.tiles4) linked.add(o.tiles4);
+    const flat = o.type === 'stroke' && o.tileStep20,
+      saved = (flat || o.tiles4) && o.tileStep20,
+      x = saved ? saved.x * (flat ? o.w / saved.w : 1) : ps.stepX,
+      y = saved ? saved.y * (flat ? o.h / saved.h : 1) : ps.stepY;
+    if (!Number.isFinite(x + y) || !(x || y)) continue;
+    let custom = saved?.custom || changedStep20(ps, x, y) || o.stoneEdits20?.length || o.moves || o.edits?.length;
+    if (o.tiles4) {
+      for (const t of objects) {
+        if (t.tiles4 !== o.tiles4) continue;
+        const [u, v] = local(o, t.x, t.y);
+        if (
+          t.a !== o.a ||
+          !!t.flip !== !!o.flip ||
+          Math.abs(u - Math.round(u / x) * x) > 0.01 ||
+          (y && Math.abs(v - Math.round(v / y) * y) > 0.01)
+        )
+          custom = true;
+      }
+    }
+    const step = (x ? 'X ' + decimal4(x) + ' mm' : '') + (y ? ' · Y ' + decimal4(y) + ' mm' : '');
+    lines.push(
+      o.name +
+        ' · Steg ' +
+        step +
+        ' · ' +
+        decimal4(o.a) +
+        '°' +
+        (o.flip ? ' · speglad' : '') +
+        (custom ? ' · Egen ändring, kontrollera skarvarna mot kartan.' : '')
+    );
+  }
+  return lines;
+}
 function repeatPreview4(o) {
   if (!o || o.locked || !geometry(o).length) return toast('Välj ett färdigt motiv först.');
   const ps = geometry(o),
     b = extent4(ps),
     pitch = sizes[o.ss] + o.gap;
-  const fieldW = b.w + pitch,
-    fieldH = b.h + pitch;
+  if (ps.pending20) return toast(pendingNotice20(ps));
+  const fieldW = ps.stepX || b.w + pitch,
+    fieldH = ps.stepY || b.h + pitch;
   const repeat =
     (o.type === 'shape' && o.shape === 'rect' && ['solid', 'hex', 'fade', 'scatter'].includes(o.fill)) ||
     (o.type === 'motif' && lib[o.key]?.period) ||
@@ -410,8 +480,8 @@ function repeatPreview4(o) {
     '<div class="filemenu"><canvas id="repeatCanvas4" width="720" height="460"></canvas><div class="row"><button id="modeRepeat4" aria-pressed="true" class="active">Upprepa mall</button><button id="modeSpan4" ' +
       (!repeat ? 'disabled' : '') +
       '>Sammanhängande yta</button></div><div class="row">' +
-      field('rx4', 'B', fieldW, 1, 1200) +
-      field('ry4', 'H', fieldH, 1, 1200) +
+      field('rx4', 'Steg X', fieldW, 1, Math.max(1200, fieldW)) +
+      field('ry4', 'Steg Y', fieldH, 1, Math.max(1200, fieldH)) +
       '</div><label class="row"><input type="checkbox" id="showCross4" checked> Visa skarvar</label><small id="spanLabel4"></small><div class="hintReps4"><button id="toArt4" class="primary">Lägg till 3 × 3 som eget lager</button><button class="outline" id="linkRepeat4">Upprepa originalet med länkade kopior</button><small id="linkHelp4">Dubbelklicka i gruppen för att ändra en del. Alla länkar följer med.</small></div></div>'
   );
   let useTile = true,
@@ -433,15 +503,12 @@ function repeatPreview4(o) {
       copy = null;
     };
     a.clearRect(0, 0, 720, 460);
-    if (!w || !h || (w * h) / (pitch * pitch) > 50000 || ps.length > 50000)
+    if (!w || !h || (useTile ? ps.length * 9 > 150000 : (w * h) / (pitch * pitch) > 50000))
       return stop('Välj en mindre provyta. Öppna Produktion för stora arbeten.');
     const z = Math.min(680 / (3 * w), 425 / (3 * h));
     let dots = [];
-    if (useTile) {
-      for (let j = -1; j <= 1; j++)
-        for (let i = -1; i <= 1; i++)
-          for (const [x, y, c] of ps) dots.push([x - b.x - b.w / 2 + w * i, y - b.y - b.h / 2 + h * j, c]);
-    } else {
+    if (useTile) dots = canvasGeometry20.repeatTile(ps, w, h);
+    else {
       const fill = o.type === 'motif' ? o.key : o.fill;
       dots = maskDots(
         {
@@ -458,9 +525,16 @@ function repeatPreview4(o) {
         lib
       );
     }
+    if (!dots.length) return stop(dots.problem4 || 'Ingen rapport ryms. Öka ytan.');
+    if (dots.length > 150000) return stop('Välj en mindre yta för att kontrollera hela motivet.');
+    const diameters = {},
+      holes = dots.map(([x, y, c, size, dia]) => {
+        const ss = size || o.ss;
+        return { x, y, ss, color: stoneColor(o, c), d: dia || (diameters[ss] ??= hole20(ss).d) };
+      });
     a.save();
     a.translate(360, 230);
-    for (const [x, y, c] of dots) stone(a, x * z, y * z, z * sizes[o.ss] * 0.48, stoneColor(o, c), true);
+    for (const p of holes) stone(a, p.x * z, p.y * z, z * p.d * 0.48, p.color, true);
     if ($('#showCross4').checked) {
       a.strokeStyle = '#c9b9ff';
       a.lineWidth = 1.5;
@@ -470,20 +544,44 @@ function repeatPreview4(o) {
         for (const u of [-1.5, -0.5, 0.5]) a.strokeRect(v * w * z, u * h * z, w * z, h * z);
     }
     a.restore();
-    const clear = safeDots(dots, sizes[o.ss] + 0.508).length === dots.length;
-    if (!dots.length) return stop('Ingen rapport ryms. Öka ytan.');
-    if (!clear) return stop('Stenar sitter för nära i upprepningen. Öka avståndet eller välj sammanhängande yta.');
-    const size = extent4(dots),
-      W = size.w + sizes[o.ss],
-      H = size.h + sizes[o.ss];
+    try {
+      if (cutClearance4(holes).conflicts)
+        return stop('Stenar sitter för nära i upprepningen. Öka avståndet eller välj sammanhängande yta.');
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+      return stop('För många hål på samma plats. Öka måtten.');
+    }
+    const size = cutBounds4(holes),
+      W = size.w,
+      H = size.h;
     if (W > 1200 || H > 1200) return stop('Förhandsvisning · Gör ytan mindre för att lägga in hela mönstret.');
-    if (dots.length > 150000) return stop('Välj en mindre yta för att kontrollera hela motivet.');
+    const custom = !!(useTile && (changedStep20(ps, w, h) || o.stoneEdits20?.length || o.moves || o.edits?.length));
     apply.disabled = false;
     link.disabled = false;
-    link.onclick = () => tileGroup4(o, w, h);
+    link.onclick = () => tileGroup4(o, w, h, custom);
+    if (!link.hidden) {
+      const others = visible()
+        .filter((t) => t !== o)
+        .flatMap(points);
+      if (others.length) {
+        const existing = stoneBins4(others);
+        link.disabled = holes.some((p) => existing.clearance(...world(o, p.x, p.y), p.d, 0.508) > 1e-8);
+      }
+    }
+    $('#linkHelp4').textContent = link.disabled
+      ? 'Kopiorna och befintliga lager får för små mellanrum på arbetsytan.'
+      : 'Dubbelklicka i gruppen för att ändra en del. Alla länkar följer med.';
     status.textContent =
       (useTile
-        ? 'Samma mall flyttas ' + lengthLabel(w) + ' × ' + lengthLabel(h) + ' ' + measureUnit + '.'
+        ? 'Samma mall flyttas ' +
+          unitValue4(w) +
+          ' × ' +
+          unitValue4(h) +
+          ' ' +
+          measureUnit +
+          '.' +
+          (ps.stepX && !ps.stepY ? ' Endast X har en rapport. Y är ett eget radavstånd.' : '') +
+          (custom ? ' Egen ändring kan bryta mönstret vid skarvarna.' : '')
         : 'En gemensam fyllning. Toningen och radföljden fortsätter över skarvarna.') +
       ' ' +
       dots.length +
@@ -495,11 +593,13 @@ function repeatPreview4(o) {
       exact4: true,
       w: W,
       h: H,
-      pts: dots.map(([x, y, c]) => [
-        (x - size.x - size.w / 2) / W,
-        (y - size.y - size.h / 2) / H,
-        stoneColor(o, c),
-        o.ss,
+      tileStep20: useTile ? { x: w, y: h, w: W, h: H, custom } : undefined,
+      pts: holes.map((p, i) => [
+        (p.x - size.x - W / 2) / W,
+        (p.y - size.y - H / 2) / H,
+        p.color,
+        p.ss,
+        dots[i][4] || null,
       ]),
     });
   };
@@ -521,6 +621,7 @@ function repeatPreview4(o) {
 document.addEventListener('pointerdown', (ev) => {
   const heading = ev.target.closest('#drawer>.heading,#right>.heading:first-child');
   if (!heading || innerWidth > 745 || ev.target.closest('button')) return;
+  if (getComputedStyle(heading.parentElement).position !== 'absolute') return;
   const height = heading.parentNode.clientHeight,
     initial = ev.clientY;
   heading.setPointerCapture(ev.pointerId);
@@ -644,13 +745,14 @@ function changePreview4(before, after, c, highlight) {
       g.fill();
     }
 }
-function tileGroup4(o, w, h) {
+function tileGroup4(o, w, h, custom) {
   if (!doc.objects.includes(o) || o.locked || o.group || o.attach || o.link4 || o.tiles4) return;
   const id = uid(),
     groupId = uid();
   $dialog.close();
   change(() => {
     o.tiles4 = id;
+    o.tileStep20 = { x: w, y: h, custom };
     o.group = groupId;
     sel = [o.id];
     for (let j = -1; j <= 1; j++)

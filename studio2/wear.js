@@ -22,6 +22,13 @@ function wearCalc(d) {
     side = d.side,
     back = side === 'back',
     zones = {};
+  if (id === 'blank')
+    return {
+      id, name: 'Arbetsyta',
+      zones: { work: ['Arbetsyta', d.dx, d.dy, d.w, d.h] },
+      box: [d.w, d.h, d.dx, d.dy],
+      art: () => '',
+    };
   if (id === 'photo') {
     const fitted = photoTool5.active(d);
     if (fitted) return photoTool5.garment(d, fitted);
@@ -354,7 +361,7 @@ function wearPlace(scaleToFit = false) {
     resetView();
   });
 }
-let wearDraft, wearNew;
+let wearDraft, wearNew, wearReturn20;
 function wearModel(k) {
   if (!Object.hasOwn(wearModels, k)) return {};
   const [, kind, , , tone] = wearModels[k];
@@ -371,7 +378,8 @@ function wearModel(k) {
 }
 function wearPicker(start = false) {
   wearNew = start;
-  wearDraft = start
+  wearReturn20 = start && $dialog.open ? ($dialog.classList.contains('home20') ? home20 : fileMenu) : null;
+  wearDraft = start || wearId(doc) === 'blank'
     ? {}
     : {
         kind: doc.kind,
@@ -387,7 +395,7 @@ function wearPicker(start = false) {
         measure4: doc.measure4,
         photoMap5: doc.photoMap5,
       };
-  wearRender();
+  wearRender('.wearTile.active');
 }
 function wearPreview(d, withZone) {
   const c = wearCalc(d),
@@ -412,10 +420,13 @@ function wearPreview(d, withZone) {
     '</svg>'
   );
 }
-function wearRender() {
+function wearRender(focus) {
   const d = wearDraft,
     id = wearId(d);
-  const scrollPos = $('.wearCards')?.scrollLeft || 0;
+  const cards = $('.wearCards'),
+    left = cards?.scrollLeft || 0,
+    top = cards?.scrollTop || 0,
+    configTop = $('.wearConfig')?.scrollTop || 0;
   const models = Object.keys(wearModels)
     .map(
       (k) =>
@@ -437,14 +448,14 @@ function wearRender() {
     (wearNew
       ? '<button class="wearTile ' +
         (!id ? 'active' : '') +
-        '" data-act="wearModel:blank">' +
+        '" data-act="wearModel:blank" aria-pressed="' + !id + '">' +
         I('SquareDashedMousePointer') +
         '<b>Tom arbetsyta</b></button>'
       : '') +
     models +
     '<button class="wearTile ' +
     (d.photo ? 'active' : '') +
-    '" data-act="wearPhoto">' +
+    '" data-act="wearPhoto" aria-pressed="' + !!d.photo + '">' +
     I('ImagePlus') +
     '<b>Eget plaggfoto</b></button><input id="wearFile" hidden accept="image/png,image/jpeg,image/webp" type="file"></div>' +
     '<section class="wearConfig">' +
@@ -462,6 +473,9 @@ function wearRender() {
             '. Kontrollera mått, sömmar och nitar efter bytet.</p>'
           : '') +
         ''
+      : !wearNew
+        ? '<div class="wearEmpty">' + I('Shirt') +
+          '</div><h3>Välj ett plagg</h3><p>Välj storlek och placering. Motivet behåller sina mått.</p>'
       : '<div class="wearEmpty">' +
         I('PanelsTopLeft') +
         '</div><h3>Tom arbetsyta</h3><div class="row">' +
@@ -472,25 +486,34 @@ function wearRender() {
               (i ? 'H' : 'B') +
               '<input type="text" inputmode="decimal" aria-label="' +
               (i ? 'Höjd' : 'Bredd') +
-              '" data-wear="' +
+              '" required aria-describedby="canvasRange20 canvasError20" data-wear="' +
               k +
               '" value="' +
-              unitValue4(d[k] || 200) +
+              unitValue4(d[k] ?? 200) +
               '"><small>' +
               measureUnit +
               '</small></label>'
           )
           .join('') +
-        '</div><p>Välj ett plagg när du vill. Du kan ändra måtten på arbetsytan senare.</p>') +
+        '</div><small id="canvasRange20">Bredd och höjd ska vara ' +
+        unitValue4(40) + '–' + unitValue4(1200) + ' ' + measureUnit +
+        '.</small><small id="canvasError20" role="alert"></small><p>Välj ett plagg när du vill. Du kan ändra måtten på arbetsytan senare.</p>') +
     '</section></div>' +
     '<div class="wearActions">' +
     (wearNew ? button('save', 'FileDown', 'Spara nuvarande projekt') : '<small>Din design följer med.</small>') +
     '<div>' +
     button('close', '', 'Avbryt') +
-    button(wearNew ? 'new' : 'wearApply', '', wearNew ? 'Börja designa' : 'Visa på plagg', undefined, 'primary') +
+    button(wearNew ? 'new' : 'wearApply', '', wearNew ? 'Börja designa' : 'Visa på plagg', undefined, 'primary',
+      !wearNew && !id ? 'disabled' : '') +
     '</div></div>';
   dialog(wearNew ? 'Vad vill du skapa?' : 'Välj plagg', body, 'wearDialog');
-  $('.wearCards').scrollLeft = scrollPos;
+  $('.wearCards').scrollTo(left, top);
+  if (focus) {
+    if (focus.startsWith('[data-')) $('.wearConfig').scrollTop = configTop;
+    const target = $dialog.querySelector(focus) || $dialog.querySelector('.wearTile.active') || $dialog.querySelector('.wearTile');
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
   $('#wearFile').onchange = (ev) => wearPhoto(ev.target.files[0]);
 }
 async function wearPhoto(file) {
@@ -519,17 +542,18 @@ async function wearPhoto(file) {
     assetMap[id] = c.toDataURL('image/jpeg', 0.88);
     wearDraft = {
       ...wearModel('tee'),
-      ...(!wearNew ? { side: doc.side } : {}),
+      ...(!wearNew && wearId(doc) !== 'blank' ? { side: doc.side } : {}),
       photo: id,
       photoRatio: c.height / c.width,
       photoW: 650,
     };
-    wearRender();
+    wearRender('[data-wear="photoWidth"]');
   } catch {
-    $('.wearConfig').innerHTML = '<p role="alert">Välj en läsbar PNG, JPG eller WebP under 12 MB.</p>';
+    if (draft === wearDraft && wearInDialog()) toast('Välj en läsbar PNG, JPG eller WebP under 12 MB.');
   }
 }
 async function wearRestore(d, assets) {
+  if (wearId(d) === 'blank') return;
   if (d.photo) {
     if (!/^[a-z0-9]+$/.test(d.photo) || !Number.isFinite(d.photoW) || d.photoW < 50 || d.photoW > 3500)
       throw Error();
@@ -546,6 +570,24 @@ async function wearRestore(d, assets) {
 
 function wearInDialog() {
   return $dialog.open && $dialog.classList.contains('wearDialog');
+}
+function validateCanvas20(normalize = false) {
+  const invalid = [];
+  for (const el of $$('.wearConfig [data-wear="w"], .wearConfig [data-wear="h"]')) {
+    const raw = el.value.trim(),
+      value = /^\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d+)?$/.test(raw) ? raw.replace(/\s/g, '') : raw,
+      mm = /^\d+(?:[.,]\d+)?$/.test(value) ? inMM4(value) : NaN,
+      ok = mm >= 40 && mm <= 1200;
+    el.setAttribute('aria-invalid', String(!ok));
+    if (!ok) invalid.push(el.dataset.wear === 'w' ? 'bredden' : 'höjden');
+    else {
+      wearDraft[el.dataset.wear] = mm;
+      if (normalize) el.value = unitValue4(mm);
+    }
+  }
+  $('#canvasError20').textContent = invalid.length ? 'Kontrollera ' + invalid.join(' och ') + '.' : '';
+  $dialog.querySelector('[data-act="new"]').disabled = !!invalid.length;
+  return !invalid.length;
 }
 function wearChange(k, v) {
   const dialog = wearInDialog();
@@ -573,15 +615,12 @@ function wearChange(k, v) {
   if (k === 'tone') d.tone = v;
   if (k === 'photoWidth') d.photoW = clamp(inMM4(v) || 650, 50, 3500);
   if (k === 'guide') d.guide = v;
-  if (k === 'w' || k === 'h') {
-    d[k] = clamp(inMM4(v) || 200, 40, 1200);
-    return;
-  }
+  if (k === 'w' || k === 'h') return validateCanvas20(true);
   if (dialog) {
     if (k === 'photoWidth') {
       const [, , , w, h] = wearZone(d);
       $('.wearConfig .row small').textContent = 'Ca ' + lengthLabel(w) + ' × ' + lengthLabel(h) + ' ' + measureUnit;
-    } else wearRender();
+    } else wearRender(k === 'side' ? '[data-act="side:' + d.side + '"]' : '[data-wear="' + k + '"]');
     return;
   }
   if (!visible().length) wearOrigin(doc);
@@ -598,6 +637,7 @@ document.addEventListener(
   'input',
   (ev) => {
     const el = ev.target;
+    if (wearInDialog() && ['w', 'h'].includes(el.dataset.wear)) validateCanvas20();
     if (el.dataset.wardrobe === 'tone') {
       ev.stopImmediatePropagation();
       if (wearInDialog()) {
@@ -621,11 +661,20 @@ document.addEventListener('change', (ev) => {
 function wearCommit() {
   const d = wearDraft,
     id = wearId(d);
-  if (!id) return newProject({ ...sample(), objects: [], name: 'Utan titel', w: d.w || 200, h: d.h || 200 });
+  if (!id) {
+    if (!wearNew || !validateCanvas20(true)) return;
+    wearReturn20 = null;
+    return newProject({
+      objects: [], name: 'Utan titel', w: d.w, h: d.h, bg: colors.blank,
+      kind: 'blank', side: 'front', tone: colors.blank, zone: 'work', dx: 0, dy: 0,
+    });
+  }
+  wearReturn20 = null;
   const [, x, y, w, h] = wearZone(d);
   const show = () => {
     mode = 'garment';
     tool = 'select';
+    panel = '';
     mini = false;
     rightOpen = false;
     focusPocket = false;
@@ -653,9 +702,10 @@ function wearCommit() {
 }
 function wearAction(a, k) {
   if (a === 'wearModel') {
+    if (k === 'blank' && !wearId(wearDraft)) return $('[data-wear="w"]').focus();
     wearDraft = wearModel(k);
-    if (!wearNew && doc.objects.length) wearDraft.side = doc.side;
-    wearRender();
+    if (!wearNew && doc.objects.length && wearId(doc) !== 'blank') wearDraft.side = doc.side;
+    wearRender(k === 'blank' ? '[data-wear="w"]' : '[data-wear="size"]');
   }
   if (a === 'wearPhoto') $('#wearFile').click();
   if (a === 'wearPick') wearPicker();

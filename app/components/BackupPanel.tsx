@@ -182,11 +182,14 @@ export default function BackupPanel({ onRestored }: BackupPanelProps) {
           <p className="mt-1 text-sm leading-6 text-ink-secondary">
             {t('This file includes Rhinestone, HTV, Papercraft and calibration profiles. Restoring keeps the newest copy. Back up uploaded fonts, separate assets and settings separately.')}
           </p>
+          <p className="mt-1 text-sm leading-6 text-ink-secondary">
+            {t('Studio 2 backups contain the workspace version, including garment photos. Automatic sync only transfers artwork. Download local-only versions separately.')}
+          </p>
           {storageUsed !== null && (() => {
             const storage = getStorageStatus(storageUsed, LOCAL_STORAGE_LIMIT_CHARS);
             return (
               <p role="status" className={`mt-2 text-sm ${storage.level === 'ok' ? 'text-ink-secondary' : storage.level === 'warning' ? 'font-medium text-amber-600' : 'font-semibold text-danger-600'}`}>
-                {storage.label}.{storage.advice ? ` ${storage.advice}` : ''}
+                {storage.label}.{storage.advice ? ` ${t(storage.advice)}` : ''}
               </p>
             );
           })()}

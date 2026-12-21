@@ -18,7 +18,11 @@ export default function StudioSurface() {
       studioCalibration: readActiveCalibrationProfile,
     });
     const base = process.env.NEXT_PUBLIC_BASE_PATH ?? '';
-    frame.srcdoc = editorDocument(base, process.env.NEXT_PUBLIC_STUDIO_PRIVATE === '1');
+    frame.srcdoc = editorDocument(
+      base,
+      process.env.NEXT_PUBLIC_STUDIO_PRIVATE === '1',
+      process.env.NEXT_PUBLIC_SYNC_ENABLED === '1'
+    );
     return () => {
       Reflect.deleteProperty(host, 'Studio2Vault');
       Reflect.deleteProperty(host, 'studioCalibration');

@@ -195,6 +195,12 @@
 .faces {
   padding-top: 2px;
 }
+#proofFace20 {
+  display: block;
+  margin-top: 4px;
+  text-align: center;
+  font-size: 11px;
+}
 .proofFields4,
 .proofFilter4,
 .proofPair4 {

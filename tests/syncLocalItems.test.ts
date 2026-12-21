@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyRemoteItem, decodeSyncId, deleteLocalItem, encodeSyncId, hashText, listLocalItems as listAll, readLocalItemData } from '../app/lib/sync/localItems';
 import { DEFAULT_WORKSPACE_SETTINGS } from '../app/lib/workspaceSettings';
-import { readWorkspaceVault, writeWorkspaceVault, EMPTY_WORKSPACE_VAULT } from '../app/lib/workspaceVault';
+import { readWorkspaceVault, writeWorkspaceVault, EMPTY_WORKSPACE_VAULT, readActiveCalibrationProfile, setActiveCalibrationProfile } from '../app/lib/workspaceVault';
+import { measuredHoles } from '../src/lib/rhinestone-engine/profiles/productionCalibration';
+import { getDefaultMaterialProfile } from '../src/lib/rhinestone-engine/profiles/materialProfiles';
+import { getCalibrationGateSummary } from '../app/lib/workspaceRecovery';
+import { createBrowserSyncDeps, syncOnce } from '../app/lib/sync/syncClient';
 
 function memoryStorage() {
   const data = new Map<string, string>();
@@ -125,13 +129,45 @@ describe('settings and choices (items without a change time)', () => {
     expect(readWorkspaceVault().fontPreferences.map((p) => p.fontKey)).toEqual(['b']);
   });
 
-  it('syncs the active calibration profile, and clears it when it was cleared elsewhere', () => {
+  it('keeps approval and machine selection local even with an older client on the same account', async () => {
+    const updatedAt = '2026-11-24T10:00:00.000Z';
+    const profile = {
+      id: 'cal-1', name: 'Machine A', createdAt: updatedAt, updatedAt, approvedAt: updatedAt,
+      materialProfileId: getDefaultMaterialProfile().id, overrides: [{ stoneSize: 'SS10', holeDiameterMm: 3.42 }],
+    };
+    const remote = JSON.stringify({ profileId: 'cal-1' });
+    const deps = createBrowserSyncDeps();
+    const result = await syncOnce({
+      ...deps, putItem: vi.fn(),
+      fetchManifest: async () => [
+        { kind: 'calibration', id: profile.id, updatedAt, deleted: false },
+        { kind: 'settings', id: 'active-calibration', updatedAt, deleted: false },
+      ],
+      getItem: async kind => ({ updatedAt, data: kind === 'calibration' ? JSON.stringify(profile) : remote }),
+    });
+    expect(result).toMatchObject({ status: 'ok', pulled: 1 });
+    expect(readActiveCalibrationProfile()).toBeNull();
+    expect(getCalibrationGateSummary(readWorkspaceVault())).toMatchObject({ activeProfileName: null, workflowState: 'Warning' });
+    const imported = readWorkspaceVault().calibrationProfiles[0];
+    expect(imported.overrides).toEqual(profile.overrides);
+    expect(imported.approvedAt).toBeUndefined();
+    expect(setActiveCalibrationProfile(profile.id)).toBe(true);
+    expect(measuredHoles(readActiveCalibrationProfile()).size).toBe(0);
+    expect(withVault({ calibrationProfiles: [profile] })).toBe(true);
+    expect(measuredHoles(readActiveCalibrationProfile()).get('SS10')).toBe(3.42);
+    expect(readLocalItemData('calibration', profile.id)).not.toContain('approvedAt');
     expect(listAll().some((i) => i.id === 'active-calibration')).toBe(false);
-    expect(applyRemoteItem('settings', 'active-calibration', JSON.stringify({ profileId: 'cal-1' }), '2026-11-24T10:00:00.000Z')).toBe(true);
-    expect(localStorage.getItem('rhinestone-active-calibration-profile')).toBe('cal-1');
-    expect(listAll().find((i) => i.id === 'active-calibration')!.updatedAt).toBe('2026-11-24T10:00:00.000Z');
+    expect(applyRemoteItem('settings', 'active-calibration', remote, updatedAt)).toBe(false);
     expect(deleteLocalItem('settings', 'active-calibration')).toBe(true);
-    expect(localStorage.getItem('rhinestone-active-calibration-profile')).toBeNull();
+    expect(readActiveCalibrationProfile()?.id).toBe('cal-1');
+    expect(applyRemoteItem('calibration', profile.id, JSON.stringify(profile))).toBe(true);
+    expect(readActiveCalibrationProfile()?.approvedAt).toBe(updatedAt);
+    for (const change of [{ name: 'Machine B' }, { materialProfileId: 'other' }, { overrides: [{ stoneSize: 'SS10', holeDiameterMm: 3.5 }] }]) {
+      expect(withVault({ calibrationProfiles: [profile] })).toBe(true);
+      expect(applyRemoteItem('calibration', profile.id, JSON.stringify({ ...profile, ...change }))).toBe(true);
+      expect(readActiveCalibrationProfile()?.approvedAt).toBeUndefined();
+      expect(measuredHoles(readActiveCalibrationProfile()).size).toBe(0);
+    }
   });
 
   it('syncs the fonts the user uploaded, but never the library fonts', () => {

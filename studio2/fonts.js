@@ -1,13 +1,55 @@
 // Pre-spaced local alphabets. Positions are in approximate pitches, independent of screen zoom.
-const defaultStoneFace = Object.hasOwn(stoneFonts, 'otf-trw-clean-stone')
-    ? 'otf-trw-clean-stone'
-    : Object.keys(stoneFonts)[0],
-  isStoneText = (o) => o?.type === 'text' && Object.hasOwn(stoneFonts, o.font);
+let defaultStoneFace = 'studio-block';
+const missingStoneFace20 = (o) =>
+  o?.type === 'text' && o.font !== 'Strass' && !Object.hasOwn(stoneFonts, o.font);
+const isStoneText = (o) =>
+  o?.type === 'text' && (Object.hasOwn(stoneFonts, o.font) || hasSavedText20(o));
+
+// Record only the placed word, never an entire licensed alphabet. Save before
+// baseline bending and individual stone operations, which have their own recipes.
+function textKey20(o) {
+  return JSON.stringify([o.font, o.text, o.ss, o.gap, o.tracking, o.baseline4 ? 0 : o.arc, o.kerning4]);
+}
+function hasSavedText20(o) {
+  const snapshot = o?.stoneLayout;
+  if (snapshot?.version !== 1 || snapshot.key !== textKey20(o)) return false;
+  const r = snapshot.raw;
+  const coordinate = (n) => Number.isFinite(n) && Math.abs(n) <= 100000;
+  return !!r && [r.w, r.h].every((v) => coordinate(v) && v > 0) &&
+    Array.isArray(r.missing) && !r.missing.length &&
+    Array.isArray(r.ps) && r.ps.length > 0 && r.ps.length <= 18000 &&
+    r.ps.every((p) => Array.isArray(p) && p.length === 3 && coordinate(p[0]) && coordinate(p[1]) &&
+      typeof p[2] === 'string' && /^#[a-f0-9]{6}$/i.test(p[2])) &&
+    Array.isArray(r.letters) && r.letters.length > 0 &&
+    r.letters.every((l, i) => typeof l?.c === 'string' && l.c.length <= 2 &&
+      Number.isInteger(l.from) && l.from < r.ps.length && (i ? l.from > r.letters[i - 1].from : l.from === 0));
+}
+function captureTextLayouts20(layers) {
+  for (const o of layers) {
+    if (o.type !== 'text' || hasSavedText20(o)) continue;
+    delete o.stoneLayout;
+    if (!Object.hasOwn(stoneFonts, o.font)) continue;
+    const raw = rawWord4(o.baseline4 ? { ...o, arc: 0 } : o);
+    if (!raw.missing.length && raw.ps.length)
+      o.stoneLayout = { version: 1, key: textKey20(o), raw };
+  }
+}
+function textResourceError20(objects) {
+  for (const o of objects) {
+    if (o.type !== 'text' || hasSavedText20(o)) continue;
+    if (missingStoneFace20(o))
+      return 'Alfabetet saknas för ”' + o.text + '”. Läs in originalalfabetet eller välj ett annat i Text.';
+    if (isStoneText(o) && rawWord4(o).missing.length)
+      return 'Alfabetet saknar tecken. Välj ett annat alfabet i Text innan du skär.';
+  }
+  return '';
+}
 let fontFilter = '',
   fontSource = '';
 const fontGlyphCache = new Map(),
   fontPreviewCache = new Map();
 function stoneGlyph(id, letter) {
+  if (!Object.hasOwn(stoneFonts, id)) return null;
   const face = stoneFonts[id],
     c = face.g[letter] ? letter : letter.toUpperCase();
   if (!face.g[c]) return null;
@@ -33,6 +75,7 @@ function stoneGlyph(id, letter) {
   return result;
 }
 function rawWord4(o) {
+  if (hasSavedText20(o)) return structuredClone(o.stoneLayout.raw);
   const ps = [],
     letters = [],
     missing = new Set(),
@@ -112,7 +155,7 @@ function fitStoneWord(o) {
   if (raw.missing.length) {
     toast(
       'Tecken som saknas i ' +
-        stoneFonts[o.font].name +
+        (stoneFonts[o.font]?.name || 'det saknade alfabetet') +
         ' är ' +
         raw.missing.join(' ') +
         '. Välj ett annat alfabet.'
@@ -147,8 +190,7 @@ function addText(font = defaultStoneFace) {
   const text = stoneFonts[font].g.A ? 'Text' : '123';
   const o = base('text', text, { text, font, bold: false, tracking: 2, arc: 0, fill: 'outline', gap: 0.84 });
   if (!fitStoneWord(o)) return;
-  insert(o);
-  editText(o);
+  editText(o, true);
 }
 function facePreview(id) {
   if (fontPreviewCache.has(id)) return fontPreviewCache.get(id);
@@ -176,13 +218,19 @@ function facePreview(id) {
   fontPreviewCache.set(id, url);
   return url;
 }
-const stoneOrder = Object.keys(stoneFonts).sort((a, b) =>
-  a === defaultStoneFace
-    ? -1
-    : b === defaultStoneFace
-      ? 1
-      : stoneFonts[a].name.localeCompare(stoneFonts[b].name, 'sv')
-);
+const stoneOrder = [];
+function refreshFaces20() {
+  defaultStoneFace = Object.hasOwn(stoneFonts, 'otf-trw-clean-stone')
+    ? 'otf-trw-clean-stone'
+    : Object.keys(stoneFonts)[0];
+  stoneOrder.splice(0, stoneOrder.length, ...Object.keys(stoneFonts).sort((a, b) =>
+    a === defaultStoneFace ? -1 : b === defaultStoneFace ? 1 :
+      stoneFonts[a].name.localeCompare(stoneFonts[b].name, 'sv')
+  ));
+  fontGlyphCache.clear();
+  fontPreviewCache.clear();
+}
+refreshFaces20();
 function nativeFaces4() {
   const active = current().length === 1 && one()?.type === 'text' && !one()?.locked ? one() : null;
   const ids = stoneOrder.filter(
@@ -255,7 +303,8 @@ document.addEventListener('input', (ev) => {
 });
 function nativeTextProps4(o) {
   const options = {};
-  if (!isStoneText(o)) options[o.font] = o.font === 'Strass' ? 'Studio · Strass' : 'Befintlig text';
+  if (missingStoneFace20(o)) options[o.font] = 'Alfabet saknas';
+  else if (!isStoneText(o)) options[o.font] = o.font === 'Strass' ? 'Studio · Strass' : 'Befintlig text';
   for (const k of stoneOrder) {
     const f = stoneFonts[k];
     options[k] = f.name + (f.source === 'Schablon' ? ' (schablon)' : '');

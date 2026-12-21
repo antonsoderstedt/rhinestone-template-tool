@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { handleSync, resetSchemaFlag } from '../worker/sync';
+import { STUDIO2_VERSION, validStudio2Revision } from '../worker/studio2Format';
 import type { D1Database, D1PreparedStatement } from '../worker/types';
 
 /** Just enough of a database for the routes under test: it records what is written and finds nothing. */
@@ -28,6 +29,36 @@ const T = 'updatedAt=2026-11-24T10:00:00.000Z';
 
 describe('sync API rules', () => {
   beforeEach(() => resetSchemaFlag());
+
+  it.each(['front', 'back'])('blocks legacy garment photos on the %s before writing, while allowing JPEG artwork', async face => {
+    const { db, written } = fakeDb();
+    const updatedAt = '2026-11-24T10:00:00.000Z';
+    const send = (body: string) => handleSync(put('kind=studio2&id=design&' + T, body), env(db), fetch, () => updatedAt);
+    const page = { dx: 0, dy: 0, w: 200, h: 150, objects: [] };
+    const doc = {
+      ...page, name: 'Test', kind: 'tee', side: 'front', bg: '#191b32', tone: '#eeeeee', otherSide: page,
+      objects: [{ id: 'one', type: 'image', image: 'art', x: 2, y: 1, w: 30, h: 30, a: 0, gap: 1, color: '#123456', ss: 'SS10' }],
+    };
+    const assets = { art: 'data:image/jpeg;base64,QUJD' };
+    const project = {
+      designId: 'design', revision: 3, revisionId: 'rev3', updatedAt,
+      snapshot: { version: STUDIO2_VERSION, doc, assets, fav: [] },
+    };
+    const legacy = structuredClone(project);
+    Object.assign(legacy.snapshot.assets, { shirt: 'data:image/jpeg;base64,REVG' });
+    Object.assign(face === 'front' ? legacy.snapshot.doc : legacy.snapshot.doc.otherSide, { photo: 'shirt', photoW: 180 });
+    const body = JSON.stringify(legacy);
+    // The backup reader must continue to accept previously stored revisions.
+    expect(validStudio2Revision(body, project.designId, updatedAt)).toBe(true);
+    const blocked = await send(body);
+    expect(blocked.status).toBe(422);
+    expect(await blocked.json()).toMatchObject({ code: 'garment_photo' });
+    expect(written.some(q => q.startsWith('INSERT') || q.startsWith('DELETE'))).toBe(false);
+    const allowed = await send(JSON.stringify(project));
+    expect(allowed.status).toBe(200);
+    expect(await allowed.json()).toMatchObject({ updatedAt, chunks: 1 });
+    expect(written).toContain('INSERT INTO chunks');
+  });
 
   it('refuses to delete the settings, the language or the unit, and writes nothing', async () => {
     for (const id of ['workspace', 'language', 'unit']) {
@@ -58,7 +89,7 @@ describe('sync API rules', () => {
     expect(response.status).toBe(403);
   });
 
-  it('does not let a clock that runs ahead win every conflict: a time more than five minutes ahead becomes the server time', async () => {
+  it('rejects a time more than five minutes ahead without changing a revision or its payload', async () => {
     const stored: unknown[][] = [];
     const statement = (query: string): D1PreparedStatement => {
       let values: unknown[] = [];
@@ -70,9 +101,10 @@ describe('sync API rules', () => {
     const db: D1Database = { prepare: statement, batch: async (list) => { for (const s of list) { const x = s as unknown as { query: string; values: () => unknown[] }; if (x.query.startsWith('INSERT INTO items')) stored.push(x.values()); } return []; } };
     const serverNow = () => '2026-11-24T10:00:00.000Z';
     const ahead = await handleSync(put('kind=template&id=a&updatedAt=2030-01-01T00:00:00.000Z', 'x'), env(db), fetch, serverNow);
-    expect(((await ahead.json()) as { updatedAt: string }).updatedAt).toBe('2026-11-24T10:00:00.000Z');
+    expect(ahead.status).toBe(422);
+    expect(await ahead.json()).toMatchObject({ code: 'clock_ahead', serverTime: serverNow() });
     await handleSync(put('kind=template&id=b&updatedAt=2026-11-24T10:04:00.000Z', 'x'), env(db), fetch, serverNow); // four minutes ahead: left alone
-    expect(stored.map((v) => v[3])).toEqual(['2026-11-24T10:00:00.000Z', '2026-11-24T10:04:00.000Z']);
+    expect(stored.map((v) => v[3])).toEqual(['2026-11-24T10:04:00.000Z']);
   });
 });
 

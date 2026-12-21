@@ -17,7 +17,13 @@ import {
 export { DEFAULT_WORKSPACE_SETTINGS, type WorkspaceSettings };
 
 export const WORKSPACE_VAULT_STORAGE_KEY = 'rhinestone-workspace-vault';
+// V1 tabs rewrite their entire key and drop collections they do not recognize.
+export const STUDIO2_VAULT_STORAGE_KEY = 'rhinestone-studio2-vault';
+// In a full store a second copy may not fit. Reserve a same-length format
+// number that makes older tabs refuse writes until the copy can be verified.
+const EMBEDDED_VAULT_VERSION = 2;
 export const ACTIVE_CALIBRATION_PROFILE_STORAGE_KEY = 'rhinestone-active-calibration-profile';
+const MACHINE_TOKEN_KEY = 'rhinestone-calibration-machine-token';
 
 export interface WorkspaceAsset {
   assetId: string;
@@ -302,6 +308,12 @@ export function readWorkspaceSettings(): WorkspaceSettings {
   return readWorkspaceVault().settings;
 }
 
+function storeStudio2(storage: Storage, designs: Studio2Design[]): boolean {
+  const next = JSON.stringify({ version: 1, studio2Designs: designs });
+  return writeStorageItem(storage, STUDIO2_VAULT_STORAGE_KEY, next) === 'ok' &&
+    storage.getItem(STUDIO2_VAULT_STORAGE_KEY) === next;
+}
+
 /** Missing data is a first visit. A read failure must never authorize writes or a deletion. */
 export function inspectWorkspaceVault(): { status: 'empty' | 'ok' | 'damaged' | 'unavailable'; vault: WorkspaceVault } {
   const empty = normalizeVault(null);
@@ -309,11 +321,22 @@ export function inspectWorkspaceVault(): { status: 'empty' | 'ok' | 'damaged' | 
     const storage = getStorage();
     if (!storage) return { status: 'unavailable', vault: empty };
     const raw = storage.getItem(WORKSPACE_VAULT_STORAGE_KEY);
-    if (raw === null) return { status: 'empty', vault: empty };
-    const parsed = JSON.parse(raw);
-    if (parsed?.version !== 1) return { status: 'damaged', vault: empty };
+    const separate = storage.getItem(STUDIO2_VAULT_STORAGE_KEY);
+    if (raw === null && separate === null) return { status: 'empty', vault: empty };
+    const parsed = raw === null ? { version: 1 } : JSON.parse(raw);
+    if (parsed?.version !== 1 && !(parsed?.version === EMBEDDED_VAULT_VERSION && Array.isArray(parsed.studio2Designs)))
+      return { status: 'damaged', vault: empty };
     for (const key of ['assets','uploadedFonts','htvDesigns','papercraftDesigns','studio2Designs','fontPreferences','designPreferences','calibrationProfiles']) {
       if (key in parsed && !Array.isArray(parsed[key])) return { status: 'damaged', vault: empty };
+    }
+    const embedded = parsed.studio2Designs;
+    if (separate !== null) {
+      const saved = JSON.parse(separate);
+      if (saved?.version !== 1 || !Array.isArray(saved.studio2Designs)) return { status: 'damaged', vault: empty };
+      // If two builds wrote independently, don't discard either collection.
+      if (embedded?.length && JSON.stringify(embedded) !== JSON.stringify(saved.studio2Designs))
+        return { status: 'damaged', vault: normalizeVault({ ...parsed, studio2Designs: saved.studio2Designs }) };
+      parsed.studio2Designs = saved.studio2Designs;
     }
     const normalized = normalizeVault(parsed);
     if (normalized.papercraftDesigns.length !== (parsed.papercraftDesigns?.length ?? 0) ||
@@ -321,6 +344,22 @@ export function inspectWorkspaceVault(): { status: 'empty' | 'ok' | 'damaged' | 
         normalized.calibrationProfiles.length !== (parsed.calibrationProfiles?.length ?? 0) ||
         parsed.calibrationProfiles?.some((p: CalibrationProfile) => !validMeasurements(p))) {
       return { status: 'damaged', vault: normalized };
+    }
+    if (embedded) {
+      // Copy first, verify, then remove only the collection from an unchanged
+      // legacy record. A full store still permits reading and file backup.
+      const copied = separate !== null ||
+        (storage.getItem(STUDIO2_VAULT_STORAGE_KEY) === null && storeStudio2(storage, embedded));
+      if (storage.getItem(WORKSPACE_VAULT_STORAGE_KEY) === raw) {
+        if (copied) {
+          delete parsed.studio2Designs;
+          parsed.version = 1;
+          writeStorageItem(storage, WORKSPACE_VAULT_STORAGE_KEY, JSON.stringify(parsed));
+        } else if (parsed.version === 1) {
+          parsed.version = EMBEDDED_VAULT_VERSION;
+          writeStorageItem(storage, WORKSPACE_VAULT_STORAGE_KEY, JSON.stringify(parsed));
+        }
+      }
     }
     return { status: 'ok', vault: normalized };
   } catch {
@@ -338,15 +377,13 @@ export function writeStudio2Designs(designs: Studio2Design[], expected: Workspac
   try {
     const storage = getStorage();
     if (!storage || !designs.every(isStudio2Design) || new Set(designs.map(d => d.designId)).size !== designs.length) return false;
-    const raw = storage.getItem(WORKSPACE_VAULT_STORAGE_KEY);
     const current = inspectWorkspaceVault();
+    const raw = storage.getItem(STUDIO2_VAULT_STORAGE_KEY);
     if (current.status === 'damaged' || current.status === 'unavailable' ||
         JSON.stringify(current.vault.studio2Designs) !== JSON.stringify(expected.studio2Designs)) return false;
-    const base = raw === null ? EMPTY_WORKSPACE_VAULT : JSON.parse(raw);
-    const next = JSON.stringify({ ...base, studio2Designs: designs });
-    return storage.getItem(WORKSPACE_VAULT_STORAGE_KEY) === raw &&
-      writeStorageItem(storage, WORKSPACE_VAULT_STORAGE_KEY, next) === 'ok' &&
-      storage.getItem(WORKSPACE_VAULT_STORAGE_KEY) === next;
+    if (JSON.parse(storage.getItem(WORKSPACE_VAULT_STORAGE_KEY) ?? '{}').studio2Designs) return false;
+    return JSON.stringify(raw === null ? undefined : JSON.parse(raw).studio2Designs) === JSON.stringify(expected.studio2Designs) &&
+      storage.getItem(STUDIO2_VAULT_STORAGE_KEY) === raw && storeStudio2(storage, designs);
   } catch {
     return false;
   }
@@ -361,10 +398,31 @@ export function writeWorkspaceVault(vault: WorkspaceVault, expected?: WorkspaceV
     if (current.status === 'damaged' || current.status === 'unavailable') return false;
     if (expected && JSON.stringify(current.vault) !== JSON.stringify(normalizeVault(expected))) return false;
     if (!vault.calibrationProfiles.every(validMeasurements) || vault.studio2Designs?.some(d => !isStudio2Design(d))) return false;
-    // Screens saving unrelated fields may still hold a snapshot from before the most recent Studio autosave.
-    if (!expected && current.vault.studio2Designs && JSON.stringify(vault.studio2Designs) !== JSON.stringify(current.vault.studio2Designs)) return false;
-    const data = JSON.stringify(vault);
-    return writeStorageItem(storage, WORKSPACE_VAULT_STORAGE_KEY, data) === 'ok'
+    // A restore commits the two independent stores separately so each can be retried.
+    const { studio2Designs, ...legacy } = vault;
+    if (JSON.stringify(studio2Designs) !== JSON.stringify(current.vault.studio2Designs)) {
+      if (!expected || !studio2Designs ||
+          JSON.stringify(legacy) !== JSON.stringify({ ...expected, studio2Designs: undefined })) return false;
+      return writeStudio2Designs(studio2Designs, expected);
+    }
+    const raw = storage.getItem(WORKSPACE_VAULT_STORAGE_KEY);
+    const base = raw === null ? {} : JSON.parse(raw);
+    // Let users free space by removing an unrelated legacy design. Preserve
+    // the embedded collection and the version that protects it from old tabs.
+    if (base.studio2Designs && (base.version !== EMBEDDED_VAULT_VERSION ||
+        JSON.stringify(base.studio2Designs) !== JSON.stringify(studio2Designs))) return false;
+    const data = JSON.stringify({ ...base, ...legacy, version: base.version ?? 1 });
+    // Revoke project-specific tests too, even before the UI deselects the
+    // current profile. A new approval must never revive an older test.
+    const active = readActiveCalibrationProfileId();
+    const previous = current.vault.calibrationProfiles;
+    if (vault.calibrationProfiles.some(p => p.recheckRequestedAt &&
+          p.recheckRequestedAt !== previous.find(old => old.id === p.id)?.recheckRequestedAt) ||
+        previous.find(p => p.id === active)?.approvedAt !== vault.calibrationProfiles.find(p => p.id === active)?.approvedAt) {
+      storage.removeItem(MACHINE_TOKEN_KEY);
+    }
+    return storage.getItem(WORKSPACE_VAULT_STORAGE_KEY) === raw &&
+      writeStorageItem(storage, WORKSPACE_VAULT_STORAGE_KEY, data) === 'ok'
       && storage.getItem(WORKSPACE_VAULT_STORAGE_KEY) === data;
   } catch {
     return false;
@@ -384,11 +442,27 @@ export function readActiveCalibrationProfile(): CalibrationProfile | null {
   return readWorkspaceVault().calibrationProfiles.find((profile) => profile.id === activeId) ?? null;
 }
 
+/** A local test belongs to one uninterrupted machine setup. Never sync this key. */
+export function studioMachineToken(): string {
+  try {
+    const storage = getStorage();
+    if (!storage) return '';
+    const token = storage.getItem(MACHINE_TOKEN_KEY);
+    if (token) return token;
+    const next = crypto.randomUUID?.() ?? makeWorkspaceId('machine');
+    storage.setItem(MACHINE_TOKEN_KEY, next);
+    return storage.getItem(MACHINE_TOKEN_KEY) === next ? next : '';
+  } catch {
+    return '';
+  }
+}
+
 export function setActiveCalibrationProfile(profileId: string | null): boolean {
   try {
     const storage = getStorage();
     if (!storage) return false;
     const value = profileId?.trim() ? profileId : null;
+    if (readActiveCalibrationProfileId() !== value) storage.removeItem(MACHINE_TOKEN_KEY);
     if (value) storage.setItem(ACTIVE_CALIBRATION_PROFILE_STORAGE_KEY, value);
     else storage.removeItem(ACTIVE_CALIBRATION_PROFILE_STORAGE_KEY);
     return storage.getItem(ACTIVE_CALIBRATION_PROFILE_STORAGE_KEY) === value;
@@ -397,8 +471,12 @@ export function setActiveCalibrationProfile(profileId: string | null): boolean {
   }
 }
 
+export function hasCurrentApproval(profile: CalibrationProfile | null | undefined): boolean {
+  return Boolean(profile?.approvedAt && !profile.recheckRequestedAt);
+}
+
 export function isApprovedCalibrationProfileActive(): boolean {
-  return Boolean(readActiveCalibrationProfile()?.approvedAt);
+  return hasCurrentApproval(readActiveCalibrationProfile());
 }
 
 export function upsertCalibrationProfile(

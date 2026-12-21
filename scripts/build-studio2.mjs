@@ -75,10 +75,11 @@ const join = (list, ext) =>
 
 const contents = [
   "import './engine.js';import {createStudioPlanner} from './planner';import {cutClearance4,cutBounds4,sheetPlan} from './check';import * as cutEngine4 from './cutEngine';import { studioClient } from '../app/editor/auto/client';",
+  "import { readStudioLibrary } from './privateLibrary';",
   'const icons=' + JSON.stringify(icons),
   read('mount.js'),
-  'async function createEditor(privatePack){',
-  'const {localSVG=[], stoneFonts=studioAlphabet(), wearAssets={}}=privatePack;',
+  'async function createEditor(){',
+  'const localSVG=[], stoneFonts=studioAlphabet(), wearAssets={};',
   join(scripts, 'js'),
   'await boot()',
   '}',
@@ -90,6 +91,7 @@ await build({
   platform: 'browser',
   format: 'iife',
   target: 'es2022',
+  define: { 'process.env.NEXT_PUBLIC_BASE_PATH': JSON.stringify(process.env.NEXT_PUBLIC_BASE_PATH ?? '') },
   outfile: out + '/editor.js',
   legalComments: 'eof',
 });
@@ -108,3 +110,4 @@ await build({
 writeFileSync(out + '/editor.css', join(css, 'css'));
 for (const name of ['OFL', 'Lucide', 'ProductionLicenses'])
   copyFileSync('studio2/' + name + '.txt', out + '/' + name + '.txt');
+copyFileSync('node_modules/color-name/LICENSE', out + '/ColorName.txt');

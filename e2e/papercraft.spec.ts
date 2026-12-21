@@ -153,8 +153,19 @@ test('the Edit view: select a face, pull it out, move the new top with a button,
   await page.getByRole('button', { name: 'Redo' }).click();
   await expect(size).toHaveText(pulled!);
 
+  // Pulling a face out introduces edges and six-corner faces where the
+  // original cube was. Pick a visible quadrilateral on the resized canvas.
+  const selectPulledFace = async () => {
+    const area = (await canvas.boundingBox())!;
+    for (const [dx, dy] of [[-0.15, 0.03], [0.12, 0.03], [0, -0.14], [-0.06, 0.15]]) {
+      await canvas.click({ position: { x: area.width / 2 + area.height * dx, y: area.height * (0.5 + dy) } });
+      if ((await status.textContent()) === 'A face with 4 corners is selected.') break;
+    }
+    await expect(status).toHaveText('A face with 4 corners is selected.');
+  };
+
   // Delete a face: it needs a face selected, and the model gets an opening (one undo restores it).
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2 + 20);
+  await selectPulledFace();
   await expect(page.getByRole('button', { name: 'Delete face', exact: true })).toBeEnabled();
   await page.getByRole('button', { name: 'Delete face', exact: true }).click();
   await expect(status).toHaveText('Click a corner or a face to select it.');
@@ -163,7 +174,7 @@ test('the Edit view: select a face, pull it out, move the new top with a button,
 
   // Raise a peak on a face: the face is split around a new corner that stays selected (1 corner), the model grows, and one undo takes it back.
   await expect(page.getByRole('button', { name: 'Raise a peak', exact: true })).toBeDisabled();
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2 + 20);
+  await selectPulledFace();
   await page.getByRole('button', { name: 'Raise a peak', exact: true }).click();
   await expect(status).toHaveText('1 corner selected.');
   await page.getByRole('button', { name: 'Undo' }).click();
@@ -171,13 +182,13 @@ test('the Edit view: select a face, pull it out, move the new top with a button,
 
   // Add face: off with nothing selected, on with a face's four corners selected; a face that is already there is refused with a message and nothing changes.
   await expect(page.getByRole('button', { name: 'Add face', exact: true })).toBeDisabled();
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2 + 20);
+  await selectPulledFace();
   await expect(page.getByRole('button', { name: 'Add face', exact: true })).toBeEnabled();
   await page.getByRole('button', { name: 'Add face', exact: true }).click();
   await expect(size).toHaveText(pulled!);
 
   // Delete the corners of a selected face: they and every face using them go, nothing stays selected, and one undo restores the model.
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2 + 20);
+  await selectPulledFace();
   await expect(page.getByRole('button', { name: 'Delete corners', exact: true })).toBeEnabled();
   await page.getByRole('button', { name: 'Delete corners', exact: true }).click();
   await expect(status).toHaveText('Click a corner or a face to select it.');

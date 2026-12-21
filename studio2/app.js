@@ -22,7 +22,7 @@ const button = (act, ico, label = '', title = label, cls = '', attrs = '') =>
   '</button>';
 const btn = (a, i, t, c = '', atr = '') => button(a, i, '', t, c, atr),
   pill = (a, t, on, i) => button(a, i, t, t, on ? 'active' : '', 'aria-pressed="' + !!on + '"');
-const colors = { jeans: '#365776', tee: '#eeeae2', hoodie: '#292739' },
+const colors = { jeans: '#365776', tee: '#eeeae2', hoodie: '#292739', blank: '#191b32' },
   storage = 'rhinestone-studio-proto-v2',
   $dialog = $('#dialog');
 window.maskImages = {};
@@ -139,6 +139,7 @@ let doc = demoDocument20(),
   panel = '',
   mode = 'design',
   tool = 'select',
+  beforePan20 = 'select',
   search = '',
   cat = '',
   fav = [],
@@ -150,6 +151,7 @@ let doc = demoDocument20(),
   showGrid = true,
   snap = true,
   saveState = 'Lokalt',
+  pendingText20 = null,
   timer,
   drag = null,
   mat = 290,
@@ -218,6 +220,10 @@ function undo(redo = false) {
   if (!a.length) return;
   b.push(pack());
   [doc, sel] = JSON.parse(a.pop());
+  if (mode === 'garment' && wearId(doc) === 'blank') {
+    mode = 'design';
+    fitAll();
+  }
   update();
 }
 function change(fn) {
@@ -425,15 +431,15 @@ function render() {
     '</b>' +
     I('ChevronDown') +
     '</button><i></i>' +
-    btn('undo', 'Undo2', 'Ångra ⌘Z', '', !hist.length ? 'disabled' : '') +
-    btn('redo', 'Redo2', 'Gör om ⇧⌘Z', '', !future.length ? 'disabled' : '') +
+    btn('undo', 'Undo2', 'Ångra ⌘Z', '', !hist.length || mode === 'preview' ? 'disabled' : '') +
+    btn('redo', 'Redo2', 'Gör om ⇧⌘Z', '', !future.length || mode === 'preview' ? 'disabled' : '') +
     '</div><div class="seg modes">' +
     pill('view:design', 'Design', mode === 'design', 'PanelsTopLeft') +
     pill('view:garment', 'Plagg', mode === 'garment', 'Shirt') +
     pill('view:preview', 'Strassvy', mode === 'preview', 'Sparkles') +
-    '</div><div class="actions"><span class="saved">' +
+    '</div><div class="actions"><span class="saved" role="status">' +
     I('HardDrive') +
-    saveState +
+    (pendingText20 ? 'Ej sparat' : saveState) +
     '</span>' +
     button('lab5', 'SlidersHorizontal', 'Verktyg', 'Verktyg (⌘K)', 'lab5') +
     btn('help', 'CircleHelp', 'Snabbguide') +
@@ -466,7 +472,8 @@ function render() {
     : '';
   if (dr.querySelector('.scroll')) dr.querySelector('.scroll').scrollTop = savedScroll[panel] || 0;
   right.dataset.key = selectionKey;
-  right.innerHTML = inspector();
+  // An asynchronous catalog or fill refresh must not replace an active text editor.
+  if (!pendingText20 || !right.contains(pendingText20)) right.innerHTML = inspector();
   right.querySelector('.props').scrollTop = rtop;
   right.querySelector('.layers').scrollTop = ltop;
   $('#bar').innerHTML = mode === 'preview' ? lightBar5() : activeBar();
@@ -657,7 +664,7 @@ function inspector() {
     n = sel.length;
   let h = mode === 'garment' ? garmentSettings() : '';
   if (!o) {
-    if (mode === 'design') h += starter4();
+    if (mode === 'design' && wearId(doc) !== 'blank') h += starter4();
     h +=
       '<div class="block"><h3>Arbetsyta</h3><div class="row">' +
       field('w', 'B', doc.w, 40, 1200) +
@@ -861,6 +868,11 @@ function measure() {
   let box = onCloth5() ? lightBox5() : g ? wearBox() : [doc.w, doc.h, 0, 0];
   let z =
     Math.max(0.07, Math.min((W - (small() ? 36 : 86)) / box[0], (H - (small() ? 110 : 134)) / box[1])) * view.zoom;
+  // Keep the same point on the design at the centre when the viewport rotates.
+  if (view.manual && vp.z && (W !== vp.W || H !== vp.H)) {
+    view.x *= z / vp.z;
+    view.y *= z / vp.z;
+  }
   vp = {
     W,
     H,
@@ -1101,12 +1113,17 @@ function glint(x, y, r) {
 }
 let replacing = false,
   onlySelection = false,
-  index = 0;
+  index = 0,
+  dialogOrigin20 = null;
 function dialog(title, body, cls = '') {
+  if (!$dialog.open) dialogOrigin20 = focusToken4();
   $dialog.className = cls;
+  $dialog.setAttribute('aria-labelledby', 'dialogHeading20');
   $dialog.innerHTML =
-    '<div class="heading"><h2>' + e(title) + '</h2>' + btn('close', 'X', 'Stäng') + '</div>' + body;
+    '<div class="heading"><h2 id="dialogHeading20" tabindex="-1">' + e(title) + '</h2>' +
+    btn('close', 'X', 'Stäng') + '</div>' + body;
   if (!$dialog.open) $dialog.showModal();
+  else if (!$dialog.contains(document.activeElement)) $('#dialogHeading20').focus({ preventScroll: true });
 }
 function bigGallery(replace = false) {
   if (!isLib()) panel = 'library';
@@ -1117,19 +1134,29 @@ function bigGallery(replace = false) {
   thumbs();
 }
 $dialog.onclose = () => {
+  if ($dialog.open) return;
   if (gallery) {
     gallery = false;
     replacing = false;
     render();
   }
+  if (wearReturn20 && $dialog.classList.contains('wearDialog')) {
+    const back = wearReturn20;
+    wearReturn20 = null;
+    back();
+    $dialog.querySelector('[data-act="clearNew"]')?.focus();
+    return;
+  }
+  restoreFocus4(dialogOrigin20);
+  if (document.activeElement === document.body) canvas.focus({ preventScroll: true });
 };
 function produce() {
   return prod4.open();
 }
-function download(data, type, ext) {
+function download(data, type, ext, name = doc.name) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([data], { type }));
-  a.download = doc.name + ext;
+  a.download = name + ext;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
@@ -1166,39 +1193,53 @@ function help() {
       '<p>Markera ett motiv och öppna Designhjälp för att jämföra ändringar. Välj Produktion för att kontrollera avstånd, skärark och material. Med ej provskurna mått får du en provfil. Kontrollera alltid måtten efter import i skärprogrammet.</p></section>'
   );
 }
-function editText(o) {
+function pendingField20(input) {
+  const field = input && input.value !== input.defaultValue ? input : null;
+  if (field === pendingText20) return;
+  pendingText20 = field;
+  document.body.classList.toggle('editingText20', !!field);
+  state4(saveState);
+}
+function commitText20(o, value) {
+  const text = value.trim().normalize('NFC');
+  if (!o || !text || o.text === text || o.locked || missingStoneFace20(o)) return render();
+  const draft = { ...o };
+  if (!setStoneProperty(draft, 'text', text)) draft.name = draft.text = text;
+  if (draft.text !== text) return render();
+  change(() => {
+    if (!draft.kerning4) delete o.kerning4;
+    Object.assign(o, draft);
+    if (mode === 'design') fitAll();
+  });
+}
+function editText(o, creating = false) {
   if (o.locked) return;
-  sel = [o.id];
+  if (missingStoneFace20(o)) return toast('Välj ett tillgängligt alfabet i Text innan du redigerar ordet.');
+  if (!creating) sel = [o.id];
   tool = 'select';
   render();
   let [x, y] = screen(o.x, o.y);
-  $('#overlay').insertAdjacentHTML(
+  stage.insertAdjacentHTML(
     'beforeend',
-    '<input id="inline" aria-label="Redigera text" maxlength="70" style="left:' +
+    '<input id="inline" aria-label="Redigera text" placeholder="Skriv din text" maxlength="70" style="left:' +
       clamp(x, 127, vp.W - 127) +
       'px;top:' +
       clamp(y, 30, vp.H - 32) +
       'px" value="' +
-      e(o.text) +
+      (creating ? '' : e(o.text)) +
       '">'
   );
   const input = $('#inline');
   input.focus();
   input.select();
-  input.onkeydown = (ev) => {
-    if (ev.key === 'Enter' || ev.key === 'Escape') {
-      ev.stopPropagation();
-      if (ev.key === 'Escape') input.value = o.text;
-      input.blur();
-    }
-  };
   input.onblur = () => {
-    const v = input.value.trim();
-    if (v && v !== o.text)
-      change(() => {
-        if (!setStoneProperty(o, 'text', v)) o.name = o.text = v;
-      });
-    else input.remove();
+    const text = input.value.trim().normalize('NFC');
+    input.remove();
+    pendingField20(null);
+    if (!text || (!creating && o.text === text)) return;
+    if (!creating) return commitText20(o, text);
+    o.name = o.text = text;
+    if (fitStoneWord(o)) insert(o);
   };
 }
 function activate(id) {
@@ -1214,9 +1255,10 @@ function activate(id) {
       cat = search = '';
       favOnly = false;
     }
+    const resumeBrush = tool === id;
     panel = id;
     tool = ['draw', 'stones'].includes(id) ? id : 'select';
-    if (id === 'draw' || id === 'stones') brush.kind = id === 'draw' ? 'pen' : 'dot';
+    if (!resumeBrush && drawing4()) brush.kind = id === 'draw' ? 'pen' : 'dot';
   }
   render();
 }
@@ -1251,7 +1293,6 @@ function trigger(act, ev = {}) {
       'view',
       'tool',
       'wearPick',
-      'closedrawer',
       'chooseGallery4',
       'materials',
       'clearNew',
@@ -1399,6 +1440,7 @@ function trigger(act, ev = {}) {
       index++;
       return produce();
     case 'view':
+      if (k === 'garment' && wearId(doc) === 'blank') return wearPicker();
       if (k === 'preview' && mode !== 'preview') setView5();
       mode = k;
       tool = 'select';
@@ -1418,7 +1460,7 @@ function trigger(act, ev = {}) {
       break;
     case 'closedrawer':
       panel = '';
-      tool = 'select';
+      if (!drawing4()) tool = 'select';
       break;
     case 'close':
       return $dialog.close();
@@ -1482,7 +1524,7 @@ function trigger(act, ev = {}) {
       return insert(fresh);
     }
     case 'text':
-      return addText(k);
+      return chooseFace4(k, true);
     case 'applyFace4':
       return chooseFace4(k);
     case 'face':
@@ -1554,7 +1596,11 @@ function trigger(act, ev = {}) {
       panel = '';
       break;
     case 'pan':
-      tool = tool === 'pan' ? (['draw', 'stones'].includes(panel) ? panel : 'select') : 'pan';
+      if (tool === 'pan') tool = beforePan20;
+      else {
+        beforePan20 = drawing4() ? tool : 'select';
+        tool = 'pan';
+      }
       break;
     case 'brush':
       brush.kind = k;
@@ -1585,6 +1631,7 @@ function trigger(act, ev = {}) {
       break;
     case 'plus':
     case 'minus':
+      view.manual = true;
       view.zoom = clamp(view.zoom * (a === 'plus' ? 1.2 : 1 / 1.2), 0.2, 8);
       break;
     case 'snap':
@@ -1656,6 +1703,7 @@ document.addEventListener('click', (ev) => {
 document.addEventListener('input', (ev) => {
   const el = ev.target,
     k = el.dataset.k;
+  if (el.id === 'name' || el.id === 'inline' || k === 'text') return pendingField20(el);
   if (el.id === 'query' || el.id === 'category' || el.dataset.cfilter) {
     if (el.dataset.cfilter) collectionFilter[el.dataset.cfilter] = el.value;
     else if (el.id === 'query') search = el.value;
@@ -1683,7 +1731,14 @@ document.addEventListener('change', (ev) => {
   const el = ev.target,
     k = el.dataset.k;
   if (el.id === 'name') {
-    change(() => (doc.name = el.value.trim() || 'Utan titel'));
+    pendingField20(null);
+    el.defaultValue = el.value = el.value.trim() || 'Utan titel';
+    if (doc.name !== el.value) change(() => (doc.name = el.value));
+    return;
+  }
+  if (k === 'text') {
+    pendingField20(null);
+    if (el.value !== el.defaultValue) commitText20(one(), el.value);
     return;
   }
   if (!k || el.closest('.ops') || k.startsWith('z4') || ['rx4', 'ry4'].includes(k)) return;
@@ -1718,10 +1773,6 @@ document.addEventListener('change', (ev) => {
     render();
     return;
   }
-  if (k === 'text' && !v.trim()) {
-    el.value = one().text;
-    return;
-  }
   change(() => {
     if (!sel.length) doc[k] = v;
     else setprop(k, v);
@@ -1748,13 +1799,61 @@ function hit(p, includeLocked = false) {
   }
   return box;
 }
+// A gesture owns its contacts until all have lifted. A remaining finger
+// after a pinch must never finish a stroke or start a new one.
+const contacts20 = new Map();
+const outsideContacts20 = new Set();
+const canvasTarget20 = (ev) => ev.target === canvas || ev.target.closest('[data-grip]');
+let pinch20 = null;
+function touchPair20() {
+  const [a, b] = contacts20.values();
+  if (contacts20.size !== 2 || a.pointerType !== 'touch' || b.pointerType !== 'touch') return null;
+  return {
+    clientX: (a.clientX + b.clientX) / 2,
+    clientY: (a.clientY + b.clientY) / 2,
+    distance: Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)),
+  };
+}
+function startPinch20() {
+  const pair = touchPair20();
+  pinch20 = pair && { zoom: view.zoom, distance: pair.distance, anchor: cursor(pair) };
+}
+function zoomAt20(zoom, anchor, client) {
+  const rect = stage.getBoundingClientRect();
+  view.manual = true;
+  view.zoom = clamp(zoom, 0.2, 8);
+  measure();
+  const [x, y] = screen(anchor.x, anchor.y);
+  view.x += client.clientX - rect.left - x;
+  view.y += client.clientY - rect.top - y;
+  paint();
+}
+// The first finger can land on the panel or toolbar too. Leave those controls
+// alone, but don't treat a second contact on the canvas as a fresh stroke.
+document.addEventListener('pointerdown', (ev) => {
+  if (ev.pointerType !== 'touch' && ev.pointerType !== 'pen') return;
+  if (!contacts20.size) {
+    if (!canvasTarget20(ev)) {
+      outsideContacts20.add(ev.pointerId);
+      return;
+    }
+    if (!outsideContacts20.size && ev.isPrimary) return;
+  }
+  ev.preventDefault();
+  ev.stopPropagation();
+  contacts20.set(ev.pointerId, ev);
+  stage.setPointerCapture(ev.pointerId);
+  light5.pointer = null;
+  stopDrag(true);
+  $('#drawHint4')?.remove();
+  startPinch20();
+}, true);
+for (const type of ['pointerup', 'pointercancel'])
+  document.addEventListener(type, (ev) => outsideContacts20.delete(ev.pointerId), true);
 stage.addEventListener('pointerdown', (ev) => {
-  if (
-    (ev.target !== canvas && !ev.target.closest('[data-grip]')) ||
-    ev.button === 2 ||
-    (mode === 'preview' && !moveKey && tool !== 'pan')
-  )
-    return;
+  if (drag || contacts20.size || ev.button === 2 || !canvasTarget20(ev)) return;
+  if (ev.pointerType === 'touch' || ev.pointerType === 'pen') contacts20.set(ev.pointerId, ev);
+  if (mode === 'preview' && !moveKey && tool !== 'pan') return;
   if ($('#inline')) {
     $('#inline').blur();
     return;
@@ -1765,7 +1864,12 @@ stage.addEventListener('pointerdown', (ev) => {
   const p = cursor(ev),
     o = one(),
     grip = ev.target.closest('[data-grip]')?.dataset.grip;
-  drag = { p, client: [ev.clientX, ev.clientY], before: pack(), t: tool, view: { ...view }, vx: vp.x, vy: vp.y };
+  drag = {
+    pointerId: ev.pointerId,
+    pointerType: ev.pointerType,
+    selectedStone: activeStone20(o)?.at,
+    p, client: [ev.clientX, ev.clientY], before: pack(), t: tool, view: { ...view }, vx: vp.x, vy: vp.y,
+  };
   if (tool === 'pan' || ev.button === 1 || moveKey) {
     drag.t = 'pan';
     return;
@@ -1819,6 +1923,15 @@ stage.addEventListener('pointerdown', (ev) => {
   paint();
 });
 stage.addEventListener('pointermove', (ev) => {
+  if (contacts20.has(ev.pointerId)) {
+    contacts20.set(ev.pointerId, ev);
+    if (pinch20) {
+      const pair = touchPair20();
+      zoomAt20((pinch20.zoom * pair.distance) / pinch20.distance, pinch20.anchor, pair);
+      return;
+    }
+  }
+  if (drag ? ev.pointerId !== drag.pointerId : contacts20.size) return;
   measurePen5(ev);
   const d = drag,
     p = cursor(ev);
@@ -1830,6 +1943,7 @@ stage.addEventListener('pointermove', (ev) => {
     return;
   }
   if (d.t === 'pan') {
+    view.manual = true;
     view.x = d.view.x + ev.clientX - d.client[0];
     view.y = d.view.y + ev.clientY - d.client[1];
     paint();
@@ -1880,6 +1994,7 @@ function stopDrag(cancel = false) {
   if (d.seam) return seamEnd4(d, cancel);
   if (cancel) {
     [doc, sel] = JSON.parse(d.before);
+    if (tool === 'edit' && one()) selectStone20(one(), d.selectedStone ?? -1);
     render();
     return;
   }
@@ -1899,11 +2014,14 @@ function stopDrag(cancel = false) {
   }
   render();
 }
-stage.onpointerup = (ev) => {
+function endContact20(ev) {
+  if (contacts20.delete(ev.pointerId)) startPinch20();
+  if (drag?.pointerId !== ev.pointerId) return;
+  if (ev.type !== 'pointerup') return stopDrag(true);
   if (drag?.line) drawPoint(cursor(ev), ev.shiftKey);
   stopDrag();
-};
-stage.onpointercancel = () => stopDrag(true);
+}
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) stage.addEventListener(type, endContact20);
 stage.ondblclick = (ev) => {
   if (tool !== 'select' || ev.target.closest('button,input,[data-grip]')) return;
   let o = hit(cursor(ev));
@@ -1927,15 +2045,9 @@ stage.addEventListener(
   'wheel',
   (ev) => {
     ev.preventDefault();
+    if (contacts20.size || drag) return;
     if ($('#inline')) $('#inline').blur();
-    let p = cursor(ev),
-      z = vp.z;
-    view.zoom = clamp(view.zoom * Math.exp(-ev.deltaY * 0.002), 0.2, 8);
-    let old = vp;
-    measure();
-    view.x += p.x * (z - vp.z) + old.x - vp.x;
-    view.y += p.y * (z - vp.z) + old.y - vp.y;
-    paint();
+    zoomAt20(view.zoom * Math.exp(-ev.deltaY * 0.002), cursor(ev), ev);
   },
   { passive: false }
 );
@@ -1948,6 +2060,7 @@ document.ondragstart = (ev) => {
 document.ondragover = (ev) => ev.preventDefault();
 document.ondrop = (ev) => {
   ev.preventDefault();
+  if (mode === 'preview') return toast('Välj Design för att redigera.');
   let id = ev.dataTransfer.getData('application/x-studio'),
     layer = ev.dataTransfer.getData('application/x-layer'),
     r = ev.target.closest('[data-layer]');
@@ -1964,13 +2077,34 @@ document.ondrop = (ev) => {
 };
 document.addEventListener('keydown', (ev) => {
   if (ev.target.matches('input,textarea,select')) {
-    if (ev.key === 'Enter') ev.target.blur();
+    if (ev.isComposing) return;
+    const el = ev.target;
+    if (ev.key === 'Escape' && (el.id === 'inline' || el === pendingText20)) {
+      ev.preventDefault();
+      el.value = el.defaultValue;
+      pendingField20(null);
+      if (el.id === 'inline') canvas.focus({ preventScroll: true });
+    } else if (ev.key === 'Enter') {
+      if (el.id === 'inline') canvas.focus({ preventScroll: true });
+      else el.blur();
+    }
     return;
   }
   if ($dialog.open) return;
   const k = ev.key.toLowerCase(),
     cmd = ev.metaKey || ev.ctrlKey;
   if (ev.defaultPrevented) return;
+  if (mode === 'preview' && k !== ' ' && k !== '0' && !(cmd && k === 's')) {
+    if (k === 'escape') {
+      if (drag) stopDrag(true);
+      else trigger('view:design');
+    } else if (cmd ? /^[adzgycvxk]$/.test(k) : /^(delete|backspace|arrow.*|[vtpe])$/.test(k)) {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      toast('Strassvy är skrivskyddad. Välj Design för att redigera.');
+    }
+    return;
+  }
   if (drawKey4(ev, k, cmd)) return;
   if (k === 'escape') {
     if (drag) stopDrag(true);
@@ -2001,10 +2135,10 @@ document.addEventListener('keydown', (ev) => {
     if (k === 'd') trigger('duplicate');
     if (k === 'g') trigger(ev.shiftKey ? 'ungroup' : 'group');
     if (k === 'c' || k === 'x') {
-      clip = structuredClone(current());
-      if (k === 'x') removeSelected();
+      copyLayers20();
+      if (k === 'x' && clip?.length) removeSelected();
     }
-    if (k === 'v' && clip?.length) duplicate20(clip, false);
+    if (k === 'v' && clip?.length) pasteLayers20();
     return;
   }
   if (k === 'delete' || k === 'backspace') {
@@ -2051,7 +2185,13 @@ window.onkeyup = (ev) => {
     paint();
   }
 };
-window.onblur = () => (moveKey = false);
+window.onblur = () => {
+  moveKey = false;
+  contacts20.clear();
+  outsideContacts20.clear();
+  pinch20 = null;
+  stopDrag(true);
+};
 async function decode(url) {
   if (!/^data:image\/(png|jpeg|webp|svg\+xml);base64,/.test(url)) throw Error();
   const im = new Image();
@@ -2082,7 +2222,7 @@ async function boot() {
   window.addEventListener('storage', (ev) => {
     if (!ev.key || ev.key.includes('calibration') || ev.key.includes('vault')) checkProfile();
   });
-  if (typeof loadPrivateCatalog === 'function') await loadPrivateCatalog();
+  void loadPrivateCatalog();
   await recoverProject4();
   if (small() && !seamOpen4()) panel = '';
   render();
@@ -2094,8 +2234,15 @@ async function boot() {
     const resized = stage.clientWidth !== lastWidth || stage.clientHeight !== lastHeight;
     lastWidth = stage.clientWidth;
     lastHeight = stage.clientHeight;
-    if ($('#inline') || drag) return;
-    if (resized && view.zoom <= 1 && mode !== 'garment' && visible().length) fitAll();
+    const editor = $('#inline');
+    if (editor) {
+      editor.style.left = '50%';
+      editor.style.top = '50%';
+    }
+    if (resized && drag) stopDrag(true);
+    if (resized && contacts20.size) pinch20 = null;
+    if (drag) return;
+    if (resized && !view.manual && mode !== 'garment' && visible().length) fitAll();
     paint();
   }).observe(stage);
   if (!head4.rev && !head4.dirty && !$dialog.open && !seamOpen4()) home20();

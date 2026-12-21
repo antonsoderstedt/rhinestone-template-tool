@@ -6,6 +6,7 @@ import {
   getRecommendedHoleDiameter,
 } from '../src/lib/rhinestone-engine/profiles/materialProfiles';
 import { measureCatalog, type CatalogPoint } from '../studio2/catalogMetrics';
+import { makeCatalogRow } from '../studio2/catalogEntry';
 
 const ss6 = getRecommendedHoleDiameter('SS6');
 const ss10 = getRecommendedHoleDiameter('SS10');
@@ -198,4 +199,15 @@ describe('Studio 2 library', () => {
     expect(app.lib['bundle-old'].legacy).toBeUndefined();
     expect(() => app.registerCatalog({ version: 1, designs: [{ ...row(), data: '' }] })).toThrow();
   });
+});
+
+it('keeps CSS colours from admin upload data, including older named colours', () => {
+  const c = ['Orange', 'green', 'purple', 'royalblue', 'hotpink', '#abcded', '#0fb'];
+  const row = makeCatalogRow(
+    { id: 'upload-colours', title: 'Prov', category: 'Test', source: 'upload', stones: c.length },
+    { v: 1, w: 70, h: 10, c, s: c.flatMap((_, i) => [500 + i * 1000, 500, 330, i]) }
+  );
+  expect(row.styles.map(([hex]) => hex)).toEqual([
+    '#ffa500', '#008000', '#800080', '#4169e1', '#ff69b4', '#abcded', '#00ffbb',
+  ]);
 });

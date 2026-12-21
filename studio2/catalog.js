@@ -21,7 +21,7 @@ const collectionFold = (x) =>
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f-]/g, '');
-const catalogSourceNames = { studio: 'Studio', bundle: 'Originalmall', own: 'Egen design' };
+const catalogSourceNames = { studio: 'Studio', bundle: 'Originalmall', upload: 'Uppladdat av admin', own: 'Egen design' };
 const catalogQualityNames = { ready: 'Redo att använda', adjust: 'Behöver anpassas' };
 const catalogCollections = new Map(),
   catalogPointCache = new Map();
@@ -40,7 +40,7 @@ function catalogThumbColor(c) {
   return 0.21 * (n >> 16) + 0.72 * ((n >> 8) & 255) + 0.07 * (n & 255) < 68 ? '#eeeaff' : c;
 }
 
-function catalogLoad() {
+function catalogLoad(legacyOnly = false) {
   Object.assign(names, { neck: 'Halsringning', motif: 'Fria motiv', basic: 'Rutnät & grunder', own: 'Egna motiv' });
   // Retain the prototype's renderer for projects referencing the legacy bundle ID.
   for (const [key, name, group, collection, ss, length, file, data] of localSVG) {
@@ -88,7 +88,7 @@ function catalogLoad() {
       },
     };
   }
-  for (const item of Object.values(lib)) indexCatalogItem(item);
+  for (const item of Object.values(lib)) if (!legacyOnly || item.id.startsWith('bundle-')) indexCatalogItem(item);
 }
 
 function indexCatalogItem(item) {
@@ -183,12 +183,13 @@ function decodeCatalogPoints(row) {
 function catalogPrimarySize(metrics) {
   return Object.entries(metrics.sizes).sort((a, b) => b[1] - a[1])[0][0];
 }
-function registerCatalog(payload) {
+function registerCatalog(payload, overlay = {}) {
   if (payload?.version !== 1 || !Array.isArray(payload.designs)) throw Error('Okänt biblioteksformat.');
   const aliases = new Map(localSVG.map(([key, , , , , , file]) => [file, lib['bundle-' + key]]));
   const seen = new Set();
   const rows = payload.designs.map((row) => {
     const legacy = aliases.get(row.source.replaceAll(' › ', '!/'));
+    const edit = overlay?.[row.id];
     const id = legacy?.id || 'private-' + row.id,
       m = row.metrics;
     if (
@@ -215,13 +216,14 @@ function registerCatalog(payload) {
     return indexCatalogItem({
       id,
       legacy,
-      name: legacy?.name || row.title,
+      hiddenFromLibrary: !!edit?.hidden,
+      name: edit?.name || legacy?.name || row.title,
       group,
       ss,
-      source: 'bundle',
+      source: row.id.startsWith('upload-') ? 'upload' : 'bundle',
       file: row.source,
-      collection: legacy?.collection || row.category,
-      keywords: row.title + ' ' + row.category + ' ' + row.id,
+      collection: edit?.category || legacy?.collection || row.category,
+      keywords: (edit?.name || row.title) + ' ' + (edit?.category || row.category) + ' ' + row.id,
       count: row.count,
       pitch: sizes[ss] + m.safeGap,
       w: m.ow,
@@ -235,7 +237,11 @@ function registerCatalog(payload) {
     });
   });
   for (const item of rows) {
-    if (!Object.hasOwn(lib, item.id)) catalog.push(item.id);
+    const pos = catalog.indexOf(item.id);
+    // Keep lookup by key for older saved recipes, without exposing hidden
+    // designs in galleries, favourites, or similarity search.
+    if (item.hiddenFromLibrary && pos !== -1) catalog.splice(pos, 1);
+    if (!item.hiddenFromLibrary && pos === -1) catalog.push(item.id);
     lib[item.id] = item;
   }
 }
@@ -295,7 +301,18 @@ function registerOwnDesign(record) {
     pitch: sizes[ss] + m.safeGap,
   });
 }
+let privateFaces20, privateCatalog20, localCatalog20;
+async function waitForTextAndMotifs20(x) {
+  if (!x || !Array.isArray(x.objects)) return;
+  const layers = layerTree(both4(x));
+  // Files with embedded text layouts and point layers are self-contained.
+  if (layers.some((o) => missingStoneFace20(o) && !hasSavedText20(o))) await privateFaces20;
+  if (layers.some((o) => o.type === 'motif' && /^(private|bundle)-/.test(o.key))) await privateCatalog20;
+  if (layers.some((o) => o.type === 'motif' && o.key?.startsWith('own-'))) await localCatalog20;
+}
 async function loadPrivateCatalog() {
+  const state = document.documentElement.dataset;
+  state.libraryState = 'loading';
   const local = async () => {
     try {
       await openCatalogStore();
@@ -308,20 +325,83 @@ async function loadPrivateCatalog() {
       catalogNotice = 'Det går inte att läsa egna motiv och samlingar i den här webbläsaren.';
     }
   };
-  const bundled = async () => {
-    if (!privatePack.catalogURL) return;
-    try {
-      const response = await fetch(studioRoot + '/' + privatePack.catalogURL, {
-        signal: AbortSignal.timeout(12000),
-        cache: 'no-store',
-      });
-      if (!response.ok) throw Error();
-      registerCatalog(await response.json());
-    } catch {
-      catalogNotice = 'Det privata biblioteket kunde inte läsas. Studio-motiven går fortfarande att använda.';
+  localCatalog20 = local();
+  const refresh = () => {
+    if ($('#inline') || drag || !$('header .doc')) return;
+    // Loading the catalog must not replace an input the user is typing in.
+    // Backspace would then be dispatched to the canvas as a layer deletion.
+    const active = document.activeElement;
+    const editing = active?.matches('input,textarea,select,[contenteditable=true]');
+    const faces = $('.faceGrid');
+    if (faces) {
+      const currentFace = $('#addText20')?.dataset.act?.slice(5);
+      if (currentFace && Object.hasOwn(stoneFonts, currentFace)) lastFace4 = currentFace;
+      if (editing) {
+        faces.innerHTML = faceCards();
+        paint();
+        return;
+      }
     }
+    if ((editing || gallery) && isLib()) {
+      const area = $(gallery ? '#dialog #results' : '#drawer #results');
+      if (area) {
+        area.innerHTML = cards();
+        thumbs();
+      }
+    }
+    if (!editing) render();
+    paint();
   };
-  await Promise.all([bundled(), local()]);
+  const installed = document.documentElement.dataset.private === 'yes';
+  const supportsUploads = installed || document.documentElement.dataset.adminLibrary === 'yes';
+  if (!supportsUploads) {
+    await localCatalog20;
+    state.libraryState = catalogNotice ? 'partial' : 'ready';
+    refresh();
+    return;
+  }
+  catalogNotice = installed
+    ? 'Hämtar originalmallar och alfabet… Du kan arbeta under tiden.'
+    : 'Hämtar uppladdade mallar… Du kan arbeta under tiden.';
+  const resource = async (file) => {
+    const response = await fetch(studioRoot + '/design-library/studio2/' + file + '.json', {
+      signal: AbortSignal.timeout(12000), cache: 'no-store'
+    });
+    if (!response.ok) throw Error('Saknar resurs');
+    return response.json();
+  };
+  const manifest = installed ? resource('catalog').catch(() => null) : null;
+  const admin = readStudioLibrary((url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(12000) }));
+  privateFaces20 = !installed ? Promise.resolve(false) : resource('pack').then((pack) => {
+    if (!pack.stoneFonts || !Object.keys(pack.stoneFonts).length || !Array.isArray(pack.localSVG))
+      throw Error('Ofullständigt resurspaket');
+    Object.assign(stoneFonts, pack.stoneFonts);
+    Object.assign(wearAssets, pack.wearAssets);
+    localSVG.push(...pack.localSVG);
+    catalogLoad(true);
+    refreshFaces20();
+    cache.clear();
+    refresh();
+    return true;
+  }).catch(() => false);
+  privateCatalog20 = Promise.all([privateFaces20, manifest, admin]).then(([faces, payload, changes]) => {
+    const warnings = [];
+    const valid = payload?.version === 1 && Array.isArray(payload.designs);
+    if (installed && !valid) warnings.push('Det privata biblioteket kunde inte läsas.');
+    if (installed && !faces) warnings.push('Privata alfabet och plagg saknas.');
+    registerCatalog({ version: 1, designs: [...(valid ? payload.designs : []), ...changes.uploads] }, changes.overlay);
+    if (changes.failed) warnings.push('Alla biblioteksändringar kunde inte hämtas.');
+    catalogNotice = warnings.join(' ');
+  }).catch(() => {
+    catalogNotice = 'Det privata biblioteket kunde inte läsas. Studio-motiven går fortfarande att använda.';
+  });
+  await Promise.all([privateCatalog20, localCatalog20]);
+  state.libraryState = catalogNotice ? 'partial' : 'ready';
+  if (catalogNotice) {
+    catalogNotice += ' Ladda om för att försöka igen.';
+    toast(catalogNotice);
+  }
+  refresh();
 }
 
 function catalogList() {
@@ -456,7 +536,7 @@ function nativeFilters4() {
       yes: 'Ryms på ' + name.toLocaleLowerCase('sv-SE'),
       no: 'Behöver mer plats',
     }) +
-    pick('stock', 'Stenlager', { '': 'Alla', yes: 'Finns i lager' }) +
+    pick('stock', 'Stenlager', { '': 'Alla', yes: 'Storleken finns i lager' }) +
     pick('version', 'Infoga som', { '': 'Enligt filter', minimum: 'Minsta säkra mått' }) +
     dimension('maxW', 'Max bredd') +
     dimension('maxH', 'Max höjd') +

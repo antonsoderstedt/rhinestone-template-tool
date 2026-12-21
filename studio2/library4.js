@@ -69,7 +69,7 @@ function checkFit4(d, override = collectionFilter.testSS || '', box = fitZone4()
   const m = d.metrics4,
     ss = override || d.ss,
     dia = sizes[ss];
-  const useSource = d.source !== 'studio' && !override;
+  const useSource = (d.source !== 'studio' || d.accent) && !override;
   const scale = useSource ? (m.scale ?? Infinity) : m.p === null ? 1 : (dia + m.safeGap) / m.p;
   const minW = useSource ? (m.minW ?? Infinity) : m.w * scale + dia;
   const minH = useSource ? (m.minH ?? Infinity) : m.h * scale + dia;
@@ -84,12 +84,18 @@ function checkFit4(d, override = collectionFilter.testSS || '', box = fitZone4()
 function fittedCatalogPoints4(o) {
   const item = lib[o.key]?.legacy || lib[o.key],
     m = item.metrics4,
-    d = sizes[o.ss];
-  return item.pts.map(([x, y, c]) => [
-    ((x - m.mx) * Math.max(0, o.w - d)) / (m.w || 1),
-    ((y - m.my) * Math.max(0, o.h - d)) / (m.h || 1),
+    d = sizes[o.ss],
+    sx = Math.max(0, o.w - d) / (m.w || 1),
+    sy = Math.max(0, o.h - d) / (m.h || 1),
+    accent = !o.uniform20 && item.accent?.(o.ss);
+  const ps = item.pts.map(([x, y, c, ss]) => [
+    (x - m.mx) * sx,
+    (y - m.my) * sy,
     c,
+    accent && ss !== item.ss ? accent : o.ss,
   ]);
+  if (item.stepX || item.stepY) Object.assign(ps, { stepX: item.stepX * sx, stepY: item.stepY * sy });
+  return ps;
 }
 function catalogDimensions(w, h) {
   return Number.isFinite(w + h) ? Math.ceil(w) + ' × ' + Math.ceil(h) + ' mm' : 'Överlappande centrum';
@@ -184,7 +190,15 @@ function libraryInsert4(id, box = null, override = collectionFilter.testSS || ''
           Math.min((b.w - dia) / (m.w || 1), (b.h - dia) / (m.h || 1), box ? Infinity : Math.max(scale, 1))
         );
   if (Math.max(m.w, m.h) * k + dia > 1200) return o;
-  return { ...o, ss, w: dia + m.w * k, h: dia + m.h * k, policy: 'fitted4', gap: Math.max(0.5, m.p * k - dia) };
+  return {
+    ...o,
+    ss,
+    w: dia + m.w * k,
+    h: dia + m.h * k,
+    policy: 'fitted4',
+    gap: Math.max(0.5, m.p * k - dia),
+    ...(d.accent && override ? { uniform20: true } : {}),
+  };
 }
 const terms4 = [
   ['hjärta', 'hjärtan', 'hjärt', 'heart', 'hearts', 'love', 'kärlek'],
@@ -235,6 +249,7 @@ const catalogPageSize = 48;
 function cards() {
   const allIds = filtered(),
     q = collectionFilter,
+    surface = wearId(doc) === 'blank' ? 'arbetsytan' : 'plagget',
     shape = panel === 'shape';
   const query = JSON.stringify([panel, cat, favOnly, search, { ...q, open: false }]);
   if (query !== catalogQuery) {
@@ -267,7 +282,7 @@ function cards() {
       (id0 || '') +
       '" ' +
       (ids.length ? '' : 'disabled') +
-      ' aria-label="Prova på plagget" title="Prova på plagget">' +
+      ' aria-label="Prova på ' + surface + '" title="Prova på ' + surface + '">' +
       I('Shirt') +
       '<span>Prova</span></button>' +
       '<button type="button" data-catalog-action="own" title="Spara egen design" aria-label="Spara egen design">' +
@@ -330,8 +345,10 @@ function cards() {
             .reverse()
             .find((s) => sizes[s] < sizes[ss] && checkFit4(d, s, b).fits);
         status = size + ' minst ' + catalogDimensions(minW, minH);
-        const zone =
-          q.fit || gallery ? (fits ? 'Ryms i zonen' : smaller ? 'Prova ' + smaller : 'Utanför zonen') : '';
+        const zone = q.fit || gallery
+          ? fits ? surface === 'plagget' ? 'Ryms i zonen' : 'Ryms på arbetsytan'
+            : smaller ? 'Prova ' + smaller : surface === 'plagget' ? 'Utanför zonen' : 'Utanför arbetsytan'
+          : '';
         info =
           '<small class="catalogMeta"><span class="' +
           d.source +
@@ -357,7 +374,7 @@ function cards() {
           '</small>' +
           (zone || stock != null
             ? '<small class="catalogZone">' +
-              e([zone, stock != null ? stock + ' i lager' : ''].filter(Boolean).join(' · ')) +
+              e([zone, stock != null ? stock + ' ' + ss + ' i lager' : ''].filter(Boolean).join(' · ')) +
               '</small>'
             : '');
       }
@@ -396,7 +413,7 @@ function cards() {
             id +
             '" tabindex="-1" aria-label="Prova ' +
             name +
-            ' på plagget" title="Prova på plagget (P)">' +
+            ' på ' + surface + '" title="Prova på ' + surface + ' (P)">' +
             I('Shirt') +
             '</button>' +
             '<button class="catalogAdd" type="button" tabindex="-1" data-catalog-action="list" data-id="' +
@@ -416,7 +433,7 @@ function cards() {
     galleryCollections() +
     summary +
     toolbar +
-    '<div class="cards" role="group" aria-label="Bläddra med pilar. Enter väljer. P provar på plagg, S öppnar samlingar och F växlar favorit.">' +
+    '<div class="cards" role="group" aria-label="Bläddra med pilar. Enter väljer. P provar på ' + surface + ', S öppnar samlingar och F växlar favorit.">' +
     tiles +
     '</div>' +
     (ids.length
@@ -438,7 +455,10 @@ document.addEventListener('focusin', (ev) => {
   const g = t.closest('.cards,.faceGrid');
   for (const b of g.querySelectorAll('[data-drag],.faceCard')) b.tabIndex = b === t ? 0 : -1;
   if (t.dataset.drag) lastTile4 = t.dataset.drag;
-  else lastFace4 = t.dataset.font4;
+  else {
+    lastFace4 = t.dataset.font4;
+    setProofFace20(lastFace4);
+  }
 });
 document.addEventListener(
   'keydown',
@@ -505,8 +525,10 @@ function compare4(first, visual5) {
   const x = target ? target.x : z[1] - doc.dx,
     y = target ? target.y : z[2] - doc.dy;
   const modal = document.createElement('dialog'),
+    blank = wearId(doc) === 'blank',
     initial = document.activeElement;
   modal.className = 'tryModal4';
+  modal.setAttribute('aria-labelledby', 'compareTitle20');
   document.body.appendChild(modal);
   const slots = [first],
     crop = { w: Math.max(b.w, target?.w || 0, 72), h: Math.max(b.h, target?.h || 0, 72) };
@@ -555,7 +577,7 @@ function compare4(first, visual5) {
       label +
       '</button>';
     modal.innerHTML =
-      '<div class="heading"><h2>Prova på plagget</h2>' +
+      '<div class="heading"><h2 id="compareTitle20">Prova på ' + (blank ? 'arbetsytan' : 'plagget') + '</h2>' +
       nav('close', I('X') + ' Stäng') +
       '</div><div class="tryBar4"><span>' +
       e(target ? 'I stället för ' + target.name : 'På ' + z[0]) +
@@ -564,7 +586,7 @@ function compare4(first, visual5) {
       ' × ' +
       fmt(b.h) +
       ' mm</span>' +
-      nav('zoom', large ? 'Närbild' : 'Hela plagget', 'outline') +
+      nav('zoom', large ? 'Närbild' : blank ? 'Hela arbetsytan' : 'Hela plagget', 'outline') +
       '</div><section class="tryGrid4">' +
       views
         .map((o, i) => {
@@ -575,9 +597,9 @@ function compare4(first, visual5) {
               Math.abs(x + doc.dx - z[1]) + ow / 2 <= b.w / 2 + 0.001 &&
               Math.abs(y + doc.dy - z[2]) + oh / 2 <= b.h / 2 + 0.001;
           const extras =
-            (!fits ? 'Utanför zon · ' : '') +
+            (!fits ? (blank ? 'Utanför arbetsytan · ' : 'Utanför zon · ') : '') +
             (target && (o.w > target.w + 0.1 || o.h > target.h + 0.1) ? 'Behöver mer plats · ' : '') +
-            (m.stock != null ? m.stock + ' i lager · ' : '');
+            (m.stock != null ? m.stock + ' ' + m.ss + ' i lager · ' : '');
           return (
             '<button class="trySlot4" data-try-act="slot' +
             i +
@@ -807,7 +829,7 @@ function selectedText4() {
   return current().length === 1 && one().type === 'text' && !one().locked ? one() : null;
 }
 let proof4 = { text: 'Angel', w: 100, ss: 'SS6' };
-let proofTimer4;
+let proofTimer4, proofSource20;
 const cacheProof4 = new Map();
 function measureFace4(id) {
   const t = selectedText4(),
@@ -866,16 +888,28 @@ const proofWatch4 = new IntersectionObserver(
   },
   { rootMargin: '320px' }
 );
-function faceCards() {
-  const active = selectedText4();
-  const ids = stoneOrder.filter(
+function visibleFaces20() {
+  return stoneOrder.filter(
     (k) =>
       (!fontSource || stoneFonts[k].source === fontSource) &&
       collectionFold([stoneFonts[k].name, k, stoneFonts[k].source].join(' ')).includes(
         collectionFold(fontFilter.trim())
       )
   );
-  const first = ids.includes(lastFace4) ? lastFace4 : ids[0];
+}
+function setProofFace20(id) {
+  const add = $('#addText20');
+  if (!add) return;
+  add.dataset.act = 'text:' + (id || '');
+  add.disabled = !id || !proof4.text.trim() || !Number.isFinite(proof4.w);
+  $('#proofFace20').textContent = stoneFonts[id]?.name || 'Välj ett alfabet';
+}
+function faceCards() {
+  const active = selectedText4(),
+    ids = visibleFaces20(),
+    first = ids.includes(lastFace4) ? lastFace4 : ids[0];
+  queueMicrotask(() => setProofFace20(first));
+  if (!Number.isFinite(proof4.w)) return '<p role="alert">Ange en bredd mellan ' + unitValue4(5) + ' och ' + unitValue4(1200) + ' ' + measureUnit + '.</p>';
   if (!proof4.text.trim()) return '<p>Skriv ett ord ovan för att prova alfabeten.</p>';
   queueMicrotask(() => {
     proofWatch4.disconnect();
@@ -886,9 +920,11 @@ function faceCards() {
       .map((id) => {
         const f = stoneFonts[id],
           { points, missing, marks, full, minW, h } = measureFace4(id);
-        const unavailable = !!(missing.length || !points.length || h > 1200);
+        const unavailable = !!(missing.length || !points.length || h > 1200 || full > 18000);
         const desc = missing.length
           ? 'Saknas · ' + e(missing.join(' '))
+          : full > 18000
+            ? 'Dela upp ordet i flera rader'
           : h > 1200
             ? 'Över 1 200 mm på höjden'
             : points.length + ' st · minst ' + (Number.isFinite(minW) ? Math.ceil(minW) + ' mm' : '–');
@@ -928,24 +964,31 @@ function faceCards() {
   );
 }
 function textDrawer() {
-  const t = selectedText4();
-  if (t) proof4 = { text: t.text, w: round(t.baseline4?.length || t.w), ss: t.ss };
+  clearTimeout(proofTimer4);
+  const t = selectedText4(),
+    source = JSON.stringify([head4.id, t?.id, t?.text, t?.baseline4?.length || t?.w, t?.ss, t?.font]);
+  if (t && source !== proofSource20) {
+    proof4 = { text: t.text, w: round(t.baseline4?.length || t.w), ss: t.ss };
+    lastFace4 = Object.hasOwn(stoneFonts, t.font) ? t.font : '';
+  }
+  proofSource20 = source;
   return (
     '<div class="pad faces"><div>' +
     button(
-      'text:' + (isStoneText(t) ? t.font : defaultStoneFace),
+      'text:',
       'Plus',
       'Lägg till text',
       undefined,
-      'primary full'
+      'primary full',
+      'id="addText20" aria-describedby="proofFace20"'
     ) +
-    '</div>' +
+    '<small id="proofFace20"></small></div>' +
     '<div class="proofFields4"><label>Prova ditt ord<input id="word4" maxlength="70" value="' +
     e(proof4.text) +
     '"></label><label>Bredd, ' +
     measureUnit +
     '<input id="width4" type="text" inputmode="decimal" value="' +
-    unitValue4(proof4.w) +
+    (Number.isFinite(proof4.w) ? unitValue4(proof4.w) : '') +
     '"></label><label>Stenar<select id="ss4">' +
     options(Object.fromEntries(Object.keys(sizes).map((n) => [n, n])), proof4.ss) +
     '</select></label></div>' +
@@ -970,24 +1013,27 @@ document.addEventListener('input', (ev) => {
   if (el.id === 'word4') proof4.text = el.value;
   else if (el.id === 'ss4') proof4.ss = el.value;
   else if (el.id === 'width4') {
-    if (!el.value || !Number.isFinite(inMM4(el.value))) return;
-    proof4.w = clamp(inMM4(el.value), 5, 1200);
+    const mm = inMM4(el.value);
+    proof4.w = mm >= 5 && mm <= 1200 ? mm : NaN;
+    el.setAttribute('aria-invalid', String(!Number.isFinite(proof4.w)));
   } else return;
+  $('#addText20').disabled = !proof4.text.trim() || !Number.isFinite(proof4.w) || !visibleFaces20().length;
   clearTimeout(proofTimer4);
   proofTimer4 = setTimeout(() => {
     if ($('.faceGrid')) $('.faceGrid').innerHTML = faceCards();
   }, 90);
 });
 document.addEventListener('change', (ev) => {
-  if (ev.target.id === 'width4') ev.target.value = unitValue4(proof4.w);
+  if (ev.target.id === 'width4' && Number.isFinite(proof4.w)) ev.target.value = unitValue4(proof4.w);
 });
-function chooseFace4(id) {
-  if (!proof4.text.trim()) return;
+function chooseFace4(id, add = false) {
+  if (!proof4.text.trim() || !Number.isFinite(proof4.w) || !Object.hasOwn(stoneFonts, id)) return;
   const { sample, w, h, full, points, missing, minW } = measureFace4(id);
+  if (full > 18000) return toast('Texten är för lång. Dela upp den i flera rader.');
   if (missing.length || !points.length || h > 1200) return toast('Stilen stöder inte hela ordet i vald storlek.');
-  const t = selectedText4();
+  const t = add ? null : selectedText4();
   if (
-    (t?.edits?.length || t?.moves) &&
+    (t?.edits?.length || t?.moves || t?.stoneEdits20?.length) &&
     !confirm('Dina manuella stenändringar på texten ersätts när du byter stil. Fortsätt?')
   )
     return;
@@ -1014,6 +1060,8 @@ function chooseFace4(id) {
     if (t) {
       change(() => {
         Object.assign(t, sample, { name: sample.text, w: o.w, h: o.h, baseline4: o.baseline4, fill: 'outline' });
+        delete t.stoneLayout;
+        delete t.stoneEdits20;
         delete t.edits;
         delete t.moves;
         if (mode === 'design') fitAll();
@@ -1049,6 +1097,12 @@ function chooseFace4(id) {
   } else commit(w);
 }
 function textProps(o) {
+  if (missingStoneFace20(o))
+    return '<p class="notice">' + (hasSavedText20(o)
+      ? 'Alfabetet saknas. Texten visas med sparade stenar.'
+      : 'Alfabetet saknas. Texten kan inte exporteras.') +
+      ' Välj ett ersättningsalfabet för att ändra texten.</p>' +
+      button('tool:text', 'Type', 'Välj ersättningsalfabet', undefined, 'outline full');
   let h = nativeTextProps4(o);
   if (o.baseline4) h = h.replace(/<label class="range">Böjning[\s\S]*?<\/label>/, '');
   if (!isStoneText(o)) return h + button('tool:text', 'Type', 'Prova strassalfabet', undefined, 'outline full');

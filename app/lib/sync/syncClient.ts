@@ -6,7 +6,7 @@
 import { withBasePath } from '@/src/lib/rhinestone-engine/deploy/basePath';
 import { nextSyncedState, planSync, itemKey, isKnownKind, type ItemRef, type RemoteRef, type SyncKind } from './syncPlan';
 import { deletionFor, clearDeletion, preserveConflict } from './syncJournal';
-import { applyRemoteItem, dataFingerprint, storesReadable, deleteLocalItem, listLocalItems, readLocalItemData } from './localItems';
+import { applyRemoteItem, dataFingerprint, storesReadable, deleteLocalItem, listLocalItems, privateProjectCopy, readLocalItemData } from './localItems';
 
 export interface SyncDeps {
   /** null when this site has no sync server (GitHub Pages, local development). */
@@ -15,6 +15,7 @@ export interface SyncDeps {
   getItem(kind: SyncKind, id: string): Promise<{ data: string; updatedAt: string } | null>;
   listLocal(fingerprints?: Record<string, string>): ItemRef[];
   readLocal(kind: SyncKind, id: string): string | null;
+  privateCopy?(kind: SyncKind, id: string): string | null;
   applyLocal(kind: SyncKind, id: string, data: string, updatedAt: string): boolean;
   deleteLocal(kind: SyncKind, id: string): boolean;
   loadSynced(receipts?: Record<string, string>): Record<string, string>;
@@ -27,7 +28,7 @@ export interface SyncDeps {
 }
 
 export interface SyncOutcome {
-  status: 'disabled' | 'ok' | 'partial' | 'conflict' | 'damaged';
+  status: 'disabled' | 'ok' | 'partial' | 'conflict' | 'damaged' | 'clock';
   pushed: number;
   pulled: number;
   removedHere: number;
@@ -38,6 +39,7 @@ export interface SyncOutcome {
 const EMPTY: SyncOutcome = { status: 'disabled', pushed: 0, pulled: 0, removedHere: 0, removedThere: 0, failed: 0 };
 
 class Conflict extends Error {}
+class ClockAhead extends Error {}
 
 export async function syncOnce(deps: SyncDeps): Promise<SyncOutcome> {
   const remote = await deps.fetchManifest();
@@ -56,6 +58,7 @@ export async function syncOnce(deps: SyncDeps): Promise<SyncOutcome> {
   const hasReceipt = (key: string) =>
     !!fingerprints[key] && receipts[key] === fingerprints[key] && synced[key] === localTimes[key];
   for (const [key, r] of remoteByKey) {
+    if (key === 'settings:active-calibration') continue;
     const deletion = deps.deletionFor?.(key);
     if (deletion) {
       if (localTimes[key] || r.deleted) deps.clearDeletion?.(key, deletion);
@@ -73,6 +76,7 @@ export async function syncOnce(deps: SyncDeps): Promise<SyncOutcome> {
     actions.push({ type: 'pull', kind, id });
   }
   const outcome: SyncOutcome = { ...EMPTY, status: 'ok' };
+  let clockAhead = false;
   const jobs = actions.map(action => ({ action, before: deps.readLocal(action.kind, action.id) }));
   for (const {action, before} of jobs) {
     const {kind,id} = action;
@@ -91,9 +95,11 @@ export async function syncOnce(deps: SyncDeps): Promise<SyncOutcome> {
       // Re-read the server revision before risking either side of an offline edit.
       const localChanged = localTimes[key] !== synced[key] || (!!fingerprints[key] && !hasReceipt(key));
       const diverged = previous && previous.updatedAt !== synced[key] && localChanged;
-      if (action.type === 'delete-local' && before !== null && previous &&
-          (localChanged || Date.parse(previous.updatedAt) === Date.parse(localTimes[key]!))) {
-        keep(localTimes[key]!, before);
+      if (action.type === 'delete-local' && before !== null && previous) {
+        const privateCopy = deps.privateCopy?.(kind, id);
+        if (privateCopy || localChanged || Date.parse(previous.updatedAt) === Date.parse(localTimes[key]!)) {
+          keep(localTimes[key]!, privateCopy ?? before);
+        }
       }
       if (action.type === 'pull' || (diverged && action.type === 'push' && !previous?.deleted)) {
         const item = await deps.getItem(kind,id);
@@ -106,15 +112,18 @@ export async function syncOnce(deps: SyncDeps): Promise<SyncOutcome> {
         if (action.type === 'pull') {
           let saved = item.data;
           if (before !== item.data) {
-            if (before !== null && (verify.has(key) || diverged) && localTimes[key] &&
+            // A backup can restore a photo during download without changing
+            // the wire form. Read the full copy after the last await.
+            const privateCopy = before && deps.privateCopy?.(kind, id);
+            if (before !== null && (privateCopy || verify.has(key) || diverged) && localTimes[key] &&
                 !(kind === 'settings' && Date.parse(localTimes[key]!) === 0)) {
-              keep(localTimes[key]!, before);
+              keep(localTimes[key]!, privateCopy ?? before);
             }
             if (!deps.applyLocal(kind,id,item.data,item.updatedAt)) throw Error('Local write failed');
             // The vault normalizes old profiles, preferences and fonts. Keep
             // the receipt for the resulting local form to avoid an endless
             // conflict when an older device supplied no optional fields.
-            if (kind === 'font' || kind === 'calibration' || kind === 'fontpref' || kind === 'designpref' || kind === 'settings') {
+            if (kind === 'font' || kind === 'calibration' || kind === 'studio2' || kind === 'fontpref' || kind === 'designpref' || kind === 'settings') {
               const normalized = deps.readLocal(kind, id);
               if (normalized === null) throw Error('Readback failed');
               saved = normalized;
@@ -150,11 +159,13 @@ export async function syncOnce(deps: SyncDeps): Promise<SyncOutcome> {
       if (deletions[key]) deps.clearDeletion?.(key,deletions[key]!);
     } catch (error) {
       if (error instanceof Conflict) outcome.status = 'conflict';
+      if (error instanceof ClockAhead) clockAhead = true;
       outcome.failed++;
     }
   }
   if (deps.saveSynced(acknowledged, receipts) === false) outcome.failed++;
   if (outcome.failed > 0 && outcome.status === 'ok') outcome.status = 'partial';
+  if (clockAhead) outcome.status = 'clock';
   return outcome;
 }
 
@@ -192,6 +203,8 @@ export function createBrowserSyncDeps(fetcher: typeof fetch = fetch): SyncDeps {
         body: deleted ? '' : data,
       });
       if (response.status === 409) throw new Conflict();
+      if (response.status === 422 && (await response.json() as { code?: string }).code === 'clock_ahead')
+        throw new ClockAhead('Check the device clock and retry sync.');
       if (!response.ok) throw new Error(`Upload failed (${response.status})`);
       // A login page reached by a redirect can return HTTP 200 too.
       const receipt = await response.json() as { ok?: boolean; updatedAt?: string };
@@ -205,6 +218,7 @@ export function createBrowserSyncDeps(fetcher: typeof fetch = fetch): SyncDeps {
     },
     listLocal: listLocalItems,
     readLocal: readLocalItemData,
+    privateCopy: privateProjectCopy,
     applyLocal: applyRemoteItem,
     deleteLocal: deleteLocalItem,
     loadSynced(receipts) {

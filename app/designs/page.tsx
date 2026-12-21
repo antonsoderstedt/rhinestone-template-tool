@@ -38,6 +38,11 @@ import { savedDesignThumbnail } from '../papercraft/papercraftThumbnail';
 import { markSyncDeletion } from '../lib/sync/syncJournal';
 import { useVaultCommit } from '../lib/useVaultCommit';
 import { useT } from '../lib/i18n';
+import { downloadJson } from '../lib/projectUtils';
+import { readStudio2Local, studio2Versions, type Studio2Local } from '../lib/studio2Local';
+import { studio2Vault } from '../lib/studio2Vault';
+import type { Studio2Design } from '../lib/studio2Project';
+
 type StudioFilter = 'all' | 'rhinestone' | 'htv' | 'papercraft';
 type SortMode = 'recent' | 'name' | 'favorites';
 
@@ -67,12 +72,17 @@ export default function DesignsPage() {
   const [renameTarget, setRenameTarget] = useState<RenameTarget | null>(null);
   const [undoState, setUndoState] = useState<UndoState | null>(null);
   const [now, setNow] = useState<Date | null>(null);
+  const [local, setLocal] = useState<Studio2Local[]>([]);
+  const [unreadable, setUnreadable] = useState(false);
+  const [projectNotice, setProjectNotice] = useState('');
 
-  const studio2 = vault.studio2Designs ?? [];
-  const savedCount = rhinestoneDesigns.length + studio2.length + vault.htvDesigns.length + vault.papercraftDesigns.length;
+  const studio2 = studio2Versions(vault.studio2Designs ?? [], local);
+  const projects = new Set(studio2.map(({ entry }) => entry.designId)).size;
+  const localOnly = studio2.some(item => !item.inBackup);
+  const savedCount = rhinestoneDesigns.length + projects + vault.htvDesigns.length + vault.papercraftDesigns.length;
   const visibleStudio2 = (studioFilter === 'all' || studioFilter === 'rhinestone') && statusFilter !== 'archived'
-    ? studio2.filter(d => d.snapshot.doc.name.toLowerCase().includes(query.trim().toLowerCase()))
-      .sort((a, b) => sortMode === 'name' ? a.snapshot.doc.name.localeCompare(b.snapshot.doc.name) : Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
+    ? studio2.filter(({ entry }) => entry.snapshot.doc.name.toLowerCase().includes(query.trim().toLowerCase()))
+      .sort(({ entry: a }, { entry: b }) => sortMode === 'name' ? a.snapshot.doc.name.localeCompare(b.snapshot.doc.name) : Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
     : [];
   const calibrationGate = useMemo(
     () => getCalibrationGateSummary(vault, activeProfileId),
@@ -80,19 +90,50 @@ export default function DesignsPage() {
   );
 
   useEffect(() => {
-    queueMicrotask(() => {
+    let generation = 0;
+    const refresh = () => {
+      const request = ++generation;
       setVault(readWorkspaceVault());
       setActiveProfileId(readActiveCalibrationProfileId());
       setNow(new Date());
-    });
+      void readStudio2Local().then(result => {
+        if (generation !== request) return;
+        setLocal(result.projects);
+        setUnreadable(result.unreadable);
+      }).catch(() => { if (generation === request) setUnreadable(true); });
+    };
+    queueMicrotask(refresh);
     const repository = new LocalStorageTemplateLibraryRepository();
     void repository.list().then((record) => {
       setRhinestoneDesigns(record.userTemplates);
     });
-    const refresh = () => setVault(readWorkspaceVault());
     window.addEventListener('storage', refresh);
-    return () => window.removeEventListener('storage', refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      generation++;
+      window.removeEventListener('storage', refresh);
+      window.removeEventListener('focus', refresh);
+    };
   }, []);
+
+  const retryProject = async (entry: Studio2Design) => {
+    try {
+      const result = await readStudio2Local();
+      setLocal(result.projects);
+      const latest = result.projects.find(row => row.entry.designId === entry.designId);
+      if (latest?.entry.revisionId !== entry.revisionId) {
+        setProjectNotice(t('The local project changed. Check its latest version.'));
+      } else {
+        const status = studio2Vault.save(latest.entry, latest.baseToken);
+        setProjectNotice(status === 'ok' ? t('Version {revision} will be included in the next backup.', { revision: entry.revision }) :
+          status === 'conflict' ? t('Another version exists. Open the project and save a separate copy.') :
+            t('The workspace could not save this version. Download the project file and check available space.'));
+      }
+      setVault(readWorkspaceVault());
+    } catch {
+      setUnreadable(true);
+    }
+  };
 
   const visibleDesigns = useMemo(() => {
     const loweredQuery = query.trim().toLowerCase();
@@ -286,13 +327,9 @@ export default function DesignsPage() {
 
         <WorkspaceModeBanner
           mode="My Designs"
-          status="Ready"
+          status={localOnly || unreadable ? 'Warning' : 'Ready'}
           project="Saved in this browser"
-          guidance={
-            savedCount === 0
-              ? 'Designs you save with Save in a studio are kept in this browser and listed here. Use Export file in the Rhinestone studio to back them up as a file.'
-              : 'These designs are stored in this browser only. Use Export file in the Rhinestone studio to back one up or move it to another computer.'
-          }
+          guidance={t('Workspace backups include saved projects. Download local-only versions separately.')}
         />
 
         <WorkspaceHero
@@ -304,7 +341,7 @@ export default function DesignsPage() {
 
         <section className="grid gap-4 md:grid-cols-5">
           <WorkspaceMetricCard label={t('Total saved')} value={savedCount} />
-          <WorkspaceMetricCard label={t('Rhinestone')} value={rhinestoneDesigns.length + studio2.length} />
+          <WorkspaceMetricCard label={t('Rhinestone')} value={rhinestoneDesigns.length + projects} />
           <WorkspaceMetricCard label={t('HTV')} value={vault.htvDesigns.length} />
           <WorkspaceMetricCard label={t('Papercraft')} value={vault.papercraftDesigns.length} />
           <WorkspaceMetricCard label={t('Calibration')} value={calibrationGate.approvedCalibrationCount > 0 ? `${calibrationGate.approvedCalibrationCount} approved` : 'Pending'} />
@@ -347,17 +384,36 @@ export default function DesignsPage() {
           </div>
         </WorkspaceSurface>
 
+        {unreadable && <p role="alert">{t('Some local Studio 2 projects could not be read. Check My Projects in the editor before clearing storage.')}</p>}
         {visibleStudio2.length > 0 && (
           <WorkspaceSurface className="p-5">
             <h2 className="flex items-center gap-2 text-base font-semibold text-ink"><Gem className="h-4 w-4" /> Rhinestone Studio 2.0</h2>
+            {localOnly && (
+              <p className="mt-2 text-sm leading-6 text-amber-700">
+                {t('Download local-only versions first. Back up the workspace and check the files. To free space, remove unneeded V1, HTV or Papercraft designs you have backed up, then retry saving. Keep browser data intact.')}
+              </p>
+            )}
+            {projectNotice && <p role="status" className="mt-2 text-sm">{projectNotice}</p>}
             <div className="mt-3 max-h-80 divide-y divide-border overflow-auto">
-              {visibleStudio2.map(d => (
-                <button key={d.designId} type="button" className="flex w-full items-center gap-4 py-3 text-left hover:text-brand-600"
-                  onClick={() => router.push('/rhinestone/studio/?project=' + encodeURIComponent(d.designId))}>
-                  <span className="min-w-0 flex-1 truncate font-medium">{d.snapshot.doc.name}</span>
-                  <span className="text-xs text-ink-muted">v{d.revision} · {new Date(d.updatedAt).toLocaleDateString()}</span>
-                  <span className="text-sm font-semibold">{t('Open')}</span>
-                </button>
+              {visibleStudio2.map(({ entry: d, inBackup, retry }) => (
+                <article key={d.designId + '/' + d.revisionId} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3">
+                  <button type="button" className="flex min-w-0 flex-1 basis-64 items-center gap-3 text-left hover:text-brand-600"
+                    onClick={() => router.push('/rhinestone/studio/?project=' + encodeURIComponent(d.designId))}>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium">{d.snapshot.doc.name}</span>
+                      <span className={inBackup ? 'text-xs text-ink-muted' : 'text-xs font-medium text-amber-700'}>
+                        v{d.revision} · {new Date(d.updatedAt).toLocaleString()} · {inBackup ? t('Included in the next backup') : t('Local only · excluded from backup')}
+                      </span>
+                    </span>
+                    <span className="text-sm font-semibold">{t('Open')}</span>
+                  </button>
+                  <button type="button" className="min-h-10 text-sm font-medium underline"
+                    onClick={() => downloadJson((d.snapshot.doc.name || 'Studio') + ' · v' + d.revision + '.studio.json', JSON.stringify(d.snapshot))}>
+                    {t('Download project file')}
+                  </button>
+                  {retry && <button type="button" className="min-h-10 text-sm font-medium underline"
+                    onClick={() => void retryProject(d)}>{t('Retry saving to workspace')}</button>}
+                </article>
               ))}
             </div>
           </WorkspaceSurface>

@@ -58,6 +58,8 @@ export function planSync(
   const actions: SyncAction[] = [];
 
   for (const key of keys) {
+    // Older builds stored the physical machine choice as a shared setting.
+    if (key === 'settings:active-calibration') continue;
     const mine = localByKey.get(key);
     const theirs = remoteByKey.get(key);
     const lastSynced = synced[key];

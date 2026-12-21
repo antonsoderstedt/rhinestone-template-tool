@@ -790,7 +790,7 @@ These must hold across all phases:
 - [x] Every admin change is written to an audit log by the Worker, with who, what and when, and never the body; the log cannot be switched off or edited through the API (tests/workerAudit.test.ts)
 - [x] The audit log can be read in the admin panel under "Change log"
 - [x] A person can store at most 300 events a minute; more are refused with 429 (tests/workerTrack.test.ts)
-- [x] A sync time more than 5 minutes ahead of the server is replaced by the server's time (tests/workerSync.test.ts)
+- [x] A sync time more than 5 minutes ahead of the server is rejected with a clock error and no write (tests/workerSync.test.ts)
 - [x] Every page has an error page, and the root has a last-resort one and a not-found page (tests/errorBoundaries.test.ts)
 - [x] "Find the fewest presses" moves the joins to where the part takes the fewest presses, and is never worse than from the corner (tests/sheetPlacement.test.ts)
 - [x] Every second sheet can be turned half a turn, with the joins checked (tests/sheetPlacement.test.ts)
@@ -1105,3 +1105,14 @@ These must hold across all phases:
 - [x] Verify the local static build and the narrow-screen example in Chrome. Check types, lint and automated suites.
 - [ ] Physical test cut, transfer alignment and approval on the user's actual equipment. The user will perform this separately.
 - [ ] Evaluate the test build before deciding on a production rollout. No remote deployment is part of this test release.
+
+## Studio 2.0 · pre-release audit (ADR 0140)
+
+- [x] S06, S09, S20. Keep stone preview read-only, warn about unfinished input and omit garment photos from automatic sync while retaining the local original and file backup. Reject new sync writes with garment photos from older clients.
+- [x] S01–S05, S13–S15, S19, S25. Test unresolved edits, visibility, portable text, repeat boundaries, V1 positions, calibrated placement, materials, word selection and the bundled public alphabet. Compare the re-read SVG with the expected holes.
+- [x] S07–S08, S16, S18, S23, S29–S30. Check concurrent saves, legacy readers, retries, duplicate IDs, clipboard images, revision downloads and recovery from failed storage.
+- [x] S17. Retain the measured diameter and require a new local approval for both the active profile and custom values after a machine change, file import or remote restore.
+- [x] S10, S24, S26–S27. Validate staged assets, library edits and deferred start. Reject a public package with private file paths or an incorrect base path.
+- [x] S11–S12, S21–S22, S28. Exercise simulated pinch and cancellation, landscape, dimensions, blank work, keyboard focus and garment selection.
+- [ ] Verify hardware gestures, pen, palm rejection, VoiceOver and a material transfer across adjacent sheets.
+- [ ] Verify target access, actual CI and protected branch settings, and a production-like restore before live rollout.

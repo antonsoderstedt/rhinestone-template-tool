@@ -55,13 +55,26 @@ const baseVault: WorkspaceVault = {
 
 describe('workspace recovery summary', () => {
   it('aggregates saved work and active calibration readiness', () => {
-    const summary = getWorkspaceRecoverySummary(baseVault, true);
+    const summary = getWorkspaceRecoverySummary(baseVault, true, 'profile-1');
 
     expect(summary.totalSavedDesigns).toBe(3);
     expect(summary.rhinestoneSavedCount).toBe(2);
     expect(summary.htvSavedCount).toBe(1);
     expect(summary.approvedCalibrationCount).toBe(1);
     expect(summary.workflowStatus).toBe('Ready');
+  });
+
+  it('does not present another machine or a profile awaiting a test cut as active and approved', () => {
+    expect(getWorkspaceRecoverySummary(baseVault, true)).toMatchObject({
+      activeCalibrationProfileName: null, approvedCalibrationCount: 1, workflowStatus: 'Warning',
+    });
+    const changed = {
+      ...baseVault, calibrationProfiles: [{ ...baseVault.calibrationProfiles[0], recheckRequestedAt: '2024-01-05T00:00:00.000Z' }],
+    };
+    expect(getWorkspaceRecoverySummary(changed, true, 'profile-1')).toMatchObject({
+      activeCalibrationProfileName: null, approvedCalibrationCount: 0, workflowStatus: 'Warning',
+    });
+    expect(getCalibrationGateSummary(changed, 'profile-1').activeProfileApproved).toBe(false);
   });
 
   it('summarizes the calibration gate for the setup workflow', () => {

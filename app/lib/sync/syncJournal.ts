@@ -27,6 +27,17 @@ export function clearDeletion(key: string, stamp: string) {
 
 /** Keep an independent local copy before any conflicting update. No storage room means no overwrite. */
 export function preserveConflict(key: string, updatedAt: string, data: string): boolean {
+  // Older servers could change the transport timestamp on every retry.
+  // The actual version is in the payload. Keep only one identical copy.
+  if (key.startsWith('studio2:')) {
+    const prefix = CONFLICT_PREFIX + key + ':';
+    const storage = globalThis.localStorage;
+    if (!storage) return false;
+    for (let i = 0; i < storage.length; i++) {
+      const candidate = storage.key(i);
+      if (candidate?.startsWith(prefix) && storage.getItem(candidate) === data) return true;
+    }
+  }
   const name = CONFLICT_PREFIX + key + ':' + updatedAt;
   // A retry or several conflicts within one millisecond must neither fill
   // storage with duplicates nor overwrite another version in the journal.

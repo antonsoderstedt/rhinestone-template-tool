@@ -335,7 +335,7 @@ function eraseAt(d, p) {
   if (!d.targets) {
     d.targets = (brush.selected ? current() : visible()).filter((t) => !t.locked && !t.hidden);
     for (const o of d.targets)
-      if (!o.row4 && o.penMode && o.path && o.rawLine && !o.edits?.length && !o.moves) {
+      if (!o.row4 && o.penMode && o.path && o.rawLine && !o.edits?.length && !o.moves && !o.stoneEdits20?.length) {
         // Previous projects stored only a path. Migrate if the visible layout
         // remains identical so an erase can be stored relative to that path.
         const proposal = { ...o, row4: true, more4: [], reflect4: false },
@@ -359,6 +359,16 @@ function eraseAt(d, p) {
       return Math.hypot(px - a - u * t, py - b - v * t) <= r;
     });
     if (hits.length) {
+      const manual = !!o.stoneEdits20?.length;
+      if (manual) {
+        const edits = canvasGeometry20.eraseEdits(o, hits);
+        if (!canvasGeometry20.validEdits(edits, sizes)) {
+          toast('Lagret har för många stenändringar. Dela upp motivet för att sudda fler stenar.');
+          continue;
+        }
+        if (edits.length) o.stoneEdits20 = edits;
+        else delete o.stoneEdits20;
+      }
       if (o.row4) {
         rowErase4(o, hits);
         if (o.seam4) {
@@ -366,7 +376,7 @@ function eraseAt(d, p) {
           rowErase4(manual, hits);
           o.manual4 = manual.gaps4;
         }
-      } else (o.edits ??= []).push([x / o.w, y / o.h, r, a / o.w, b / o.h, o.w, o.h]);
+      } else if (!manual) (o.edits ??= []).push([x / o.w, y / o.h, r, a / o.w, b / o.h, o.w, o.h]);
       (d.changed ??= new Set()).add(o);
     }
   }

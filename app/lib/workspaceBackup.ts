@@ -14,17 +14,18 @@
 
 import { parseRhinestoneProject, type TemplateLibraryEntry } from '@/src/lib/rhinestone-engine/index';
 import { isPapercraftEntry, type CalibrationProfile, type HtvDesignEntry, type PapercraftDesignEntry } from './workspaceVault';
-import { isStudio2Design, type Studio2Design } from './studio2Project';
+import { isStudio2Design, resetApprovals, restoresStudio2Photo, type Studio2Design } from './studio2Project';
 
 export const WORKSPACE_BACKUP_KIND = 'rhinestone-studio-backup';
-export const WORKSPACE_BACKUP_VERSION = 1;
+// Readers predating Studio 2 must refuse its backups, not claim a partial restore succeeded.
+export const WORKSPACE_BACKUP_VERSION = 2;
 export const WORKSPACE_BACKUP_EXTENSION = '.backup.json';
 /** A backup is JSON of stones and layers; anything bigger than this is not one. */
 export const MAX_BACKUP_FILE_BYTES = 50 * 1024 * 1024;
 
 export interface WorkspaceBackup {
   kind: typeof WORKSPACE_BACKUP_KIND;
-  version: typeof WORKSPACE_BACKUP_VERSION;
+  version: 1 | typeof WORKSPACE_BACKUP_VERSION;
   /** ISO 8601 time the backup was made. */
   createdAt: string;
   rhinestoneDesigns: TemplateLibraryEntry[];
@@ -78,20 +79,24 @@ export function createWorkspaceBackup(input: {
   calibrationProfiles?: readonly CalibrationProfile[];
   createdAt: string;
 }): WorkspaceBackup {
+  const studio2Designs = structuredClone([...(input.studio2Designs ?? [])]);
+  for (const entry of studio2Designs) if (isStudio2Design(entry)) resetApprovals(entry.snapshot);
   return {
     kind: WORKSPACE_BACKUP_KIND,
-    version: WORKSPACE_BACKUP_VERSION,
+    version: input.studio2Designs?.length ? WORKSPACE_BACKUP_VERSION : 1,
     createdAt: input.createdAt,
     rhinestoneDesigns: structuredClone([...input.rhinestoneDesigns]),
     htvDesigns: structuredClone([...input.htvDesigns]),
     ...(input.papercraftDesigns && input.papercraftDesigns.length > 0 ? { papercraftDesigns: structuredClone([...input.papercraftDesigns]) } : {}),
-    ...(input.studio2Designs?.length ? { studio2Designs: structuredClone([...input.studio2Designs]) } : {}),
-    ...(input.calibrationProfiles && input.calibrationProfiles.length > 0 ? { calibrationProfiles: structuredClone([...input.calibrationProfiles]) } : {}),
+    ...(studio2Designs.length ? { studio2Designs } : {}),
+    ...(input.calibrationProfiles?.length ? {
+      calibrationProfiles: structuredClone(input.calibrationProfiles.map(profile => ({ ...profile, approvedAt: undefined }))),
+    } : {}),
   };
 }
 
 export function serializeWorkspaceBackup(backup: WorkspaceBackup): string {
-  return JSON.stringify(backup);
+  return JSON.stringify(backup.studio2Designs?.length ? { ...backup, version: WORKSPACE_BACKUP_VERSION } : backup);
 }
 
 /** `rhinestone-studio-2026-11-19.backup.json`, from the ISO time of the backup. */
@@ -204,11 +209,11 @@ export function parseWorkspaceBackup(json: string): ParsedWorkspaceBackup {
   if (!isRecord(data) || data.kind !== WORKSPACE_BACKUP_KIND) {
     throw new Error('This file is not a Rhinestone Studio backup. Backups are made with "Back up all designs".');
   }
-  if (data.version !== WORKSPACE_BACKUP_VERSION) {
+  if (data.version !== 1 && data.version !== WORKSPACE_BACKUP_VERSION) {
     throw new Error('This backup was made by a newer version of the app and cannot be read here.');
   }
   if (!Array.isArray(data.rhinestoneDesigns) || !Array.isArray(data.htvDesigns) ||
-      ('studio2Designs' in data && !Array.isArray(data.studio2Designs))) {
+      ((data.version === WORKSPACE_BACKUP_VERSION || 'studio2Designs' in data) && !Array.isArray(data.studio2Designs))) {
     throw new Error('This backup file is damaged: its design lists are missing.');
   }
 
@@ -222,7 +227,7 @@ export function parseWorkspaceBackup(json: string): ParsedWorkspaceBackup {
   return {
     backup: {
       kind: WORKSPACE_BACKUP_KIND,
-      version: WORKSPACE_BACKUP_VERSION,
+      version: data.version,
       createdAt: typeof data.createdAt === 'string' ? data.createdAt : '',
       rhinestoneDesigns: rhinestoneDesigns.filter((entry): entry is TemplateLibraryEntry => entry !== null),
       htvDesigns: htvDesigns.filter((entry): entry is HtvDesignEntry => entry !== null),
@@ -295,7 +300,7 @@ export function mergeWorkspaceBackup(
     if (!current) {
       studio2ById.set(incoming.designId, incoming);
       summary.addedStudio2 = (summary.addedStudio2 ?? 0) + 1;
-    } else if (Date.parse(incoming.updatedAt) > Date.parse(current.updatedAt)) {
+    } else if (Date.parse(incoming.updatedAt) > Date.parse(current.updatedAt) || restoresStudio2Photo(current, incoming)) {
       studio2ById.set(incoming.designId, incoming);
       summary.updatedStudio2 = (summary.updatedStudio2 ?? 0) + 1;
     } else summary.keptNewer++;
@@ -370,8 +375,10 @@ export function createConflictBackup(
     } else if (kind === 'studio2') {
       if (!isStudio2Design(value)) continue;
       const copy = structuredClone(value);
+      resetApprovals(copy.snapshot);
       copy.designId = nextId();
       copy.snapshot.doc.name = label + ' · ' + copy.snapshot.doc.name;
+      backup.version = WORKSPACE_BACKUP_VERSION;
       (backup.studio2Designs ??= []).push(copy);
     } else if (kind === 'calibration') {
       const profile = readCalibrationProfile(value);

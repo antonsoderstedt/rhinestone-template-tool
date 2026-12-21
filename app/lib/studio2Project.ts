@@ -1,81 +1,73 @@
 import { parseRhinestoneProject, type SavedStone } from '@/src/lib/rhinestone-engine/project/projectFormat';
+import {
+  colour, image, isStudio2Project, record, side, STUDIO2_VERSION,
+  type Fields, type Studio2Design, type Studio2Project,
+} from '../../worker/studio2Format';
 
-/** The old prototype already called its second experiment "studio-2". Keep that identifier read-only. */
-export const STUDIO2_VERSION = 'rhinestone-studio-2.0';
+export {
+  isStudio2Design, isStudio2Project, STUDIO2_VERSION, type Studio2Design, type Studio2Project,
+} from '../../worker/studio2Format';
 
-type Fields = Record<string, unknown>;
-export interface Studio2Project {
-  version: typeof STUDIO2_VERSION;
-  doc: Fields & { name: string; objects: Fields[] };
-  assets: Record<string, string>;
-  fav: string[];
-}
-
-/** One self-contained document. Local history and thumbnails are device-specific. */
-export interface Studio2Design {
-  designId: string;
-  revision: number;
-  revisionId: string;
-  updatedAt: string;
-  snapshot: Studio2Project;
-}
-
-const record = (v: unknown): v is Fields => typeof v === 'object' && !!v && !Array.isArray(v);
-const id = (v: unknown): v is string => typeof v === 'string' && /^[a-z0-9-]{1,160}$/i.test(v);
-const colour = (v: unknown): v is string => typeof v === 'string' && /^#[a-f0-9]{6}$/i.test(v);
-const size = (v: unknown) => typeof v === 'string' && /^SS(6|8|10|12|16|20)$/.test(v);
-const dimension = (v: unknown): v is number => typeof v === 'number' && v > 0 && v <= 1600;
-const image = /^data:image\/(png|jpeg|webp|svg\+xml);base64,[A-Za-z0-9+/]+={0,2}$/;
-const side = (v: unknown): v is Fields & { objects: Fields[] } => record(v) && Array.isArray(v.objects)
-  && Number.isFinite(v.dx) && Number.isFinite(v.dy) && dimension(v.w) && dimension(v.h)
-  && v.w >= 1 && v.h >= 1;
-
-function validStone(v: unknown) {
-  return Array.isArray(v) && Number.isFinite(v[0]) && Number.isFinite(v[1])
-    && (v[2] == null || colour(v[2])) && (v[3] == null || size(v[3]))
-    && (v[4] == null || (typeof v[4] === 'number' && v[4] > 0 && v[4] <= 30));
-}
-
-/** Shared checks before accepting a file, sync item or backup. The editor also checks geometry,
- * catalogue references and decoded image dimensions before replacing the current design. */
-export function isStudio2Project(value: unknown): value is Studio2Project {
-  if (!record(value) || value.version !== STUDIO2_VERSION || !record(value.assets) ||
-      !Array.isArray(value.fav) || !value.fav.every(key => typeof key === 'string')) return false;
-  const { doc, assets } = value;
-  if (!side(doc) || typeof doc.name !== 'string' || !colour(doc.bg) || !colour(doc.tone) ||
-      typeof doc.side !== 'string' || !['front','back'].includes(doc.side) ||
-      typeof doc.kind !== 'string' || !['jeans','tee','hoodie'].includes(doc.kind)) return false;
-  if (Object.entries(assets).some(([key, url]) => !id(key) || typeof url !== 'string' || !image.test(url))) return false;
-  if (doc.photo != null && (!id(doc.photo) || !Object.hasOwn(assets, doc.photo) ||
-      typeof doc.photoW !== 'number' || doc.photoW < 50 || doc.photoW > 3500 ||
-      !String(assets[doc.photo]).startsWith('data:image/jpeg;base64,'))) return false;
-  if (doc.objects.length > 10_000) return false;
-  const layers = [...doc.objects];
-  if (doc.otherSide != null) {
-    if (!side(doc.otherSide) || doc.otherSide.objects.length + layers.length > 10_000) return false;
-    layers.push(...doc.otherSide.objects);
-  }
-  for (let i = 0; i < layers.length; i++) {
-    const o = layers[i];
-    if (layers.length > 10_000 || !record(o) || !id(o.id) || !colour(o.color) || !size(o.ss) ||
-        !dimension(o.w) || !dimension(o.h) || ![o.x,o.y,o.a,o.gap].every(Number.isFinite) || Number(o.gap) < 0.5 ||
-        typeof o.type !== 'string' || !['text','image','motif','stroke','shape'].includes(o.type)) return false;
-    if (o.sources != null) {
-      if (!record(o.sources) || !Array.isArray(o.sources.items) || o.sources.items.length + layers.length > 10_000) return false;
-      layers.push(...o.sources.items);
+export function resetApprovals(project: Studio2Project, keepMachine = '') {
+  for (const page of [project.doc, project.doc.otherSide]) {
+    if (!record(page) || !record(page.prod4) || !record(page.prod4.holes)) continue;
+    for (const hole of Object.values(page.prod4.holes)) {
+      if (!record(hole)) throw Error('invalid');
+      if (keepMachine && hole.machineToken === keepMachine) continue;
+      hole.approved = false;
+      hole.confirmation = null;
+      delete hole.machineToken;
     }
-    if (o.image != null && (!id(o.image) || !Object.hasOwn(assets, o.image))) return false;
-    if (o.type === 'stroke' && (!Array.isArray(o.pts) || o.pts.length > 300_000 || !o.pts.every(validStone))) return false;
-    if (o.type === 'text' && (typeof o.text !== 'string' || ![o.arc,o.tracking].every(Number.isFinite))) return false;
   }
-  return true;
 }
 
-export function isStudio2Design(value: unknown): value is Studio2Design {
-  return record(value) && id(value.designId) && id(value.revisionId) &&
-    Number.isSafeInteger(value.revision) && Number(value.revision) > 0 &&
-    typeof value.updatedAt === 'string' && Number.isFinite(Date.parse(value.updatedAt)) &&
-    isStudio2Project(value.snapshot);
+/** Automatic transfer uses a neutral work area in place of a local garment photo.
+ * Files and user-requested backups retain the full original snapshot. */
+export function studio2ForSync(entry: Studio2Design): Studio2Design {
+  const copy = structuredClone(entry);
+  const { snapshot } = copy;
+  const { doc } = snapshot;
+  const sides = [doc, doc.otherSide].filter(side);
+  const hadPhoto = sides.some(page => !!page.photo);
+  const layers = sides.flatMap(page => page.objects);
+  const used = new Set<string>();
+  for (const layer of layers) {
+    if (typeof layer.image === 'string') used.add(layer.image);
+    if (record(layer.sources) && Array.isArray(layer.sources.items)) layers.push(...layer.sources.items);
+    if (hadPhoto) layer.zone = 'work';
+  }
+  for (const key of Object.keys(snapshot.assets)) if (!used.has(key)) delete snapshot.assets[key];
+  for (const page of sides) {
+    for (const key of ['photo', 'photoW', 'photoRatio', 'photoMap5']) delete page[key];
+    if (hadPhoto) page.zone = 'work';
+  }
+  if (hadPhoto) Object.assign(doc, { kind: 'blank', photoExcluded: true, guide: false });
+  // Thumbnails belong to the IndexedDB history, including on legacy imports.
+  for (const item of [copy, snapshot, ...sides, ...layers] as Fields[]) {
+    for (const key of Object.keys(item)) {
+      if (/^(photoPreview|photoThumb|preview|thumb)/i.test(key) ||
+          (typeof item[key] === 'string' && image.test(item[key]) && !['name', 'text'].includes(key))) delete item[key];
+    }
+  }
+  resetApprovals(snapshot);
+  return copy;
+}
+
+export function hasStudio2Photo(project: Studio2Project): boolean {
+  const { doc } = project;
+  return Boolean(doc.photo || (record(doc.otherSide) && doc.otherSide.photo));
+}
+
+/** A backup can complete a synced revision without creating an edit. Require the exact
+ * projection, so reusing a token can never replace different artwork or another photo. */
+export function restoresStudio2Photo(current: Studio2Design, full: Studio2Design): boolean {
+  // The editor and older vaults serialize the four snapshot fields in different orders.
+  const contents = ({ version, doc, assets, fav }: Studio2Project) => JSON.stringify([version, doc, assets, fav]);
+  return current.revisionId === full.revisionId && current.designId === full.designId &&
+    current.revision === full.revision && current.updatedAt === full.updatedAt &&
+    current.snapshot.doc.photoExcluded === true && !hasStudio2Photo(current.snapshot) &&
+    hasStudio2Photo(full.snapshot) &&
+    contents(current.snapshot) === contents(studio2ForSync(full).snapshot);
 }
 
 /** Convert the stored physical holes into editable exact-point layers, without running a different
@@ -114,12 +106,14 @@ export function migrateStudio2V1(input: unknown): Studio2Project {
   const active = old.editableState?.stones ?? (old.generatorState.generatorId === 'manual-editor' ? old.generatorState.stones : null);
   if (!active) throw Error('generator');
   for (const p of old.parts ?? []) add(p.name, p.stones, p.offsetX, p.offsetY, p.locked, p.hidden, p.groupId);
-  add(old.editableState?.editingPart?.name ?? old.projectName, active, old.workingOffset?.x ?? 0, old.workingOffset?.y ?? 0);
+  // MOVE_WORKING already translated the saved stone centres. workingOffset
+  // is V1 generator state. Only the separate parts store relative centres.
+  add(old.editableState?.editingPart?.name ?? old.projectName, active, 0, 0);
   if (!parts.length) throw Error('generator');
   const copy = {
     version: STUDIO2_VERSION, fav: [], assets: {},
     doc: {
-      name: old.projectName, objects: parts, kind: 'tee', tone: '#eeeae2', side: 'front', bg: '#191b32',
+      name: old.projectName, objects: parts, kind: 'blank', zone: 'work', tone: '#191b32', side: 'front', bg: '#191b32',
       dx: 0, dy: 0, w: Math.min(1600, Math.ceil(width)), h: Math.min(1600, Math.ceil(height)),
     },
   };
@@ -141,13 +135,6 @@ export function readStudio2Project(input: unknown): Studio2Project {
   if (!isStudio2Project(copy)) throw Error('invalid');
   const result = structuredClone(copy);
   // Physical approval belongs to the tested machine. Keep measured diameters for the next test cut.
-  const materials = result.doc.prod4;
-  if (record(materials) && record(materials.holes)) {
-    for (const hole of Object.values(materials.holes)) {
-      if (!record(hole)) throw Error('invalid');
-      hole.approved = false;
-      hole.confirmation = null;
-    }
-  }
+  resetApprovals(result);
   return result;
 }

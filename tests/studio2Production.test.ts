@@ -46,7 +46,9 @@ describe('Studio 2.0 material plan and SVG readback', () => {
     ).toThrow();
     expect(() => engine.checkPage(plan, files[0].replace(/ cx="[^"]+"/, ' cx="244"'), 0, [])).toThrow();
     expect(() => engine.checkAll(plan, seen.slice(1))).toThrow();
-    expect(engine.prepare(groups, source, cfg, false, {}, ['Fyllning inte klar']).errors).toHaveLength(1);
+    const pending = engine.prepare(groups, source, cfg, false, {}, ['Stenändring behöver granskas']);
+    expect(pending.errors).toHaveLength(1);
+    expect(() => engine.createPage(pending, pending.pages[0], 0)).toThrow('Granska');
     expect(engine.prepare(groups, [dot(0, 0), dot(3.045, 0)], cfg, false, {}).errors).toHaveLength(1);
   });
   it('never applies measured values to fixed holes, nor approval to a trial', () => {

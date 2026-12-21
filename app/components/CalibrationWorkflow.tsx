@@ -15,6 +15,7 @@ import {
 import type { StoneSizeId, ExportReadinessResult } from '@/src/lib/rhinestone-engine/index';
 import {
   deleteCalibrationProfile,
+  hasCurrentApproval,
   makeWorkspaceId,
   requestCalibrationRecheck,
   readActiveCalibrationProfileId,
@@ -255,11 +256,12 @@ export default function CalibrationWorkflow({ view = 'measure' }: { view?: 'meas
   }
 
   function handleToggleApproval(profile: CalibrationProfile) {
+    const approved = hasCurrentApproval(profile);
+    if (!approved && (confirmedId !== profile.id || !profile.overrides.length)) return;
     const nextProfile: CalibrationProfile = {
       ...profile,
-      approvedAt: profile.approvedAt ? undefined : new Date().toISOString(),
-      // approving again settles the doubt the owner raised about the blade or the material
-      recheckRequestedAt: profile.approvedAt ? profile.recheckRequestedAt : undefined,
+      approvedAt: approved ? undefined : new Date().toISOString(),
+      recheckRequestedAt: undefined,
       updatedAt: new Date().toISOString(),
     };
 
@@ -276,8 +278,10 @@ export default function CalibrationWorkflow({ view = 'measure' }: { view?: 'meas
 
   function handleRequestRecheck(profile: CalibrationProfile) {
     const vault = readWorkspaceVault();
+    if (!fresh(vault, profile.id)) return;
     const nextVault = requestCalibrationRecheck(vault, profile.id, new Date().toISOString());
     if (!persist(nextVault, vault)) return;
+    if (activeProfileId === profile.id) setActiveProfileId(null);
     setConfirmedId(null);
     setSavedProfiles(nextVault.calibrationProfiles);
   }
@@ -396,8 +400,8 @@ export default function CalibrationWorkflow({ view = 'measure' }: { view?: 'meas
   }
 
   const activeProfile = savedProfiles.find((profile) => profile.id === activeProfileId) ?? null;
-  const approvedProfiles = savedProfiles.filter((profile) => profile.approvedAt);
-  const productionReady = Boolean(activeProfile?.approvedAt && !activeProfile.recheckRequestedAt);
+  const approvedProfiles = savedProfiles.filter(hasCurrentApproval);
+  const productionReady = hasCurrentApproval(activeProfile);
 
   return (
     <div className="flex flex-col gap-6">
@@ -638,6 +642,7 @@ export default function CalibrationWorkflow({ view = 'measure' }: { view?: 'meas
             <p className="text-xs font-medium uppercase tracking-wide text-ink-muted">{t('Saved profiles')}</p>
             {savedProfiles.map((profile) => {
               const isActive = activeProfileId === profile.id;
+              const approved = hasCurrentApproval(profile);
               const fitConfirmed=confirmedId===profile.id;
               const status = getProfileStatus(profile);
               return (
@@ -646,12 +651,12 @@ export default function CalibrationWorkflow({ view = 'measure' }: { view?: 'meas
                     <div className="flex items-center gap-2 flex-wrap">
                       <p className="font-medium text-ink">{profile.name}</p>
                       {isActive && <Badge tone="success">{t('Active')}</Badge>}
-                      {profile.approvedAt && <Badge tone="success">{t('Approved')}</Badge>}
+                      {approved && <Badge tone="success">{t('Approved')}</Badge>}
                       <Badge tone={status === 'custom' ? 'warning' : 'info'}>{status === 'custom' ? 'Custom' : 'Recommended'}</Badge>
                     </div>
                     <p className="text-xs text-ink-muted">
                       {profile.updatedAt.slice(0, 10)} · {profile.overrides.length} sizes
-                      {profile.approvedAt ? ` · approved ${profile.approvedAt.slice(0, 10)}` : ''}
+                      {approved ? ` · approved ${profile.approvedAt!.slice(0, 10)}` : ''}
                     </p>
                     {(() => {
                       const freshness = calibrationFreshness(profile, new Date());
@@ -665,26 +670,26 @@ export default function CalibrationWorkflow({ view = 'measure' }: { view?: 'meas
                     >
                       {isActive ? 'Use again' : 'Apply'}
                     </button>
-                    {!profile.approvedAt&&<label className="max-w-xs rounded border border-border p-2 text-xs">
+                    {!approved && <label className="max-w-xs rounded border border-border p-2 text-xs">
                       <input type="checkbox" checked={fitConfirmed} disabled={!profile.overrides.length}
-                        onChange={event=>setConfirmedId(event.target.checked?profile.id:null)}/> {t('I test cut and verified these holes with my stones.')}
+                        onChange={event=>setConfirmedId(event.target.checked?profile.id:null)}/> {t('I tested these holes and stones on this machine with the selected material.')}
+                      <span className="block">{profile.name} · {profile.materialProfileId}</span>
                       <span className="block">{profile.overrides.map(o=>o.stoneSize+' '+o.holeDiameterMm+' mm').join(' · ')}</span>
                     </label>}
                     <button
                       onClick={() => handleToggleApproval(profile)}
-                      disabled={!profile.approvedAt && !fitConfirmed}
-                      title={!profile.approvedAt && !fitConfirmed ? 'Confirm the stone fit above before approving.' : undefined}
+                      disabled={!approved && !fitConfirmed}
+                      title={!approved && !fitConfirmed ? 'Confirm the stone fit above before approving.' : undefined}
                       className="rounded border border-border px-2.5 py-1.5 text-xs text-ink hover:bg-sand-50 disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      {profile.approvedAt ? t('Unapprove') : t('Approve')}
+                      {approved ? t('Unapprove') : t('Approve')}
                     </button>
-                    {profile.approvedAt && !profile.recheckRequestedAt && (
+                    {approved && (
                       <button
                         onClick={() => handleRequestRecheck(profile)}
-                        title={t('Use this when you have changed the blade or started a new roll of flock')}
                         className="rounded border border-border px-2.5 py-1.5 text-xs text-ink hover:bg-sand-50"
                       >
-                        {t('Blade or material changed')}
+                        {t('Machine, blade or material changed')}
                       </button>
                     )}
                     <button

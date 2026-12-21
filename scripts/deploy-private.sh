@@ -4,6 +4,7 @@
 #
 #   scripts/deploy-private.sh              the app only (nothing licensed)
 #   scripts/deploy-private.sh --with-libs  the app plus public/design-library and public/font-library
+#   scripts/deploy-private.sh --stage=/new/dir [--with-libs]  build and verify locally without deploying
 #   scripts/deploy-private.sh --dev        build and run locally on http://localhost:8787 (no login, local database)
 #
 # The build happens in a temporary copy, so your working folder is left alone. Log in once first: npx wrangler login
@@ -21,6 +22,7 @@ WITH_LIBS=0
 for arg in "$@"; do
   case "$arg" in
     --with-libs) WITH_LIBS=1 ;;
+    --stage=*) MODE=stage; STAGE="${arg#--stage=}" ;;
     --dev) MODE=dev ;;
     *) echo "Unknown option: $arg" >&2; exit 1 ;;
   esac
@@ -28,43 +30,51 @@ done
 NAME="${CF_WORKER_NAME:-rhinestone-studio}"
 DB_NAME="${CF_DB_NAME:-rhinestone-sync}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-[ -f "$ROOT/.env.cloudflare" ] && set -a && . "$ROOT/.env.cloudflare" && set +a
+if [ "$MODE" = deploy ] && [ -f "$ROOT/.env.cloudflare" ]; then
+  set -a; . "$ROOT/.env.cloudflare"; set +a
+fi
+if [ "$MODE" = stage ]; then
+  [[ "$STAGE" = /* && ! -e "$STAGE" ]] || { echo "Use a new absolute staging directory." >&2; exit 1; }
+fi
+if [ "$MODE" = dev ] && [ -f "$ROOT/public/design-library/studio2/pack.json" ]; then WITH_LIBS=1; fi
+if [ "$WITH_LIBS" = 1 ]; then
+  for file in design-library/index.json design-library/studio2/pack.json font-library/catalog.json; do
+    [ -s "$ROOT/public/$file" ] || { echo "Incomplete private library: $file. Prepare the library first." >&2; exit 1; }
+  done
+fi
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
 echo "Copying the project to a temporary folder..."
 rsync -a --exclude .git --exclude .next --exclude node_modules --exclude 'public/fonts' --exclude 'public/design-library' \
-  --exclude 'public/font-library' --exclude .claude --exclude out --exclude output --exclude '*.zip' "$ROOT"/ "$WORK"/
+  --exclude 'public/font-library' --exclude .claude --exclude '.env*' --exclude backups --exclude .wrangler --exclude test-results --exclude playwright-report --exclude out --exclude output --exclude '*.zip' "$ROOT"/ "$WORK"/
 cp -Rc "$ROOT/node_modules" "$WORK/node_modules" 2>/dev/null || cp -R "$ROOT/node_modules" "$WORK/node_modules"
 
 cd "$WORK"
 node scripts/prepare-pages-build.mjs
 node scripts/build-studio2.mjs
-PRIVATE_EDITOR=0
-if [ "$WITH_LIBS" = "1" ] || [ "$MODE" = "dev" ]; then
-  if [ -f "$ROOT/public/design-library/studio2/pack.json" ]; then PRIVATE_EDITOR=1; fi
-fi
-GITHUB_PAGES=true NEXT_PUBLIC_STUDIO_PRIVATE="$PRIVATE_EDITOR" NEXT_PUBLIC_BASE_PATH= NEXT_PUBLIC_SYNC_ENABLED=1 npx next build
+GITHUB_PAGES=true NEXT_PUBLIC_STUDIO_PRIVATE="$WITH_LIBS" NEXT_PUBLIC_BASE_PATH= NEXT_PUBLIC_SYNC_ENABLED=1 npx next build
 
-if [ "$WITH_LIBS" = "1" ] || [ "$MODE" = "dev" ]; then
-  for lib in design-library font-library; do
-    if [ -d "$ROOT/public/$lib" ]; then
-      cp -R "$ROOT/public/$lib" "out/$lib"
-      if [ "$lib" = "design-library" ] && [ -f out/design-library/index.json ]; then
-        node_modules/.bin/tsx scripts/audit-design-library.ts out/design-library --index-copy
-      fi
-      echo "Included $lib ($(find "out/$lib" -type f | wc -l | tr -d ' ') files)"
-    else
-      echo "No public/$lib here: skipped (run npm run import:designs / npm run build:fonts first)"
-    fi
-  done
-fi
-
-# The rhinestone fonts live on this machine (not in the repository): copy the ones found, so the Stencils and Text tools can load them.
-if [ "$WITH_LIBS" = "1" ] || [ "$MODE" = "dev" ]; then
-  # Run from the real folder: some font files (public/fonts) are left out of the temporary copy.
+if [ "$WITH_LIBS" = "1" ]; then
+  # Only ship the indexed library. Rebuild the packed version from the exact
+  # files included for V1, never from an unrelated cached test build.
+  mkdir -p out/design-library/studio2
+  cp "$ROOT/public/design-library/studio2/pack.json" out/design-library/studio2/
+  node_modules/.bin/tsx scripts/prepare-studio2-catalog.ts "$ROOT/public/design-library" out/design-library/studio2
+  node_modules/.bin/tsx scripts/audit-design-library.ts out/design-library --index-copy
+  cp -R "$ROOT/public/font-library" out/font-library
   (cd "$ROOT" && npx --no-install tsx scripts/build-rhinestone-font-assets.ts "$WORK/out/font-library/rhinestone")
   (cd "$ROOT" && npx --no-install tsx scripts/check-letter-library.ts "$WORK/out/font-library/alphabets")
+  node_modules/.bin/tsx scripts/complete-studio-alphabets.ts out
+  node_modules/.bin/tsx scripts/verify-studio-package.ts out --private
+else
+  node_modules/.bin/tsx scripts/verify-studio-package.ts out --public
+fi
+if [ "$MODE" = stage ]; then
+  mkdir "$STAGE"
+  cp -R out "$STAGE/out"
+  cp -R worker src "$STAGE/"
+  exit 0
 fi
 
 if [ "$MODE" = "dev" ]; then

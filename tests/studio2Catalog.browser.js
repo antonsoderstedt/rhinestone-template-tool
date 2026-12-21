@@ -1,13 +1,13 @@
-// Playwright CLI run-code --filename=tests/studio2Catalog.browser.js on a local private build.
-// The dedicated browser context is discarded after the test, including all library changes.
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- Playwright CLI invokes this entry point by filename.
-async function checkStudioCatalog(page) {
+// The standard Chromium suite calls this with synthetic data. The same
+// checks can also use an isolated copy of the owner's installed library.
+export async function checkStudioCatalog(page, prepare) {
  const url=page.url()
  if(!/^http:\/\/(127\.0\.0\.1|localhost):\d+\//.test(url))throw Error('Use a local development server.')
  const browser=page.context().browser()
  const context=await browser.newContext({viewport:{width:1366,height:850}})
  try{
   await context.route('**/api/sync/**',route=>route.fulfill({status:404}))
+  if(prepare)await prepare(context)
   const tab=await context.newPage()
   const errors=[]
   tab.on('pageerror',err=>errors.push(err.message))
@@ -21,6 +21,7 @@ async function checkStudioCatalog(page) {
    await frame.locator('#rail button').first().waitFor({timeout:15000})
    if(await frame.locator('.home20[open]').count())await tab.keyboard.press('Escape')
    await role('Bibliotek').click()
+   await frame.locator('html[data-library-state=ready]').waitFor({state:'attached',timeout:20000})
   }
   await open()
   const total=await summary()
@@ -56,7 +57,7 @@ async function checkStudioCatalog(page) {
   await role('Favoriter').click()
   requireResult(parseInt(await summary())===1,'Favorite did not persist')
   await role('Egna samlingar').click()
-  requireResult((await frame.locator('.catalogEditor select').innerText()).includes('Kontrollgrupp'),'Missing collection')
+  requireResult((await frame.locator('.catalogEditor select option:checked').textContent()).includes('Kontrollgrupp'),'Missing collection')
   await role('Spara och visa').click()
   await frame.locator('.catalogEditor').waitFor({state:'detached'})
   requireResult((await summary()).includes('Kontrollgrupp'),'Collection did not filter')

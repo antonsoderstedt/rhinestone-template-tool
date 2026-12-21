@@ -40,10 +40,8 @@ function guideMargin4() {
   );
 }
 function zoneOverflow4(items, z = innerZone4(doc)) {
-  if (!items.length) return false;
-  const [, x, y, w, h] = z,
-    b = bounds(items);
-  return Math.abs(x - doc.dx - b.x) + b.w / 2 > w / 2 + 0.05 || Math.abs(y - doc.dy - b.y) + b.h / 2 > h / 2 + 0.05;
+  if (!items.length || wearId(doc) === 'blank') return false;
+  return canvasGeometry20.zonePlacement(items.flatMap(points), z, doc.dx, doc.dy).misses > 0;
 }
 function zoneTools4() {
   if (doc.photo) return photoTool5.panel();
@@ -99,6 +97,25 @@ function switchSide4(k) {
 }
 function rebase4(d) {
   change(() => {
+    if (wearId(doc) === 'blank') {
+      // The first garment positions the canvas as a whole. Keep all layer
+      // coordinates and the original work area, even on the back of a shirt.
+      Object.assign(doc, d);
+      delete doc.photoExcluded;
+      for (const face of [doc, doc.otherSide]) {
+        if (!face) continue;
+        const side = face === doc ? doc.side : doc.side === 'front' ? 'back' : 'front',
+          placed = { ...doc, ...face, side };
+        placed.zone = zoneKey4(placed);
+        wearOrigin(placed);
+        Object.assign(face, { zone: placed.zone, dx: placed.dx, dy: placed.dy });
+        for (const layer of face.objects) layer.zone = placed.zone;
+      }
+      linkMemory4.clear();
+      fabric = '';
+      resetView();
+      return;
+    }
     const before = { ...doc };
     const changed = wearId(before) !== wearId({ ...before, ...d });
     Object.assign(doc, d, { side: before.side });
