@@ -2,6 +2,8 @@
 // The only network capability is the same-origin, loopback-only Mac launcher.
 let atelierDraft, atelierController;
 const localAtelier = ['localhost', '127.0.0.1'].includes(window.parent.location.hostname);
+Object.assign(stoneFonts, atelierModel.atelierFaces(stoneFonts['studio-block'].g));
+refreshFaces20();
 
 async function localCommandAtelier(endpoint, data, signal) {
   if (!localAtelier) throw Error('Starta den lokala studion för att använda AI.');
@@ -80,13 +82,30 @@ function openAtelier(start = false) {
       : null;
   const blank = start && !head4.rev && !head4.dirty && !hist.length;
   const defaults = A.cleanRecipe(null);
+  const requested = start && new URLSearchParams(window.parent.location.search).get('mode');
+  const initial = ['image', 'saved', 'text'].includes(requested) ? requested : 'form';
   const localGroup = 'Favoriter';
   const state = (atelierDraft ??= {
     recipe: defaults,
     prompt: '',
     artPrompt: '',
-    artRecipe: null,
-    artEdited: false,
+    artRecipe: initial === 'image' ? { ...defaults, pair: false } : null,
+    history: [],
+    render: 'free',
+    strength: 55,
+    fixedSeed: false,
+    imageSeed: null,
+    translation: null,
+    word: {
+      text: '',
+      font: 'studio-bold',
+      ss: 'SS6',
+      hue: 'silver',
+      arc: 0,
+      tracking: 3,
+      width: '',
+      budget: '',
+    },
     artParsed: '',
     artOverrides: {},
     album: localGroup,
@@ -97,25 +116,28 @@ function openAtelier(start = false) {
     previous: null,
     artText: '',
     note: '',
-    useStyle: true,
-    tab: 'form',
+    useStyle: false,
+    tab: initial,
     flat: false,
   });
   const identity = selected ? JSON.stringify([selected.id, A.cleanRecipe(selected.atelier)]) : null;
   if (selected && identity !== state.editing) {
     state.recipe = A.cleanRecipe(selected.atelier);
     state.batch = state.recipe.seed;
-    state.tab = 'form';
+    if (!requested) state.tab = 'form';
     state.prompt = '';
     state.previous = null;
   }
   state.editing = identity;
   const title = (r) =>
-    A.kinds[r.kind] + (r.kind === 'zodiac' ? ' · ' + A.signs[r.sign] : '') + ' · ' + A.styles[r.style];
+    A.kinds[r.kind] +
+    (r.kind === 'zodiac' ? ' · ' + A.signs[r.sign] : '') +
+    (r.style === 'none' ? '' : ' · ' + A.styles[r.style]);
   const action = (key, icon, label, cls = '', attrs = '') =>
     `<button type="button" class="${cls}" data-at="${key}" ${attrs}>${I(icon)}<span>${e(label)}</span></button>`;
   const tabs = {
-    form: ['WandSparkles', 'Skapa motiv'],
+    form: ['WandSparkles', 'Former'],
+    text: ['Type', 'Strasstext'],
     image: ['Image', 'AI-bild'],
     saved: ['FolderOpen', 'Samlingar'],
   };
@@ -248,6 +270,201 @@ function openAtelier(start = false) {
     state.editing = JSON.stringify([layer.id, layer.atelier]);
     canvas.focus({ preventScroll: true });
   }
+  function swatches(r, label) {
+    return `<div class="at-inks" role="group" aria-label="${label}"><span>${label}</span>
+      ${Object.entries(A.hues)
+        .map(
+          ([id, [name, color]]) =>
+            `<button class="at-swatch" title="${name}" aria-label="${name}" aria-pressed="${r.hue === id}" data-at="hue-${id}" style="--stone:${color}"></button>`
+        )
+        .join('')}</div>`;
+  }
+
+  // Create regular text layers, so editing, undo and calibrated export work
+  // exactly as for words created with the main Text tool. Do not silently drop
+  // crowded stones when the user requests a width below the measured minimum.
+  function wordPlan(w = state.word) {
+    const text = w.text.trim().normalize('NFC');
+    if (!text) return {};
+    if (text.length > 80) throw Error('Skriv högst 80 tecken åt gången.');
+    const layer = base('text', text, {
+      text,
+      font: w.font,
+      ss: w.ss,
+      gap: 0.84,
+      arc: w.arc,
+      tracking: w.tracking,
+      bold: false,
+      color: A.hues[w.hue][1],
+      original: false,
+      exact4: true,
+    });
+    const raw = stoneWord(layer);
+    if (raw.missing.length)
+      throw Error(
+        'Tecken saknas i alfabetet · ' + raw.missing.join(' ') + '. Byt alfabet eller ändra texten.'
+      );
+    if (!raw.ps.length || raw.ps.length > 18000) throw Error('Dela upp texten i flera lager.');
+    if (w.budget !== '' && raw.ps.length > +w.budget)
+      throw Error('Texten kräver ' + fmt(raw.ps.length) + ' stenar. Prova Studio Mix eller höj gränsen.');
+    const d = sizes[w.ss],
+      hole = hole20(w.ss).d;
+    const pitch =
+      cutClearance4(
+        raw.ps.map(([x, y]) => ({ x, y, d: hole })),
+        gap20
+      ).minGap + hole;
+    const span = raw.w - d;
+    const min = Math.max(5, Math.ceil((hole + (span * (hole + gap20 + 0.0001)) / pitch) * 10) / 10);
+    if (!Number.isFinite(min) || min > 1200) throw Error('Prova mindre stenar eller dela upp ordet.');
+    const auto = Math.max(min, Math.ceil((span + hole) * 10) / 10);
+    const width = w.width === '' ? auto : +w.width;
+    if (w.width !== '' && !span) throw Error('Tecknet består av en enda kolumn. Välj automatisk bredd.');
+    if (width < min) return { min, auto, narrow: true };
+    if (width > 1200 || !Number.isFinite(width)) throw Error('Maxbredden är 1 200 mm.');
+    const scale = span ? (width - hole) / span : 1;
+    layer.w = span ? width + (d - hole) : d;
+    layer.h = (raw.h - d) * scale + d;
+    if (layer.h > 1200) throw Error('Texten är högre än 1 200 mm. Minska bredden.');
+    const dots = points(layer);
+    if (dots.length !== raw.ps.length || cutClearance4(dots, gap20).conflicts)
+      throw Error('Stenarna är för nära varandra. Välj ett bredare mellanrum eller byt alfabet.');
+    const box = cutBounds4(dots);
+    return {
+      layer,
+      min,
+      auto,
+      design: {
+        width: box.w,
+        height: box.h,
+        hole,
+        stones: dots.map(({ x, y }) => ({ x: x - box.x, y: y - box.y, accent: true })),
+      },
+    };
+  }
+  const availableFaces = () => Object.fromEntries(stoneOrder.map((id) => [id, stoneFonts[id].name]));
+  function wordTab() {
+    const w = state.word;
+    const faces = availableFaces();
+    const choose = (key, label, list) =>
+      `<label>${label}<select data-word="${key}">${options(list, String(w[key]))}</select></label>`;
+    root.innerHTML = `<div class="at-main"><div class="at-work" id="atWork">
+      <div class="at-picture"><canvas role="img" aria-label="Förhandsvisning av strasstext" id="atWordArt"></canvas>
+        <div id="atWordHint"></div></div>
+      <div class="at-top"><strong id="atName"></strong>${action('view', 'ScanEye', 'Visa hål', 'at-glass')}</div>
+      <div id="atCount"></div>
+      </div>
+      <div class="at-quick" aria-label="Alfabet">
+        ${['studio-mix', 'studio-bold', 'studio-block']
+          .map((id) => action('face-' + id, id === 'studio-bold' ? 'Bold' : 'Type', faces[id], 'at-plain'))
+          .join('')}
+      </div></div>
+      <div class="at-settings">
+        <small>Skriv exakt vad det ska stå. Du kan ändra texten igen på canvasen. Fungerar helt utan AI.</small>
+        <label>Din text<input id="atWord" data-word="text" type="text" value="${e(w.text)}" maxlength="80" placeholder="Habibi" autocomplete="off"></label>
+        <div class="at-row">${action('word-example', 'Dices', 'Prova ett ord', 'at-text')}
+          ${action('caps', 'Type', 'Versaler', 'at-text')}</div>
+        ${choose('font', 'Strassalfabet', faces)}
+        <div class="at-grid">
+          ${choose('ss', 'Stenstorlek', Object.fromEntries(Object.keys(sizes).map((id) => [id, id])))}
+          <label>Bredd (mm)<input type="number" min="5" max="1200" step="0.1" data-word="width" placeholder="Auto" value="${e(w.width)}"></label>
+          ${choose('arc', 'Båge', { 0: 'Rak', 18: 'Lätt uppåt', 38: 'Uppåt', '-18': 'Lätt nedåt', '-38': 'Nedåt' })}
+          ${choose('tracking', 'Mellanrum', { 1: 'Tätt', 3: 'Normalt', 6: 'Luftigt', 10: 'Glest' })}
+        </div>
+        <div class="at-row">
+          ${action('word-auto', 'RefreshCw', 'Automatisk bredd', 'at-text')}
+          ${action('word-min', 'Ruler', 'Minsta bredd', 'at-text')}
+        </div>
+        ${swatches(w, 'Stenfärg')}
+        <label>Max stenar (valfritt)<input type="number" min="1" max="18000" step="1" data-word="budget" placeholder="Automatiskt" value="${e(w.budget)}"></label>
+      </div>`;
+    actions.innerHTML = action('word-add', 'Plus', 'Lägg på canvas', 'primary ts-button');
+    refreshWord();
+  }
+  function refreshWord() {
+    const w = state.word;
+    const add = $('[data-at="word-add"]'),
+      min = $('[data-at="word-min"]');
+    add.disabled = min.disabled = true;
+    const field = $('[data-word="width"]');
+    const hint = $('#atWordHint');
+    $('#atName').textContent = stoneFonts[w.font].name;
+    $('#atWork').classList.toggle('at-flat', state.flat);
+    $('[data-at="view"] span').textContent = state.flat ? 'Visa strass' : 'Visa hål';
+    for (const b of $$('[data-at^="face-"]'))
+      b.setAttribute('aria-pressed', String(b.dataset.at === 'face-' + w.font));
+    $('#atCount').textContent = '';
+    min.querySelector('span').textContent = 'Minsta bredd';
+    field.placeholder = 'Auto';
+    drawAtelier($('#atWordArt'), w, null);
+    try {
+      if (field.validity.badInput || field.validity.stepMismatch)
+        throw Error('Ange bredd i mm med högst en decimal.');
+      if (!$('[data-word="budget"]').validity.valid)
+        throw Error('Ange högst 18 000 stenar eller lämna gränsen tom.');
+      const plan = wordPlan();
+      if (!plan.min) {
+        hint.textContent = 'Här visas din text i strass';
+        return status('Välj ett alfabet och skriv ett ord.');
+      }
+      field.placeholder = 'Auto · ' + decimal4(plan.auto);
+      min.disabled = false;
+      min.querySelector('span').textContent = 'Minst ' + decimal4(plan.min) + ' mm';
+      if (plan.narrow)
+        throw Error('Bredden räcker inte. Välj minst ' + decimal4(plan.min) + ' mm eller mindre stenar.');
+      const d = plan.design;
+      hint.textContent = '';
+      drawAtelier($('#atWordArt'), w, d, state.flat);
+      $('#atCount').textContent =
+        `${fmt(d.stones.length)} stenar · ${w.ss} · ${decimal4(Math.round(d.width * 10) / 10)} × ${decimal4(Math.round(d.height * 10) / 10)} mm`;
+      add.disabled = false;
+      status(
+        'Redigerbart textlager · ' +
+          (hole20(w.ss).ok ? 'Uppmätt hål ' : 'Standardhål ') +
+          decimal4(d.hole) +
+          ' mm'
+      );
+    } catch (error) {
+      hint.textContent = error.message;
+      status(error.message, true);
+    }
+  }
+  function addWord() {
+    const { layer } = wordPlan();
+    if (!layer) return refreshWord();
+    inStudio();
+    if (mode === 'garment' && !visible().length) {
+      panel = '';
+      insert(layer);
+    } else {
+      vacantPosition(layer);
+      const move = atelierMove20([layer], 0, 0);
+      if (!move) return status('Ingen ledig plats. Flytta lagren och försök igen.', true);
+      panel = '';
+      mode = 'design';
+      insert(layer, { x: layer.x + move.dx, y: layer.y + move.dy });
+      fitAll();
+    }
+    canvas.focus({ preventScroll: true });
+  }
+  function proposedWord(info) {
+    if (info.ss && !Object.hasOwn(sizes, info.ss)) throw Error('Välj SS6, SS8, SS10, SS12, SS16 eller SS20.');
+    return {
+      ...state.word,
+      text: info.text,
+      font: info.bold ? 'studio-bold' : 'studio-mix',
+      hue: info.hue || 'silver',
+      ss: info.ss || 'SS6',
+      width: info.width ?? '',
+      budget: info.budget ?? '',
+    };
+  }
+  function fromWords(info) {
+    state.word = proposedWord(info);
+    if (state.tab === 'form') state.prompt = '';
+    switchTab('text');
+    $('#atWord').select();
+  }
   function styleControls() {
     const r = state.recipe;
     const special =
@@ -259,7 +476,7 @@ function openAtelier(start = false) {
             ? input('repeat', 'Antal kolumner', { 2: '2', 3: '3', 4: '4', 5: '5' })
             : '';
     return `<div class="at-grid">
-      ${input('kind', 'Motiv', A.kinds)}${input('style', 'Stil', A.styles)}
+      ${input('kind', 'Motiv', { free: 'Ingen mall · AI-bild', ...A.kinds })}${input('style', 'Stil', A.styles)}
       ${special}${input('decoration', 'Dekor', A.decor)}
       ${input('detail', 'Detaljer', { 1: 'Enkel', 2: 'Balanserad', 3: 'Detaljrik' })}
       ${input('fill', 'Fyllning', A.fills)}
@@ -268,20 +485,75 @@ function openAtelier(start = false) {
       ${number('budget', 'Max stenar', 40, 1500)}
       <label class="at-check"><input type="checkbox" data-option="pair" ${r.pair ? 'checked' : ''}>Spegelpar</label>
       </div>
-      <div class="at-inks" role="group" aria-label="Accentfärg"><span>Accent</span>
-      ${Object.entries(A.hues)
-        .map(
-          ([id, [label, color]]) =>
-            `<button class="at-swatch" title="${label}" aria-label="${label}" aria-pressed="${r.hue === id}" data-at="hue-${id}" style="--stone:${color}"></button>`
-        )
-        .join('')}</div>`;
+      ${swatches(r, 'Accent')}`;
   }
   function promptControls() {
     return `<section class="at-prompt"><label for="atIdea">Din idé</label>
-      <textarea id="atIdea" rows="2" maxlength="600" placeholder="En Y2K-fjäril med rosa stjärnor, 110 mm">${e(state.prompt)}</textarea>
+      <textarea id="atIdea" rows="2" maxlength="600" placeholder="En drake, 12 cm · Skriv ”Habibi” i fetstil" aria-describedby="atRoute">${e(state.prompt)}</textarea>
+      <small id="atRoute"></small>
       <div>${action('example', 'Dices', 'Prova ett exempel', 'at-text')}
-      ${action('interpret', 'Sparkles', 'Tolka med AI', 'at-tint', 'data-needs="text"')}</div>
+      ${action('interpret', 'Sparkles', 'Tolka idén', 'at-tint')}</div>
       </section>`;
+  }
+  function showRoute() {
+    if (state.tab !== 'form') return;
+    const text = state.prompt.trim();
+    const choice = text && A.ideaMode(text, state.recipe);
+    const routes = {
+      text: [
+        'Skapa text',
+        'Få exakt stavning i ett redigerbart lager. Du väljer alfabet och bredd i nästa steg.',
+      ],
+      image: ['Öppna AI-bild', 'Din beskrivning följer med till AI-bild. Rita fritt utan en förvald form.'],
+      form: [
+        available.text ? 'Tolka med AI' : 'Tolka lokalt',
+        available.text
+          ? 'Ollama ställer in form och mått. Du kan justera allt själv.'
+          : 'Enkla val och mått tolkas utan AI. Finjustera med reglagen.',
+      ],
+      '': [
+        'Tolka idén',
+        'Välj bland 12 former eller skriv en idé. Använd Strasstext för ord och AI-bild för fria motiv.',
+      ],
+    };
+    const [label, hint] = routes[choice];
+    $('#atRoute').textContent = hint;
+    $('[data-at="interpret"] span').textContent = label;
+    const draft = choice === 'text' || choice === 'image';
+    const preview = $('#atPending');
+    const apply = $('[data-apply]');
+    if (!preview || !apply) return;
+    const moved = !preview.hidden;
+    preview.hidden = !draft;
+    $('#atWork').hidden = draft;
+    $('.at-variants').hidden = draft;
+    $('#atShapeOnly').hidden = draft;
+    $('#atReturn').hidden = !draft;
+    apply.hidden = draft;
+    if ($('[data-at="add"]')) $('[data-at="add"]').hidden = draft;
+    $('[data-at="continue"]').hidden = !draft;
+    $('[data-at="continue"] span').textContent = label;
+    if (!draft) {
+      if (moved) refreshForm(true);
+      return;
+    }
+    let plan, error;
+    if (choice === 'text') {
+      try {
+        const w = proposedWord(A.typeRequest(text));
+        plan = wordPlan(w);
+        $('#atProposed').hidden = false;
+        if (plan.design) drawAtelier($('#atProposed'), w, plan.design);
+        else error = 'Välj ett alfabet och justera bredden i Strasstext.';
+      } catch (issue) {
+        error = issue.message;
+      }
+    }
+    $('#atProposed').hidden = !plan?.design;
+    $('#atProposalNote').hidden = !!plan?.design;
+    $('#atProposalNote strong').textContent = error || 'Rita ett eget motiv utan mall';
+    $('#atProposalNote p').textContent = error ? '' : text;
+    status(plan?.design ? 'Förhandsvisning · Redigera ordet i Strasstext.' : hint);
   }
   function styleLine() {
     return profile
@@ -296,15 +568,23 @@ function openAtelier(start = false) {
         <div id="atCount"></div>
       </div>
       <div class="at-variants"><div class="at-row"><div class="at-switch">${action('prev', 'ChevronLeft', '', 'at-text', 'aria-label="Föregående variant"')}<strong id="atIndex" aria-live="polite"></strong>${action('next', 'ChevronRight', '', 'at-text', 'aria-label="Nästa variant"')}</div>${action('more', 'RefreshCw', 'Nya varianter', 'at-text')}</div>
-        <div id="atThumbs"></div></div></div>
+        <div id="atThumbs"></div></div>
+        <div id="atPending" hidden>
+          <canvas id="atProposed" role="img" aria-label="Föreslagen strasstext"></canvas>
+          <div id="atProposalNote">${I('ImagePlus')}<strong></strong><p></p></div>
+        </div></div>
       <div class="at-settings">
         ${promptControls()}
+        <div id="atReturn" hidden>${action('return-form', 'Undo2', 'Tillbaka till formen', 'at-plain')}</div>
+        <div id="atShapeOnly">
         <section id="atConfig">${styleControls()}</section>
         ${styleLine()}
         <div class="at-row">${action('save', 'Heart', 'Spara favorit', 'at-plain')}${action('series', 'FolderPlus', 'Skapa serie', 'at-plain')}</div>
         ${edit ? '<small id="atReplacement"></small>' : selected ? '<small>Låsta, länkade och upprepade lager bevaras. Förslaget läggs till som en kopia.</small>' : ''}
+        </div>
       </div>`;
     actions.innerHTML =
+      action('continue', 'ArrowRight', 'Fortsätt', 'primary ts-button', 'hidden') +
       (state.previous ? action('revert', 'Undo2', 'Föregående', 'at-text') : '') +
       (edit ? action('add', 'CopyPlus', 'Lägg till kopia', 'at-plain') : '') +
       action(
@@ -316,10 +596,12 @@ function openAtelier(start = false) {
       );
     syncModelButtons();
     refreshForm(true);
+    showRoute();
   }
   function refreshForm(list = false, announce = true) {
     const r = state.recipe;
     if (!$('#atArt')) return;
+    if ($('#atWork').hidden) return;
     const btn = $('[data-apply]');
     try {
       const d = designFor(r);
@@ -404,12 +686,61 @@ function openAtelier(start = false) {
     }
   }
 
+  function freePicture(prompt) {
+    if (state.tab === 'form') {
+      state.artRecipe = { ...state.recipe, pair: false };
+      state.prompt = '';
+    }
+    state.ref = state.generated = state.imageSeed = null;
+    state.strength = 55;
+    state.artText = '';
+    state.artPrompt = prompt;
+    state.artParsed = '';
+    state.artOverrides = {};
+    state.translation = null;
+    state.render = 'free';
+    state.fixedSeed = state.useStyle = false;
+    switchTab('image');
+    $('#atArtIdea').focus();
+    if (state.history.length)
+      status('De senaste förslagen finns kvar tills du laddar om. Spara dina favoriter i Samlingar.');
+  }
+  const imageIdeas = [
+    [
+      'Ballonghund',
+      'A single twisted balloon animal shaped like a dog in side view, sculpted entirely from round twisted balloon segments, isolated on white',
+    ],
+    [
+      'Alien',
+      'A cute alien face with huge almond eyes and a tilted planet ring, bold high contrast Y2K sticker on white',
+    ],
+    [
+      'Ros',
+      'A single open rose with two curved thorny leaves and a long satin ribbon tied in a bow, bold tattoo flash on white',
+    ],
+  ];
+  function imageHint() {
+    const exact = !!A.typeRequest(state.artPrompt);
+    $('#atExact').hidden = !exact;
+    $('[data-at="generate"] span').textContent = state.artPrompt.trim()
+      ? state.generated
+        ? 'Rita ny variant'
+        : 'Rita med Draw Things'
+      : state.ref
+        ? 'Rita en variant av referensen'
+        : 'Rita exemplet Ballonghund';
+    $('#atRenderHint').textContent = {
+      free: 'Inga stiltillägg. Beskriv själv motiv, färg, bakgrund och känsla. Tydlig kontrast gör det enklare att lägga stenar.',
+      stencil: 'En svart silhuett på vitt. Passar fyllda motiv och tydliga former.',
+      line: 'Svarta linjer med öppna ytor. Passar konturer med färre stenar.',
+      engraving: 'Tät svart skraffering och ljusa detaljer. Prova mindre stenar för att fånga detaljerna.',
+      patch: 'Klara färgfält och kraftiga kanter på vit bakgrund. Granska färgerna vid konverteringen.',
+    }[state.render];
+  }
   function imageTab() {
-    if (!state.artRecipe || (!state.artEdited && !state.generated)) {
-      state.artRecipe = { ...state.recipe };
-      state.artPrompt =
-        state.suggestion?.recipe === state.recipe ? state.suggestion.prompt : A.descriptionFor(state.recipe);
-      state.artParsed = state.artPrompt;
+    if (!state.artRecipe) {
+      state.artRecipe = { ...state.recipe, pair: false };
+      state.artPrompt = state.prompt.trim();
     }
     const r = state.artRecipe;
     const picture = state.generated || state.ref;
@@ -417,41 +748,79 @@ function openAtelier(start = false) {
       ${
         picture
           ? artImg(picture, state.generated ? 'Bild från Draw Things' : 'Vald referens')
-          : `<div class="at-empty">${I('ImagePlus')}<h3>Vad vill du rita?</h3>
-         <p>Beskriv ett motiv fritt eller börja med en egen bild. Din Mac ritar ett förslag som du kan göra om till strass.</p>
-         ${action('browse', 'Upload', 'Välj referens', 'at-plain')}</div>`
+          : `<div class="at-empty">${I('ImagePlus')}<h3>Från idé till strass</h3>
+         <p>Beskriv bilden eller välj ett foto. Rita på din Mac med Draw Things och gör sedan bilden till stenar. Du kan även använda fotot direkt.</p>
+         <div class="at-quick">${imageIdeas.map(([label], i) => action('idea-' + i, 'Sparkle', label, 'at-plain')).join('')}</div>
+         ${action('browse', 'Upload', 'Välj referens', 'at-text')}</div>`
       }</div>
+      <div class="at-drafts">
       ${
         picture
           ? `<div class="at-row"><strong id="atImageSize">${state.generated ? 'Bildförslag · ' + r.width + ' mm · ' + r.ss : 'Referens'}</strong>
       ${state.generated ? action('save-image', 'Heart', 'Spara bild', 'at-plain') + action('reuse', 'RefreshCw', 'Använd som referens', 'at-plain') : ''}</div>`
           : ''
       }
+      ${
+        state.history.length > (state.generated ? 1 : 0)
+          ? `<div class="at-recent"><small>Senast ritade<br>i fliken</small>${state.history
+              .map(
+                (item, i) =>
+                  `<button type="button" class="at-plain" data-at="history-${i}" aria-pressed="${state.generated === item.image}" title="${e(item.prompt)}">${artImg(item.image, 'Bildförslag ' + (i + 1))}</button>`
+              )
+              .join('')}</div>`
+          : ''
+      }
+      </div>
       </div>
       <div class="at-settings">
-        <label>Bildbeskrivning<textarea rows="4" id="atArtIdea" maxlength="600" placeholder="En ballonghund med en stor rosett">${e(state.artPrompt)}</textarea></label>
-        <div class="at-row">${action('from-form', 'WandSparkles', 'Från motivet', 'at-text')}
-          ${action('translate', 'Sparkles', 'Tolka svenska', 'at-tint', 'data-needs="text"')}</div>
-        <div class="at-physical">
-          ${number('width', 'Bredd (mm)', 40, 220)}
-          ${input('ss', 'Stenstorlek', A.sizes)}
-          ${number('budget', 'Max stenar', 40, 1500)}
+        <div class="at-row"><label for="atArtIdea">Bildbeskrivning</label>${action('free', 'PenLine', 'Börja fritt', 'at-text')}</div>
+        <textarea rows="3" id="atArtIdea" maxlength="600" placeholder="En ballonghund med en stor rosett">${e(state.artPrompt)}</textarea>
+        <div class="at-row">
+          ${action('from-form', 'WandSparkles', 'Från formen', 'at-text')}
+          ${
+            state.translation
+              ? action('original', 'Undo2', 'Originaltext', 'at-tint')
+              : action('translate', 'Sparkles', 'Översätt med AI', 'at-tint', 'data-needs="text"')
+          }</div>
+        <div id="atExact" hidden>
+          <small>Bildmodellen kan stava fel. Skapa ett eget textlager för exakt stavning.</small>
+          ${action('exact', 'Type', 'Öppna i Strasstext', 'at-tint')}
         </div>
-        <small>Tolka svenska hämtar mått ur texten. Du kan ändra dem här före import. Draw Things fungerar bäst med engelsk bildtext.</small>
+        <small>Översättning är valfri. Ollama gör din beskrivning till engelska och läser av mått. Du kan ändra texten innan du ritar.</small>
+        <label>Bildstil<select id="atRender">${options(
+          {
+            free: 'Ingen · helt fritt',
+            stencil: 'Silhuett',
+            line: 'Linjekonst',
+            engraving: 'Gravyr',
+            patch: 'Färgstarkt märke',
+          },
+          state.render
+        )}</select></label>
+        <small id="atRenderHint"></small>
+        ${styleLine()}
+        ${state.imageSeed === null ? '' : `<label class="at-check"><input id="atLockSeed" type="checkbox" ${state.fixedSeed ? 'checked' : ''}>Behåll slumpfrö ${state.imageSeed}</label>`}
+        ${action('generate', 'WandSparkles', state.generated ? 'Rita ny variant' : 'Rita med Draw Things', state.generated ? 'at-tint' : 'primary', 'data-needs="image"')}
         <section class="at-reference">
           <div class="at-row"><b>Referensbild</b>${action('browse', 'ImagePlus', state.ref ? 'Byt' : 'Välj bild', 'at-plain')}</div>
           ${
             state.ref
               ? `<div class="at-row">${artImg(state.ref, 'Referens för nästa bild')}
-          ${action('save-ref', 'Heart', 'Spara', 'at-text')}${action('remove-ref', 'X', 'Ta bort', 'at-text')}</div>`
+          ${action('save-ref', 'Heart', 'Spara', 'at-text')}${action('remove-ref', 'X', 'Ta bort', 'at-text')}</div>
+          <label>Förändring av referens<select id="atStrength">${options({ 30: 'Liten', 55: 'Balanserad', 80: 'Stor' }, String(state.strength))}</select></label>
+          ${action('convert-ref', 'ArrowRight', 'Gör referensen till strass utan AI', 'at-plain')}`
               : '<small>Valfritt · PNG, JPG eller WebP upp till 12 MB.</small>'
           }
           <input type="file" id="atFile" hidden accept="image/png,image/jpeg,image/webp">
         </section>
-        ${styleLine()}
-        ${action('generate', 'WandSparkles', state.generated ? 'Rita ny variant' : 'Rita med Draw Things', state.generated ? 'at-tint' : 'primary', 'data-needs="image"')}
+        <div class="at-physical">
+          ${number('width', 'Bredd (mm)', 40, 220)}
+          ${input('ss', 'Stenstorlek', A.sizes)}
+          ${number('budget', 'Max stenar', 40, 1500)}
+        </div>
         <small>SDXL körs på datorn. När du lägger till motivet följer bilden med i projektfilen och eventuell projektsynk.</small>
       </div>`;
+    imageHint();
     syncModelButtons();
     actions.innerHTML = state.generated
       ? action('convert', 'ArrowRight', 'Gör till strass', 'primary ts-button')
@@ -462,7 +831,6 @@ function openAtelier(start = false) {
   }
   function editImageSetting(key, value) {
     state.artRecipe = { ...state.artRecipe, pair: false, [key]: value };
-    state.artEdited = true;
     // Override only the field that was edited. Other measurements in a new
     // description still need parsing, even when skipping the translation step.
     state.artOverrides[key] = value;
@@ -470,14 +838,17 @@ function openAtelier(start = false) {
     if (state.generated) $('#atImageSize').textContent = 'Bildförslag · ' + width + ' mm · ' + ss;
     status(width + ' mm · ' + ss + ' · högst ' + fmt(budget) + ' stenar.');
   }
-  async function convertImage() {
-    if (!state.generated || reading) return;
+  async function convertImage(reference = false) {
+    const source = reference ? state.ref : state.generated;
+    if (!source || reading) return;
     converting = true;
     const isCurrent = () => live() && state.tab === 'image';
     try {
-      const blob = await (await fetch(state.generated)).blob();
+      const blob = await (await fetch(source)).blob();
       if (!isCurrent()) return;
-      const file = new File([blob], 'Ateljé · AI-bild.png', { type: 'image/png' });
+      const file = new File([blob], reference ? 'Ateljé · Referens.png' : 'Ateljé · AI-bild.png', {
+        type: 'image/png',
+      });
       const { width, ss, budget } = state.artRecipe;
       await loadImage(file, {
         width,
@@ -656,6 +1027,7 @@ function openAtelier(start = false) {
   }
   function applySavedStyle() {
     if (!profile) return;
+    state.prompt = '';
     state.previous = state.recipe;
     setRecipe(atelierTransfer.withStyle(state.recipe, profile.recipe));
     switchTab('form');
@@ -670,6 +1042,7 @@ function openAtelier(start = false) {
       b.setAttribute('aria-pressed', String(b.dataset.at === 'tab-' + tab));
     root.dataset.tab = tab;
     if (tab === 'image') imageTab();
+    else if (tab === 'text') wordTab();
     else if (tab === 'saved') cards();
     else form();
     showAvailability();
@@ -678,6 +1051,7 @@ function openAtelier(start = false) {
     for (const b of $$('[data-needs]')) b.disabled = reading || !available[b.dataset.needs];
   }
   function showAvailability() {
+    showRoute();
     const flags = [available.text ? 'Ollama' : '', available.image ? 'Draw Things' : ''].filter(Boolean);
     const remote = loaded && !flags.length && (!localAtelier || window.parent.location.port !== '3031');
     $('#atMachine').innerHTML = remote
@@ -700,22 +1074,52 @@ function openAtelier(start = false) {
       !active &&
       !statusLine.classList.contains('at-error') &&
       loaded &&
-      state.tab !== 'saved' &&
+      ['form', 'image'].includes(state.tab) &&
       !available[state.tab === 'form' ? 'text' : 'image']
     ) {
       status(
         remote
           ? 'AI körs i den lokala studion på din Mac. Flytta arbetet via Projekt → Spara projektfil och Öppna projektfil.'
-          : 'Öppna Starta-Motivateljen.command på datorn och välj Kontrollera igen. Formreglagen går att använda direkt.'
+          : 'Starta om den lokala studion och välj Kontrollera igen. Former och Strasstext fungerar även utan AI.'
       );
     }
   }
 
+  function applyPlan(r, prompt) {
+    state.previous = state.recipe;
+    setRecipe(r);
+    state.suggestion = prompt ? { prompt, recipe: state.recipe } : null;
+    form();
+    status(
+      (r.pair ? 'Spegelpar' : 'Enkelt motiv') +
+        ' · ' +
+        (r.decoration === 'none' ? 'Utan dekor' : A.decor[r.decoration]) +
+        ' · ' +
+        r.width +
+        ' mm · ' +
+        r.ss +
+        ' · högst ' +
+        fmt(r.budget) +
+        ' stenar.'
+    );
+  }
   async function generate(key) {
     const image = key === 'generate',
       translate = key === 'translate';
-    const prompt = (state.tab === 'form' ? state.prompt : state.artPrompt).trim();
+    let prompt = (state.tab === 'form' ? state.prompt : state.artPrompt).trim();
+    if (image && !prompt) {
+      prompt = state.ref
+        ? 'A variation of the original reference image, preserving its main subject'
+        : imageIdeas[0][1];
+      state.artPrompt = $('#atArtIdea').value = prompt;
+      imageHint();
+    }
     if (!prompt) return status('Beskriv din idé först.', true);
+    if (key === 'interpret') {
+      const choice = A.ideaMode(prompt, state.recipe);
+      if (choice === 'text') return fromWords(A.typeRequest(prompt));
+      if (choice === 'image') return freePicture(prompt);
+    }
     const baseRecipe = state.tab === 'image' ? { ...settings(), pair: false } : settings();
     const parseText = !image || state.artParsed !== prompt;
     const interpret = (reply) => {
@@ -723,6 +1127,7 @@ function openAtelier(start = false) {
       return state.tab === 'image' ? { ...r, ...state.artOverrides } : r;
     };
     const proposed = parseText ? interpret({}) : baseRecipe;
+    if (key === 'interpret' && !available.text) return applyPlan(proposed);
     const ctrl = new AbortController();
     active = ctrl;
     const before = actions.innerHTML;
@@ -744,9 +1149,9 @@ function openAtelier(start = false) {
     const personal =
       profile && state.useStyle
         ? [
-            profile.recipe.style,
+            profile.recipe.style === 'none' ? '' : profile.recipe.style,
             profile.recipe.hue,
-            profile.recipe.decoration,
+            profile.recipe.decoration === 'none' ? '' : profile.recipe.decoration,
             profile.recipe.fill,
             profile.text,
           ]
@@ -758,7 +1163,12 @@ function openAtelier(start = false) {
       const data = image
         ? {
             imagePrompt: prompt + (personal ? ', ' + personal : ''),
-            seed: crypto.getRandomValues(new Uint32Array(1))[0],
+            seed:
+              state.fixedSeed && state.imageSeed !== null
+                ? state.imageSeed
+                : crypto.getRandomValues(new Uint32Array(1))[0],
+            render: state.render,
+            strength: state.strength,
             reference: state.ref,
           }
         : { prompt, recipe: baseRecipe, profile: personal, imageOnly: translate };
@@ -768,38 +1178,40 @@ function openAtelier(start = false) {
       if (image) {
         if (!A.validImage(result.image)) throw Error('Modellen gav ingen bild. Prova igen.');
         state.generated = result.image;
+        state.imageSeed = data.seed;
         state.artText = prompt;
         state.artRecipe = proposed;
-        state.artEdited = true;
+        // Bounded in-memory comparisons only. Persistent images still require
+        // an explicit save and remain opt-in for collection transfer.
+        state.history.unshift({
+          image: result.image,
+          prompt,
+          recipe: proposed,
+          reference: state.ref,
+          seed: data.seed,
+          render: data.render,
+          strength: data.strength,
+        });
+        if (state.history.length > 4) state.history.pop();
         state.artParsed = prompt;
         state.artOverrides = {};
         imageTab();
       } else if (translate) {
+        state.translation = {
+          prompt,
+          recipe: state.artRecipe,
+          overrides: state.artOverrides,
+          parsed: state.artParsed,
+        };
         state.artRecipe = interpret(result.recipe);
         state.artOverrides = {};
         state.artPrompt = state.artParsed = result.imagePrompt;
-        state.artEdited = true;
         imageTab();
         const { width, ss, budget } = state.artRecipe;
         status('Granska bildtexten · ' + width + ' mm · ' + ss + ' · högst ' + fmt(budget) + ' stenar.');
       } else {
         const r = A.applyIdea(state.recipe, result.recipe, prompt);
-        state.previous = state.recipe;
-        setRecipe(r);
-        state.suggestion = { prompt: result.imagePrompt, recipe: state.recipe };
-        form();
-        status(
-          (r.pair ? 'Spegelpar' : 'Enkelt motiv') +
-            ' · ' +
-            A.decor[r.decoration] +
-            ' · ' +
-            r.width +
-            ' mm · ' +
-            r.ss +
-            ' · högst ' +
-            fmt(r.budget) +
-            ' stenar.'
-        );
+        applyPlan(r, result.imagePrompt);
       }
     } catch (error) {
       if (!live()) return;
@@ -839,7 +1251,7 @@ function openAtelier(start = false) {
     if (active || saving || converting) return;
     if (reading && !key.startsWith('tab-') && !['remove-ref', 'browse'].includes(key)) return;
     const r = state.recipe;
-    const bad = root.querySelector('input[data-option]:invalid');
+    const bad = root.querySelector('input[data-option]:invalid:not([hidden] *)');
     if (bad && !['retry', 'view', 'skip-series'].includes(key)) {
       bad.focus();
       bad.reportValidity();
@@ -854,6 +1266,65 @@ function openAtelier(start = false) {
       );
     }
     if (key.startsWith('tab-')) return switchTab(key.slice(4));
+    if (key === 'continue') return generate('interpret');
+    if (key === 'return-form') {
+      state.prompt = '';
+      $('#atIdea').value = '';
+      showRoute();
+      return $('#atIdea').focus();
+    }
+    if (key === 'word-add') return addWord();
+    if (key === 'free') return freePicture('');
+    if (key.startsWith('idea-')) {
+      state.artPrompt = imageIdeas[+key.slice(5)][1];
+      state.artOverrides = {};
+      state.translation = null;
+      imageTab();
+      return $('#atArtIdea').focus();
+    }
+    if (key.startsWith('history-')) {
+      const item = state.history[+key.slice(8)];
+      if (!item) return;
+      state.generated = item.image;
+      state.artPrompt = state.artText = state.artParsed = item.prompt;
+      state.artRecipe = item.recipe;
+      state.ref = item.reference;
+      state.imageSeed = item.seed;
+      state.render = item.render;
+      state.strength = item.strength;
+      state.artOverrides = {};
+      state.translation = null;
+      return imageTab();
+    }
+    if (key === 'exact') return fromWords(A.typeRequest(state.artPrompt));
+    if (key === 'original' && state.translation) {
+      state.artPrompt = state.translation.prompt;
+      state.artRecipe = state.translation.recipe;
+      state.artOverrides = state.translation.overrides;
+      state.artParsed = state.translation.parsed;
+      state.translation = null;
+      imageTab();
+      $('#atArtIdea').focus();
+      return;
+    }
+    if (state.tab === 'text' && key !== 'retry') {
+      const w = state.word;
+      if (key === 'view') state.flat = !state.flat;
+      if (key === 'caps') w.text = w.text.toUpperCase();
+      if (key === 'word-example') {
+        const words = ['Habibi', 'Love ♥', 'Åsa', '1999'];
+        w.text = words[(words.indexOf(w.text) + 1) % words.length];
+      }
+      if (key === 'word-min') w.width = String(wordPlan().min);
+      if (key === 'word-auto') w.width = '';
+      if (key.startsWith('face-')) w.font = key.slice(5);
+      if (key.startsWith('hue-')) {
+        w.hue = key.slice(4);
+        for (const b of $$('.at-swatch')) b.setAttribute('aria-pressed', String(b.dataset.at === key));
+      }
+      for (const t of $$('[data-word]')) t.value = String(w[t.dataset.word]);
+      return refreshWord();
+    }
     if (['generate', 'translate', 'interpret'].includes(key)) return generate(key);
     if (['add', 'replace'].includes(key)) return commit(key === 'replace');
     if (key === 'example') {
@@ -863,9 +1334,12 @@ function openAtelier(start = false) {
         'Gotisk dödskalle i silver, 140 mm',
         'En guldfärgad planet i minimalistisk stil',
         'Två fjärilar, 12 cm, max 300 stenar',
+        'En text där det står Habibi i ett bold typsnitt',
+        'En ballonghund med stjärnor och hjärtan',
       ];
       state.prompt = ideas[(ideas.indexOf(state.prompt) + 1) % ideas.length];
       $('#atIdea').value = state.prompt;
+      showRoute();
       $('#atIdea').focus();
       return;
     }
@@ -921,31 +1395,33 @@ function openAtelier(start = false) {
       return switchTab('image');
     }
     if (key === 'from-form') {
-      state.artRecipe = { ...r };
+      state.artRecipe = { ...r, pair: false };
+      state.translation = null;
       state.artOverrides = {};
-      state.artEdited = true;
       state.artPrompt = state.artParsed =
         state.suggestion?.recipe === r ? state.suggestion.prompt : A.descriptionFor(r);
       imageTab();
-      status('Beskrivning, bredd, stenstorlek och maxantal har hämtats från Skapa motiv.');
+      status('Beskrivning, bredd, stenstorlek och maxantal har hämtats från Former.');
       $('#atArtIdea').focus();
       return;
     }
     if (key === 'reuse') {
       return readRef(null, state.generated);
     }
-    if (key === 'convert') return convertImage();
+    if (key === 'convert' || key === 'convert-ref') return convertImage(key === 'convert-ref');
     if (key.startsWith('open-')) {
       const picked = entries.find((x) => x.id === key.slice(5));
       if (!picked) return;
       if (picked.type === 'design') {
+        state.prompt = '';
         state.previous = r;
         setRecipe(picked.recipe);
         switchTab('form');
       } else {
         state.artRecipe = { ...picked.recipe };
+        state.imageSeed = state.translation = null;
+        state.fixedSeed = false;
         state.artOverrides = {};
-        state.artEdited = true;
         if (picked.type === 'reference') {
           state.ref = picked.image;
           state.generated = null;
@@ -1027,11 +1503,25 @@ function openAtelier(start = false) {
   });
   bind(root, 'input', (ev) => {
     const t = ev.target;
-    if (t.id === 'atIdea') state.prompt = t.value;
+    if (t.dataset.word) {
+      const k = t.dataset.word;
+      state.word[k] = ['arc', 'tracking'].includes(k) ? +t.value : t.value;
+      return refreshWord();
+    }
+    if (t.id === 'atIdea') {
+      state.prompt = t.value;
+      showRoute();
+    }
+    if (t.id === 'atLockSeed') state.fixedSeed = t.checked;
+    if (t.id === 'atStrength') state.strength = +t.value;
+    if (t.id === 'atRender') {
+      state.render = t.value;
+      imageHint();
+    }
     if (t.id === 'atArtIdea') {
       state.artPrompt = t.value;
       state.artOverrides = {};
-      state.artEdited = true;
+      imageHint();
     }
     if (t.id === 'atNote') {
       styleText = t.value;
@@ -1080,6 +1570,7 @@ function openAtelier(start = false) {
       return bad.reportValidity();
     }
     if (state.tab === 'image') return editImageSetting(key, t.value);
+    if (key === 'kind' && t.value === 'free') return freePicture(state.prompt.trim());
     const value = t.type === 'checkbox' ? t.checked : ['repeat', 'detail'].includes(key) ? +t.value : t.value;
     setRecipe({ ...state.recipe, [key]: value }, false);
     if (key === 'kind' || key === 'pair') {
@@ -1116,6 +1607,11 @@ function openAtelier(start = false) {
       ev.preventDefault();
       $('[data-at="interpret"]').click();
     }
+    if (ev.target.id === 'atWord') {
+      ev.preventDefault();
+      ev.stopPropagation();
+      $('[data-at="word-add"]').click();
+    }
   });
   bind($dialog, 'dragover', (ev) => {
     ev.preventDefault();
@@ -1130,7 +1626,9 @@ function openAtelier(start = false) {
   });
   const resize = new ResizeObserver(() => {
     if (!live() || active) return;
+    if (state.tab === 'text') return refreshWord();
     if (state.tab === 'form') {
+      if ($('#atWork').hidden) return showRoute();
       const focused = document.activeElement?.closest('#atThumbs button')?.dataset.at;
       refreshForm(true, false);
       if (focused) $('[data-at="' + focused + '"]')?.focus({ preventScroll: true });
@@ -1163,6 +1661,11 @@ function openAtelier(start = false) {
     showAvailability();
   }
   switchTab(state.tab);
+  // The local package can arrive after a direct link has opened the dialog.
+  void privateFaces20?.then((loaded) => {
+    if (loaded && live() && state.tab === 'text')
+      $('[data-word="font"]').innerHTML = options(availableFaces(), state.word.font);
+  });
   void poll();
   const priorRecipe = state.recipe;
   atelierCollection()
@@ -1183,7 +1686,7 @@ function openAtelier(start = false) {
         setRecipe(atelierTransfer.withStyle(state.recipe, profile.recipe));
         form();
         if (prompt) $('#atIdea').focus();
-      } else if (profile && !root.querySelector('#atUseStyle') && state.tab !== 'saved') {
+      } else if (profile && !root.querySelector('#atUseStyle') && ['image', 'form'].includes(state.tab)) {
         $('.at-settings').insertAdjacentHTML('beforeend', styleLine());
       }
     })

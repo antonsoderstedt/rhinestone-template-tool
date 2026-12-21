@@ -84,6 +84,13 @@ const prod4 = (() => {
         area = canvasGeometry20.zonePlacement(holes, zones[key], doc.dx, doc.dy, margin);
       area.key = key;
       area.measured = !!custom || !!doc.photo;
+      const shape = key === 'free' && wearSilhouette(doc);
+      if (shape) {
+        area.silhouette = true;
+        area.measured = wardrobe.measured(doc.measure4?.[wearMeasurePath(doc)]);
+        area.misses = holes.filter((p) =>
+          !wearContains(shape, p.x + doc.dx, p.y + doc.dy, p.d / 2 + margin)).length;
+      }
       if (model === 'blank') area.misses = 0;
       measured.push(area);
     }
@@ -91,7 +98,7 @@ const prod4 = (() => {
     s.reference = measured.find((z) => z.key === fallback) || measured[0];
     s.repeats = repeatGuide20(objects);
     // Photo polygons already have a stricter, non-overridable preflight.
-    if (!doc.photo && measured.some((z) => z.measured && z.misses)) {
+    if (!doc.photo && measured.some((z) => (z.measured || z.silhouette) && z.misses)) {
       s.zoneKey = JSON.stringify([onlySelection, doc.side, measured, s.cfg.holes]);
       if (s.zoneKey !== active.acceptedZone)
         s.errors.push({ msg: 'Flytta motivet eller godkänn överhänget för den här exporten.' });
@@ -105,7 +112,7 @@ const prod4 = (() => {
       .join(', ');
     return (
       z.name +
-      (z.measured ? ' · uppmätt' : ' · uppskattad') +
+      (z.silhouette && z.measured ? ' · egna mått, uppskattad kontur' : z.measured ? ' · uppmätt' : ' · uppskattad') +
       ' · ' +
       n(z.w, 3) +
       ' × ' +
@@ -117,7 +124,8 @@ const prod4 = (() => {
       ' / ' +
       n(z.top, 3) +
       ' mm.' +
-      (z.misses ? ' Utanför säker zon eller i sömsmån · ' + z.misses + ' hål. Överhäng ' + excess + '.' : '')
+      (z.misses ? (z.silhouette ? ' Utanför tygets kontur · ' : ' Utanför säker zon eller i sömsmån · ') +
+        z.misses + ' hål.' + (excess ? ' Överhäng ' + excess + '.' : '') : '')
     );
   }
   function placementUI(s) {
@@ -237,9 +245,10 @@ const prod4 = (() => {
               'Håldiameter i mm',
               h.d,
               'type="number" step=".01" min="' +
-                (h.vis + 0.01) +
+                // The browser uses min as the step base. Keep it on the 0.01 mm grid.
+                (h.vis + 0.01).toFixed(2) +
                 '" max="' +
-                (h.vis + 2) +
+                (h.vis + 2).toFixed(2) +
                 '" ' +
                 (active.custom ? '' : 'disabled')
             ) +

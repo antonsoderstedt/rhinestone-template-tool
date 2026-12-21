@@ -220,7 +220,7 @@ export default function HtvTopbar({
                 onClick={() => onToggleDesignSurface(surface)}
                 className={`rounded px-2.5 py-1 text-xs font-medium uppercase tracking-[0.12em] transition ${designSurface === surface ? 'bg-violet-500/35 text-white' : 'text-[var(--studio-ink-muted)] hover:bg-[var(--studio-hover-overlay)] hover:text-[var(--studio-ink)]'}`}
               >
-                {surface}
+                {surface === 'garment' ? t('Garment') : surface}
               </button>
             ))}
           </div>

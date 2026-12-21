@@ -314,7 +314,7 @@ function insert(o, pt, extra) {
     o.x = pt.x;
     o.y = pt.y;
   } else if (mode === 'garment') {
-    const [, x, y] = wearZone(doc);
+    const [, x, y] = wearTarget(doc, o.w, o.h);
     o.x = x - doc.dx;
     o.y = y - doc.dy;
   } else vacantPosition(o);
@@ -451,6 +451,7 @@ function render() {
   $('header').innerHTML =
     '<div class="project">' +
     btn('home20', 'Gem', 'Start och senaste projekt', 'logo') +
+    '<a class="studio-hub-link" target="_top" title="Alla studior" aria-label="Alla studior" href="' + e(studioRoot) + '/workspace/">' + I('LayoutGrid') + '</a>' +
     '<button data-act="file" class="doc" title="Projektmeny"><b>' +
     e(doc.name) +
     '</b>' +
@@ -741,6 +742,8 @@ function inspector() {
       stoneCount +
       (stoneCount === 1 ? ' sten' : ' stenar') +
       '</small></div>';
+    if (o.field20 && !o.hidden && !o.locked && fieldShape20(doc))
+      h += '<div class="block">' + button('allOver20', 'Grid2X2', 'Ändra fördelning', 'Fyll om hela plagget', 'outline') + '</div>';
     h += detailPanel20(o) + strokeProps(o);
     if (o.type === 'text') {
       h += textProps(o);
@@ -1613,6 +1616,8 @@ function trigger(act, ev = {}) {
     case 'more':
       wide = !wide;
       break;
+    case 'allOver20':
+      return openAllOver();
     case 'detail':
       if (!o || o.locked || ls.length !== 1) return;
       tool = tool === 'edit' ? 'select' : 'edit';
@@ -2284,6 +2289,8 @@ async function boot() {
     paint();
   }).observe(stage);
   if (tool === 'atelier' && !$dialog.open && !seamOpen4()) return openAtelier(true);
+  if (tool === 'wardrobe' && !$dialog.open && !seamOpen4()) return wearPicker(true);
+  if (tool === 'projects' && !$dialog.open && !seamOpen4()) return recent4();
   if (tool === 'fitting' && !$dialog.open && !seamOpen4()) return openFitting();
   if (!requestedPanel && !head4.rev && !head4.dirty && !$dialog.open && !seamOpen4()) home20();
 }

@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { spawn } from 'node:child_process';
-import { interpret, startText, textStatus, QWEN_DIGEST } from '../scripts/local-design/text.mjs';
+import { interpret, startText, startTextAtBoot, textStatus, QWEN_DIGEST } from '../scripts/local-design/text.mjs';
 
 vi.mock('node:child_process', () => ({ spawn: vi.fn() }));
 
@@ -76,6 +76,31 @@ describe('local-only text planner', () => {
     expect(image.recipe).toMatchObject({ kind: 'bow', width: 75, budget: 100, pair: false });
     expect(image.imagePrompt).toBe('Two ribbon bows');
     await expect(interpret({ prompt, recipe: base })).rejects.toThrow('86');
+  });
+
+  it('translates free drawings without imposing a form, color, style, or decoration', async () => {
+    output = { imagePrompt: 'Balloon dog with stars and hearts' };
+    const result = await interpret({
+      prompt: 'Ballonghund med stjärnor och hjärtan, 12 cm',
+      recipe: { ...base, kind: 'butterfly', style: 'y2k', hue: 'pink' },
+      imageOnly: true,
+    });
+    const last = JSON.parse(String(request.mock.calls.at(-1)?.[1]?.body));
+    expect(last.format.required).toEqual(['imagePrompt']);
+    expect(JSON.stringify(last.messages)).not.toMatch(/butterfly|y2k|pink|base design/i);
+    expect(result.imagePrompt).toBe('Balloon dog with stars and hearts');
+    expect(result.recipe.width).toBe(120);
+  });
+
+  it('disambiguates a pocket bow without adding a flower or translating quoted lettering', async () => {
+    output = { imagePrompt: 'A ribbon bow for a back pocket with the word "Fjäril"' };
+    await interpret({ prompt: 'En rosett för en bakficka med ordet "Fjäril", 75 mm', imageOnly: true });
+    const body = JSON.parse(String(request.mock.calls.at(-1)?.[1]?.body));
+    const phrase = body.messages.at(-1).content;
+    expect(phrase).toContain('rosett = ribbon bow');
+    expect(phrase).toContain('bakficka = back pocket');
+    expect(phrase).not.toMatch(/butterfly|flower|75 mm/);
+    expect(phrase).toContain('"Fjäril"');
   });
 
   it('pins the service, environment, model, schema and local request destination', async () => {
@@ -256,6 +281,29 @@ describe('local-only text planner', () => {
     expect(await textStatus()).toBe(false);
     await expect(interpret({ prompt: 'Rosett' })).rejects.toThrow();
     expect(request.mock.calls.some(([url]) => url.endsWith('/api/chat'))).toBe(false);
+  });
+
+  it('recovers from a transient first boot and rechecks the new process before accepting prompts', async () => {
+    await service.stop();
+    request.mockClear();
+    vi.mocked(spawn).mockImplementationOnce(() => {
+      const child = Object.assign(new EventEmitter(), { pid: 12347, stderr: new PassThrough() });
+      queueMicrotask(() => child.emit('exit', 1));
+      return child as unknown as ReturnType<typeof spawn>;
+    });
+    const restarted = await startTextAtBoot('/test-root', () => true);
+    expect(restarted).toBeDefined();
+    service = restarted!;
+    expect(spawn).toHaveBeenCalledTimes(3);
+    expect(request.mock.calls.map(([url]) => url.split('/').pop())).toEqual(['status', 'tags']);
+    expect(await textStatus()).toBe(true);
+  });
+
+  it('does not spawn after shutdown or replace a running text model', async () => {
+    await expect(startTextAtBoot('/second-root', () => true)).rejects.toThrow();
+    await service.stop();
+    await expect(startTextAtBoot('/test-root', () => false)).resolves.toBeUndefined();
+    expect(spawn).toHaveBeenCalledTimes(1);
   });
 
   it('will not borrow an existing process on a conflicting port', async () => {

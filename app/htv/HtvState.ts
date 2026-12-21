@@ -148,6 +148,7 @@ export type HtvAction =
   | { type: 'UPDATE_LAYER'; id: string; updates: Partial<HtvLayer> }
   | { type: 'UPDATE_LAYERS'; ids: string[]; updates: Partial<Pick<HtvLayer, 'x' | 'y' | 'rotationDeg' | 'scale' | 'colorId' | 'visible' | 'locked' | 'flipX' | 'flipY' | 'groupId'>> }
   | { type: 'BATCH_UPDATE_LAYERS'; updates: { id: string; updates: Partial<HtvLayer> }[] }
+  | { type: 'COMBINE_LAYERS'; ids: string[]; layer: HtvVectorLayer }
   | { type: 'DELETE_LAYERS'; ids: string[] }
   | { type: 'DUPLICATE_LAYERS'; ids: string[] }
   | { type: 'REORDER_LAYER'; id: string; direction: 'up' | 'down' | 'front' | 'back' }
@@ -197,6 +198,20 @@ export function htvReducer(state: HtvState, action: HtvAction): HtvState {
         idSet.has(layer.id) ? ({ ...layer, ...action.updates } as HtvLayer) : layer,
       );
       return { ...state, layers, history: { past: pushHtvHistory(state.history.past, historyEntry), future: [] } };
+    }
+
+    case 'COMBINE_LAYERS': {
+      const ids = new Set(action.ids);
+      if (ids.size < 2) return state;
+      const source = state.layers.filter((layer) => ids.has(layer.id));
+      if (source.length !== ids.size || source.some((layer) => layer.type !== 'vector' || layer.locked ||
+        !layer.visible || layer.placementId !== action.layer.placementId)) return state;
+      return {
+        ...state,
+        layers: state.layers.flatMap((layer): HtvLayer[] => layer === source.at(-1) ? [action.layer] : ids.has(layer.id) ? [] : [layer]),
+        selectedLayerIds: new Set([action.layer.id]),
+        history: { past: pushHtvHistory(state.history.past, snapshot(state)), future: [] },
+      };
     }
 
     case 'DELETE_LAYERS': {

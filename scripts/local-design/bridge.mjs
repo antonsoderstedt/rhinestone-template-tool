@@ -113,11 +113,20 @@ export function createLocalBridge({ port, imageRoot, textStatus, imageStatus, in
         ? {
             image: await generateImage(
               imageRoot,
-              { imagePrompt, seed, reference: reference || undefined },
+              {
+                imagePrompt,
+                seed,
+                reference: reference || undefined,
+                render: input.render,
+                strength: input.strength,
+              },
               controller.signal
             ),
           }
-        : await interpret({ prompt, recipe, profile, imageOnly: input.imageOnly === true }, controller.signal);
+        : await interpret(
+            { prompt, recipe, profile, imageOnly: input.imageOnly === true },
+            controller.signal
+          );
       controller.signal.throwIfAborted();
       return reply(200, data);
     } catch (reason) {

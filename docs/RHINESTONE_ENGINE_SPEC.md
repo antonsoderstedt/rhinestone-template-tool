@@ -1427,3 +1427,15 @@ Each sheet owns whole holes. During readback use the sheet offsets to recover th
 Accept mirrored pairs together. Check every centre against nearby holes with the larger of the requested and default material gaps, plus 0.015 mm for coordinate rounding. Increase pitch to fit the budget, omit fine strokes below twelve pitches across the design and spread any remaining sparse selection across the entire motif. Recover the requested outer span by expanding centre distances while preserving the hole diameter.
 
 The result contains local coordinates and accent flags. Studio owns material choice, calibration approval, colour mapping, whole-project collision checks and circle-only export. A successful preview provides no physical calibration or machine approval.
+
+### Calibrated sheet plans (ADR 0149)
+
+A repeatable sheet has one hole size. The zone clearance, turned joins and tiled preview use the actual hole diameter from that sheet's template, with the size profile as fallback. The press search bounds each rounded offset by the exact sheet side and favours a nonempty layout over an empty one. Reflecting a plan reflects its outline, excluded areas, centres and press locations together. Count a mirrored press with its original row and column when deciding which sheets turn 180°. Saved plans restore the working measurements and choices. Recalculate against the current calibration when opened.
+
+### Whole-garment layouts and cross-path clearance (ADR 0146)
+
+Use millimetre rings and the even-odd rule on the selected face. A candidate disk must fit inside the outline, including the user margin. Index edges by height and existing holes by occupied cells. The exclusion distance uses the sum of calibrated radii and the material bridge. The generator adds 0.002 mm to reserve room for coordinate rounding.
+
+Support a square grid, staggered hexagonal rows, diagonal rows, seeded scatter and two directions of fading. Check inputs before allocation. An all-over field is limited to 40,000 stones and 1,600 mm per dimension. Use bounded whole-surface pitch adjustment when the count exceeds the chosen budget. Keep the measured pitches and actual points for preview and the resulting layer. Recheck active calibration before committing.
+
+For legacy outlines check neighbours across all paths and protect endpoints and corners first. For outline with fill, keep the outline first and filter the combined set at the profile minimum centre distance. A spatial index must preserve the order of retained stones and include candidates on cell boundaries. Mixed-size checks use the individual hole diameters.

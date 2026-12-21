@@ -59,6 +59,22 @@ export async function textStatus() {
   }
 }
 
+// A fresh local model directory may still be initialising, or a previous
+// instance may be releasing its port. Each attempt starts our own process
+// and verifies the local-only policy and pinned model in startText.
+export async function startTextAtBoot(root, running) {
+  const delays = [0, 500, 1800];
+  for (const [index, delay] of delays.entries()) {
+    if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+    if (!running()) return;
+    try {
+      return await startText(root);
+    } catch (error) {
+      if (owned || index === delays.length - 1 || !running()) throw error;
+    }
+  }
+}
+
 // Wait for our own pinned binary to bind. Never send prompts to another service
 // that happens to be listening on that port. Do not inherit proxy, token or cloud settings.
 export async function startText(root) {
@@ -142,7 +158,7 @@ const fields = {
     'grid',
     'zodiac'
   ),
-  style: oneOf('y2k', 'tribal', 'coquette', 'gothic', 'minimal'),
+  style: oneOf('none', 'y2k', 'tribal', 'coquette', 'gothic', 'minimal'),
   detail: oneOf(1, 2, 3),
   decoration: oneOf('none', 'stars', 'hearts', 'sparkles'),
   fill: oneOf('outline', 'solid', 'fade'),
@@ -197,6 +213,43 @@ const format = {
   required: ['imagePrompt', 'recipe'],
 };
 
+// Translation has no list of subjects or design defaults. In particular a
+// previous form or favorite must not leak into unrelated free prompts.
+const translationFormat = {
+  type: 'object',
+  additionalProperties: false,
+  properties: { imagePrompt: format.properties.imagePrompt },
+  required: ['imagePrompt'],
+};
+// The local translator confuses e.g. rosett with a flower. Include only
+// relevant senses so the glossary cannot steer unrelated image requests.
+function vocabulary(prompt) {
+  const words = new Set(prompt.replace(/["“”«»'].*?["“”«»']/gu, ' ').toLowerCase().match(/\p{L}+/gu));
+  const terms = [
+    ['rosett', 'ribbon bow'], ['rosetter', 'ribbon bows'], ['hårrosett', 'hair bow'],
+    ['ballonghund', 'balloon dog'], ['ballonghundar', 'balloon dogs'],
+    ['bakficka', 'back pocket'], ['bakfickor', 'back pockets'], ['byxben', 'trouser leg'],
+    ['strass', 'rhinestones'], ['döskalle', 'skull'], ['enhörning', 'unicorn'],
+    ['eldslågor', 'flames'], ['stjärntecken', 'zodiac sign'], ['fjäril', 'butterfly'],
+    ['fjärilar', 'butterflies'], ['hjärtan', 'hearts'], ['stjärnor', 'stars'],
+  ].filter(([word]) => words.has(word));
+  if (!terms.length) return '';
+  return 'Use these translations in this request: ' + terms.map(pair => pair.join(' = ')).join(', ') + '.\n';
+}
+
+const translationExamples = [
+  {
+    role: 'system',
+    content: [
+      'You translate Swedish into English. Respond in English, using up to 45 words.',
+      'Keep the actual subjects, counts, colors, style, exclusions and quoted words as requested.',
+      'Do not invent visual details. Use optional preferences only when compatible with the request.',
+    ].join(' '),
+  },
+  { role: 'user', content: 'Translate to English: Ett ensamt fyrtorn i stormen' },
+  { role: 'assistant', content: JSON.stringify({ imagePrompt: 'A lone lighthouse in a storm' }) },
+];
+
 function cleanRecipe(input, strict = false) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new ModelError(malformed);
   const patch = {};
@@ -245,8 +298,7 @@ export async function interpret({ prompt, recipe = {}, profile = '', imageOnly =
   const visual = Object.fromEntries([...Object.keys(controls), 'pair'].map((k) => [k, context[k]]));
   const user =
     (profile ? 'Preferences: ' + profile + '\n' : '') +
-    'Base design: ' +
-    JSON.stringify(visual) +
+    (imageOnly ? '' : 'Base design: ' + JSON.stringify(visual)) +
     '\nLatest request (must follow): ' +
     prompt.trim();
   if (!(await checkText(signal))) throw new ModelError(offline, 'unavailable');
@@ -261,12 +313,24 @@ export async function interpret({ prompt, recipe = {}, profile = '', imageOnly =
       stream: false,
       think: false,
       keep_alive: '45s',
-      format,
+      format: imageOnly ? translationFormat : format,
       options: { temperature: 0, num_predict: 300, num_ctx: 4096 },
-      messages: [
-        { role: 'system', content: system },
-        { role: 'user', content: user },
-      ],
+      messages: imageOnly
+        ? [
+            ...translationExamples,
+            {
+              role: 'user',
+              content:
+                (profile ? 'Preferences: ' + profile + '\n' : '') +
+                vocabulary(prompt) +
+                'Translate to English: ' +
+                artworkDescription(prompt),
+            },
+          ]
+        : [
+            { role: 'system', content: system },
+            { role: 'user', content: user },
+          ],
     }),
   });
   if (
@@ -289,7 +353,7 @@ export async function interpret({ prompt, recipe = {}, profile = '', imageOnly =
   )
     throw new ModelError(malformed);
   if (result.recipe?.sign === 'none') delete result.recipe.sign;
-  const patch = cleanRecipe(result.recipe, true);
+  const patch = imageOnly ? {} : cleanRecipe(result.recipe, true);
   const imagePrompt = artworkDescription(result.imagePrompt);
   if (!imagePrompt) throw new ModelError(malformed);
   return {

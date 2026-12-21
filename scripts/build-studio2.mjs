@@ -49,6 +49,7 @@ const scripts = [
   'assistant',
   'atelierBackup',
   'atelier',
+  'allOver',
   'fitting',
   'home',
 ];
@@ -70,6 +71,7 @@ const css = [
   'canvas20',
   'studio20',
   'atelier',
+  'allOver',
   'fitting',
 ];
 const join = (list, ext) =>
@@ -83,6 +85,8 @@ const contents = [
   "import { readStudioLibrary } from './privateLibrary';",
   "import { createFabricPhoto } from './fabricPhoto';",
   "import { sleeveOffset } from './fabricZones';",
+  "import * as wardrobe from './wardrobe';",
+  "import { silhouetteFill } from '../src/lib/rhinestone-engine/allOver/silhouetteFill';",
   "import * as atelierTransfer from './atelierTransfer';",
   "import * as atelierModel from './atelierRecipes'; import { buildMotif as buildAtelierMotif } from './atelierBuilder'; import { collection as atelierCollection } from './atelierCollection';",
   'const icons=' + JSON.stringify(icons),

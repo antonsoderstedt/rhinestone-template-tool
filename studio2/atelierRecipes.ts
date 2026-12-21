@@ -1,4 +1,6 @@
 import { requestedInstructions } from './atelierInstructions.mjs';
+export { typeRequest, ideaMode } from './atelierInstructions.mjs';
+export { atelierFaces } from './atelierAlphabet';
 // Stored JSON, model output and loaded project metadata are all untrusted.
 // These values describe artwork. Material, measured diameter and actual
 // clearance always come from the open Studio project.
@@ -31,6 +33,7 @@ export const signs = {
   pisces: 'Fiskarna',
 };
 export const styles = {
+  none: 'Ingen',
   y2k: 'Y2K',
   tribal: 'Tribal',
   coquette: 'Coquette',
@@ -123,7 +126,7 @@ export function descriptionFor(r: Recipe) {
   return [
     r.pair ? 'a mirrored pair of designs featuring' : '',
     subject,
-    r.style + ' fashion graphic',
+    r.style === 'none' ? '' : r.style + ' fashion graphic',
     r.decoration === 'none' ? '' : 'small ' + r.decoration,
     'bold black lines on white, no text',
   ]

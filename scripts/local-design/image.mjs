@@ -52,7 +52,27 @@ async function parseReference(value) {
   return normalize(bytes, 512, new AtelierInputError(invalidReference));
 }
 
-function run(root, dir, prompt, seed, ref, signal) {
+const drawings = {
+  free: (subject) => subject,
+  stencil: (subject) =>
+    'Single isolated black silhouette of ' +
+    subject +
+    ', on a completely empty plain white background. Centered stencil icon, simple bold shape, high contrast, wide white margins on every side.',
+  line: (subject) =>
+    'Bold continuous black monoline drawing of ' +
+    subject +
+    ', smooth clean outlines, open white interiors, centered on plain white, generous margins.',
+  engraving: (subject) =>
+    'Black woodcut engraving of ' +
+    subject +
+    ', strong decorative hatching, white highlights, centered on plain white with generous margins.',
+  patch: (subject) =>
+    'Graphic enamel pin design of ' +
+    subject +
+    ', bold vivid flat colors, thick black outlines, crisp edges, centered on pure white with wide margins.',
+};
+
+function run(root, dir, prompt, seed, ref, signal, render, strength) {
   const args = [
     'generate',
     '--local',
@@ -63,8 +83,6 @@ function run(root, dir, prompt, seed, ref, signal) {
     imageModel,
     '--prompt-file',
     '-',
-    '--negative-prompt',
-    'photograph, realistic, 3D, paper texture, colorful, gradient, grey, blurry, text, letters, watermark, border, frame, background pattern, checkerboard, tiles, texture, clutter, collage, duplicate, person, arms, skin, cropped, shadow',
     '--steps',
     '16',
     '--cfg',
@@ -78,7 +96,13 @@ function run(root, dir, prompt, seed, ref, signal) {
     '--output',
     'motif.png',
   ];
-  if (ref) args.push('--image', 'reference.png', '--strength', '0.55');
+  if (render !== 'free')
+    args.push(
+      '--negative-prompt',
+      'photograph, 3D, blurry, watermark, background pattern, cropped, shadow' +
+        (render === 'patch' ? '' : ', colorful, gradient, grey')
+    );
+  if (ref) args.push('--image', 'reference.png', '--strength', String(strength / 100));
   signal.throwIfAborted();
   return new Promise((ok, reject) => {
     // Whitelist the environment. No API credentials, external model names, paths or shell interpolation.
@@ -115,18 +139,16 @@ function run(root, dir, prompt, seed, ref, signal) {
       else if (crashed || code !== 0) reject(new ModelError(failed));
       else ok();
     });
-    child.stdin.end(
-      'Single isolated black silhouette of ' +
-        prompt +
-        ', on a completely empty plain white background. Centered stencil icon, simple bold shape, high contrast, wide white margins on every side.'
-    );
+    child.stdin.end(drawings[render](prompt));
   });
 }
 
 let busy = false;
 export async function generateImage(root, request, signal) {
   signal?.throwIfAborted();
-  const { imagePrompt, seed, reference } = request ?? {};
+  const { imagePrompt, seed, reference, render = 'stencil', strength = 55 } = request ?? {};
+  if (typeof render !== 'string' || !Object.hasOwn(drawings, render) || ![30, 55, 80].includes(strength))
+    throw new AtelierInputError('Välj en bildstil och en giltig referensstyrka.');
   if (
     typeof imagePrompt !== 'string' ||
     imagePrompt.length > 1000 ||
@@ -135,7 +157,8 @@ export async function generateImage(root, request, signal) {
   ) {
     throw new AtelierInputError('Skriv en bildbeskrivning på högst 1 000 tecken.');
   }
-  if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) throw new AtelierInputError('Ogiltigt variationsfrö.');
+  if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff)
+    throw new AtelierInputError('Ogiltigt variationsfrö.');
   if (busy) throw new ModelError('En bild skapas redan. Vänta tills den är klar eller avbryt.', 'busy');
   busy = true;
   const timeout = AbortSignal.timeout(timeoutMs);
@@ -154,7 +177,7 @@ export async function generateImage(root, request, signal) {
     if (ref) await writeFile(join(dir, 'reference.png'), ref, { mode: 0o600, signal: active });
     const subject = artworkDescription(imagePrompt);
     if (!subject) throw new AtelierInputError('Beskriv också motivet du vill rita.');
-    await run(root, dir, subject, seed, ref, active);
+    await run(root, dir, subject, seed, ref, active, render, strength);
     const path = join(dir, 'motif.png');
     if ((await stat(path)).size > 5_000_000) throw new ModelError(failed);
     const result = await normalize(await readFile(path, { signal: active }), size, new ModelError(failed));

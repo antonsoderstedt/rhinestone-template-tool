@@ -2,87 +2,103 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { ArrowRight, Box, Gem, SwatchBook } from 'lucide-react';
+import { ArrowUpRight, Box, Clock3, Gem, Shirt, Search, SwatchBook } from 'lucide-react';
 import { LocalStorageTemplateLibraryRepository } from '@/src/lib/rhinestone-engine/index';
 import { getDesignArchived, readWorkspaceVault } from '../lib/workspaceVault';
 import { buildRecentDesigns, type RecentDesign } from '../lib/recentDesigns';
-import { formatRelativeTime } from '../lib/relativeTime';
+import { readPlans } from '../garment/measuredPlans';
+import { readStudio2Local } from '../lib/studio2Local';
+import { useLanguage, useT } from '../lib/i18n';
+import styles from '../workspace/workspace.module.css';
 
-import { useT } from '../lib/i18n';
-/** The designs you worked on last, with a picture, so you can carry on in one click. Hidden until there is one. */
+const studios = {
+  rhinestone: { name: 'Rhinestone', Icon: Gem },
+  htv: { name: 'HTV', Icon: SwatchBook },
+  garment: { name: 'Garment', Icon: Shirt },
+  papercraft: { name: 'Papercraft', Icon: Box },
+};
+
 export default function RecentDesigns() {
   const t = useT();
-  const [designs, setDesigns] = useState<RecentDesign[]>([]);
-  const [now, setNow] = useState<Date | null>(null);
+  const language = useLanguage();
+  const [designs, setDesigns] = useState<RecentDesign[] | null>(null);
+  const [issue, setIssue] = useState(false);
+  const [query, setQuery] = useState('');
 
   useEffect(() => {
-    let cancelled = false;
-    const load = async () => {
+    let generation = 0;
+    let timer: number;
+    async function load() {
+      const ticket = ++generation;
+      const [local, templates] = await Promise.allSettled([
+        readStudio2Local(), new LocalStorageTemplateLibraryRepository().list(),
+      ]);
+      if (generation !== ticket) return;
       const vault = readWorkspaceVault();
-      const record = await new LocalStorageTemplateLibraryRepository().list();
-      const archivedKeys = new Set(
-        record.userTemplates
-          .filter((entry) => getDesignArchived(vault, `rhinestone:${entry.templateId}`))
-          .map((entry) => `rhinestone:${entry.templateId}`),
-      );
-      const next = buildRecentDesigns({ rhinestoneDesigns: record.userTemplates, htvDesigns: vault.htvDesigns, papercraftDesigns: vault.papercraftDesigns, archivedKeys });
-      if (!cancelled) {
-        setDesigns(next);
-        setNow(new Date());
-      }
-    };
-    void load();
-    const refresh = () => void load();
-    window.addEventListener('focus', refresh);
-    window.addEventListener('storage', refresh);
+      const saved = templates.status === 'fulfilled' ? templates.value.userTemplates : [];
+      const archivedKeys = new Set(saved.filter(d => getDesignArchived(vault, 'rhinestone:' + d.templateId))
+        .map(d => 'rhinestone:' + d.templateId));
+      setIssue(templates.status === 'rejected' || local.status === 'rejected' || local.value.unreadable);
+      setDesigns(buildRecentDesigns({
+        rhinestoneDesigns: saved, htvDesigns: vault.htvDesigns, papercraftDesigns: vault.papercraftDesigns, archivedKeys,
+        plans: readPlans(), studio2Designs: vault.studio2Designs, studio2Local: local.status === 'fulfilled' ? local.value.projects : [],
+      }, Infinity));
+    }
+    function refresh() {
+      clearTimeout(timer);
+      if (!document.hidden) timer = window.setTimeout(() => void load().catch(() => setIssue(true)), 50);
+    }
+    refresh();
+    const events = ['focus', 'pageshow', 'storage', 'studio2-projects-changed'];
+    events.forEach(event => window.addEventListener(event, refresh));
+    document.addEventListener('visibilitychange', refresh);
     return () => {
-      cancelled = true;
-      window.removeEventListener('focus', refresh);
-      window.removeEventListener('storage', refresh);
+      generation++;
+      clearTimeout(timer);
+      events.forEach(event => window.removeEventListener(event, refresh));
+      document.removeEventListener('visibilitychange', refresh);
     };
   }, []);
 
-  if (designs.length === 0) return null;
-
+  const key = query.trim().toLocaleLowerCase();
+  const shown = (designs ?? []).filter(d => (d.name + ' ' + studios[d.studio].name + (d.studio === 'garment' ? ' plagg' : '')).toLocaleLowerCase().includes(key))
+    .slice(0, key ? 12 : 4);
+  const format = new Intl.DateTimeFormat(language === 'sv' ? 'sv-SE' : 'en-GB',
+    {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
   return (
-    <section aria-labelledby="recent-designs-heading">
-      <div className="flex items-end justify-between gap-3">
-        <h2 id="recent-designs-heading" className="text-xl font-semibold text-ink">{t('Pick up where you left off')}</h2>
-        <Link href="/designs" className="inline-flex items-center text-sm font-semibold text-accent-600 underline-offset-2 hover:underline">{t('All my designs')}</Link>
+    <section aria-labelledby="recent-designs-heading" className={styles.recent}>
+      <div className={styles.heading}>
+        <h2 id="recent-designs-heading">{t('Recent projects')}</h2>
+        {!!designs?.length && <label><Search size={16}/>
+          <input type="search" value={query} onChange={ev => setQuery(ev.target.value)}
+            aria-label={t('Find a project or studio')} placeholder={t('Find a project or studio')}/></label>}
+        <Link prefetch={false} href="/designs">{t('All projects')} <ArrowUpRight size={16}/></Link>
       </div>
-      <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {designs.map((design) => {
-          const StudioIcon = design.studio === 'rhinestone' ? Gem : design.studio === 'papercraft' ? Box : SwatchBook;
-          return (
-            <li key={design.key}>
-              <Link
-                href={design.href}
-                className="group block overflow-hidden rounded-[1.5rem] border border-border/80 bg-[rgba(255,255,255,0.9)] shadow-sm transition hover:-translate-y-0.5 hover:border-border-strong hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
-              >
+      {issue && <p role="alert">{t('Some projects could not be read. Check the project list in each studio.')}</p>}
+      {shown.length ? <ul>
+        {shown.map(design => {
+          const { name, Icon } = studios[design.studio];
+          return <li key={design.key}>
+            <Link prefetch={false} href={design.href} data-studio={design.studio}>
+              <span aria-hidden="true">
                 {design.thumbnail ? (
-                  // eslint-disable-next-line @next/next/no-img-element -- client-generated data: URI thumbnail
-                  <img src={design.thumbnail} alt="" className="h-32 w-full bg-white object-contain p-2" />
-                ) : (
-                  <div aria-hidden="true" className="flex h-32 items-center justify-center bg-white px-4 text-center text-lg font-semibold text-ink-secondary">
-                    <span className="line-clamp-2">{design.placeholderText}</span>
-                  </div>
-                )}
-                <div className="border-t border-border px-4 py-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-sm font-semibold text-ink">{design.name}</span>
-                    <ArrowRight className="h-4 w-4 shrink-0 text-ink-muted transition group-hover:translate-x-1 group-hover:text-accent-700" aria-hidden="true" />
-                  </div>
-                  <div className="mt-1 flex items-center gap-1.5 text-xs text-ink-secondary">
-                    <StudioIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span className="truncate">{design.details}</span>
-                  </div>
-                  {now && <div className="mt-0.5 text-xs text-ink-muted">Edited {formatRelativeTime(design.updatedAt, now)}</div>}
-                </div>
-              </Link>
-            </li>
-          );
+                  // eslint-disable-next-line @next/next/no-img-element -- local data: preview
+                  <img src={design.thumbnail} alt="" />
+                ) : <Icon size={28} strokeWidth={1.6} />}
+              </span>
+              <div><b title={design.name}>{design.name}</b>
+                <small>{design.studio === 'garment' ? t('Garment Studio') : name}</small>
+                <time dateTime={design.updatedAt}>{Number.isFinite(Date.parse(design.updatedAt)) && format.format(new Date(design.updatedAt))}</time>
+              </div>
+            </Link>
+          </li>;
         })}
-      </ul>
+      </ul> : <div className={styles.empty}>
+        <Clock3 size={22} />
+        <span>{query ? t('No matching projects') : !designs && !issue ? t('Loading projects…') :
+          t('Saved projects from this browser will appear here.')}</span>
+        {query && <button type="button" onClick={()=>setQuery('')}>{t('Clear search')}</button>}
+      </div>}
     </section>
   );
 }

@@ -2,18 +2,17 @@
 
 import Link from 'next/link';
 import { useRef, useState } from 'react';
-import { FileUp, FlipHorizontal2, PackageCheck, Undo2, Wand2 } from 'lucide-react';
+import { Download, FileUp, FlipHorizontal2, PackageCheck, Undo2, Wand2 } from 'lucide-react';
 import type { Solid, SolidReport } from '@/src/lib/papercraft-engine';
 import { formatLength, useUnit } from '../lib/units';
-import { useT } from '../lib/i18n';
+import { useLanguage, useT } from '../lib/i18n';
 import { LengthField, NumberField, RangeField, SelectField, Section } from './fields';
 import { DEFAULT_SIMPLIFY_FACES, MAX_FACES, MIN_SIMPLIFY_FACES } from './papercraftCompute';
 import { MODEL_FILE_ACCEPT } from './papercraftFiles';
 import BuilderSection from './BuilderSection';
 import CatalogSections from './CatalogSections';
-import ModelThumb from './ModelThumb';
+import ModelFinder from './ModelFinder';
 import ShapeSection from './ShapeSection';
-import { BUILT_IN_MODELS, MODEL_GROUPS } from './papercraftModels';
 import { describeMeshWarning } from './papercraftWarnings';
 import { MIN_DETAIL_PCT, type PapercraftAction, type PapercraftState, type SizeBy } from './papercraftState';
 
@@ -25,6 +24,7 @@ interface ModelPanelProps {
   solid: Solid | null;
   importError: string | null;
   onImportFile: (file: File) => void;
+  onSaveProject?: () => void;
   /** A whole design from the catalog (a saved template). */
   onLoadState: (state: PapercraftState) => void;
   /** The part of a model built from parts that is selected (in the Build view too). */
@@ -38,8 +38,9 @@ interface ModelPanelProps {
   onRestoreOriginal: () => void;
 }
 
-export default function ModelPanel({ state, dispatch, report, solid, importError, onImportFile, onLoadState, selectedPart, onSelectPart, onFillHoles, onFlipFaces, simplifying, onSimplify, onRestoreOriginal }: ModelPanelProps) {
+export default function ModelPanel({ state, dispatch, report, solid, importError, onImportFile, onSaveProject, onLoadState, selectedPart, onSelectPart, onFillHoles, onFlipFaces, simplifying, onSimplify, onRestoreOriginal }: ModelPanelProps) {
   const t = useT();
+  const sv = useLanguage() === 'sv';
   const unit = useUnit();
   const fileRef = useRef<HTMLInputElement>(null);
   const [targetFaces, setTargetFaces] = useState(DEFAULT_SIMPLIFY_FACES);
@@ -67,6 +68,14 @@ export default function ModelPanel({ state, dispatch, report, solid, importError
           maxMm={3000}
           onChange={(mm) => dispatch({ type: 'SET_SIZE', size: { mm } })}
         />
+        <div className="grid grid-cols-3 gap-1">
+          {[60, 120, 240].map((mm) => <button key={mm} type="button" aria-pressed={state.size.by === 'largest' && state.size.mm === mm}
+            onClick={() => dispatch({ type: 'SET_SIZE', size: { by: 'largest', mm } })}
+            className="rounded-md border border-[var(--studio-border)] bg-[var(--studio-well)] py-2 text-xs hover:border-[var(--studio-border-strong)] aria-pressed:border-violet-400 aria-pressed:bg-violet-500/15">
+            <span className="block font-medium">{mm === 60 ? 'Mini' : mm === 120 ? (sv ? 'Mellan' : 'Mid') : (sv ? 'Stor' : 'Large')}</span>
+            {formatLength(mm, unit)}
+          </button>)}
+        </div>
         {report && (
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs text-[var(--studio-ink-secondary)]">
             <dt className="text-[var(--studio-ink-subtle)]" title={t('Width, depth and height of the finished model.')}>{t('Built size')}</dt>
@@ -98,34 +107,11 @@ export default function ModelPanel({ state, dispatch, report, solid, importError
         )}
       </Section>
 
-      <Section title={t('Choose a model')}>
-        {MODEL_GROUPS.map((group) => (
-          <div key={group.id}>
-            <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-[0.12em] text-[var(--studio-ink-subtle)]">{t(group.label)}</h3>
-            <div className="grid grid-cols-2 gap-2">
-              {BUILT_IN_MODELS.filter((m) => m.group === group.id).map((model) => {
-                const active = state.source.kind === 'builtin' && state.source.id === model.id;
-                return (
-                  <button
-                    key={model.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => dispatch({ type: 'USE_BUILT_IN', id: model.id })}
-                    title={t(model.description)}
-                    className={`flex min-w-0 flex-col items-center gap-1 rounded-lg border px-1.5 py-2 text-center text-xs font-medium transition ${active ? 'border-violet-400/70 bg-violet-500/20 text-[var(--studio-ink)]' : 'border-[var(--studio-border)] bg-[var(--studio-well)] text-[var(--studio-ink-secondary)] hover:border-[var(--studio-border-strong)] hover:bg-[var(--studio-surface-hover)]'}`}
-                  >
-                    <ModelThumb model={model} index={BUILT_IN_MODELS.indexOf(model)} />
-                    <span className="min-w-0 max-w-full break-words leading-tight">{t(model.name)}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        ))}
+      <Section title={sv ? 'Projektfiler' : 'Project files'}>
         <input
           ref={fileRef}
           type="file"
-          accept={MODEL_FILE_ACCEPT}
+          accept={`${MODEL_FILE_ACCEPT},.json`}
           className="hidden"
           onChange={(event) => {
             const file = event.target.files?.[0];
@@ -136,17 +122,22 @@ export default function ModelPanel({ state, dispatch, report, solid, importError
         <button
           type="button"
           onClick={() => fileRef.current?.click()}
-          title={t('Open an OBJ, STL or GLB file with your own 3D model.')}
+          title={sv ? 'Öppna en projektfil eller egen 3D-modell' : 'Open a project file or 3D model'}
           className={`flex w-full items-center gap-2 rounded-lg border border-dashed px-3 py-3 text-left text-sm transition hover:bg-[var(--studio-surface-hover)] ${state.source.kind === 'file' ? 'border-violet-400/70 bg-violet-500/20' : 'border-[var(--studio-border-strong)] bg-[var(--studio-well)]'}`}
         >
           <FileUp className="h-4 w-4 shrink-0 text-violet-300" aria-hidden="true" />
           <span className="min-w-0">
-            <span className="block font-medium text-[var(--studio-ink)]">{t('Import your own model')}</span>
-            <span className="block truncate text-xs text-[var(--studio-ink-subtle)]">
-              {state.source.kind === 'file' ? state.source.fileName : t('OBJ, STL or GLB. You can also drop a file here.')}
+            <span className="block font-medium text-[var(--studio-ink)]">{sv ? 'Öppna projekt eller modell' : 'Open project or model'}</span>
+            <span className="block text-xs text-[var(--studio-ink-subtle)]">
+              .papercraft.json · OBJ · STL · GLB
             </span>
           </span>
         </button>
+        <button type="button" disabled={!onSaveProject} onClick={onSaveProject}
+          className="flex w-full items-center gap-2 rounded-lg border border-[var(--studio-border)] px-3 py-2.5 text-left text-sm font-medium hover:bg-[var(--studio-well)] disabled:opacity-50">
+          <Download size={16} aria-hidden />{sv ? 'Ladda ner projektfil' : 'Download project file'}
+        </button>
+        {!onSaveProject && <p className="text-xs">{sv ? 'Förenkla modellen för att spara den.' : 'Simplify the model before saving it.'}</p>}
         <Link href="/papercraft/draw" className="block text-xs font-medium text-violet-300 underline-offset-2 hover:underline">
           {t('Want to draw your own pattern flat? Open the drawing tool')}
         </Link>
@@ -158,6 +149,11 @@ export default function ModelPanel({ state, dispatch, report, solid, importError
             {importError}
           </p>
         )}
+      </Section>
+
+      <Section title={t('Choose a model')}>
+        <ModelFinder active={state.source.kind === 'builtin' ? state.source.id : null}
+          choose={(id) => dispatch({ type: 'USE_BUILT_IN', id })} />
       </Section>
 
       <CatalogSections state={state} onImportFile={onImportFile} onLoadState={onLoadState} />

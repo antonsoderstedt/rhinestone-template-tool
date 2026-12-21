@@ -48,6 +48,11 @@ async function errorOf(response: Response): Promise<Failed> {
 const isJson = (response: Response) => (response.headers.get('content-type') ?? '').includes('application/json');
 
 export async function listCatalog(options: { studio?: CatalogStudio; all?: boolean } = {}, fetcher: typeof fetch = fetch): Promise<CatalogResult<CatalogTemplate[]>> {
+  // The explicitly offline build keeps designs in the browser. The shared
+  // template catalog belongs to the Worker and has no local HTTP endpoint.
+  if (process.env.NEXT_PUBLIC_SYNC_ENABLED === '0' && fetcher === fetch) {
+    return { ok: false, reason: 'unavailable' };
+  }
   const query = [options.studio ? `studio=${options.studio}` : '', options.all ? 'all=1' : ''].filter(Boolean).join('&');
   try {
     const response = await fetcher(withBasePath(`/api/catalog/templates${query ? `?${query}` : ''}`), { cache: 'no-store', credentials: 'same-origin' });

@@ -142,8 +142,15 @@ test('preview the consequences of changing an SS10 calibration before applying i
   await f.locator('[data-prod="tab:profile"]').click();
   await f.locator('[data-prod=custom]').click();
   await expect(f.locator('#p4Impact')).toContainText('Inga krockar');
-  await f.locator('[data-prod-key="diam:SS10"]').fill('3.55');
+  const diameter = f.locator('[data-prod-key="diam:SS10"]');
+  await diameter.fill('3.55');
   await expect(f.locator('#p4Impact')).toContainText('4 krockpar');
+  await diameter.press('Tab');
+  await expect(diameter).toHaveValue('3.55');
+  await diameter.fill('3.555');
+  await expect(f.locator('#p4Impact')).toContainText('Ange en giltig håldiameter');
+  await diameter.press('Tab');
+  await expect(diameter).toHaveValue('3.55');
 });
 
 async function twoSides(page: Page) {

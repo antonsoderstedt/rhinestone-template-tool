@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getStoneSizeProfile } from '../src/lib/rhinestone-engine/profiles/stoneSizes';
+import * as wardrobe from '../studio2/wardrobe';
 import { sleeveOffset } from '../studio2/fabricZones';
 import { createStudioPlanner } from '../studio2/planner';
 
@@ -16,7 +17,7 @@ const code = [
   app.slice(app.indexOf('const options ='), app.indexOf('function drawer()')),
   'let fittingSession;',
   fitting.slice(fitting.indexOf('function openFitting')).replace('await import(src)', 'runtime'),
-  '({openFitting,wearModel,wearZone,wearCalc,wearRestore,encodeGarmentPhoto,points,photoIssues:window.photoIssues5})',
+  '({openFitting,wearModel,wearZone,wearCalc,wearFreeFace,wearSilhouette,wearRestore,encodeGarmentPhoto,points,photoIssues:window.photoIssues5})',
 ].join('\n');
 type Mark = { x: number; y: number; d: number; holeD: number; outside: boolean; color: string; zone: string };
 type Section = { side: number; stones: Mark[] };
@@ -44,7 +45,7 @@ function setup() {
   const misses: number[][] = [[], []];
   let model: Fixture;
   const context = {
-    document, window: {}, AbortController, devicePixelRatio: 1, assetMap: assets,
+    wardrobe, document, window: {}, AbortController, devicePixelRatio: 1, assetMap: assets,
     decode: async () => ({ width: 100, height: 100 }),
     $: el, $$: (selector: string) => document.querySelectorAll(selector), $dialog: dialog,
     dialog: (_: string, html: string) => {
@@ -111,6 +112,26 @@ const cross = Array.from({ length: 65 }, (_, i) => {
 });
 
 describe('Foto & 3D snapshots', () => {
+  it('opens each model in a real zone and preserves absolute mm across full-garment reframing', () => {
+    const { api } = setup();
+    for (const id of Object.keys(wardrobe.models)) {
+      const current = api.wearModel(id);
+      expect(Object.hasOwn(api.wearCalc(current).zones, current.zone), id).toBe(true);
+      const [, dx, dy] = api.wearZone(current);
+      const draft = { ...current, dx, dy, objects: [
+        { x: 15, y: 32, locked: true }, { x: -5, y: 1.5, hidden: true },
+      ] };
+      api.wearFreeFace(draft);
+      const shape = api.wearSilhouette(draft);
+      expect(draft).toMatchObject({ zone: 'free', w: shape.w, h: shape.h, dx: shape.x, dy: shape.y });
+      expect(draft.dx + draft.objects[0].x).toBeCloseTo(dx + 15);
+      expect(draft.dy + draft.objects[1].y).toBeCloseTo(dy + 1.5);
+      const result = structuredClone(draft);
+      api.wearFreeFace(draft);
+      expect(draft).toEqual(result);
+    }
+  });
+
   it('flags the same 24 holes before draping and at an equivalent temporary placement', async () => {
     const f = setup();
     await f.open({ ...f.tee, objects: cross, measure4: { 'tee-front-mid': measured(120) } });

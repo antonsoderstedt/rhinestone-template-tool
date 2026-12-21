@@ -319,6 +319,7 @@ const photoTool5 = (() => {
           (m.confirmed ? 'Mått bekräftade' : 'Bekräfta måtten före produktion') +
           '</small>'
         : '<small>Kalibrera bilden och ange två kontrollmått före produktion.</small>') +
+      (m && d === doc ? button('allOver20', 'Grid2X2', 'All-over på uppmätt yta', 'Fyll ytan på fotot med strass', 'outline full') : '') +
       '<label class="wear-guide"><input data-wear="guide" type="checkbox" ' +
       (d.guide ? 'checked' : '') +
       '>Visa zon</label>'

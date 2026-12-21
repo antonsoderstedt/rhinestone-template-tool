@@ -1,5 +1,5 @@
 dialog.wearDialog {
-  width: min(990px, 95vw);
+  width: min(1150px, 95vw);
   max-height: 92dvh;
   background: #fff;
 }
@@ -13,18 +13,91 @@ dialog.wearDialog {
 }
 .wearBody {
   display: grid;
-  grid-template-columns: 1fr 285px;
+  grid-template-columns: minmax(0, 1fr) clamp(296px, 28vw, 337px);
+}
+.wearBrowse {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: calc(92dvh - 135px);
+  min-width: 0;
+}
+.wearFilters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+.wearFilters [role='group'],
+.wearMode {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.wearMode {
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #eeedf6;
+}
+.wearMode button,
+.wearFilters button {
+  font-size: 12px;
+  padding: 0 10px;
+  min-height: 33px;
+  border-radius: 7px;
+  color: var(--muted);
+}
+.wearMode button {
+  flex: 1;
+  padding: 0 3px;
+}
+.wearFilters [aria-pressed='true'],
+.wearMode [aria-pressed='true'] {
+  background: #ece8ff;
+  color: #5135c5;
+  font-weight: 650;
+}
+.wearMode [aria-pressed='true'] {
+  background: #fff;
+  box-shadow: 0 1px 5px #3122631c;
+}
+.wearModeHint {
+  margin-top: -4px;
+}
+.wearFilters .wearOwn {
+  margin-left: auto;
+  color: var(--accent);
+}
+.wearFilters select {
+  width: 143px;
+  font-size: 12px;
+}
+.wearFilters span {
+  color: var(--muted);
+}
+.wearFilters button:focus-visible,
+.wearTile:focus-visible,
+.wearMode button:focus-visible {
+  outline: 2px solid #5135c5;
+  outline-offset: 1px;
 }
 .wearCards {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(162px, 1fr));
   gap: 13px;
-  padding: 20px;
-  max-height: calc(92dvh - 135px);
+  padding: 14px 18px;
+  min-height: 0;
+  overscroll-behavior: contain;
   overflow: auto;
   align-content: start;
 }
 .wearTile {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 155px;
   flex-direction: column;
   background: #f6f6f9;
   padding: 12px 4px;
@@ -61,8 +134,8 @@ dialog.wearDialog {
   display: flex;
   flex-direction: column;
   background: #f8f8fb;
-  gap: 13px;
-  padding: 20px;
+  gap: 10px;
+  padding: 15px 20px;
   max-height: calc(92dvh - 135px);
   overflow: auto;
 }
@@ -91,7 +164,7 @@ dialog.wearDialog {
 }
 .wearPhoto,
 .wearEmpty {
-  height: clamp(110px, 22dvh, 205px);
+  height: clamp(110px, 18dvh, 181px);
   min-height: 118px;
   display: grid;
   place-items: center;
@@ -155,6 +228,19 @@ dialog.wearDialog {
   filter: drop-shadow(0px 10px 9px #0f122326);
 }
 @media (max-width: 820px) {
+  .wearFilters {
+    padding: 8px 10px;
+    gap: 5px;
+  }
+  .wearFilters button {
+    padding: 0 6px;
+  }
+  .wearFilters span {
+    display: none;
+  }
+  .wearConfig {
+    padding: 12px;
+  }
   .wearCards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     padding: 10px;
@@ -173,6 +259,7 @@ dialog.wearDialog {
     max-height: calc(92dvh - 142px);
     overflow: auto;
   }
+  .wearBrowse,
   .wearConfig,
   .wearCards {
     max-height: none;
@@ -196,4 +283,43 @@ dialog.wearDialog {
   .wearEmpty {
     display: none;
   }
+}
+.wearMeasure summary {
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  padding: 4px 0;
+}
+.wearMeasureBody {
+  display: grid;
+  gap: 10px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.wearMeasureBody > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.wearMeasureBody label {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+}
+.wearMeasureBody label input {
+  flex: 1;
+  width: 60px;
+  min-width: 0;
+  text-align: center;
+}
+.wearMeasureBody [role='alert'] {
+  color: #b02742;
+}
+.wearMeasureBody [role='alert']:empty {
+  display: none;
 }

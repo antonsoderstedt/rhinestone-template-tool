@@ -30,24 +30,32 @@ type Dot = { x: number; y: number; d: number };
 
 /** Only pairs in the nine adjacent cells can constrain a uniform expansion. */
 function neighbours(pts: readonly Dot[], cell: number, visit: (i: number, j: number, r: number) => void) {
-  const grid = new Map<string, number[]>();
+  // Numeric cells avoid creating nine strings and arrays for every stone.
+  // Columns and rows stay separate so negative coordinates cannot alias.
+  const grid = new Map<number, Map<number, number[]>>();
   pts.forEach((p, i) => {
     const x = Math.floor(p.x / cell),
       y = Math.floor(p.y / cell);
-    for (let dx = -1; dx <= 1; dx++)
+    for (let dx = -1; dx <= 1; dx++) {
+      const col = grid.get(x + dx);
+      if (!col) continue;
       for (let dy = -1; dy <= 1; dy++) {
-        const row = grid.get([x + dx, y + dy].join('/'));
+        const row = col.get(y + dy);
         if (row)
           for (const j of row) {
             const q = pts[j]!;
-            const r = Math.hypot(p.x - q.x, p.y - q.y);
+            const a = p.x - q.x, b = p.y - q.y;
+            if (Math.abs(a) > cell || Math.abs(b) > cell) continue;
+            const r = Math.hypot(a, b);
             if (r <= cell) visit(i, j, r);
           }
       }
-    const key = x + '/' + y;
-    const entries = grid.get(key);
+    }
+    const col = grid.get(x) ?? new Map<number, number[]>();
+    const entries = col.get(y);
     if (entries) entries.push(i);
-    else grid.set(key, [i]);
+    else col.set(y, [i]);
+    grid.set(x, col);
   });
 }
 

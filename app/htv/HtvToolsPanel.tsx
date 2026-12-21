@@ -16,12 +16,13 @@ import CatalogTemplates from '../components/CatalogTemplates';
 import SaveCatalogTemplate, { type SaveCatalogResult } from '../editor/SaveCatalogTemplate';
 import type { SaveTemplateOptions } from '../lib/catalog/saveTemplate';
 
-import { useT } from '../lib/i18n';
+import { useLanguage, useT } from '../lib/i18n';
 interface HtvToolsPanelProps {
   state: HtvState;
   dispatch: React.Dispatch<HtvAction>;
   libraryAssets: WorkspaceAsset[];
   onAddText: () => void;
+  onLettering: () => void;
   onImportFile: (file: File) => void;
   /** Opens an SVG (as a layer) or an `.htv.json` design from the site's catalog; false when it could not be opened. */
   onOpenCatalogFile: (file: File) => Promise<boolean>;
@@ -55,8 +56,9 @@ function PanelSection({ title, icon, children, defaultOpen = true }: { title: st
   );
 }
 
-export default function HtvToolsPanel({ state, dispatch, libraryAssets, onAddText, onImportFile, onOpenCatalogFile, onSaveDesignFile, canSaveDesign, onSaveCatalogTemplate, onAddShape, onAddTemplate, onAddLibraryAsset, designSurface, onToggleDesignSurface, placementOverlayMode, onTogglePlacementOverlayMode }: HtvToolsPanelProps) {
+export default function HtvToolsPanel({ state, dispatch, libraryAssets, onAddText, onLettering, onImportFile, onOpenCatalogFile, onSaveDesignFile, canSaveDesign, onSaveCatalogTemplate, onAddShape, onAddTemplate, onAddLibraryAsset, designSurface, onToggleDesignSurface, placementOverlayMode, onTogglePlacementOverlayMode }: HtvToolsPanelProps) {
   const t = useT();
+  const sv = useLanguage() === 'sv';
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [catalogVersion, setCatalogVersion] = useState(0);
   const activeGarmentColor = getGarmentColor(state.garment.colorId);
@@ -113,6 +115,9 @@ export default function HtvToolsPanel({ state, dispatch, libraryAssets, onAddTex
             <span className="text-xs text-[var(--studio-ink-subtle)]">{t('SVG, PNG, JPEG or a design file')}</span>
           </button>
         </div>
+        <button type="button" onClick={onLettering} className="flex w-full items-center gap-2 rounded-lg border border-[var(--studio-border)] bg-[var(--studio-well)] px-3 py-2 text-sm font-medium hover:bg-[var(--studio-surface-hover)]">
+          <Type size={15} />{sv ? 'Namntryck på mått' : 'Sized name print'}
+        </button>
       </PanelSection>
 
       <PanelSection title={t('Save the design')} icon={<Download className="h-4 w-4 text-[var(--studio-ink-subtle)]" />} defaultOpen={false}>

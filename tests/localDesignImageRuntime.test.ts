@@ -71,6 +71,37 @@ it('sends prompts on stdin, pins offline options, strips metadata, and removes a
   expect((await sharp(Buffer.from(result.split(',')[1], 'base64')).metadata()).exif).toBeUndefined();
 });
 
+it('free rendering preserves visual prompts and never forces a stencil or negative style', async () => {
+  const child = cli();
+  const ready = once(child.stdin, 'finish');
+  const imagePrompt = 'A purple neon cat on a black field';
+  const generation = generateImage(root, {
+    imagePrompt,
+    seed: 0,
+    render: 'free',
+    strength: 80,
+    reference: 'data:image/png;base64,' + (await png(512)).toString('base64'),
+  });
+  await ready;
+  const [, args, { cwd }] = spawn.mock.calls[0];
+  expect(args).toContain('--offline');
+  expect(args).not.toContain('--negative-prompt');
+  expect(args[args.indexOf('--strength') + 1]).toBe('0.8');
+  expect(child.stdin.read().toString()).toBe(imagePrompt);
+  await writeFile(join(cwd, 'motif.png'), await png(768));
+  child.emit('close', 0);
+  await generation;
+});
+
+it('rejects unknown presets and arbitrary command arguments', async () => {
+  for (const bad of [{ render: '__proto__' }, { render: ['free'] }, { strength: '0.5' }, { strength: 101 }]) {
+    await expect(generateImage(root, { ...bad, imagePrompt: 'A cat', seed: 1 })).rejects.toMatchObject({
+      code: 'invalid_input',
+    });
+  }
+  expect(spawn).not.toHaveBeenCalled();
+});
+
 it('serializes jobs, kills a running process on cancel, and releases the next request', async () => {
   const request = { imagePrompt: 'Heart', seed: 0 };
   const child = cli();

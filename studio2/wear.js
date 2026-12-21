@@ -1,15 +1,36 @@
 // Flat measurements are estimates. All stone positions stay in mm in the same project.
 
-const wearModels = {
-  jeans: ['Jeans · raka', 'jeans', 1110, 1050, '#365776'],
-  flare: ['Jeans · utsvängda', 'jeans', 1130, 1100, '#29272a'],
-  tee: ['T-shirt · klassisk', 'tee', 870, 742, '#dcd7d0'],
-  boxy: ['T-shirt · oversize', 'tee', 1060, 800, '#363348'],
-  baby: ['T-shirt · kort', 'tee', 750, 600, '#e1adc1'],
-  hoodie: ['Hoodie', 'hoodie', 1060, 780, '#39394a'],
-  relaxed: ['Hoodie · oversize', 'hoodie', 1210, 830, '#99897f'],
-};
-const wearSizes = { XS: 0.87, S: 0.935, M: 1, L: 1.07, XL: 1.15, XXL: 1.23 };
+const wearModels = wardrobe.models;
+const wearContains = wardrobe.contains;
+function wearMeasurePath(d) {
+  const id = wearId(d);
+  return [id, wardrobe.sizeFor(id, d.garmentSize), 'flat'].join('-');
+}
+function wearDimensions(d) {
+  return wardrobe.dimensions(wearId(d), d.garmentSize, 'front', d.measure4?.[wearMeasurePath(d)]);
+}
+function wearSilhouette(d = doc) {
+  return wardrobe.silhouette(wearId(d), d.garmentSize, d.side, d.measure4?.[wearMeasurePath(d)]);
+}
+// Reframe in local mm rather than rescaling or moving designs on the garment.
+function wearFreeFace(d = doc) {
+  const shape = wearSilhouette(d);
+  if (!shape) return;
+  if (d.dx !== shape.x || d.dy !== shape.y) {
+    for (const layer of d.objects || []) {
+      layer.x += d.dx - shape.x;
+      layer.y += d.dy - shape.y;
+    }
+  }
+  Object.assign(d, { zone: 'free', guide: true, dx: shape.x, dy: shape.y, w: shape.w, h: shape.h });
+}
+function wearFreeGuide(shape, preview) {
+  const path = wardrobe.path(shape);
+  return `<g stroke-width="2" fill-rule="evenodd">
+    <path d="${path}" fill="${preview ? '#704bff' : 'none'}" fill-opacity=".29" stroke="#fff"/>
+    <path d="${path}" fill="none" stroke="#6944ff" stroke-dasharray="7 5"/>
+  </g>`;
+}
 function wearId(d) {
   return d.photo
     ? 'photo'
@@ -46,21 +67,21 @@ function wearCalc(d) {
         '<image href="' + assetMap[d.photo] + '" x="' + -w / 2 + '" y="0" width="' + w + '" height="' + h + '"/>',
     };
   }
-  const [name, kind, width, height, color] = wearModels[id],
+  const [name, kind, , , color, , , style] = wearModels[id],
     jeans = kind === 'jeans',
     hood = kind === 'hoodie',
     flare = id === 'flare',
     crop = id === 'baby';
-  const scale = wearSizes[d.garmentSize] || 1,
-    w = width * scale,
-    h = height * (1 + (scale - 1) * 0.52);
+  const { w, h } = wearDimensions(d);
+  const original = wardrobe.photographic(id);
   const size = crop ? 0.74 : 1;
   const zone = (k, t, x, y, a, b) => (zones[k] = [t, x * w, y * h, a * w, b * h]);
   const pair = (k, t, x, y, a, b) => {
     zone(k + 'L', t + ' · vänster', -x, y, a, b);
     zone(k + 'R', t + ' · höger', x, y, a, b);
   };
-  if (jeans) {
+  if (!original) Object.assign(zones, wardrobe.placements(id, back, w, h));
+  else if (jeans) {
     if (back)
       pair(
         'p',
@@ -76,6 +97,7 @@ function wearCalc(d) {
     pair('hem', 'Benslut', 0.115, 0.913, flare ? 0.15 : 0.145, 0.089);
     pair('line', 'Längs benet', 0.11, 0.6, flare ? 0.072 : 0.11, 0.645);
     pair('waist', 'Linning', 0.074, 0.039, 0.061, 0.016);
+    pair('knee', 'Knä', 0.102, 0.502, flare ? 0.062 : 0.115, 0.095);
     pair('full', 'Midja till benslut', 0.107, 0.495, flare ? 0.058 : 0.087, 0.917);
   } else {
     zone(
@@ -90,13 +112,17 @@ function wearCalc(d) {
     if (back) zone('neck', hood ? 'Under huvan' : 'Nacke', 0, hood ? 0.372 : 0.16, 0.165, 0.058);
     if (!back && hood) zone('pouch', 'Magficka', 0, 0.774, 0.2, 0.112);
     pair('arm', 'Ärm', hood ? 0.318 : 0.347, hood ? 0.415 : 0.374, hood ? 0.072 : 0.097, hood ? 0.172 : 0.106);
+    if (!hood) pair('edge', 'Längs sidan', 0.196, 0.594 * size, 0.055, 0.502 * size);
+    else pair('cuff', 'Mudd', 0.326, 0.835, 0.055, 0.055);
     zone('hem', 'Nederkant', 0, (hood ? 0.807 : 0.859) * size, 0.334, 0.07);
   }
   const offset = jeans ? (flare ? (back ? 928 : 330) : back ? 937 : 320) / 1254 : (hood ? 326 : 320) / 627;
   const top = jeans ? (flare ? 29 : 17) / 1254 : (hood ? 25 : 22) / 627;
-  const box = jeans ? [0.5 * w, 1.027 * h, 0, 0.475 * h] : [w * 1.04, h * size * 1.035, 0, 0.465 * h * size];
+  const box = !original ? [1.12 * w, 1.08 * h, 0, h / 2] : jeans ? [0.5 * w, 1.027 * h, 0, 0.475 * h] : [w * 1.04, h * size * 1.035, 0, 0.465 * h * size];
   function art() {
-    const src = wearAssets[jeans ? id : kind + '-' + side];
+    const uid = 'fabric' + Math.random().toString(36).slice(2);
+    if (!original) return wardrobe.illustration(style, back, w, h, d.tone || color, uid);
+    const src = wearAssets[jeans ? style : kind + '-' + side];
     if (!src)
       return (
         '<g transform="scale(' +
@@ -107,7 +133,6 @@ function wearCalc(d) {
         window.garmentArt(kind, side, d.tone) +
         '</g>'
       );
-    const uid = 'fabric' + Math.random().toString(36).slice(2);
     let filter = '',
       effect = '';
     if (!jeans || d.tone !== color) {
@@ -177,11 +202,19 @@ function wearCalc(d) {
     const custom = d.measure4?.[id + '-' + side + '-' + k];
     if (custom) zones[k] = [z[0], z[1] + custom.x, z[2] + custom.y, custom.w, custom.h];
   }
+  const shape = wearSilhouette(d);
+  zones.free = ['Hela ytan', shape.x, shape.y, shape.w, shape.h];
   return { id, name, box, zones, art };
 }
 function wearZone(d) {
   let z = wearCalc(d).zones;
   return Object.hasOwn(z, d.zone) ? z[d.zone] : Object.values(z)[0];
+}
+function wearTarget(d, width, height, maximize = false) {
+  const shape = d.zone === 'free' && wearSilhouette(d);
+  if (!shape) return innerZone4(d);
+  const target = wardrobe.fitSpot(shape, width, height, Object.values(wearCalc(d).zones), maximize);
+  return ['Fri placering', target.x, target.y, target.w, target.h];
 }
 function wearBox() {
   if (focusPocket && photoTool5.active(doc)) {
@@ -189,7 +222,7 @@ function wearBox() {
     return [w * 1.35, h * 1.35, x, y];
   }
   const c = wearCalc(doc);
-  if (!focusPocket) return c.box;
+  if (!focusPocket || doc.zone === 'free') return c.box;
   const [, x, y, w, h] = wearZone(doc);
   if (doc.kind === 'jeans' && !doc.photo && zoneKey4(doc).startsWith('p'))
     return [
@@ -203,6 +236,9 @@ function wearBox() {
 function wearArtwork() {
   const mapped = photoTool5.active(doc);
   if (mapped) return photoTool5.artwork(mapped);
+  if (doc.zone === 'free' && wearSilhouette()) {
+    return wearCalc(doc).art() + (doc.guide ? wearFreeGuide(wearSilhouette(), false) : '');
+  }
   const [, x, y, w, h] = wearZone(doc);
   return (
     wearCalc(doc).art() +
@@ -257,6 +293,18 @@ function wearSelect(k, label, values, current) {
     '</select></label>'
   );
 }
+function wearModes(d) {
+  const intent = d === doc ? (doc.zone === 'free' ? 'free' : 'zone') : wearDraftIntent;
+  const help = {
+    zone: 'Välj ett område och justera måtten efter ditt plagg.',
+    free: 'Flytta och rita fritt på hela sidan. Konturen visar den uppskattade tygytan.',
+    all: 'Fyll tygytan med strass. Justera avstånd, mönster och kant innan du lägger till stenarna.',
+  };
+  return `<div class="wearMode" role="group" aria-label="Designläge">
+    ${[['zone','Placering'],['free','Fritt'],['all','All-over']].map(([key,title]) =>
+      `<button type="button" data-wear-mode="${key}" aria-pressed="${intent === key}" title="${help[key]}">${title}</button>`).join('')}
+  </div><small class="wearModeHint">${help[intent]}</small>`;
+}
 function wearControls(d) {
   if (d.photo) return photoTool5.controls(d);
   const c = wearCalc(d),
@@ -264,33 +312,28 @@ function wearControls(d) {
   const sz = wearSelect(
     'size',
     'Storlek',
-    Object.fromEntries(Object.keys(wearSizes).map((k) => [k, k])),
-    d.garmentSize || 'M'
+    Object.fromEntries(Object.keys(wardrobe.sizes(c.id)).map((k) => [k, k])),
+    wardrobe.sizeFor(c.id, d.garmentSize)
   );
   const area = wearSelect(
     'zone',
     'Placering',
     Object.fromEntries(
-      Object.entries(c.zones).map(([id, z]) => [id, z[0] + (d === doc ? ' · ' + zoneItems4(id).length : '')])
+      Object.entries(c.zones).filter(([id]) => id !== 'free').map(([id, z]) => [id, z[0] + (d === doc ? ' · ' + zoneItems4(id).length : '')])
     ),
     d.zone
   );
   return (
-    (d.photo
-      ? '<label class="line">Bildbredd i ' +
-        measureUnit +
-        '<input type="text" inputmode="decimal" data-wear="photoWidth" value="' +
-        unitValue4(d.photoW) +
-        '"></label><small>Ange hela bildens bredd i verkliga mått. Dra motivet till rätt plats.</small>'
-      : '<div class="row">' +
-        sz +
-        '<input type="color" aria-label="Plaggfärg" data-wardrobe="tone" value="' +
-        d.tone +
-        '"></div>' +
-        sideTabs4(d) +
-        area) +
+    '<div class="row">' +
+    sz +
+    '<input type="color" aria-label="Plaggfärg" data-wardrobe="tone" value="' +
+    d.tone +
+    '"></div>' +
+    sideTabs4(d) +
+    wearModes(d) +
+    (d.zone === 'free' ? '' : area) +
     '<div class="row"><small>' +
-    (d.measure4?.[zonePath4(d)] ? '' : 'Ca ') +
+    (d.measure4?.[zonePath4(d)] || d.zone === 'free' && wardrobe.measured(d.measure4?.[wearMeasurePath(d)]) ? '' : 'Ca ') +
     lengthLabel(w) +
     ' × ' +
     lengthLabel(h) +
@@ -298,8 +341,51 @@ function wearControls(d) {
     measureUnit +
     '</small><label class="wear-guide"><input data-wear="guide" type="checkbox" ' +
     (d.guide ? 'checked' : '') +
-    '>Visa zon</label></div>'
+    (d.zone === 'free' ? '>Visa kontur' : '>Visa zon') + '</label></div>' +
+    (d.zone === 'free' && d !== doc ? '<details class="wearMeasure"><summary>Mät hela ytan</summary>' + wearMeasureFields(d) + '</details>' : '')
   );
+}
+function wearMeasureFields(d) {
+  const shape = wearSilhouette(d);
+  const input = (key, name) =>
+    `<label>${name} <input data-flat-mm="${key}" type="text" inputmode="decimal" value="${unitValue4(shape[key])}"> ${measureUnit}</label>`;
+  const reset = wardrobe.measured(d.measure4?.[wearMeasurePath(d)])
+    ? '<button type="button" class="outline" data-flat-act="reset">Återställ</button>' : '';
+  return `<div class="wearMeasureBody">
+    <small>Mät konturen i bilden från kant till kant på plagget när det ligger plant. Måtten gäller båda sidor i den här storleken. Dina motiv behåller sin storlek.</small>
+    <div>${input('w','Bredd')}${input('h','Höjd')}</div>
+    <small role="alert"></small>
+    <div>${reset}<button type="button" class="primary" data-flat-act="apply">Använd mått</button></div>
+  </div>`;
+}
+function wearMeasureApply(d, reset = false) {
+  const current = wearSilhouette(d);
+  const fields = $dialog.querySelector('.wearMeasureBody');
+  const measurements = { ...d.measure4 };
+  const path = wearMeasurePath(d);
+  if (reset) delete measurements[path];
+  else {
+    const read = key => {
+      const value = fields.querySelector('[data-flat-mm="' + key + '"]').value.trim();
+      return /^\d+(?:[.,]\d+)?$/.test(value) ? inMM4(value) : NaN;
+    };
+    const w = read('w'), h = read('h');
+    if (!wardrobe.measured({ w, h })) {
+      fields.querySelector('[role=alert]').textContent = 'Bredd och höjd ska vara ' + unitValue4(40) +
+        '–' + unitValue4(1200) + ' ' + measureUnit + ' på båda sidor.';
+      return false;
+    }
+    if (Math.abs(current.w-w)>0.0001 || Math.abs(current.h-h)>0.0001)
+      measurements[path] = { w, h, x:0, y:0, margin:0 };
+  }
+  if (d !== doc) d.measure4 = measurements;
+  else {
+    $dialog.close();
+    rebase4({ measure4: measurements });
+    if (both4(doc).some(layer => layer.field20))
+      toast('Välj All-over igen för att anpassa befintliga strasslager till de nya måtten.');
+  }
+  return true;
 }
 function wearSettings() {
   const c = wearCalc(doc);
@@ -312,7 +398,7 @@ function wearSettings() {
     button('wearPlace', 'Crosshair', 'Placera', 'Centrera utan att skala', 'outline') +
     button('wearFit', 'Scan', 'Anpassa', 'Fyll zonen proportionellt', 'outline') +
     '</div>' +
-    (doc.kind === 'jeans' && !doc.photo
+    (doc.kind === 'jeans' && !doc.photo && /[LR]$/.test(doc.zone || 'pL')
       ? button(
           'other',
           'FlipHorizontal2',
@@ -327,17 +413,19 @@ function wearSettings() {
   );
 }
 function wearOrigin(d) {
-  const [, x, y] = wearZone(d);
   const b = d.objects?.some((t) => !t.hidden) ? bounds(d.objects.filter((t) => !t.hidden)) : { x: 0, y: 0 };
+  const [, x, y] = d.zone === 'free' && b.w ? wearTarget(d, b.w, b.h) : wearZone(d);
   d.dx = x - b.x;
   d.dy = y - b.y;
 }
 function wearPlace(scaleToFit = false) {
   const items = sel.length ? current() : zoneItems4(zoneKey4(doc));
   if (items.some((t) => t.locked)) return toast('Markera olåsta objekt först.');
-  const [, x, y, w, h] = innerZone4(doc);
   if (!items.length) return toast('Markera först ett objekt eller en zon som innehåller stenar.');
+  if (doc.zone === 'free' && items.some(t => t.field20))
+    return toast('Markera strasslagret och välj All-over för att anpassa fördelningen.');
   const b = bounds(items),
+    [, x, y, w, h] = wearTarget(doc, b.w, b.h, scaleToFit),
     pm = photoTool5.active(doc),
     scale = scaleToFit ? (pm ? photoTool5.fit(pm, b.w, b.h) : Math.min(w / b.w, h / b.h)) : 1;
   if (!scaleToFit && (b.w > w + 0.01 || b.h > h + 0.01))
@@ -361,20 +449,25 @@ function wearPlace(scaleToFit = false) {
     resetView();
   });
 }
-let wearDraft, wearNew, wearReturn20;
+let wearDraft, wearNew, wearReturn20, wearDraftIntent = 'zone', wearAudience = '', wearSection = '';
 function wearModel(k) {
   if (!Object.hasOwn(wearModels, k)) return {};
   const [, kind, , , tone] = wearModels[k];
-  return {
+  const model = {
     model: k,
     kind,
     tone,
     side: kind === 'jeans' ? 'back' : 'front',
-    garmentSize: 'M',
+    garmentSize: wardrobe.sizeFor(k),
     zone: kind === 'jeans' ? 'pL' : 'mid',
     photo: null,
     guide: true,
   };
+  if (!wardrobe.photographic(k)) {
+    const zones = wardrobe.placements(k, model.side === 'back', 1, 1);
+    if (!Object.hasOwn(zones, model.zone)) model.zone = Object.keys(zones)[0];
+  }
+  return model;
 }
 function wearPicker(start = false) {
   wearNew = start;
@@ -395,6 +488,9 @@ function wearPicker(start = false) {
         measure4: doc.measure4,
         photoMap5: doc.photoMap5,
       };
+  wearAudience = '';
+  wearSection = '';
+  wearDraftIntent = wearDraft.zone === 'free' ? 'free' : 'zone';
   wearRender('.wearTile.active');
 }
 function wearPreview(d, withZone) {
@@ -407,7 +503,9 @@ function wearPreview(d, withZone) {
     '" aria-hidden="true">' +
     c.art() +
     (withZone && d.guide
-      ? '<rect x="' +
+      ? d.zone === 'free' && wearSilhouette(d)
+        ? wearFreeGuide(wearSilhouette(d), true)
+        : '<rect x="' +
         (u - w / 2) +
         '" y="' +
         (v - h / 2) +
@@ -427,7 +525,21 @@ function wearRender(focus) {
     left = cards?.scrollLeft || 0,
     top = cards?.scrollTop || 0,
     configTop = $('.wearConfig')?.scrollTop || 0;
-  const models = Object.keys(wearModels)
+  const reuse = !!cards && wearInDialog() && !focus?.startsWith('[data-wear-audience') && focus !== '[data-wear-section]';
+  const ids = Object.keys(wearModels).filter(k => wardrobe.fits(k, wearAudience, wearSection));
+  const sections = [...new Set(Object.keys(wearModels)
+    .filter(k => wardrobe.fits(k, wearAudience, ''))
+    .map(k => wearModels[k][6]))];
+  const filters = `<div class="wearFilters">
+    <div role="group" aria-label="Välj kollektion">
+      ${['', 'Dam', 'Herr', 'Barn', 'Accessoarer'].map(a =>
+        `<button type="button" data-wear-audience="${a}" aria-pressed="${wearAudience === a}">${a || 'Alla'}</button>`).join('')}
+    </div>
+    <select aria-label="Kategori" data-wear-section>${options(Object.fromEntries(['',...sections].map(s=>[s,s || 'Alla kategorier'])), wearSection)}</select>
+    <span role="status">${ids.length}${ids.length === 1 ? ' modell' : ' modeller'}</span>
+    <button class="wearOwn" type="button" data-act="wearPhoto">${I('ImagePlus')} Eget plaggfoto</button>
+  </div>`;
+  const models = reuse ? '' : ids
     .map(
       (k) =>
         '<button type="button" class="wearTile ' +
@@ -443,9 +555,9 @@ function wearRender(focus) {
         '</b></button>'
     )
     .join('');
-  const body =
-    '<div class="wearBody"><div class="wearCards">' +
-    (wearNew
+  const browse =
+    '<div class="wearBrowse">' + filters + '<div class="wearCards">' +
+    (wearNew && !wearAudience && !wearSection
       ? '<button class="wearTile ' +
         (!id ? 'active' : '') +
         '" data-act="wearModel:blank" aria-pressed="' + !id + '">' +
@@ -453,12 +565,8 @@ function wearRender(focus) {
         '<b>Tom arbetsyta</b></button>'
       : '') +
     models +
-    '<button class="wearTile ' +
-    (d.photo ? 'active' : '') +
-    '" data-act="wearPhoto" aria-pressed="' + !!d.photo + '">' +
-    I('ImagePlus') +
-    '<b>Eget plaggfoto</b></button><input id="wearFile" hidden accept="image/png,image/jpeg,image/webp" type="file"></div>' +
-    '<section class="wearConfig">' +
+    '<input id="wearFile" hidden accept="image/png,image/jpeg,image/webp" type="file"></div></div>';
+  const settings =
     (id
       ? '<div class="wearPhoto">' +
         wearPreview(d, true) +
@@ -466,7 +574,7 @@ function wearRender(focus) {
         (d.photo ? 'Ditt foto' : wearModels[id][0]) +
         '</h3>' +
         wearControls(d) +
-        '<small>Uppskattade mått. Vänster och höger avser bilden.</small>' +
+        '<small>Uppskattade mått. Vänster och höger avser bilden. Kontrollera sömmar och beslag på ditt plagg.</small>' +
         (!wearNew && id !== wearId(doc) && both4(doc).length
           ? '<p class="notice">Förslag för den här sidan · ' +
             e(wearZone(d)[0]) +
@@ -498,23 +606,40 @@ function wearRender(focus) {
         '</div><small id="canvasRange20">Bredd och höjd ska vara ' +
         unitValue4(40) + '–' + unitValue4(1200) + ' ' + measureUnit +
         '.</small><small id="canvasError20" role="alert"></small><p>Välj ett plagg när du vill. Du kan ändra måtten på arbetsytan senare.</p>') +
-    '</section></div>' +
-    '<div class="wearActions">' +
+    '';
+  const actions =
     (wearNew ? button('save', 'FileDown', 'Spara nuvarande projekt') : '<small>Din design följer med.</small>') +
     '<div>' +
     button('close', '', 'Avbryt') +
-    button(wearNew ? 'new' : 'wearApply', '', wearNew ? 'Börja designa' : 'Visa på plagg', undefined, 'primary',
+    button(wearNew ? 'new' : 'wearApply', '', wearDraftIntent === 'all' ? 'Ställ in All-over' :
+      wearNew ? 'Börja designa' : 'Visa på plagg', undefined, 'primary',
       !wearNew && !id ? 'disabled' : '') +
-    '</div></div>';
-  dialog(wearNew ? 'Vad vill du skapa?' : 'Välj plagg', body, 'wearDialog');
-  $('.wearCards').scrollTo(left, top);
+    '</div>';
+  if (reuse) {
+    for (const tile of cards.querySelectorAll('.wearTile')) {
+      const active = tile.dataset.act === 'wearModel:' + (id || 'blank');
+      tile.classList.toggle('active', active);
+      tile.setAttribute('aria-pressed', String(active));
+    }
+    $('.wearConfig').innerHTML = settings;
+    $('.wearActions').innerHTML = actions;
+    cards.scrollTo(left, top);
+  } else {
+    const body = '<div class="wearBody">' + browse + '<section class="wearConfig">' + settings +
+      '</section></div><div class="wearActions">' + actions + '</div>';
+    dialog(wearNew ? 'Vad vill du skapa?' : 'Välj plagg', body, 'wearDialog');
+  }
   if (focus) {
     if (focus.startsWith('[data-')) $('.wearConfig').scrollTop = configTop;
     const target = $dialog.querySelector(focus) || $dialog.querySelector('.wearTile.active') || $dialog.querySelector('.wearTile');
     target?.focus({ preventScroll: true });
     target?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
-  $('#wearFile').onchange = (ev) => wearPhoto(ev.target.files[0]);
+  $('#wearFile').onchange = (ev) => {
+    const file = ev.target.files[0];
+    ev.target.value = '';
+    wearPhoto(file);
+  };
 }
 // Keep cutouts, including holes inside the silhouette, in the same private
 // photo asset. Opaque imports retain the smaller JPEG representation.
@@ -547,6 +672,7 @@ async function wearPhoto(file) {
     const ctx = c.getContext('2d');
     ctx.drawImage(im, 0, 0, c.width, c.height);
     assetMap[id] = encodeGarmentPhoto(c, 0.88);
+    wearDraftIntent = 'zone';
     wearDraft = {
       ...wearModel('tee'),
       ...(!wearNew && wearId(doc) !== 'blank' ? { side: doc.side } : {}),
@@ -572,7 +698,7 @@ async function wearRestore(d, assets) {
     assetMap[d.photo] = src;
     d.photoRatio = im.height / im.width;
   }
-  if (typeof d.garmentSize !== 'string' || !Object.hasOwn(wearSizes, d.garmentSize)) d.garmentSize = 'M';
+  d.garmentSize = wardrobe.sizeFor(wearId(d), d.garmentSize);
 }
 
 function wearInDialog() {
@@ -613,7 +739,10 @@ function wearChange(k, v) {
   if (k === 'zone') {
     d.zone = v;
     d.guide = true;
-    if (!dialog) focusPocket = true;
+    if (!dialog) {
+      focusPocket = v !== 'free';
+      if (v === 'free') wearFreeFace(d);
+    }
   }
   if (k === 'side') {
     d.side = v;
@@ -627,7 +756,8 @@ function wearChange(k, v) {
     if (k === 'photoWidth') {
       const [, , , w, h] = wearZone(d);
       $('.wearConfig .row small').textContent = 'Ca ' + lengthLabel(w) + ' × ' + lengthLabel(h) + ' ' + measureUnit;
-    } else wearRender(k === 'side' ? '[data-act="side:' + d.side + '"]' : '[data-wear="' + k + '"]');
+    } else wearRender(k === 'side' ? '.wearConfig [data-act="side:' + d.side + '"]' :
+      k === 'zone' && d.zone === 'free' ? '[data-wear-mode="' + wearDraftIntent + '"]' : '[data-wear="' + k + '"]');
     return;
   }
   if (!visible().length) wearOrigin(doc);
@@ -635,9 +765,36 @@ function wearChange(k, v) {
   if (k === 'zone' || k === 'side' || k === 'size' || k === 'photoWidth') resetView();
   update();
 }
+document.addEventListener('click', (ev) => {
+  const flat = ev.target.closest('[data-flat-act]');
+  if (flat) {
+    const fromPicker = wearInDialog();
+    if (wearMeasureApply(fromPicker ? wearDraft : doc, flat.dataset.flatAct === 'reset') && fromPicker)
+      wearRender('.wearMeasure summary');
+    return;
+  }
+  const el = ev.target.closest('[data-wear-audience],[data-wear-mode]');
+  if (!el) return;
+  if (el.hasAttribute('data-wear-audience')) {
+    wearAudience = el.dataset.wearAudience;
+    wearSection = '';
+    return wearRender('[data-wear-audience="' + wearAudience + '"]');
+  }
+  const inPicker = wearInDialog(), d = inPicker ? wearDraft : doc;
+  const next = el.dataset.wearMode;
+  if (next === 'all' && !inPicker) return openAllOver();
+  if (inPicker) wearDraftIntent = next;
+  if (next === 'zone' && d.zone !== 'free')
+    return el.closest('.wearSettings,.wearConfig')?.querySelector('[data-wear="zone"]')?.focus();
+  wearChange('zone', next === 'zone' ? Object.keys(wearCalc(d).zones)[0] : 'free');
+});
 document.addEventListener('change', (ev) => {
   const el = ev.target,
     k = el.dataset.wear;
+  if (el.hasAttribute('data-wear-section')) {
+    wearSection = el.value;
+    return wearRender('[data-wear-section]');
+  }
   if (k) wearChange(k, el.type === 'checkbox' ? el.checked : el.value);
 });
 document.addEventListener(
@@ -676,6 +833,7 @@ function wearCommit() {
       kind: 'blank', side: 'front', tone: colors.blank, zone: 'work', dx: 0, dy: 0,
     });
   }
+  if ($dialog.querySelector('.wearMeasure[open]') && !wearMeasureApply(d)) return;
   wearReturn20 = null;
   const [, x, y, w, h] = wearZone(d);
   const show = () => {
@@ -706,12 +864,23 @@ function wearCommit() {
     show();
     render();
   }
+  if (wearDraftIntent === 'all' && wearSilhouette(doc)) openAllOver();
 }
 function wearAction(a, k) {
   if (a === 'wearModel') {
     if (k === 'blank' && !wearId(wearDraft)) return $('[data-wear="w"]').focus();
+    const intent = k === 'blank' || !wearId(wearDraft) || wearDraft.photo ? 'zone' : wearDraftIntent;
+    const preferredSize = wearDraft.garmentSize;
     wearDraft = wearModel(k);
-    if (!wearNew && doc.objects.length && wearId(doc) !== 'blank') wearDraft.side = doc.side;
+    wearDraftIntent = intent;
+    if (k !== 'blank') {
+      wearDraft.garmentSize = wardrobe.sizeFor(k, preferredSize);
+      if (!wearNew) wearDraft.measure4 = doc.measure4;
+      if (!wearNew && both4(doc).length && wearId(doc) !== 'blank') wearDraft.side = doc.side;
+      if (intent !== 'zone') wearDraft.zone = 'free';
+      if (!Object.hasOwn(wearCalc(wearDraft).zones, wearDraft.zone))
+        wearDraft.zone = Object.keys(wearCalc(wearDraft).zones)[0];
+    }
     wearRender(k === 'blank' ? '[data-wear="w"]' : '[data-wear="size"]');
   }
   if (a === 'wearPhoto') $('#wearFile').click();

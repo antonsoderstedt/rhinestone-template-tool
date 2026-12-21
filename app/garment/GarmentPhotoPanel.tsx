@@ -10,7 +10,7 @@ interface Props {
   outline: readonly Point[];
   avoid: ReadonlyArray<{ id: string; outline: readonly Point[] }>;
   points: readonly Point[];
-  holeRadiusMm: number;
+  stoneRadiusMm: number;
   zoneWidthMm: number;
   zoneHeightMm: number;
 }
@@ -19,7 +19,7 @@ interface Props {
  * The finished part drawn over the person's own photo of the garment. The photo stays in the browser (an object URL): it is never uploaded,
  * saved or sent anywhere, so a photo of a garment can be used without any licence question. Nothing here is exported.
  */
-export default function GarmentPhotoPanel({ outline, avoid, points, holeRadiusMm, zoneWidthMm, zoneHeightMm }: Props) {
+export default function GarmentPhotoPanel({ outline, avoid, points, stoneRadiusMm, zoneWidthMm, zoneHeightMm }: Props) {
   const t = useT();
   const [url, setUrl] = useState<string | null>(null);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
@@ -62,7 +62,7 @@ export default function GarmentPhotoPanel({ outline, avoid, points, holeRadiusMm
                 <g transform={place.transform}>
                   <path d={outlinePath(outline)} fill="#2f6fae" fillOpacity={0.12} stroke="#2f6fae" strokeWidth={place.hairlineMm} />
                   {avoid.map((a) => <path key={a.id} d={outlinePath(a.outline)} fill="#b94a4a" fillOpacity={0.25} />)}
-                  {points.length > 0 ? <path d={stonesPath(points, holeRadiusMm)} fill="#ffffff" stroke="#241f17" strokeWidth={holeRadiusMm / 6} /> : null}
+                  {points.length > 0 ? <path d={stonesPath(points, stoneRadiusMm)} fill="#ffffff" stroke="#241f17" strokeWidth={stoneRadiusMm / 6} /> : null}
                 </g>
               </svg>
             ) : null}

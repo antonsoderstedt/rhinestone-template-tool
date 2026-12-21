@@ -18,7 +18,8 @@ import type { Polyline } from '../path/polyline';
 import { createRhinestoneTemplate } from '../template/createTemplate';
 import { createPolylineRhinestoneTemplate } from '../path/pathTemplate';
 import { scalePolylinesToFit } from '../sizing/scalePolylines';
-import { getRecommendedHoleDiameter, getRecommendedCenterDistance } from '../profiles/materialProfiles';
+import { enforceMinDistanceIndexed } from '../allOver/allOverShapes';
+import { getRecommendedHoleDiameter, getRecommendedCenterDistance, getMinimumCenterDistance } from '../profiles/materialProfiles';
 import { getDensitySpacing } from '../spacing/density';
 import { getStoneSizeProfile } from '../profiles/stoneSizes';
 import type { FillPattern } from './polygonFill';
@@ -362,23 +363,11 @@ export function createPolylineFilledRhinestoneTemplate(
     return createRhinestoneTemplate({ id, name, stones: [], metadata });
   }
 
-  // Global greedy collision filter: keep each stone only when its centre is
-  // at least holeDiameterMm from every already-kept stone.
-  const minDist2 = holeDiameterMm * holeDiameterMm;
-  const keptStones: Stone[] = [];
-
-  for (const stone of combinedStones) {
-    let tooClose = false;
-    for (const prev of keptStones) {
-      const dx = stone.center.x - prev.center.x;
-      const dy = stone.center.y - prev.center.y;
-      if (dx * dx + dy * dy < minDist2) {
-        tooClose = true;
-        break;
-      }
-    }
-    if (!tooClose) keptStones.push(stone);
-  }
+  // Reserve the material bridge between holes as well as the hole itself.
+  // Priority order keeps the contour when a fill point would crowd it.
+  const clearance = getMinimumCenterDistance(holeDiameterMm / 2, holeDiameterMm / 2, materialProfileId);
+  const keptStones = enforceMinDistanceIndexed(combinedStones.map(s => s.center), clearance)
+    .map(i => combinedStones[i]);
 
   return createRhinestoneTemplate({ id, name, stones: sortStonesByGeometry(keptStones), metadata });
 }

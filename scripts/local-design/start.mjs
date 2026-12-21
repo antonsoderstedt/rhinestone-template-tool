@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import path from 'node:path';
 import next from 'next';
 import { createLocalBridge, localHost } from './bridge.mjs';
-import { startText, textStatus, interpret } from './text.mjs';
+import { startTextAtBoot, textStatus, interpret } from './text.mjs';
 import { imageStatus, generateImage } from './image.mjs';
 
 // No secret, model or inference routes go in the public build. The editor
@@ -45,10 +45,11 @@ server.once('error', async (error) => {
   await finish();
 });
 server.listen(port, hostname, async () => {
-  console.log('Rhinestone Studio · http://localhost:3031/rhinestone?tool=atelier');
+  console.log('Rhinestone Studio · http://localhost:3031/workspace');
   try {
-    text = await startText(path.join(root, 'text'));
-    if (!server.listening) return text.stop();
+    text = await startTextAtBoot(path.join(root, 'text'), () => server.listening && !closing);
+    if (!text) return;
+    if (!server.listening || closing) return text.stop();
     console.log('Ollama lokalt · redo');
   } catch {
     console.warn('Ollama är avstängt. Formverktygen fungerar fortfarande.');

@@ -674,3 +674,186 @@ dialog.atelier[open] {
     height: 22px;
   }
 }
+.atelier .at-quick {
+  display: flex;
+  justify-content: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.at-drafts {
+  display: grid;
+  gap: 8px;
+}
+.at-recent {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.at-recent button {
+  width: 44px;
+  height: 44px;
+  padding: 2px;
+}
+.at-recent img {
+  width: 100%;
+  height: 100%;
+  border-radius: 6px;
+  object-fit: cover;
+}
+.at-recent button[aria-pressed='true'] {
+  outline: 2px solid var(--accent);
+}
+.at-drafts > .at-row {
+  flex-wrap: wrap;
+}
+.at-empty .at-quick {
+  margin-bottom: 8px;
+}
+@media (max-width: 470px) {
+  .at-recent {
+    gap: 5px;
+  }
+  .at-recent button {
+    width: 38px;
+    height: 38px;
+  }
+}
+dialog.atelier [hidden] {
+  display: none !important;
+}
+.atelier #atShapeOnly {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.atelier .at-source:has(.at-empty) {
+  overflow: auto;
+}
+@media (max-width: 880px) {
+  .atelier .at-source:has(.at-empty) {
+    height: auto;
+  }
+  .at-empty {
+    padding: 14px;
+  }
+  .at-empty p {
+    margin-bottom: 10px;
+  }
+}
+.atelier #atPending {
+  position: relative;
+  border-radius: 13px;
+  background: radial-gradient(ellipse at 32% 25%, #243758 0%, #15243c 64%, #131c30);
+  color: #fafbff;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  grid-row: 1 / -1;
+}
+#atProposed {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#atProposalNote {
+  max-width: 90%;
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 10px;
+  font-size: 16px;
+}
+#atProposalNote svg {
+  width: 36px;
+  height: 36px;
+}
+#atProposalNote p {
+  margin: 0;
+  max-width: 42ch;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  color: #e2e8fc;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+@media (max-width: 880px) {
+  .atelier #atPending {
+    height: clamp(242px, 38dvh, 410px);
+  }
+}
+.at-quick button[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--tint);
+}
+#atWordHint {
+  position: absolute;
+  inset: 12%;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  font-size: 15px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.atelier .at-top strong {
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.atelier .at-top .at-glass {
+  flex-shrink: 0;
+}
+.atelier [data-tab='image'] .at-settings {
+  gap: 10px;
+}
+.atelier #atExact:not([hidden]) {
+  background: var(--tint);
+  display: grid;
+  gap: 4px;
+  border-radius: 9px;
+  padding: 10px;
+}
+.atelier #atExact small {
+  color: var(--ink);
+}
+.atelier .at-reference {
+  display: grid;
+  gap: 8px;
+}
+#atRoute {
+  min-height: 2.9em;
+  margin-bottom: 6px;
+}
+.atelier [data-word='text'] {
+  font-size: 18px !important;
+}
+.atelier [data-tab='text'] .at-inks {
+  margin: 0;
+}
+.atelier [data-at='generate'] {
+  justify-content: center;
+  min-height: 39px;
+}
+@media (max-width: 470px) {
+  .atelier #atTabList svg,
+  .at-quick svg {
+    display: none;
+  }
+  .atelier #atTabList button {
+    padding-inline: 3px;
+  }
+  .at-quick button {
+    font-size: 12px;
+    padding-inline: 6px;
+  }
+  .atelier #atWordHint {
+    inset: 5%;
+    font-size: 13px;
+  }
+}

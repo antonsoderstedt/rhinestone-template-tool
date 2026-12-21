@@ -9,7 +9,8 @@ import { getHtvColor } from './htvMaterialCatalog';
 import { fitRect, useTouchViewGestures } from '../lib/touchGestures';
 import { approximateLayerBounds, computeDesignBounds, HTV_WORKSPACE_SIZE_MM, transformedLayerBounds } from './htvGeometry';
 
-import { useT } from '../lib/i18n';
+import { getPlacementZoneSizeMm } from './htvPlacementZones';
+import { useLanguage, useT } from '../lib/i18n';
 interface HtvCanvasProps {
   state: HtvState;
   dispatch: React.Dispatch<HtvAction>;
@@ -18,7 +19,7 @@ interface HtvCanvasProps {
 }
 
 const WORKSPACE_SIZE_MM = HTV_WORKSPACE_SIZE_MM;
-const FIT_MARGIN = 0.9;
+const FIT_MARGIN = 0.78;
 
 /** setPointerCapture can throw NotFoundError in edge cases (fast clicks, some stylus/trackpad drivers) — capture is a nice-to-have for drags that leave the handle, not a precondition for starting one. */
 function trySetPointerCapture(target: EventTarget | null, pointerId: number) {
@@ -29,14 +30,17 @@ function trySetPointerCapture(target: EventTarget | null, pointerId: number) {
   }
 }
 
-type Interaction =
+type Adjustment = { id: string; updates: Partial<Pick<HtvLayer, 'x' | 'y' | 'scale' | 'rotationDeg'>> };
+type Interaction = { pending?: Adjustment[]; snapX?: boolean; snapY?: boolean } & (
   | { kind: 'move'; pointerId: number; startClientX: number; startClientY: number; originalPositions: Map<string, { x: number; y: number }>; moved: boolean }
   | { kind: 'scale'; pointerId: number; layerId: string; centerX: number; centerY: number; initialDistance: number; initialScale: number }
   | { kind: 'rotate'; pointerId: number; layerId: string; centerX: number; centerY: number }
-  | { kind: 'marquee'; pointerId: number; startMmX: number; startMmY: number; curMmX: number; curMmY: number; moved: boolean };
+  | { kind: 'marquee'; pointerId: number; startMmX: number; startMmY: number; curMmX: number; curMmY: number; moved: boolean });
 
 export default function HtvCanvas({ state, dispatch, measuredSizes }: HtvCanvasProps) {
   const t = useT();
+  const sv = useLanguage() === 'sv';
+  const zone = getPlacementZoneSizeMm(state.garment.type, state.garment.placementZone, state.garment.size);
   const svgRef = useRef<SVGSVGElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [interaction, setInteraction] = useState<Interaction | null>(null);
@@ -44,6 +48,19 @@ export default function HtvCanvas({ state, dispatch, measuredSizes }: HtvCanvasP
     () => state.layers.filter((layer) => layer.placementId === state.garment.placementZone),
     [state.garment.placementZone, state.layers],
   );
+
+  const previewLayers = useMemo(() => {
+    if (!interaction?.pending) return placementLayers;
+    const changes = new Map(interaction.pending.map(({ id, updates }) => [id, updates]));
+    return placementLayers.map((layer) => changes.has(layer.id) ? { ...layer, ...changes.get(layer.id) } : layer);
+  }, [interaction, placementLayers]);
+  const selectedSize = computeDesignBounds(previewLayers.filter((layer) => state.selectedLayerIds.has(layer.id)), measuredSizes);
+
+  useEffect(() => {
+    const cancel = (event: KeyboardEvent) => { if (event.key === 'Escape') setInteraction(null); };
+    window.addEventListener('keydown', cancel);
+    return () => window.removeEventListener('keydown', cancel);
+  }, []);
 
   const viewBoxSize = WORKSPACE_SIZE_MM / state.canvas.zoom;
   const viewBoxX = -viewBoxSize / 2 + state.canvas.panX;
@@ -83,7 +100,7 @@ export default function HtvCanvas({ state, dispatch, measuredSizes }: HtvCanvasP
 
     const originalPositions = new Map<string, { x: number; y: number }>();
     for (const l of placementLayers) {
-      if (nextSelection.includes(l.id)) originalPositions.set(l.id, { x: l.x, y: l.y });
+      if (nextSelection.includes(l.id) && l.visible && !l.locked) originalPositions.set(l.id, { x: l.x, y: l.y });
     }
 
     trySetPointerCapture(event.target, event.pointerId);
@@ -118,10 +135,16 @@ export default function HtvCanvas({ state, dispatch, measuredSizes }: HtvCanvasP
       const dx = (event.clientX - interaction.startClientX) * scale.x;
       const dy = (event.clientY - interaction.startClientY) * scale.y;
       if (Math.abs(dx) < 0.05 && Math.abs(dy) < 0.05 && !interaction.moved) return;
-      for (const [id, original] of interaction.originalPositions) {
-        dispatch({ type: 'UPDATE_LAYER', id, updates: { x: original.x + dx, y: original.y + dy } });
-      }
-      setInteraction({ ...interaction, moved: true });
+      const bounds = computeDesignBounds(placementLayers.filter((l) => interaction.originalPositions.has(l.id)), measuredSizes);
+      if (!bounds) return;
+      const cx = (bounds.minX + bounds.maxX) / 2;
+      const cy = (bounds.minY + bounds.maxY) / 2;
+      const snapX = !event.altKey && Math.abs(cx + dx) < 5 * scale.x;
+      const snapY = !event.altKey && Math.abs(cy + dy) < 5 * scale.y;
+      const pending = Array.from(interaction.originalPositions, ([id, original]) => ({
+        id, updates: { x: original.x + (snapX ? -cx : dx), y: original.y + (snapY ? -cy : dy) },
+      }));
+      setInteraction({ ...interaction, moved: true, pending, snapX, snapY });
       return;
     }
 
@@ -129,14 +152,15 @@ export default function HtvCanvas({ state, dispatch, measuredSizes }: HtvCanvasP
       const mm = clientToMm(event.clientX, event.clientY);
       const distance = Math.hypot(mm.x - interaction.centerX, mm.y - interaction.centerY);
       const nextScale = Math.min(Math.max((distance / interaction.initialDistance) * interaction.initialScale, 0.05), 30);
-      dispatch({ type: 'UPDATE_LAYER', id: interaction.layerId, updates: { scale: nextScale } });
+      setInteraction({ ...interaction, pending: [{ id: interaction.layerId, updates: { scale: nextScale } }] });
       return;
     }
 
     if (interaction.kind === 'rotate') {
       const mm = clientToMm(event.clientX, event.clientY);
       const angleDeg = (Math.atan2(mm.y - interaction.centerY, mm.x - interaction.centerX) * 180) / Math.PI;
-      dispatch({ type: 'UPDATE_LAYER', id: interaction.layerId, updates: { rotationDeg: angleDeg + 90 } });
+      const rotationDeg = event.shiftKey ? Math.round((angleDeg + 90) / 15) * 15 : angleDeg + 90;
+      setInteraction({ ...interaction, pending: [{ id: interaction.layerId, updates: { rotationDeg } }] });
       return;
     }
 
@@ -147,7 +171,9 @@ export default function HtvCanvas({ state, dispatch, measuredSizes }: HtvCanvasP
     }
   };
 
-  const handlePointerUp = () => {
+  const handlePointerUp = (event: React.PointerEvent<SVGSVGElement>) => {
+    if (!interaction || interaction.pointerId !== event.pointerId) return;
+    if (interaction.pending) dispatch({ type: 'BATCH_UPDATE_LAYERS', updates: interaction.pending });
     if (interaction?.kind === 'marquee') {
       if (interaction.moved) {
         const minX = Math.min(interaction.startMmX, interaction.curMmX);
@@ -208,11 +234,12 @@ export default function HtvCanvas({ state, dispatch, measuredSizes }: HtvCanvasP
   useEffect(() => {
     fitToViewRef.current = fitToView;
   }, [fitToView]);
-  // Refit when the layers change and when their real (measured) text sizes arrive, so the first view really shows the
-  // whole design instead of an estimate of it.
+  // Fit new or remeasured shapes, never turn a drag, nudge, scale or rotation into an unexpected pan.
+  const geometryKey = JSON.stringify(placementLayers.map((layer) => [layer.id, layer.visible,
+    layer.type === 'text' ? measuredSizes?.get(layer.id) : [layer.naturalWidthMm, layer.naturalHeightMm]]));
   useEffect(() => {
     fitToViewRef.current();
-  }, [placementLayers, measuredSizes]);
+  }, [geometryKey, state.garment.placementZone]);
 
   // Two fingers pinch-zoom and pan; one finger keeps working as select/move/scale/rotate.
   useTouchViewGestures(svgRef, {
@@ -276,14 +303,21 @@ export default function HtvCanvas({ state, dispatch, measuredSizes }: HtvCanvasP
   );
 
   const singleSelectedLayer =
-    state.selectedLayerIds.size === 1 ? placementLayers.find((l) => state.selectedLayerIds.has(l.id) && l.visible && !l.locked) ?? null : null;
+    state.selectedLayerIds.size === 1 ? previewLayers.find((l) => state.selectedLayerIds.has(l.id) && l.visible && !l.locked) ?? null : null;
 
   return (
     <div ref={containerRef} className="relative h-full min-h-0 flex-1 overflow-hidden bg-[var(--studio-surface)]">
-      <div className="absolute left-4 top-4 z-10 max-w-[min(360px,calc(100%-2rem))] rounded-md max-lg:hidden border border-[var(--studio-border)] bg-[var(--studio-well)]/90 px-3 py-2 shadow-md backdrop-blur-sm">
-        <div className="text-xs font-medium uppercase tracking-[0.18em] text-[var(--studio-ink-subtle)]">{t('HTV canvas')}</div>
+      <div className="pointer-events-none absolute left-3 top-3 max-lg:hidden z-10 max-w-[calc(100%-1.5rem)] rounded-md border border-[var(--studio-border)] bg-[var(--studio-well)]/90 px-3 py-2 shadow-sm backdrop-blur-sm">
+        <div className="text-xs font-medium tabular-nums text-[var(--studio-ink)]" data-testid="htv-selection-size">
+          {selectedSize
+            ? `${selectedSize.width.toFixed(1)} × ${selectedSize.height.toFixed(1)} mm${singleSelectedLayer ? ` · ${Math.round(singleSelectedLayer.rotationDeg)}°` : ''}`
+            : `${t('HTV canvas')} · ${zone.widthMm} × ${zone.heightMm} mm`}
+        </div>
         <div className="mt-1 text-xs text-[var(--studio-ink-muted)]">
-          {placementLayers.length > 0 ? `${placementLayers.length} layer${placementLayers.length === 1 ? '' : 's'} · drag to select` : 'Add text, shapes, templates, or imported artwork'}
+          {interaction?.kind === 'move' ? (sv ? 'Alt för fri förflyttning' : 'Alt to bypass snapping')
+            : interaction?.kind === 'rotate' ? (sv ? 'Skift för steg om 15°' : 'Shift to snap by 15°')
+            : selectedSize ? `${sv ? 'Tryckyta' : 'Print area'} · ${zone.widthMm} × ${zone.heightMm} mm`
+            : (sv ? 'Dra en ruta för att markera' : 'Drag a box to select')}
         </div>
       </div>
       <svg
@@ -299,12 +333,15 @@ export default function HtvCanvas({ state, dispatch, measuredSizes }: HtvCanvasP
         <rect x={viewBoxX - 1000} y={viewBoxY - 1000} width={viewBoxSize + 2000} height={viewBoxSize + 2000} style={{ fill: 'var(--studio-surface)' }} />
         <rect x={-WORKSPACE_SIZE_MM / 2} y={-WORKSPACE_SIZE_MM / 2} width={WORKSPACE_SIZE_MM} height={WORKSPACE_SIZE_MM} fill={artboard.fill} stroke={artboard.stroke} />
 
-        {placementLayers.map((layer) => {
+        <rect x={-zone.widthMm / 2} y={-zone.heightMm / 2} width={zone.widthMm} height={zone.heightMm}
+          fill="none" stroke="#887ac7" strokeWidth={0.75 / state.canvas.zoom} strokeDasharray="4 3" pointerEvents="none" />
+        {previewLayers.map((layer) => {
           if (!layer.visible) return null;
           const selected = state.selectedLayerIds.has(layer.id);
           return (
             <g
               key={layer.id}
+              data-htv-layer={layer.id}
               transform={`translate(${layer.x} ${layer.y}) rotate(${layer.rotationDeg}) scale(${layer.scale * (layer.flipX ? -1 : 1)} ${layer.scale * (layer.flipY ? -1 : 1)})`}
               onPointerDown={(e) => handleLayerPointerDown(e, layer)}
               style={{ cursor: layer.locked ? 'not-allowed' : 'move' }}
@@ -315,6 +352,8 @@ export default function HtvCanvas({ state, dispatch, measuredSizes }: HtvCanvasP
           );
         })}
 
+        {interaction?.snapX && <line y1={-500} y2={500} stroke="#d12ba9" strokeWidth={0.7 / state.canvas.zoom} pointerEvents="none" />}
+        {interaction?.snapY && <line x1={-500} x2={500} stroke="#d12ba9" strokeWidth={0.7 / state.canvas.zoom} pointerEvents="none" />}
         {singleSelectedLayer && (
           <TransformHandles
             layer={singleSelectedLayer}
@@ -340,10 +379,10 @@ export default function HtvCanvas({ state, dispatch, measuredSizes }: HtvCanvasP
 
         {placementLayers.length === 0 && (
           <g pointerEvents="none">
-            <text x={0} y={-8} textAnchor="middle" fill="#d4d4d8" style={{ fontSize: '12px', fontWeight: 700 }}>
+            <text x={0} y={-8} textAnchor="middle" fill="#55535c" style={{ fontSize: '12px', fontWeight: 700 }}>
               {t('Empty HTV workspace')}
             </text>
-            <text x={0} y={10} textAnchor="middle" fill="#a1a1aa" style={{ fontSize: '9px' }}>
+            <text x={0} y={10} textAnchor="middle" fill="#64616f" style={{ fontSize: '9px' }}>
               {t('Add text, import artwork, or start from a shape')}
             </text>
           </g>

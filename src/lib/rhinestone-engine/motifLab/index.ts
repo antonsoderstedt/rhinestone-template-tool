@@ -23,7 +23,7 @@ export interface MotifOptions {
     | 'dragon'
     | 'grid'
     | 'zodiac';
-  style: 'y2k' | 'tribal' | 'coquette' | 'gothic' | 'minimal';
+  style: 'none' | 'y2k' | 'tribal' | 'coquette' | 'gothic' | 'minimal';
   detail: 1 | 2 | 3;
   decoration: 'none' | 'stars' | 'hearts' | 'sparkles';
   fill: 'outline' | 'solid' | 'fade';

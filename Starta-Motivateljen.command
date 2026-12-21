@@ -3,7 +3,7 @@ set -eu
 cd "$(dirname "$0")"
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 export NEXT_TELEMETRY_DISABLED=1 NEXT_PUBLIC_SYNC_ENABLED=0
-url="http://localhost:3031/rhinestone?tool=atelier"
+url="http://localhost:3031/workspace"
 
 studio_is_running() {
   /usr/bin/curl -q -fs --noproxy '*' --max-time 2 -H 'X-Studio-Local: 1' \

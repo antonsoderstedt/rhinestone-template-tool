@@ -53,7 +53,80 @@ function match(table, word) {
 const conflictPair = 'Välj ett enkelt motiv eller ett spegelpar. Ange bara ett antal i beskrivningen.';
 const conflictDecor = 'Välj en dekoration i taget eller skriv ”utan dekoration”.';
 
+// A sign or a person's name is data for the editable typesetter, not something
+// a diffusion model should try to spell. Match against the original casing.
+export function typeRequest(source) {
+  const prompt = source.trim().normalize('NFC');
+  if (/\b(?:utan|ingen|no|without)\s+(?:någon\s+)?(?:text|letters|bokstäver)\b/i.test(prompt)) return null;
+  const quoted = /["“”‘’«»']([^"“”‘’«»]+)["“”‘’«»']/.exec(prompt);
+  const cue =
+    /\b(?:text(?:en)?|skriv|ordet|namnet|det står|write|saying|word|reads)\b\s*(?:(?:där|som|med)\s+(?:det\s+)?(?:står|säger|texten|ordet)\s+)?(?:saying|reading|som lyder|ska vara)?\s*[:=]?\s*/i.exec(
+      prompt
+    );
+  if (!cue && !(quoted && quoted[0] === prompt)) return null;
+  const rest = cue ? prompt.slice(cue.index + cue[0].length) : '';
+  const text = (
+    quoted?.[1] ??
+    rest
+      .split(/[,;\n]|\s+(?:i|in|med|with|som|på|font|typsnitt|max|högst|ss\s*-?\d+|\d+\s*(?:mm|cm))\b/i)[0]
+      .replace(/[.]$/, '')
+  ).trim();
+  if (!text) return null;
+  const context = quoted
+    ? prompt.replace(quoted[0], '')
+    : prompt.slice(0, cue.index) + ' ' + rest.slice(text.length);
+  const lower = context.toLowerCase();
+  const size = lower.match(/\bss\s*-?\s*(\d+)\b/);
+  const hue = lower
+    .match(/[\p{L}]+/gu)
+    ?.map((word) => match(accents, word))
+    .find(Boolean);
+  const width = lower.match(/\b(\d+(?:[.,]\d+)?)\s*(mm|cm)\b/);
+  const budget = lower.match(/\b(\d+(?:[ \u00a0\u202f]\d{3})?)\s*(?:stenar|stones|ss\s*-?\d+)\b/);
+  return {
+    text,
+    bold: /\b(?:bold|fet(?:a|t|stil)?|tjock(?:a|t)?)\b/i.test(context),
+    ss: size ? 'SS' + size[1] : undefined,
+    width: width
+      ? Number((Number(width[1].replace(',', '.')) * (width[2] === 'cm' ? 10 : 1)).toFixed(6))
+      : undefined,
+    budget: budget ? Number(budget[1].replace(/\s/g, '')) : undefined,
+    hue,
+  };
+}
+
+// Keep arbitrary subjects away from the closed vocabulary of the motif
+// planner. Edits can omit the subject (e.g. "ta bort stjärnorna").
+export function ideaMode(prompt, current) {
+  if (typeRequest(prompt)) return 'text';
+  const lower = prompt.trim().toLowerCase();
+  const base = lower.split(/\b(?:med|with|utan|without)\b/)[0];
+  const words = base.match(/[\p{L}\d]+/gu) || [];
+  const edit =
+    /^(?:gör den|gör det|ändra|ta bort|lägg till|byt|ersätt|mer|mindre|utan|med|färre|fler|minska|öka|sänk|höj|behåll|bredd|max|högst|ss\b|\d|[+-]\d)/i.test(
+      lower
+    ) || /vingar|spegelpar|dekor|variation|variant/.test(lower);
+  if (
+    !edit &&
+    !words.some((w) => match(subjects, w) || Object.hasOwn(signs, w) || Object.values(signs).includes(w))
+  )
+    return 'image';
+  try {
+    requestedInstructions(prompt, current);
+  } catch (error) {
+    if (error.message === conflictDecor || error.message === conflictPair) return 'image';
+  }
+  return 'form';
+}
+
 export function requestedInstructions(prompt, current, imageOnly = false) {
+  // A picture is always one frame. It can contain any number of subjects
+  // and decorations. Keep a known subject for saved collection metadata only.
+  if (imageOnly) {
+    const words = prompt.toLowerCase().match(/[\p{L}]+/gu) || [];
+    const kind = words.map((w) => match(subjects, w)).find(Boolean);
+    return { ...(kind && { kind }), pair: false, ...dimensions(prompt, { ...current, pair: false }) };
+  }
   const request = prompt
     .toLowerCase()
     // Replacing a decoration does not replace the base motif.
@@ -143,7 +216,8 @@ export function requestedInstructions(prompt, current, imageOnly = false) {
     if (removed.size) hue ??= current.hue;
   }
   if (hue) fixed.hue = hue;
-  if (style) fixed.style = style;
+  if (/\b(?:utan stil|ingen stil|no style|without style)\b/.test(request)) fixed.style = 'none';
+  else if (style) fixed.style = style;
   if (sign && (fixed.kind === 'zodiac' || !fixed.kind)) {
     fixed.kind = 'zodiac';
     fixed.sign = sign;
@@ -161,9 +235,6 @@ export function requestedInstructions(prompt, current, imageOnly = false) {
     const numbers = ['två', 'tre', 'fyra', 'fem', 'two', 'three', 'four', 'five'];
     fixed.repeat = Number(copies[1]) || (numbers.indexOf(copies[1]) % 4) + 2;
   }
-  // Two subjects in a picture still occupy one imported frame. Only
-  // procedural pairs need enough space for two independent constructions.
   const layout = { ...current, ...fixed };
-  if (imageOnly) layout.pair = false;
   return { ...fixed, ...dimensions(prompt, layout) };
 }

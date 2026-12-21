@@ -48,7 +48,7 @@ export default function PapercraftTopbar({ projectName, view, canBuild, canExpor
           />
         </div>
 
-        <div role="group" aria-label={t('View')} className="inline-flex rounded-md border border-[var(--studio-border)] bg-[var(--studio-well)] p-1">
+        <div role="group" aria-label={t('View')} className="inline-flex max-lg:order-3 max-lg:w-full rounded-md border border-[var(--studio-border)] bg-[var(--studio-well)] p-1">
           {views.map((v) => {
             const Icon = v.icon;
             return (
@@ -58,9 +58,9 @@ export default function PapercraftTopbar({ projectName, view, canBuild, canExpor
                 aria-pressed={view === v.id}
                 title={v.tip}
                 onClick={() => dispatch({ type: 'SET_VIEW', view: v.id })}
-                className={`inline-flex min-h-9 items-center gap-1.5 rounded px-3 py-1 text-xs font-medium uppercase tracking-[0.1em] transition ${view === v.id ? 'bg-violet-500/35 text-[var(--studio-ink)]' : 'text-[var(--studio-ink-muted)] hover:bg-[var(--studio-hover-overlay)] hover:text-[var(--studio-ink)]'}`}
+                className={`inline-flex max-lg:min-w-0 max-lg:flex-1 max-lg:justify-center max-lg:flex-col max-lg:gap-0.5 max-lg:px-0.5 max-lg:tracking-normal max-lg:normal-case max-lg:text-xs min-h-9 items-center gap-1.5 rounded px-3 py-1 text-xs font-medium uppercase tracking-[0.1em] transition ${view === v.id ? 'bg-violet-500/35 text-[var(--studio-ink)]' : 'text-[var(--studio-ink-muted)] hover:bg-[var(--studio-hover-overlay)] hover:text-[var(--studio-ink)]'}`}
               >
-                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 {v.label}
               </button>
             );

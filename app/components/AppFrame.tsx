@@ -14,7 +14,7 @@ function isStudioRoute(pathname: string): boolean {
 
 /** Share links and the full-screen editor provide their own interface. */
 function isBareRoute(pathname: string): boolean {
-  return pathname.startsWith('/share') || isStudioSurface(pathname);
+  return /^\/workspace\/?$/.test(pathname) || pathname.startsWith('/share') || isStudioSurface(pathname);
 }
 
 export default function AppFrame({ children }: { children: React.ReactNode }) {

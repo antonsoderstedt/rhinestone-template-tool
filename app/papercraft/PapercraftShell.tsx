@@ -7,7 +7,7 @@ import { buildPapercraftDesignEntry, readWorkspaceVault, writeWorkspaceVault } f
 import { fillHoles, flipFaces, longestSide, meshOfRecipe, moveBuildPart, reportSolid, resizeBuildPart, rotateBuildPart, simplifyMesh, turnBuildPart, type BuildPart } from '@/src/lib/papercraft-engine';
 import { useStudioTheme } from '../lib/studioTheme';
 import MobileStudioBar from '../components/MobileStudioBar';
-import { useT } from '../lib/i18n';
+import { useLanguage, useT } from '../lib/i18n';
 import { createWorkspaceBackup } from '../lib/workspaceBackup';
 import { downloadJson } from '../lib/projectUtils';
 import DraftFailure from './DraftFailure';
@@ -20,13 +20,13 @@ import PatternView from './PatternView';
 import SettingsPanel from './SettingsPanel';
 import { computePapercraft, DEFAULT_SIMPLIFY_FACES, MAX_FACES } from './papercraftCompute';
 import { buildCoverContent, coverPageSize } from './papercraftCover';
-import { buildCricutDownload, buildPdfDownload, buildSilhouetteDownload, downloadExportFile } from './papercraftExport';
+import { exportBaseName, buildCricutDownload, buildPdfDownload, buildSilhouetteDownload, downloadExportFile } from './papercraftExport';
 import { ModelFileError, readModelFile } from './papercraftFiles';
 import { bootPapercraft } from './papercraftBoot';
 import { readPapercraftDraft, writePapercraftDraft } from './papercraftDraft';
 import { buildPapercraftShareLink, readSharedPapercraft } from './papercraftShare';
 import { canSavePapercraft, deserializePapercraft, snapshotText } from './papercraftSnapshot';
-import { papercraftReducer, type PapercraftAction } from './papercraftState';
+import { initialPapercraftState, papercraftReducer, type PapercraftAction, type PapercraftState } from './papercraftState';
 import { readPapercraftVersions, recordPapercraftVersion, type PapercraftVersion } from './papercraftVersions';
 
 // three.js is loaded when the 3D view is first opened.
@@ -34,8 +34,12 @@ const Model3D = dynamic(() => import('./Model3D'), { ssr: false });
 const PartsView3D = dynamic(() => import('./PartsView3D'), { ssr: false });
 const EditView3D = dynamic(() => import('./EditView3D'), { ssr: false });
 
+const MAX_PROJECT_BYTES = 20 * 1024 * 1024;
+
 export default function PapercraftShell() {
   const t = useT();
+  const sv = useLanguage() === 'sv';
+  const [pendingProject, setPendingProject] = useState<PapercraftState | null>(null);
   const { theme, toggleTheme } = useStudioTheme();
   // What the studio opens with: a saved design from the address, else the work in progress from the last visit, else the test cube.
   const [boot] = useState(() => bootPapercraft(window.location.search, readWorkspaceVault(), readPapercraftDraft()));
@@ -90,6 +94,13 @@ export default function PapercraftShell() {
   const dispatchModelChange: React.Dispatch<PapercraftAction> = useCallback((action) => {
     dispatch(action);
     if (action.type === 'USE_BUILT_IN' || action.type === 'USE_FILE' || action.type === 'LOAD_STATE') {
+      setPendingProject(null);
+      setBuildPart(null);
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('designId')) {
+        url.searchParams.delete('designId');
+        window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+      }
       setActiveId(null);
       setSavedText(null);
       setSavedAt(null);
@@ -105,6 +116,19 @@ export default function PapercraftShell() {
   );
   const dirty = activeId === null || currentText !== savedText;
   const canSave = canSavePapercraft(state);
+
+  const downloadProject = () => {
+    if (!canSave || new Blob([currentText]).size > MAX_PROJECT_BYTES || !deserializePapercraft(JSON.parse(currentText))) {
+      setToast(sv ? 'Förenkla först modellen så att projektfilen kan öppnas igen.' : 'Simplify the model first so the project file can be reopened.');
+      return;
+    }
+    downloadJson(`${exportBaseName(state.projectName)}.papercraft.json`, currentText);
+  };
+  const openProject = useCallback((project: PapercraftState) => {
+    dispatchModelChange({ type: 'LOAD_STATE', state: project });
+    setMobilePanel('none');
+    setToast(sv ? 'Projektet öppnades som en fristående kopia.' : 'Opened the project as an independent copy.');
+  }, [sv, dispatchModelChange]);
 
   const [draftFailed, setDraftFailed] = useState(false);
   // Commit before navigation. A cancelled debounce used to lose the last edit.
@@ -201,6 +225,27 @@ export default function PapercraftShell() {
 
   const importFile = useCallback(async (file: File) => {
     setImportError(null);
+    setPendingProject(null);
+    if (file.name.toLowerCase().endsWith('.json')) {
+      let project: PapercraftState | null = null;
+      if (file.size <= MAX_PROJECT_BYTES) {
+        try {
+          project = deserializePapercraft(JSON.parse(await file.text()));
+        } catch {
+          project = null;
+        }
+      }
+      if (!project) {
+        const error = sv ? 'Välj en giltig .papercraft.json-fil på högst 20 MB.' : 'Choose a valid .papercraft.json file up to 20 MB.';
+        setImportError(error);
+        setToast(error);
+      } else if (dirty && currentText !== snapshotText(initialPapercraftState()) && currentText !== snapshotText(project)) {
+        setPendingProject(project);
+      } else {
+        openProject(project);
+      }
+      return;
+    }
     try {
       const { fileName, mesh } = await readModelFile(file);
       if (mesh.faces.length > MAX_FACES) {
@@ -233,7 +278,7 @@ export default function PapercraftShell() {
         setImportError(t('The file could not be read. Is it a broken or an empty model?'));
       }
     }
-  }, [t, dispatchModelChange]);
+  }, [t, dispatchModelChange, dirty, currentText, openProject, sv]);
 
   useEffect(() => {
     if (!toast) return undefined;
@@ -335,6 +380,12 @@ export default function PapercraftShell() {
       {draftFailed && <DraftFailure download={canSave ? () => downloadJson('papercraft.backup.json', JSON.stringify(createWorkspaceBackup({
         createdAt: new Date().toISOString(), rhinestoneDesigns: [], htvDesigns: [], papercraftDesigns: [buildPapercraftDesignEntry(state)],
       }))) : undefined} />}
+      {pendingProject && <div role="alert" className="flex flex-wrap items-center justify-center gap-3 border-b border-[var(--studio-border)] bg-[var(--studio-surface)] px-4 py-3 text-sm">
+        <span className="max-w-full break-words">{sv ? 'Du har osparade ändringar. Öppna i stället' : 'You have unsaved edits. Open instead'} “{pendingProject.projectName}”?</span>
+        {canSave && <button type="button" onClick={downloadProject} className="font-medium underline">{sv ? 'Ladda ner nuvarande' : 'Download current project'}</button>}
+        <button type="button" onClick={() => setPendingProject(null)} className="rounded-lg border border-[var(--studio-border)] px-3 py-1.5">{sv ? 'Avbryt' : 'Cancel'}</button>
+        <button type="button" onClick={() => openProject(pendingProject)} className="rounded-lg bg-[#5538c7] px-3 py-1.5 font-medium text-white">{sv ? 'Öppna som kopia' : 'Open as copy'}</button>
+      </div>}
       <PapercraftTopbar
         projectName={state.projectName}
         view={view}
@@ -353,7 +404,7 @@ export default function PapercraftShell() {
 
       <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
         <div className={`order-2 min-h-0 w-full shrink-0 overflow-hidden border-t border-[var(--studio-border)] max-lg:h-[44dvh] ${mobilePanel !== 'model' ? 'max-lg:hidden' : ''} lg:order-none lg:h-full lg:w-[272px] lg:border-t-0`}>
-          <ModelPanel state={state} dispatch={dispatchModelChange} report={report} solid={run?.solid ?? null} importError={importError} onImportFile={importFile} onLoadState={(loaded) => dispatchModelChange({ type: 'LOAD_STATE', state: loaded })} selectedPart={buildPart} onSelectPart={setBuildPart} onFillHoles={closeHoles} onFlipFaces={turnInsideOut} simplifying={simplifying} onSimplify={simplifyModel} onRestoreOriginal={restoreOriginal} />
+          <ModelPanel state={state} dispatch={dispatchModelChange} report={report} solid={run?.solid ?? null} importError={importError} onSaveProject={canSave ? downloadProject : undefined} onImportFile={importFile} onLoadState={(loaded) => dispatchModelChange({ type: 'LOAD_STATE', state: loaded })} selectedPart={buildPart} onSelectPart={setBuildPart} onFillHoles={closeHoles} onFlipFaces={turnInsideOut} simplifying={simplifying} onSimplify={simplifyModel} onRestoreOriginal={restoreOriginal} />
         </div>
 
         <main

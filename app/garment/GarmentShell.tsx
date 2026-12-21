@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Download, Shirt } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, Download, Shirt } from 'lucide-react';
 import {
   DEFAULT_SHEET_MM,
   GARMENTS,
@@ -10,29 +10,32 @@ import {
   checkSheetSeam,
   checkTurnedSeam,
   findFewestPresses,
-  countGarment,
-  countSizeRun,
+  mirrorShape,
   createSheetCuttingSvg,
   mirrorLayout,
   mirrorSheet,
   sheetFileName,
   createRepeatableSheet,
   getGarment,
+  getStoneSizeProfile,
   getZoneShape,
   layoutSheetsOnZone,
   packsFor,
   shapeWithOwnMeasures,
   type GarmentId,
-  type GarmentSize,
   type SheetPattern,
   type StoneSizeId,
 } from '@/src/lib/rhinestone-engine/index';
-import { WorkspaceHero, WorkspaceMetricCard, WorkspacePage, WorkspaceSurface, workspaceInputClassName, workspaceSelectClassName } from '../components/workspace/WorkspaceChrome';
-import { useT } from '../lib/i18n';
+import { WorkspaceMetricCard, WorkspacePage, WorkspaceSurface, workspaceInputClassName, workspaceSelectClassName } from '../components/workspace/WorkspaceChrome';
+import { useLanguage, useT } from '../lib/i18n';
 import { useActiveCalibration } from '../lib/useActiveCalibration';
 import { measuredHoles, coversTemplate } from '@/src/lib/rhinestone-engine/profiles/productionCalibration';
 import GarmentPhotoPanel from './GarmentPhotoPanel';
 import SheetPreview from './SheetPreview';
+import { AREA_STARTS, measurement, type AreaId, type PlanSettings } from './measuredPlans';
+import { countedGarment, countedRun, pressRotation, printArea } from './planGeometry';
+import PlanShelf from './PlanShelf';
+import FabricView, { FABRICS } from './FabricView';
 import { labelAt, outlinePath, seamVerdict, stonesPath, viewBoxFor } from './garmentView';
 
 const PATTERNS: ReadonlyArray<{ id: SheetPattern; label: string }> = [
@@ -54,62 +57,85 @@ function toNumber(value: string, fallback: number, min: number, max: number): nu
   return value.trim() !== '' && Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
 }
 
+type WorkingPlan = Omit<PlanSettings, 'sheetW' | 'sheetH'> & { sheetW: string; sheetH: string };
+
+const initial: WorkingPlan = {
+  garmentId: 'jeans', size: 'M', zoneId: 'back-pocket', areaId: null, ownW: '', ownH: '',
+  pattern: 'grid', density: 'standard', stoneSize: 'SS10', sheetW: String(DEFAULT_SHEET_MM), sheetH: String(DEFAULT_SHEET_MM),
+  seed: 1, offsetX: 0, offsetY: 0, mirrored: false, turned: false, quantities: { M: 10 }, copies: 1,
+};
+
+function sheetSide(input: string) {
+  const side = measurement(input, 0);
+  return side !== null && side >= 30 && side <= MAX_SHEET_MM ? side : null;
+}
+
 export default function GarmentShell() {
   const t = useT();
-  const [garmentId, setGarmentId] = useState<GarmentId>('jeans');
-  const [size, setSize] = useState<GarmentSize>('M');
-  const [zoneId, setZoneId] = useState('back-pocket');
-  const [pattern, setPattern] = useState<SheetPattern>('grid');
-  const [density, setDensity] = useState<(typeof DENSITIES)[number]['id']>('standard');
-  const [stoneSize, setStoneSize] = useState<StoneSizeId>('SS10');
-  const [sheetW, setSheetW] = useState(DEFAULT_SHEET_MM);
-  const [sheetH, setSheetH] = useState(DEFAULT_SHEET_MM);
-  const [seed, setSeed] = useState(1);
-  const [offsetX, setOffsetX] = useState(0);
-  const [offsetY, setOffsetY] = useState(0);
-  const [ownW, setOwnW] = useState('');
-  const [ownH, setOwnH] = useState('');
-  const [mirrored, setMirrored] = useState(false);
-  const [turned, setTurned] = useState(false);
+  const sv = useLanguage() === 'sv';
+  const [plan, setPlan] = useState(initial);
+  const { garmentId, size, zoneId, areaId, pattern, density, stoneSize, ownW, ownH, seed, mirrored, turned, quantities, copies } = plan;
   const [fewestNote, setFewestNote] = useState<{ from: number; to: number } | null>(null);
+  const [press, setPress] = useState(0);
+  const [fabric, setFabric] = useState<(typeof FABRICS)[number] | null>(null);
   const profile = useActiveCalibration();
   const holeDiameterMm = measuredHoles(profile).get(stoneSize);
-  const [quantities, setQuantities] = useState<Partial<Record<GarmentSize, number>>>({ M: 10 });
-
   const garment = getGarment(garmentId);
-  const activeZoneId = garment.zones.some((z) => z.id === zoneId) ? zoneId : garment.zones[0]!.id;
-  const zone = garment.zones.find((z) => z.id === activeZoneId)!;
+  const zone = garment.zones.find((z) => z.id === zoneId)!;
+  const area = AREA_STARTS.find((item) => item.id === areaId);
+  const title = area ? (sv ? area.sv : area.en) : `${t(garment.label)} · ${t(zone.label)} · ${size}`;
+  const sheetW = sheetSide(plan.sheetW);
+  const sheetH = sheetSide(plan.sheetH);
+  const offsetX = Math.min(plan.offsetX, sheetW ?? 0);
+  const offsetY = Math.min(plan.offsetY, sheetH ?? 0);
+
+  function change(patch: Partial<WorkingPlan>) {
+    setPlan((current) => ({ ...current, ...patch }));
+    setPress(0);
+    setFewestNote(null);
+  }
+  function changeArea(patch: Partial<WorkingPlan>) {
+    change({ ...patch, ownW: '', ownH: '', offsetX: 0, offsetY: 0 });
+  }
 
   const built = useMemo(() => {
+    if (!sheetW || !sheetH) return { sheet: null, error: sv ? `Ange arkmått mellan 30 och ${MAX_SHEET_MM} mm.` : `Sheet sides must be between 30 and ${MAX_SHEET_MM} mm.` };
     try {
       const sheet = createRepeatableSheet({ holeDiameterMm, stoneSize, pattern, densityPreset: density, seed, widthMm: sheetW, heightMm: sheetH });
       return { sheet, error: null as string | null };
     } catch (e) {
       return { sheet: null, error: e instanceof Error ? e.message : String(e) };
     }
-  }, [stoneSize, pattern, density, seed, sheetW, sheetH, holeDiameterMm]);
+  }, [stoneSize, pattern, density, seed, sheetW, sheetH, holeDiameterMm, sv]);
   const sheet = built.sheet;
   const calibrated = !!sheet && coversTemplate(sheet.template, profile, sheet.materialProfileId);
-
-  const baseShape = getZoneShape(garmentId, activeZoneId, size);
-  const shape = Number(ownW) > 0 && Number(ownH) > 0 ? shapeWithOwnMeasures(baseShape, Math.min(Number(ownW), 2000), Math.min(Number(ownH), 2000)) : baseShape;
-
-  const plainLayout = sheet ? layoutSheetsOnZone(shape, sheet, { offsetXMm: Math.min(offsetX, sheetW), offsetYMm: Math.min(offsetY, sheetH), turnAlternate: turned }) : null;
-  // the other side of the garment: the finished layout seen in a mirror (counts are the same)
-  const layout = plainLayout && mirrored ? mirrorLayout(plainLayout, shape.widthMm) : plainLayout;
-  const seam = sheet ? checkSheetSeam(sheet) : null;
-  const turnedSeam = sheet && turned ? checkTurnedSeam(sheet) : null;
-  const garmentCount = sheet ? countGarment(garmentId, size, sheet, undefined, { turnAlternate: turned }) : null;
-  const run = sheet ? countSizeRun(garmentId, quantities, sheet, undefined, { turnAlternate: turned }) : null;
-
+  const baseShape = useMemo(() => area ? printArea(area) : getZoneShape(garmentId, zoneId, size), [area, garmentId, zoneId, size]);
+  const width = measurement(ownW, baseShape.widthMm);
+  const height = measurement(ownH, baseShape.heightMm);
+  const valid = width !== null && height !== null;
+  const measuredShape = useMemo(() => width && height ? shapeWithOwnMeasures(baseShape, width, height) : baseShape, [baseShape, width, height]);
+  const shape = useMemo(() => mirrored ? mirrorShape(measuredShape) : measuredShape, [measuredShape, mirrored]);
+  const layout = useMemo(() => {
+    if (!sheet || !valid) return null;
+    const original = layoutSheetsOnZone(measuredShape, sheet, { offsetXMm: offsetX, offsetYMm: offsetY, turnAlternate: turned });
+    return mirrored ? mirrorLayout(original, measuredShape.widthMm) : original;
+  }, [sheet, valid, measuredShape, offsetX, offsetY, turned, mirrored]);
+  const file = useMemo(() => sheet && mirrored ? mirrorSheet(sheet) : sheet, [sheet, mirrored]);
+  const seam = useMemo(() => file ? checkSheetSeam(file) : null, [file]);
+  const turnedSeam = useMemo(() => file && turned ? checkTurnedSeam(file) : null, [file, turned]);
+  const garmentCount = useMemo(() => sheet && layout && !area ? countedGarment(garmentId, size, sheet, zoneId, layout, turned) : null, [area, size, garmentId, zoneId, layout, sheet, turned]);
+  const run = useMemo(() => sheet && garmentCount ? countedRun(garmentCount, quantities, sheet, turned) : null, [sheet, garmentCount, turned, quantities]);
   const holeRadius = (sheet?.template.stones[0]?.holeDiameterMm ?? 3.4) / 2;
   const box = viewBoxFor(shape.widthMm, shape.heightMm);
-  const allPoints = layout ? layout.presses.flatMap((p) => p.points) : [];
+  const allPoints = useMemo(() => layout?.presses.flatMap((p) => p.points) ?? [], [layout]);
+  const allHoles = useMemo(() => stonesPath(allPoints, holeRadius), [allPoints, holeRadius]);
   const verdict = seam ? seamVerdict(seam.ok, seam.meanGapRatio) : null;
+  const canCut = !!layout?.totalStones && seam?.ok === true && turnedSeam?.ok !== false;
+  const active = layout?.presses[press - 1];
+  const repeated = layout ? packsFor(layout.totalStones * copies) : null;
 
   function downloadSheet() {
-    if (!sheet) return;
-    const file = mirrored ? mirrorSheet(sheet) : sheet;
+    if (!file || !sheet || !canCut) return;
     const blob = new Blob([createSheetCuttingSvg(file, { uncalibratedOverride: !calibrated })], { type: 'image/svg+xml' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -121,112 +147,140 @@ export default function GarmentShell() {
 
   /** Moves the joins to where this part takes the fewest presses. */
   function useFewestPresses() {
-    if (!sheet) return;
-    const now = layoutSheetsOnZone(shape, sheet, { offsetXMm: Math.min(offsetX, sheetW), offsetYMm: Math.min(offsetY, sheetH), turnAlternate: turned }).pressCount;
-    const best = findFewestPresses(shape, sheet, { turnAlternate: turned });
-    setOffsetX(best.offsetXMm);
-    setOffsetY(best.offsetYMm);
+    if (!sheet || !layout) return;
+    const now = layout.pressCount;
+    const best = findFewestPresses(measuredShape, sheet, { turnAlternate: turned });
+    if (best.layout.pressCount > now && now > 0) return setFewestNote({ from: now, to: now });
+    change({ offsetX: best.offsetXMm, offsetY: best.offsetYMm });
     setFewestNote({ from: now, to: best.layout.pressCount });
   }
 
   function chooseGarment(id: GarmentId) {
-    setGarmentId(id);
-    setZoneId(getGarment(id).zones[0]!.id);
+    changeArea({ areaId: null, garmentId: id, zoneId: getGarment(id).zones[0]!.id });
   }
 
   return (
     <WorkspacePage tone="accent">
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
-        <WorkspaceHero
-          eyebrow={<><Shirt className="h-4 w-4" aria-hidden="true" /> {t('Cover a garment')}</>}
-          title={t('See how many sheets and stones a garment takes')}
-          description={t('Pick a garment, a size and a part. The same sheet is pressed again and again, edge to edge, and each press is numbered in the order to work.')}
-          tone="accent"
-        />
+        <header className="flex flex-col justify-between gap-5 md:flex-row md:items-center">
+          <div className="max-w-xl">
+            <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight text-ink">
+              <Shirt className="size-6 text-accent-600" aria-hidden="true" />
+              {sv ? 'Planera pressningen' : 'Plan your transfers'}
+            </h1>
+            <p className="mt-1.5 text-sm leading-6 text-ink-secondary">{t('Pick a garment, a size and a part. The same sheet is pressed again and again, edge to edge, and each press is numbered in the order to work.')}</p>
+          </div>
+          <PlanShelf title={title} settings={{ ...plan, sheetW: sheetW ?? 0, sheetH: sheetH ?? 0, offsetX, offsetY }} enabled={!!layout}
+            load={(stored) => change({ ...stored, sheetW: String(stored.sheetW), sheetH: String(stored.sheetH) })} />
+        </header>
 
         <div className="grid gap-6 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
-          <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-6rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
             <WorkspaceSurface className="flex flex-col gap-4 p-5">
               <h2 className="text-sm font-semibold uppercase tracking-[0.16em] text-ink-muted">{t('Garment')}</h2>
               <div className="flex flex-wrap gap-2" role="group" aria-label={t('Garment')}>
                 {GARMENTS.map((g) => (
-                  <button key={g.id} type="button" aria-pressed={g.id === garmentId} onClick={() => chooseGarment(g.id)} className={`rounded-full border px-4 py-2 text-sm font-semibold ${g.id === garmentId ? 'border-accent-500 bg-accent-50 text-accent-700' : 'border-border bg-surface text-ink-secondary hover:bg-surface-raised'}`}>
+                  <button key={g.id} type="button" aria-pressed={!area && g.id === garmentId} onClick={() => chooseGarment(g.id)} className={`rounded-full border px-4 py-2 text-sm font-semibold ${!area && g.id === garmentId ? 'border-accent-500 bg-accent-50 text-accent-700' : 'border-border bg-surface text-ink-secondary hover:bg-surface-raised'}`}>
                     {t(g.label)}
                   </button>
                 ))}
+                <button type="button" aria-pressed={!!area} onClick={() => changeArea({ areaId: 'tote' })}
+                  className="rounded-full border border-border px-4 py-2 text-sm font-semibold text-ink-secondary hover:bg-surface-raised aria-pressed:border-accent-500 aria-pressed:bg-accent-50 aria-pressed:text-accent-700">
+                  {sv ? 'Fler ytor' : 'More areas'}
+                </button>
               </div>
+              {area ? (
+                <label className="flex flex-col gap-1.5 text-sm font-medium text-ink">
+                  {sv ? 'Tryckyta' : 'Print area'}
+                  <select className={workspaceSelectClassName} value={area.id} onChange={(e) => changeArea({ areaId: e.target.value as AreaId })}>
+                    {AREA_STARTS.map((item) => <option key={item.id} value={item.id}>{sv ? item.sv : item.en}</option>)}
+                  </select>
+                  <span className="text-xs font-normal text-ink-muted">{sv ? 'Exempel på en fri tryckyta. Mät mellan sömmar och fickor.' : 'Example printable panel. Measure between seams and pockets.'}</span>
+                </label>
+              ) : <>
               <div className="flex flex-wrap gap-2" role="group" aria-label={t('Size')}>
                 {GARMENT_SIZES.map((s) => (
-                  <button key={s} type="button" aria-pressed={s === size} onClick={() => setSize(s)} className={`min-w-11 rounded-full border px-3 py-1.5 text-sm font-semibold ${s === size ? 'border-accent-500 bg-accent-50 text-accent-700' : 'border-border bg-surface text-ink-secondary hover:bg-surface-raised'}`}>
+                  <button key={s} type="button" aria-pressed={s === size} onClick={() => changeArea({ size: s })} className={`min-w-11 rounded-full border px-3 py-1.5 text-sm font-semibold ${s === size ? 'border-accent-500 bg-accent-50 text-accent-700' : 'border-border bg-surface text-ink-secondary hover:bg-surface-raised'}`}>
                     {s}
                   </button>
                 ))}
               </div>
               <label className="flex flex-col gap-1.5 text-sm font-medium text-ink">
                 {t('Part of the garment')}
-                <select className={workspaceSelectClassName} value={zone.id} onChange={(e) => setZoneId(e.target.value)}>
+                <select className={workspaceSelectClassName} value={zone.id} onChange={(e) => changeArea({ zoneId: e.target.value })}>
                   {garment.zones.map((z) => <option key={z.id} value={z.id}>{t(z.label)}</option>)}
                 </select>
               </label>
               <p className="text-sm leading-6 text-ink-secondary">{t(zone.description)}</p>
+              </>}
               <div className="grid grid-cols-2 gap-3">
                 <label className="flex flex-col gap-1.5 text-sm font-medium text-ink">
                   {t('Own width (mm)')}
-                  <input className={workspaceInputClassName} inputMode="numeric" placeholder={String(Math.round(baseShape.widthMm))} value={ownW} onChange={(e) => setOwnW(e.target.value)} />
+                  <input className={workspaceInputClassName} inputMode="decimal" aria-invalid={width === null} placeholder={String(Math.round(baseShape.widthMm))} value={ownW} onChange={(e) => change({ ownW: e.target.value })} />
                 </label>
                 <label className="flex flex-col gap-1.5 text-sm font-medium text-ink">
                   {t('Own height (mm)')}
-                  <input className={workspaceInputClassName} inputMode="numeric" placeholder={String(Math.round(baseShape.heightMm))} value={ownH} onChange={(e) => setOwnH(e.target.value)} />
+                  <input className={workspaceInputClassName} inputMode="decimal" aria-invalid={height === null} placeholder={String(Math.round(baseShape.heightMm))} value={ownH} onChange={(e) => change({ ownH: e.target.value })} />
                 </label>
               </div>
-              <p className="text-xs leading-5 text-ink-muted">{t('The measures are approximate standard ones. Measure your own garment and type the width and height to use them instead.')}</p>
+              {!valid ? <p role="alert" className="text-sm text-warning-700">{sv ? 'Ange mått mellan 10 och 2 000 mm.' : 'Enter a dimension from 10 to 2,000 mm.'}</p> : null}
+              {ownW || ownH ? <button className="self-start text-sm font-medium text-accent-700 underline" type="button" onClick={() => changeArea({})}>{sv ? 'Återställ måtten' : 'Reset measurements'}</button>
+                : !area && <p className="text-xs leading-5 text-ink-muted">{t('The measures are approximate standard ones. Measure your own garment and type the width and height to use them instead.')}</p>}
             </WorkspaceSurface>
 
             <WorkspaceSurface className="flex flex-col gap-4 p-5">
               <h2 className="text-sm font-semibold uppercase tracking-[0.16em] text-ink-muted">{t('The sheet')}</h2>
               <label className="flex flex-col gap-1.5 text-sm font-medium text-ink">
                 {t('Pattern')}
-                <select className={workspaceSelectClassName} value={pattern} onChange={(e) => setPattern(e.target.value as SheetPattern)}>
+                <select className={workspaceSelectClassName} value={pattern} onChange={(e) => change({ pattern: e.target.value as SheetPattern })}>
                   {PATTERNS.map((p) => <option key={p.id} value={p.id}>{t(p.label)}</option>)}
                 </select>
               </label>
               <label className="flex flex-col gap-1.5 text-sm font-medium text-ink">
                 {t('Spacing')}
-                <select className={workspaceSelectClassName} value={density} onChange={(e) => setDensity(e.target.value as (typeof DENSITIES)[number]['id'])}>
+                <select className={workspaceSelectClassName} value={density} onChange={(e) => change({ density: e.target.value as PlanSettings['density'] })}>
                   {DENSITIES.map((d) => <option key={d.id} value={d.id}>{t(d.label)}</option>)}
                 </select>
               </label>
               <label className="flex flex-col gap-1.5 text-sm font-medium text-ink">
                 {t('Stone size')}
-                <select className={workspaceSelectClassName} value={stoneSize} onChange={(e) => setStoneSize(e.target.value as StoneSizeId)}>
+                <select className={workspaceSelectClassName} value={stoneSize} onChange={(e) => change({ stoneSize: e.target.value as StoneSizeId })}>
                   {STONE_SIZES.map((s) => <option key={s} value={s}>{s}</option>)}
                 </select>
               </label>
               <div className="grid grid-cols-2 gap-3">
                 <label className="flex flex-col gap-1.5 text-sm font-medium text-ink">
                   {t('Sheet width (mm)')}
-                  <input className={workspaceInputClassName} inputMode="numeric" value={sheetW} onChange={(e) => setSheetW(toNumber(e.target.value, DEFAULT_SHEET_MM, 30, MAX_SHEET_MM))} />
+                  <input className={workspaceInputClassName} inputMode="decimal" aria-invalid={!sheetW} value={plan.sheetW} onChange={(e) => change({ sheetW: e.target.value, offsetX: 0 })} />
                 </label>
                 <label className="flex flex-col gap-1.5 text-sm font-medium text-ink">
                   {t('Sheet height (mm)')}
-                  <input className={workspaceInputClassName} inputMode="numeric" value={sheetH} onChange={(e) => setSheetH(toNumber(e.target.value, DEFAULT_SHEET_MM, 30, MAX_SHEET_MM))} />
+                  <input className={workspaceInputClassName} inputMode="decimal" aria-invalid={!sheetH} value={plan.sheetH} onChange={(e) => change({ sheetH: e.target.value, offsetY: 0 })} />
                 </label>
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {[[150, 150], [290, 290], [290, 590]].map(([w, h]) =>
+                  <button type="button" className="rounded-full border border-border px-2.5 py-1.5 text-xs aria-pressed:border-accent-500 aria-pressed:bg-accent-50 aria-pressed:text-accent-700"
+                    key={h} aria-pressed={sheetW === w && sheetH === h} onClick={() => change({ sheetW: String(w), sheetH: String(h), offsetX: 0, offsetY: 0 })}>
+                    {w} × {h}
+                  </button>
+                )}
               </div>
               {pattern === 'scatter' ? (
                 <label className="flex flex-col gap-1.5 text-sm font-medium text-ink">
                   {t('Variation')}
-                  <input className={workspaceInputClassName} inputMode="numeric" value={seed} onChange={(e) => setSeed(Math.round(toNumber(e.target.value, 1, 1, 9999)))} />
+                  <input className={workspaceInputClassName} inputMode="numeric" value={seed} onChange={(e) => change({ seed: Math.round(toNumber(e.target.value, 1, 1, 9999)) })} />
                 </label>
               ) : null}
               <label className="flex flex-col gap-1.5 text-sm font-medium text-ink">
-                {t('Move the joins sideways')}: {Math.round(offsetX)} mm
-                <input type="range" min={0} max={sheetW} step={5} value={Math.min(offsetX, sheetW)} onChange={(e) => setOffsetX(Number(e.target.value))} />
+                {t('Move the joins sideways')}: {offsetX.toFixed(1)} mm
+                <input type="range" min={0} max={sheetW ?? 0} step={0.1} value={offsetX} onChange={(e) => change({ offsetX: Number(e.target.value) })} />
               </label>
               <label className="flex flex-col gap-1.5 text-sm font-medium text-ink">
-                {t('Move the joins down')}: {Math.round(offsetY)} mm
-                <input type="range" min={0} max={sheetH} step={5} value={Math.min(offsetY, sheetH)} onChange={(e) => setOffsetY(Number(e.target.value))} />
+                {t('Move the joins down')}: {offsetY.toFixed(1)} mm
+                <input type="range" min={0} max={sheetH ?? 0} step={0.1} value={offsetY} onChange={(e) => change({ offsetY: Number(e.target.value) })} />
               </label>
-              <button type="button" onClick={useFewestPresses} disabled={!sheet} className="rounded-full border border-border bg-surface px-4 py-2 text-sm font-semibold text-ink-secondary hover:bg-surface-raised disabled:opacity-50">
+              <button type="button" onClick={useFewestPresses} disabled={!layout} className="rounded-full border border-border bg-surface px-4 py-2 text-sm font-semibold text-ink-secondary hover:bg-surface-raised disabled:opacity-50">
                 {t('Find the fewest presses')}
               </button>
               {fewestNote ? (
@@ -235,11 +289,11 @@ export default function GarmentShell() {
                 </p>
               ) : null}
               <label className="flex items-center gap-2 text-sm font-medium text-ink">
-                <input type="checkbox" checked={turned} onChange={(e) => setTurned(e.target.checked)} />
+                <input type="checkbox" checked={turned} onChange={(e) => change({ turned: e.target.checked })} />
                 {t('Turn every second sheet half a turn')}
               </label>
               <label className="flex items-center gap-2 text-sm font-medium text-ink">
-                <input type="checkbox" checked={mirrored} onChange={(e) => setMirrored(e.target.checked)} />
+                <input type="checkbox" checked={mirrored} onChange={(e) => change({ mirrored: e.target.checked })} />
                 {t('The other side (mirror image)')}
               </label>
               {built.error ? <p role="alert" className="text-sm text-warning-700">{built.error}</p> : null}
@@ -249,33 +303,63 @@ export default function GarmentShell() {
           <div className="flex min-w-0 flex-col gap-4">
             <WorkspaceSurface className="p-4">
               <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-                <h2 className="text-lg font-semibold text-ink">{t(zone.label)} · {size}</h2>
-                <span className="text-sm text-ink-secondary">{Math.round(shape.widthMm)} × {Math.round(shape.heightMm)} mm</span>
+                <h2 className="text-lg font-semibold text-ink">{title}</h2>
+                <span className="text-sm text-ink-secondary">{valid ? `${Number(shape.widthMm.toFixed(2))} × ${Number(shape.heightMm.toFixed(2))} mm` : '—'}</span>
+              </div>
+              <div className="mb-3 flex flex-wrap items-center gap-2">
+                <button type="button" aria-pressed={!fabric} onClick={() => setFabric(null)}
+                  className="rounded-full border border-border px-3 py-1.5 text-xs font-medium aria-pressed:border-accent-500 aria-pressed:bg-accent-50 aria-pressed:text-accent-700">
+                  {sv ? 'Presskarta' : 'Press map'}
+                </button>
+                {FABRICS.map((item) => <button key={item.id} type="button" aria-pressed={fabric === item} onClick={() => setFabric(item)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-medium aria-pressed:border-accent-500 aria-pressed:bg-accent-50 aria-pressed:text-accent-700">
+                  <span className="size-3 rounded-full" style={{ backgroundColor: item.colour }} />{sv ? item.sv : item.en}
+                </button>)}
               </div>
               <div className="flex justify-center rounded-2xl bg-surface p-3">
-                <svg
+                {fabric ? <FabricView fabric={fabric} shape={shape} points={allPoints} diameterMm={getStoneSizeProfile(stoneSize).stoneDiameterMm} /> : <svg
                   role="img"
                   aria-label={t('The part of the garment with the sheets laid out and numbered')}
                   viewBox={`${box.x} ${box.y} ${box.width} ${box.height}`}
-                  className="max-h-[70vh] w-full"
+                  className="max-h-[49vh] w-full"
                   data-testid="garment-view"
                 >
                   <path d={outlinePath(shape.outline)} fill="#e8eef6" stroke="#2f6fae" strokeWidth={box.width / 300} />
                   {shape.avoid.map((a) => <path key={a.id} d={outlinePath(a.outline)} fill="#fbd5d5" stroke="#b94a4a" strokeWidth={box.width / 500} />)}
-                  {allPoints.length > 0 ? <path d={stonesPath(allPoints, holeRadius)} fill="#b46835" /> : null}
+                  {allHoles && <path d={allHoles} fill="#b46835" opacity={active ? 0.21 : 1} />}
+                  {active && <path d={stonesPath(active.points, holeRadius)} fill="#245eaf" />}
                   {layout?.presses.map((p) => (
                     <g key={p.order}>
                       <rect x={p.xMm} y={p.yMm} width={layout.sheetWidthMm} height={layout.sheetHeightMm} fill="none" stroke="#241f17" strokeOpacity={0.55} strokeWidth={box.width / 400} strokeDasharray={`${box.width / 60} ${box.width / 90}`} />
-                      <text x={labelAt(p.xMm, layout.sheetWidthMm, shape.widthMm)} y={labelAt(p.yMm, layout.sheetHeightMm, shape.heightMm)} textAnchor="middle" dominantBaseline="central" fontSize={Math.min(layout.sheetWidthMm, layout.sheetHeightMm, shape.widthMm, shape.heightMm) / 3} fontWeight={700} fill="#241f17" fillOpacity={0.28}>{p.order}</text>
+                      <text x={labelAt(p.xMm, layout.sheetWidthMm, shape.widthMm)} y={labelAt(p.yMm, layout.sheetHeightMm, shape.heightMm)} textAnchor="middle" dominantBaseline="central" fontSize={Math.min(layout.sheetWidthMm, layout.sheetHeightMm, shape.widthMm, shape.heightMm) / 3} fontWeight={700} fill="#241f17" fillOpacity={!active || p === active ? 0.55 : 0.15}>{p.order}</text>
                     </g>
                   ))}
-                </svg>
+                </svg>}
               </div>
+              {fabric ? <p className="mt-3 text-xs leading-5 text-ink-muted">{sv
+                ? 'Simulerat tyg med stenens diameter. Presskartan visar hålmåttet. Kontrollera alltid på en provbit.'
+                : 'Simulated fabric uses the stone diameter. The press map shows the hole size. Always test on a swatch.'}</p> : <>
+              {layout && layout.pressCount > 0 ? (
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-accent-50 p-2 text-sm text-accent-700">
+                  <div className="flex items-center gap-1">
+                    <button disabled={!active} type="button" className="rounded-lg p-2 disabled:opacity-40" aria-label={sv ? 'Föregående pressning' : 'Previous press'} onClick={() => setPress(press - 1)}><ChevronLeft size={17} /></button>
+                    <button className="rounded-lg px-1.5 py-1.5 font-semibold" type="button" disabled={!active} onClick={() => setPress(0)}>
+                      {sv ? 'Alla' : 'All'} ({layout.pressCount})
+                    </button>
+                    <button disabled={press >= layout.pressCount} type="button" className="rounded-lg p-2 hover:bg-white disabled:opacity-40" aria-label={sv ? 'Nästa pressning' : 'Next press'} onClick={() => setPress(press + 1)}><ChevronRight size={17} /></button>
+                  </div>
+                  <span className="pr-1 tabular-nums" role="status" data-testid="press-step">{active
+                    ? `${sv ? 'Pressning' : 'Press'} ${press} · ${active.stoneCount} ${sv ? 'stenar' : 'stones'} · ${pressRotation(active, layout.columns, mirrored, turned)}° · X ${Number(active.xMm.toFixed(1))} / Y ${Number(active.yMm.toFixed(1))} mm`
+                    : (sv ? 'Bläddra med pilarna för att se en pressning i taget.' : 'Use the arrows to see each press in order.')}</span>
+                </div>
+              ) : null}
+              {active && <p className="mt-2 text-xs text-ink-secondary">{sv ? 'X och Y mäts från ytans övre vänstra hörn till arkets övre vänstra hörn. Minus betyder att arket sticker ut.' : 'X and Y locate the top left of the sheet relative to the top left of the area. A negative value means overhang.'}</p>}
               <p className="mt-3 text-xs leading-5 text-ink-muted">{t('Dashed squares are the sheet, numbered in pressing order. Red areas (belt loops, button) are left clear. Where a sheet hangs over the edge, those holes stay empty.')}</p>
+              </>}
             </WorkspaceSurface>
 
             {layout && sheet ? (
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4 [&>div>div:nth-child(2)]:text-2xl">
                 <WorkspaceMetricCard label={t('Presses')} value={layout.pressCount} description={t('One sheet, cut once, pressed this many times')} />
                 <WorkspaceMetricCard label={t('Stones in this part')} value={layout.totalStones} description={t('{n} per whole sheet', { n: sheet.stoneCount })} />
                 <WorkspaceMetricCard label={t('Packs to buy')} value={layout.packs} description={t('{n} stones with 10 % spare', { n: layout.stonesToBuy })} />
@@ -306,7 +390,7 @@ export default function GarmentShell() {
               </p>
             ) : null}
 
-            {sheet ? <SheetPreview sheet={sheet} turnAlternate={turned} /> : null}
+            {file ? <SheetPreview sheet={file} turnAlternate={turned} /> : null}
 
             {sheet ? (
               <WorkspaceSurface className="flex flex-col gap-2 p-5">
@@ -316,8 +400,9 @@ export default function GarmentShell() {
                   {mirrored ? ` ${t('This is the sheet turned over, for the other side.')}` : ''}
                 </p>
                 {!calibrated ? <p className="text-sm text-warning-700">{t('No approved calibration yet, so the file is marked as uncalibrated. Calibrate your material before you cut.')}</p> : null}
+                {!canCut && <p role="alert" className="text-sm text-warning-700">{sv ? 'Kontrollera mått, skarvar och antal stenar innan du laddar ner arket.' : 'Check dimensions, seams and stone count before downloading the sheet.'}</p>}
                 <div>
-                  <button type="button" onClick={downloadSheet} className="inline-flex items-center gap-2 rounded-full bg-accent-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-accent-700">
+                  <button type="button" onClick={downloadSheet} disabled={!canCut} className="inline-flex disabled:opacity-50 items-center gap-2 rounded-full bg-accent-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-accent-700">
                     <Download className="h-4 w-4" aria-hidden="true" />{t('Download the sheet (SVG)')}
                   </button>
                 </div>
@@ -327,6 +412,7 @@ export default function GarmentShell() {
             {garmentCount ? (
               <WorkspaceSurface className="p-5">
                 <h2 className="text-base font-semibold text-ink">{t('The whole garment, size {size}', { size })}</h2>
+                <p className="mt-2 text-sm text-ink-secondary">{sv ? 'Dina mått och skarvar gäller den valda delen i den här storleken på båda sidor. Övriga delar och storlekar använder standardmått.' : 'Your measurements and joins apply to this part in this size on both sides. Other parts and sizes use standard estimates.'}</p>
                 <div className="mt-3 overflow-x-auto">
                   <table className="w-full text-left text-sm">
                     <thead className="text-xs uppercase tracking-[0.12em] text-ink-muted">
@@ -348,14 +434,23 @@ export default function GarmentShell() {
               </WorkspaceSurface>
             ) : null}
 
-            <WorkspaceSurface className="p-5">
+            {area ? <WorkspaceSurface className="flex flex-col gap-3 p-5">
+              <label className="flex flex-col gap-1.5 text-sm font-medium text-ink">
+                {sv ? 'Antal likadana ytor' : 'Number of identical panels'}
+                <input className={workspaceInputClassName} type="number" min={1} max={10000} value={copies}
+                  onFocus={(event) => event.target.select()} onChange={(e) => setPlan({ ...plan, copies: Math.round(toNumber(e.target.value, 1, 1, 10000)) })} />
+              </label>
+              {layout && repeated && <p data-testid="copies-summary" className="text-sm">{sv
+                ? `${copies} st · ${layout.totalStones * copies} stenar · ${layout.pressCount * copies} pressningar. Köp ${repeated.packs} paket med 10 % extra.`
+                : `${copies} pcs · ${layout.totalStones * copies} stones · ${layout.pressCount * copies} presses. Buy ${repeated.packs} packs including 10% spare.`}</p>}
+            </WorkspaceSurface> : <WorkspaceSurface className="p-5">
               <h2 className="text-base font-semibold text-ink">{t('A run of garments')}</h2>
               <p className="mt-1 text-sm text-ink-secondary">{t('How many of each size? Counts every part of the garment.')}</p>
               <div className="mt-3 grid grid-cols-3 gap-3 sm:grid-cols-6">
                 {GARMENT_SIZES.map((s) => (
                   <label key={s} className="flex flex-col gap-1 text-sm font-medium text-ink">
                     {s}
-                    <input className={workspaceInputClassName} inputMode="numeric" aria-label={t('Number of size {size}', { size: s })} value={quantities[s] ?? 0} onChange={(e) => setQuantities((q) => ({ ...q, [s]: Math.round(toNumber(e.target.value, 0, 0, 10000)) }))} />
+                    <input className={workspaceInputClassName} inputMode="numeric" aria-label={t('Number of size {size}', { size: s })} value={quantities[s] ?? 0} onChange={(e) => setPlan({ ...plan, quantities: { ...quantities, [s]: Math.round(toNumber(e.target.value, 0, 0, 10000)) } })} />
                   </label>
                 ))}
               </div>
@@ -364,9 +459,9 @@ export default function GarmentShell() {
                   {t('{garments} garments need {stones} stones and {presses} presses: buy {packs} packs ({buy} stones with 10 % spare).', { garments: run.garments, stones: run.stones, presses: run.presses, packs: run.packs, buy: run.stonesToBuy })}
                 </p>
               ) : null}
-            </WorkspaceSurface>
+            </WorkspaceSurface>}
 
-            <GarmentPhotoPanel outline={shape.outline} avoid={shape.avoid} points={allPoints} holeRadiusMm={holeRadius} zoneWidthMm={shape.widthMm} zoneHeightMm={shape.heightMm} />
+            <GarmentPhotoPanel outline={shape.outline} avoid={shape.avoid} points={allPoints} stoneRadiusMm={getStoneSizeProfile(stoneSize).stoneDiameterMm / 2} zoneWidthMm={shape.widthMm} zoneHeightMm={shape.heightMm} />
 
             <p className="text-xs leading-5 text-ink-muted">{t('The sheet is made so it can be pressed next to a copy of itself. How the joins look on real fabric is not yet tried: test on a scrap first.')}</p>
           </div>

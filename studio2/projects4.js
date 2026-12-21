@@ -143,7 +143,7 @@ function validate4(data) {
   if (
     !x ||
     !Array.isArray(x.objects) ||
-    !Object.hasOwn(colors, x.kind) ||
+    (!Object.hasOwn(colors, x.kind) && !wardrobe.validNewKind(x.model, x.kind)) ||
     ![x.dx, x.dy, x.w, x.h].every(Number.isFinite) ||
     !hex(x.tone) ||
     !hex(x.bg) ||
@@ -566,6 +566,7 @@ async function recent4() {
       '<div class="recent4">' +
       (cards || '<p>Inga sparade projekt här ännu.</p>') +
       '</div><div class="filemenu">' +
+      button('open', 'FolderOpen', 'Öppna projektfil') +
       button('legacy4', 'Archive', 'Äldre projekt och konfliktkopior') +
       (vault4 ? projectLink4(vault4.backupUrl, 'Säkerhetskopiera eller återställ') : '') +
       '</div>',
@@ -585,6 +586,7 @@ function fileMenu() {
       button('clearNew', 'FilePlus2', 'Nytt projekt') +
       button('fork4', 'CopyPlus', 'Spara namngiven kopia') +
       button('save', 'FileDown', 'Spara projektfil') +
+      button('open', 'FolderOpen', 'Öppna projektfil') +
       button('open', 'FolderOpen', 'Öppna projektfil') +
       button('legacy4', 'Archive', 'Äldre projekt och konfliktkopior') +
       (head4.vaultError && !head4.conflict && vault4

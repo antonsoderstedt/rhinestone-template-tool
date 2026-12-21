@@ -8,7 +8,7 @@
  */
 
 import type { Polyline, PolylinePoint } from '@/src/lib/rhinestone-engine/index';
-import { centerPolylines } from './htvGeometry';
+import { centerPolylines, computePolylinesBounds } from './htvGeometry';
 import type { HtvVectorLayer } from './HtvState';
 
 function rotatePoint(x: number, y: number, thetaRad: number): PolylinePoint {
@@ -36,9 +36,10 @@ export function worldPolylinesForVectorLayer(layer: HtvVectorLayer): Polyline[] 
 }
 
 /** Merges multiple vector layers' world-space outlines into one centered set of polylines — the new layer moves and colors as a single unit. */
-export function combineVectorLayers(layers: readonly HtvVectorLayer[]): { polylines: Polyline[]; widthMm: number; heightMm: number } {
+export function combineVectorLayers(layers: readonly HtvVectorLayer[]) {
   const merged = layers.flatMap((l) => worldPolylinesForVectorLayer(l));
-  return centerPolylines(merged);
+  const { minX, maxX, minY, maxY } = computePolylinesBounds(merged);
+  return { ...centerPolylines(merged), centerX: (minX + maxX) / 2, centerY: (minY + maxY) / 2 };
 }
 
 function polygonSignedArea(points: readonly PolylinePoint[]): number {

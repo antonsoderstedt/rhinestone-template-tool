@@ -76,7 +76,9 @@ export function enforceMinDistance(points: readonly Point[], minDistance: number
 /** As `enforceMinDistance`, but returns the indexes of the points that stay, so something kept alongside the points (a group) can follow them. */
 export function enforceMinDistanceIndexed(points: readonly Point[], minDistance: number): number[] {
   if (!(minDistance > 0)) return points.map((_, i) => i);
-  const cell = minDistance;
+  // The bucket must span the rounding reserve as well. Two candidates
+  // separated by slightly over minDistance can otherwise land two cells apart.
+  const cell = minDistance + 5e-4;
   const buckets = new Map<string, Point[]>();
   const kept: number[] = [];
   const key = (cx: number, cy: number) => `${cx},${cy}`;
@@ -85,10 +87,10 @@ export function enforceMinDistanceIndexed(points: readonly Point[], minDistance:
     const cx = Math.floor(p.x / cell);
     const cy = Math.floor(p.y / cell);
     let clash = false;
-    for (let y = cy - 1; y <= cy + 1 && !clash; y++) {
-      for (let x = cx - 1; x <= cx + 1 && !clash; x++) {
-        for (const q of buckets.get(key(x, y)) ?? []) {
-          if (Math.hypot(q.x - p.x, q.y - p.y) < minDistance + 5e-4) {
+    for (let dy = -1; dy <= 1 && !clash; dy++) {
+      for (let dx = -1; dx <= 1 && !clash; dx++) {
+        for (const q of buckets.get(key(cx+dx, cy+dy)) ?? []) {
+          if (Math.hypot(q.x - p.x, q.y - p.y) < cell) {
             clash = true;
             break;
           }

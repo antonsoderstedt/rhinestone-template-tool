@@ -5,6 +5,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { makeJeans3D } from './jeans3D';
 import { createClothSimulation } from './clothSimulation';
 import { drapePoints } from './fabricSurface';
+import { illustration } from './wardrobe';
+import { patternSurface } from './patternSurface';
 
 function release(group, retained = new Set()) {
   const materials = new Set(),
@@ -27,7 +29,49 @@ function release(group, retained = new Set()) {
   }
 }
 
-async function clothMesh({ kind, width, height, color, base, flare }, signal) {
+// Hang the exact flat pattern, with independent front/back geometry and
+// artwork. Sampling the texture has no influence on the stone coordinates.
+async function patternMesh(style, width, height, color, signal) {
+  const group = new T.Group();
+  group.userData.pattern = true;
+  try {
+    for (const side of [1, -1]) {
+      signal.throwIfAborted();
+      const svg = illustration(style, side === -1, width, height, color, 'panel');
+      const image = new Image();
+      const scale = 1536 / Math.max(width, height);
+      image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
+        `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(scale*width)}" height="${Math.round(scale*height)}" viewBox="${-width/2} 0 ${width} ${height}" preserveAspectRatio="none">${svg}</svg>`
+      );
+      await image.decode();
+      signal.throwIfAborted();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(image, 0, 0);
+      const { positions, indices, uv } = patternSurface(style, side, width, height);
+      const geo = new T.BufferGeometry();
+      geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      const map = new T.CanvasTexture(canvas);
+      map.colorSpace = T.SRGBColorSpace;
+      const mesh = new T.Mesh(geo, new T.MeshStandardMaterial({ map, side: T.DoubleSide, roughness: 0.9 }));
+      mesh.userData.face = side;
+      group.add(mesh);
+    }
+    return group;
+  } catch (error) {
+    release(group);
+    throw error;
+  }
+}
+async function clothMesh({ kind, width, height, color, base, flare, pattern }, signal) {
+  if (pattern) return patternMesh(pattern, width, height, color, signal);
   if (kind === 'jeans') return makeJeans3D({ width, height, flare, color });
   const response = await fetch(base + '/models/' + (kind === 'hoodie' ? 'hoodie' : 'tee') + '-real.glb', {
     signal,
@@ -217,7 +261,7 @@ function mountStones(group, sections) {
       positions: mesh.geometry.attributes.position.array,
       indices: mesh.geometry.index?.array,
       panel: sleeve ? 'sleeve' : 'body',
-      face,
+      face: mesh.userData.face ?? face,
     });
   });
   const misses = sections.map(() => []);
@@ -228,7 +272,7 @@ function mountStones(group, sections) {
     const pts = stones.map((p) => ({
       x: p.x * side,
       y: -p.y,
-      panel: /^arm[LR]$/.test(p.zone) ? 'sleeve' : 'body',
+      panel: !group.userData.pattern && /^arm[LR]$/.test(p.zone) ? 'sleeve' : 'body',
     }));
     const hits = drapePoints(pts, surfaces, side);
     for (let i = 0; i < pts.length; i++) {
@@ -313,7 +357,8 @@ export async function fittingScene(canvas, source, signal, failed) {
     disposed = false,
     last = 0;
   let settings;
-  const field = clothField(kind === 'jeans' ? width * 0.435 : width, height, kind);
+  const legs = ['wide', 'cargo', 'jogger', 'sweat', 'slim', 'shorts'].includes(source.pattern);
+  const field = clothField(kind === 'jeans' && !source.pattern ? width * 0.435 : width, height, legs ? 'jeans' : kind);
   function dispose() {
     if (disposed) return;
     disposed = true;

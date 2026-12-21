@@ -17,7 +17,7 @@ async function fittingPhoto(d, garment, stones) {
   ctx.drawImage(image, 0, 0, background.width, background.height);
   // The front hoodie sheet includes the tip of a neighbouring image below
   // the cuffs. Crop only this bundled asset, never a user's photograph.
-  if (!d.photo && d.kind === 'hoodie' && d.side === 'front' && wearAssets['hoodie-front'])
+  if (!d.photo && wardrobe.photographic(wearId(d)) && d.kind === 'hoodie' && d.side === 'front' && wearAssets['hoodie-front'])
     ctx.clearRect(0, background.height * 0.98, background.width, background.height * 0.02);
   const px = w / 2 - cx,
     py = h / 2 - cy;
@@ -237,6 +237,7 @@ function openFitting() {
     const fallback = defaultZone(zones, frameData);
     const m = photoTool5.active(target);
     const beyondPhoto = m && photoTool5.outsideCheck(m);
+    const shape = wearSilhouette(target);
     const layers = frameData?.objects || objects;
     const numbers = new Map(layers.map((o, i) => [o, i + 1]));
     const counts = new Map();
@@ -274,8 +275,10 @@ function openFitting() {
       const margin = target.measure4?.[s.model + '-' + target.side + '-' + p.zone]?.margin || 0;
       p.outside = beyondPhoto
         ? beyondPhoto(p)
-        : canvasGeometry20.zonePlacement([{ x: p.x, y: p.y, d: p.holeD }], zones[p.zone], 0, 0, margin).misses > 0;
-      if (s.view === 'space' && /^arm[LR]$/.test(p.zone)) {
+        : p.zone === 'free' && shape
+          ? !wearContains(shape, p.x, p.y, p.holeD / 2 + margin)
+          : canvasGeometry20.zonePlacement([{ x: p.x, y: p.y, d: p.holeD }], zones[p.zone], 0, 0, margin).misses > 0;
+      if (s.view === 'space' && wardrobe.photographic(s.model) && /^arm[LR]$/.test(p.zone)) {
         const shift = sleeveOffset(target.kind, p.zone, width, height, s.model === 'baby', p);
         p.x += shift.x;
         p.y += shift.y;
@@ -404,7 +407,7 @@ function openFitting() {
       const items = s.selection ? current() : frameData?.objects || [];
       d = {
         ...(original() ? doc : wearModel(s.model)),
-        garmentSize: doc.garmentSize || 'M',
+        garmentSize: wardrobe.sizeFor(s.model, doc.garmentSize),
         measure4: doc.measure4,
         side: s.side,
       };
@@ -419,10 +422,10 @@ function openFitting() {
         s.placement
       );
       const zone = garment.zones[s.placement] || garment.zones[defaultZone(zones, frameData)];
-      const [, , mw, mh] = wearModels[s.model] || [];
-      const factor = wearSizes[d.garmentSize] || 1;
-      const width = mw * factor,
-        height = mh * (1 + (factor - 1) * 0.52) * (s.model === 'baby' ? 0.74 : 1);
+      const template = !custom && !wardrobe.photographic(s.model);
+      const { w: width, h } = custom ? { w: garment.box[0], h: garment.box[1] }
+        : wearDimensions(d);
+      const height = h * (s.model === 'baby' ? 0.74 : 1);
       marks = stones(d, garment.zones, frameData, items, s.placement, width, height);
       zoneMiss = marks.filter((p) => p.outside).length;
       reverseZoneMiss = 0;
@@ -442,7 +445,12 @@ function openFitting() {
           'Ärmens läge i 3D är uppskattat. Kontrollera sömmen på plagget. Dra för att rotera.';
       }
       focus = marks.length ? extents(marks) : { x: zone[1], y: zone[2], w: zone[3], h: zone[4] };
-      sourceBox = space ? [d.kind === 'jeans' ? width * 0.5 : width, height, 0, height / 2] : garment.box;
+      if (template) {
+        $('#frHint').textContent = space
+          ? 'En förenklad 3D-modell utifrån plankonturen. Dra för att rotera.'
+          : 'Illustrerad modell med uppskattade mått. Välj Eget plaggfoto för att mäta på ditt plagg.';
+      }
+      sourceBox = space ? [d.kind === 'jeans' && !template ? width * 0.5 : width, height, 0, height / 2] : garment.box;
       home(keepDetail && marks.length > 0);
       const side = s.side === 'back' ? -1 : 1;
       const sections = [{ side, stones: marks }];
@@ -465,6 +473,7 @@ function openFitting() {
             width,
             height,
             flare: s.model === 'flare',
+            pattern: template ? wearModels[s.model][7] : undefined,
             base: studioRoot,
             color: d.tone,
             sections,
@@ -484,7 +493,7 @@ function openFitting() {
         const result = await fittingPhoto(d, garment, marks);
         if (signal.aborted || !live()) return;
         photo = result;
-        if (!custom && !wearAssets[d.kind === 'jeans' ? s.model : d.kind + '-' + d.side])
+        if (!custom && !template && !wearAssets[d.kind === 'jeans' ? wearModels[s.model][7] : d.kind + '-' + d.side])
           $('#frHint').textContent =
             'Plaggfotot saknas i det här biblioteket. Här visas en illustration med samma placering.';
       }
