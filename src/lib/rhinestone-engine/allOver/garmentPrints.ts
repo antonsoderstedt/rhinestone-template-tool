@@ -43,14 +43,24 @@ export function printDefaults(
     ),
   );
   const min = Math.ceil(pitch * 1.04);
-  const base = group === 'pocket' ? Math.max(130, min * 20) : id === 'scarf' ? Math.max(559, min * 66) : 270;
+  const base =
+    group === 'pocket'
+      ? Math.max(130, min * 20, Math.ceil((design.minSpan ?? 0) * pitch + getRecommendedHoleDiameter(stoneSize)))
+      : id === 'scarf'
+        ? Math.max(559, min * 66)
+        : 270;
   return {
     design,
     stoneSize,
     pitch,
     accentSize: id === 'accent' || id === 'rain' ? accents[stoneSize] : undefined,
-    widthMm: Math.max(base, Math.ceil(w * pitch + 8)),
-    heightMm: group === 'trim' ? Math.ceil(h * pitch + 6) : id === 'fade' ? 600 : Math.max(base, Math.ceil(h * pitch + 8)),
+    widthMm: Math.max(id === 'heart-net' ? 231 : base, Math.ceil(w * pitch + 8)),
+    heightMm:
+      group === 'trim'
+        ? Math.ceil(h * pitch + 6)
+        : id === 'fade'
+          ? 600
+          : Math.max(id === 'heart-net' ? 275 : base, Math.ceil(h * pitch + 8)),
   };
 }
 
@@ -63,17 +73,22 @@ export function garmentPrint(o: PrintOptions) {
   const accentSize = ((d.id === 'accent' || d.id === 'rain') && o.accentSize) || stoneSize;
   const accentHole = getRecommendedHoleDiameter(accentSize, materialProfileId);
   const bridge = getMinimumEdgeSpacingMm(materialProfileId);
-  const pitch = Math.max(o.pitch, hole + bridge + 0.004, d.id === 'accent' ? (hole + accentHole) / 2 + bridge + 0.004 : 0);
+  const pitch = Math.max(
+    o.pitch,
+    hole + bridge + 0.004,
+    d.id === 'accent' ? (hole + accentHole) / 2 + bridge + 0.004 : 0,
+  );
   if (![width, height, pitch].every((v) => Number.isFinite(v) && v > 0) || Math.max(width, height) > 2000)
     throw RangeError('Check the sheet dimensions and spacing.');
   const random = seededRandom(o.seed ?? 1);
-  const requestedScale = d.w && d.group !== 'denim' && Number.isFinite(o.scale) ? Math.max(1, Math.min(3, o.scale!)) : 1;
+  const requestedScale =
+    d.w && d.group !== 'denim' && Number.isFinite(o.scale) ? Math.max(1, Math.min(3, o.scale!)) : 1;
   const scale = d.id === 'checker' ? Math.round(requestedScale * 5) / 5 : requestedScale;
   const periodX = d.w * pitch * scale,
     periodY = d.group === 'trim' ? 0 : d.h * pitch * scale;
   const maxHole = Math.max(hole, accentHole);
   const cell = Math.max(pitch, maxHole + bridge + 0.002);
-  type Spot = { x: number; y: number; diameter: number; size: StoneSizeId };
+  type Spot = { x: number; y: number; diameter: number; size: StoneSizeId; ink?: string };
   const points: Spot[] = [];
   const buckets = new Map<number, Spot[]>();
   const repeats = periodX > 0;
@@ -94,7 +109,7 @@ export function garmentPrint(o: PrintOptions) {
           if ((x - other.x) ** 2 + (y - other.y) ** 2 < min ** 2) return;
         }
       }
-    const point = { x, y, diameter, size: accent ? accentSize : stoneSize };
+    const point = { x, y, diameter, ink: d.palette?.[accent ? 1 : 0], size: accent ? accentSize : stoneSize };
     points.push(point);
     if (points.length > 40000) throw RangeError('More than 40 000 stones. Use a smaller sheet or wider spacing.');
     const offsets = (n: number, p: number) => (!p ? [0] : [0, ...(n < cell ? [p] : []), ...(n > p - cell ? [-p] : [])]);
@@ -112,7 +127,12 @@ export function garmentPrint(o: PrintOptions) {
       printCell({ ...d, w: Math.round(d.w * scale), h: Math.round(d.h * scale) }, brush, random);
     } else {
       const centre = canOffset(d.id);
-      printCell(d, brush.local(centre ? (d.w * scale) / 2 : 0, centre ? (d.h * scale) / 2 : 0, scale), random, o.offset);
+      printCell(
+        d,
+        brush.local(centre ? (d.w * scale) / 2 : 0, centre ? (d.h * scale) / 2 : 0, scale),
+        random,
+        o.offset,
+      );
     }
   } else if (d.id === 'fade') {
     // Evaluate the fade once over the full leg, even when the cutter will split it later.
@@ -126,8 +146,11 @@ export function garmentPrint(o: PrintOptions) {
     if (span < 60) throw RangeError('Minimum ' + Math.ceil(60 * pitch + hole) + ' mm');
     drawBandana(brush, span - 0.1);
   } else {
-    if (span < 16) throw RangeError('Minimum ' + Math.ceil(16 * pitch + hole) + ' mm');
-    drawPocket(brush.local(0, 0, span / 25), d.id);
+    const minimum = d.minSpan ?? 16;
+    if (span < minimum - 1e-8) throw RangeError('Minimum ' + Math.ceil(minimum * pitch + hole) + ' mm');
+    const face = brush.local(0, 0, span / 25);
+    if (d.draw) d.draw(face);
+    else drawPocket(face, d.id);
   }
   if (!points.length) throw RangeError('No complete design fits.');
   function fit(axis: 'x' | 'y', limit: number, period: number) {
@@ -158,8 +181,11 @@ export function garmentPrint(o: PrintOptions) {
           id: 'print-' + (stones.length + 1),
           stoneSize: p.size,
           holeDiameterMm: p.diameter,
-          center: { x: round(10 + (vertical ? height - y : o.mirror ? width - x : x)), y: round(10 + (vertical ? x : y)) },
-          metadata: { placement: d.id },
+          center: {
+            x: round(10 + (vertical ? height - y : o.mirror ? width - x : x)),
+            y: round(10 + (vertical ? x : y)),
+          },
+          metadata: { placement: d.id, ...(p.ink ? { stoneColour: p.ink } : {}) },
         });
       }
   return { stones, pitch, stepX: vertical ? 0 : X.step, stepY: vertical ? X.step : Y.step };

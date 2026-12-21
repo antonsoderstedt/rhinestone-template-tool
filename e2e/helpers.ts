@@ -26,7 +26,7 @@ export async function readDownload(download: { path(): Promise<string | null> })
 
 /** Types a name in the Rhinestone studio, waits for the stones and downloads the SVG. */
 export async function exportRhinestoneSvg(page: Page, name = 'SULAY'): Promise<string> {
-  await page.goto('/rhinestone/');
+  await page.goto('/rhinestone/recover/');
   const textarea = page.locator('textarea').first();
   await textarea.fill(name);
   await expect.poll(() => page.locator('svg circle').count(), { timeout: 30_000 }).toBeGreaterThan(20);

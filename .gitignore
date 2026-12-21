@@ -57,3 +57,6 @@ next-env.d.ts
 # Playwright
 /test-results/
 /playwright-report/
+
+# Studio 2 browser entry is built from tracked sources before dev and build.
+/public/studio-runtime/

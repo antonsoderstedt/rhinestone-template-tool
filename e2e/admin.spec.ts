@@ -56,9 +56,24 @@ test('upload a design to the library, hide it, and delete it', async ({ page }) 
   const file = await page.request.get(`/api/library/file?kind=design&id=${uploaded.id}`);
   expect(file.status()).toBe(200);
 
+  const inStudio = async (count: number) => {
+    const tab = await page.context().newPage();
+    try {
+      await tab.goto('/rhinestone/studio/');
+      const studio = tab.frameLocator('iframe[title="Rhinestone Studio 2.0"]');
+      await expect(studio.locator('html')).toHaveAttribute('data-library-state', 'ready');
+      if (await studio.locator('#dialog.home20[open]').count()) await tab.keyboard.press('Escape');
+      await studio.getByRole('button', { name: 'Bibliotek', exact: true }).click();
+      await studio.getByLabel('Sök i biblioteket', { exact: true }).first().fill(uploaded.id);
+      await expect(studio.locator('.tile')).toHaveCount(count);
+    } finally { await tab.close(); }
+  };
+  await inStudio(1);
+
   // Hide, show, then delete for good.
   await page.getByRole('button', { name: /^Hide e2e.?upload/i }).click();
   await expect(page.getByRole('button', { name: /^Show e2e.?upload/i })).toBeVisible();
+  await inStudio(0);
   await page.getByRole('button', { name: /^Show e2e.?upload/i }).click();
   // wait until the showing has gone through (the button is Hide again) before deleting: the two requests must not overlap
   await expect(page.getByRole('button', { name: /^Hide e2e.?upload/i })).toBeVisible();

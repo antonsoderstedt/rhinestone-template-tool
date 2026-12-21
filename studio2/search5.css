@@ -1,0 +1,458 @@
+/* Search entry is on the existing query line on the compact rail. */
+.catalogControls {
+  position: relative;
+}
+.catalogControls .findPic5 {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  color: var(--accent);
+  height: 33px;
+  width: 34px;
+  padding: 0;
+}
+.catalogControls .findPic5 span {
+  display: none;
+}
+.catalogControls .search {
+  padding-right: 37px;
+}
+.catalogControls .search #query {
+  width: 100%;
+  text-overflow: ellipsis;
+}
+@media (min-width: 746px) {
+  .wide .catalogControls {
+    grid-template-columns: minmax(0, 1fr) auto minmax(190px, 240px) minmax(136px, 190px);
+    gap: 10px;
+  }
+  .wide .catalogControls .findPic5 {
+    position: static;
+    width: auto;
+    padding: 0 10px;
+    background: var(--tint);
+  }
+  .wide .catalogControls .search {
+    padding-right: 10px;
+  }
+  .wide .catalogControls .findPic5 span {
+    display: block;
+  }
+}
+dialog.visual5[open] {
+  display: flex;
+  flex-direction: column;
+  width: min(1140px, 96vw);
+  height: min(820px, 94dvh);
+  max-height: 94dvh;
+  overflow: hidden;
+}
+.visual5 .heading {
+  flex: none;
+  padding-inline: 22px;
+}
+.s5layout {
+  display: grid;
+  grid-template-columns: clamp(285px, 30%, 365px) minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+}
+.s5editor,
+.s5matches {
+  min-height: 0;
+  padding: 17px 20px;
+  min-width: 0;
+}
+.s5matches {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 0;
+}
+.s5editor {
+  background: #f6f7fa;
+  border-right: 1px solid var(--line);
+  overflow: auto;
+}
+.s5upload,
+.s5line,
+.s5opts,
+.s5foot {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.s5upload button {
+  flex: 1;
+  min-height: 38px;
+}
+.s5editor p,
+.s5foot {
+  font-size: 12px;
+  color: #565c75;
+  line-height: 1.55;
+}
+.s5editor p {
+  margin: 5px 0 12px;
+}
+.s5stage {
+  border-radius: 8px;
+  background: #dfe3ed;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  min-height: 84px;
+}
+.s5crop {
+  display: block;
+  cursor: crosshair;
+  touch-action: none;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: min(32dvh, 335px);
+  background: #fff;
+  user-select: none;
+}
+.s5crop:focus-visible {
+  outline-offset: -3px;
+}
+.s5line {
+  margin: 7px 0 0;
+  font-size: 13px;
+}
+.s5line button,
+.s5opts button {
+  font-size: 12px;
+  color: var(--accent);
+  padding-inline: 3px;
+  min-height: 28px;
+}
+.s5mask {
+  display: grid;
+  grid-template-columns: 36% 1fr;
+  gap: 14px;
+  align-items: center;
+}
+.s5mask canvas {
+  width: 100%;
+  border-radius: 6px;
+  display: block;
+  background: #191b32;
+}
+.s5mask > div {
+  display: grid;
+  gap: 6px;
+}
+.visual5 label {
+  font-size: 12px;
+  font-weight: 520;
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  color: #50566b;
+}
+.visual5 input[type='range'] {
+  margin: 0;
+  width: 100%;
+}
+.visual5 input[type='text'],
+.visual5 select {
+  color: var(--ink);
+  height: 33px;
+  font-size: 13px;
+  background: #fff;
+  margin: 0;
+  min-width: 0;
+  width: 100%;
+  padding: 0 6px;
+  border: 1px solid #dfe1ea;
+}
+.s5examples {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+}
+.s5examples button {
+  padding: 0;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #262942;
+}
+.s5examples button:hover {
+  background: #444777;
+}
+.s5examples button[aria-pressed='true'] {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.s5examples canvas {
+  display: block;
+  width: 100%;
+  pointer-events: none;
+}
+.s5editor .s5error,
+.s5grid .s5large {
+  color: #994516;
+}
+.s5filters {
+  display: grid;
+  gap: 9px;
+  grid-template-columns: 1.15fr 1fr 1fr 0.95fr 0.95fr;
+}
+.s5opts {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.visual5 input[type='search'] {
+  max-width: 175px;
+  height: 33px;
+  padding: 0 10px;
+  font-size: 13px;
+  border: 1px solid #dfe1ea;
+  border-radius: 6px;
+  color: var(--ink);
+}
+.s5opts label,
+.s5foot label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.visual5 input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.s5results {
+  min-height: 0;
+  overflow: auto;
+  flex: 1;
+  padding: 2px 6px 6px;
+  margin: 0 -6px;
+}
+.s5count {
+  font-size: 13px;
+  padding: 11px 0;
+  font-weight: 570;
+  line-height: 1.45;
+}
+.s5grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(158px, 100%), 1fr));
+  gap: 18px 12px;
+}
+.s5grid button {
+  padding: 0;
+  display: block;
+  height: auto;
+  min-width: 0;
+  text-align: left;
+  overflow: hidden;
+  white-space: normal;
+}
+.s5grid canvas {
+  aspect-ratio: 3/2;
+  width: 100%;
+  display: block;
+  background: #191b32;
+  border-radius: 8px;
+  margin-bottom: 8px;
+}
+.s5grid button:hover canvas {
+  background: #303359;
+}
+.s5grid b,
+.s5grid small {
+  margin: 2px 4px;
+  display: block;
+}
+.s5grid b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.45;
+}
+.s5grid small {
+  font-weight: 430;
+  color: #565c75;
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+.s5foot {
+  border-top: 1px solid var(--line);
+  padding: 10px 0;
+}
+.visual5 button[hidden] {
+  display: none;
+}
+.visual5 [data-b5='more'] {
+  width: 100%;
+  margin: 12px 0;
+}
+@media (max-width: 900px) {
+  .s5filters {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .s5filters label {
+    grid-column: span 2;
+  }
+  .s5filters label:nth-child(n + 4) {
+    grid-column: span 3;
+  }
+  .s5grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 719px) {
+  .s5layout {
+    display: block;
+    overflow: auto;
+  }
+  .s5editor,
+  .s5matches {
+    padding: 14px;
+    border: 0;
+  }
+  .s5results {
+    overflow: visible;
+  }
+  .s5grid {
+    gap: 16px 9px;
+  }
+  .s5editor {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 6px 10px;
+  }
+  .s5editor > * {
+    grid-column: 1/-1;
+  }
+  .s5stage {
+    grid-column: 1;
+    grid-row: 3;
+    max-height: 28dvh;
+  }
+  .s5crop {
+    max-height: 28dvh;
+  }
+  .s5mask {
+    grid-column: 2;
+    grid-row: 3;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .s5mask > div {
+    width: 100%;
+  }
+  .s5mask canvas {
+    height: 58px;
+    width: auto;
+    max-width: 100%;
+    margin: auto;
+  }
+  .s5editor p,
+  .s5line,
+  .s5examples {
+    margin: 0;
+  }
+  .s5editor p:empty {
+    display: none;
+  }
+  .s5editor p {
+    font-size: 11px;
+  }
+  .s5line button {
+    padding-right: 8px;
+  }
+  .s5examples canvas {
+    max-width: 75px;
+  }
+  .s5foot {
+    position: sticky;
+    bottom: -1px;
+    background: white;
+  }
+}
+@media (pointer: coarse) {
+  .visual5 button,
+  .visual5 select,
+  .visual5 input[type='text'] {
+    min-height: 40px;
+  }
+}
+
+.s5ab {
+  width: min(930px, 95vw);
+  max-height: 92dvh;
+  overflow: auto;
+}
+.s5ab section {
+  padding: 10px 20px 20px;
+}
+.s5ab h3,
+.s5ab h4,
+.s5ab p {
+  margin: 8px 0;
+}
+.s5ab h4 {
+  font-size: 13px;
+  margin: 12px 0 6px;
+}
+.s5ab p,
+.s5ab section > small {
+  font-size: 13px;
+  color: #565c75;
+  line-height: 1.5;
+}
+.s5ab .s5grid {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 7px;
+}
+.s5ab .s5grid b {
+  font-size: 12px;
+}
+.s5ab .s5grid.magnify5 {
+  grid-template-columns: min(390px, 100%);
+  justify-content: center;
+}
+.s5ab .s5grid button {
+  cursor: zoom-in;
+}
+.s5ab .magnify5 button {
+  cursor: zoom-out;
+}
+.s5ab button[hidden] {
+  display: none;
+}
+.s5vote {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+.s5vote button[aria-pressed='true'] {
+  background: var(--accent);
+  color: white;
+}
+@media (max-width: 670px) {
+  .s5ab .s5grid:not(.magnify5) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (min-width: 746px) {
+  .wide .catalogControls {
+    grid-template-columns: minmax(0, 1fr) auto minmax(166px, 215px) minmax(207px, 252px);
+  }
+}
+@media (min-width: 746px) and (max-width: 895px) {
+  .wide .catalogControls .findPic5 span {
+    display: none;
+  }
+}

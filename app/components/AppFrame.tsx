@@ -1,6 +1,7 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
+import { isStudioSurface } from '../lib/studioRoutes';
 import GlobalTopNav from './GlobalTopNav';
 import SkipLink from './SkipLink';
 import LanguageSync from './LanguageSync';
@@ -8,12 +9,12 @@ import DomTranslator from './DomTranslator';
 import { useT } from '../lib/i18n';
 
 function isStudioRoute(pathname: string): boolean {
-  return pathname.startsWith('/rhinestone') || pathname.startsWith('/htv') || pathname.startsWith('/papercraft');
+  return pathname === '/' || pathname.startsWith('/rhinestone') || pathname.startsWith('/htv') || pathname.startsWith('/papercraft');
 }
 
-/** The page a customer opens from a view link: no menu, nothing of the studio. */
+/** Share links and the full-screen editor provide their own interface. */
 function isBareRoute(pathname: string): boolean {
-  return pathname.startsWith('/share');
+  return pathname.startsWith('/share') || isStudioSurface(pathname);
 }
 
 export default function AppFrame({ children }: { children: React.ReactNode }) {

@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect } from 'react';
+import { usePathname } from 'next/navigation';
+import { isStudioSurface } from '../lib/studioRoutes';
 import { fontsWithUploads } from '@/src/lib/library/libraryItems';
 import { setFontCatalog, withBasePath, type FontCatalogFont } from '@/src/lib/rhinestone-engine/index';
 import { loadLibrary } from '../lib/library/libraryClient';
@@ -11,7 +13,11 @@ import { loadLibrary } from '../lib/library/libraryClient';
  * (nothing was built or published) the catalog is empty and the app has the fonts that ship with it.
  */
 export default function FontCatalogLoader() {
+  // Studio 2 uses its own pre-spaced alphabets. Avoid fetching unrelated
+  // fonts and a second copy of the admin overlay while its canvas opens.
+  const isStudio = isStudioSurface(usePathname());
   useEffect(() => {
+    if (isStudio) return;
     let cancelled = false;
     (async () => {
       try {
@@ -29,6 +35,6 @@ export default function FontCatalogLoader() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isStudio]);
   return null;
 }

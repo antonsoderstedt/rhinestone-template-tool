@@ -330,6 +330,7 @@ export interface EditorState {
 }
 
 export type EditorAction = { feedback?: boolean; measured?: ReadonlyMap<string, number> } & (
+  | { type: 'APPLY_PATTERN'; updates: Partial<GridToolState>; template: RhinestoneTemplate }
   | { type: 'SET_ACTIVE_TOOL'; tool: EditorTool }
   | { type: 'SET_PROJECT_NAME'; name: string; auto?: boolean }
   | { type: 'UPDATE_TEXT_TOOL'; updates: Partial<TextToolState> }

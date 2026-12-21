@@ -1,0 +1,180 @@
+#context20 {
+  position: fixed;
+  z-index: 310;
+  padding: 5px;
+  width: min(253px, calc(100vw - 12px));
+  max-height: calc(100dvh - 12px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow:
+    0 3px 6px #19153812,
+    0 11px 36px #19153823;
+}
+#context20 strong {
+  display: block;
+  overflow: hidden;
+  padding: 7px 10px 8px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  color: var(--muted);
+}
+#context20 button {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 9px;
+  min-height: 32px;
+  padding: 0 9px;
+  font-size: 12px;
+  border-radius: 6px;
+}
+#context20 button:is(:hover, :focus-visible) {
+  color: var(--accent);
+  background: var(--tint);
+  outline-offset: -2px;
+}
+#context20 svg {
+  width: 16px;
+  height: 16px;
+}
+#context20 kbd {
+  font: inherit;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 11px;
+}
+#context20 hr {
+  margin: 4px;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+#context20 button[data-command20^='remove'] {
+  color: #b51a45;
+}
+.selectedStone20 {
+  position: absolute;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 2px solid #fff;
+  box-shadow:
+    0 0 0 2px var(--accent),
+    inset 0 0 0 1px var(--accent);
+}
+.stonePanel20 {
+  display: grid;
+  gap: 9px;
+  padding: 10px;
+  border-radius: 9px;
+  background: var(--tint);
+  font-size: 12px;
+}
+.stonePanel20 > p {
+  margin: 0;
+  color: var(--ink);
+}
+.stonePanel20 label {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.stonePanel20 button.outline {
+  background: white;
+  color: var(--accent);
+}
+.stonePanel20 button[data-act='removeStone20'] {
+  color: #9c193d;
+}
+.stonePanel20 button[data-act='removeStone20']:hover {
+  background: white;
+}
+.spacing20 {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.spacing20 .row button {
+  border: 1px solid var(--line);
+  min-height: 36px;
+  padding: 0 11px;
+}
+.spacing20 .row button:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.align20 {
+  gap: 1px;
+}
+#app .align20 button {
+  flex: 1;
+  padding-inline: 3px;
+}
+.gap20 {
+  position: absolute;
+  pointer-events: none;
+  background: #ff559b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.gap20.x {
+  height: 1px;
+}
+.gap20.y {
+  width: 1px;
+}
+.gap20::before,
+.gap20::after {
+  content: '';
+  position: absolute;
+  background: inherit;
+}
+.gap20.x::before,
+.gap20.x::after {
+  width: 1px;
+  height: 10px;
+}
+.gap20.y::before,
+.gap20.y::after {
+  height: 1px;
+  width: 10px;
+}
+.gap20.x::before {
+  left: 0;
+}
+.gap20.x::after {
+  right: 0;
+}
+.gap20.y::before {
+  top: 0;
+}
+.gap20.y::after {
+  bottom: 0;
+}
+.gap20 span {
+  position: absolute;
+  color: #fff;
+  background: #a51457;
+  border-radius: 5px;
+  padding: 3px 5px;
+  white-space: nowrap;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.gap20.x span {
+  bottom: 7px;
+}
+.gap20.y span {
+  left: 7px;
+}
+@media (pointer: coarse) {
+  #context20 button {
+    min-height: 42px;
+  }
+}

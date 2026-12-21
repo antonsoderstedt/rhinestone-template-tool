@@ -1,0 +1,13 @@
+# 0138 · Private designs and personal collections in Studio 2
+
+Studio 2 reads the same compact designs and spacing audits as the earlier library (ADR 0130). Run `node_modules/.bin/tsx scripts/prepare-studio2-catalog.ts [design-library]` from the repository root on a private installation. The default input is `../Studio/out/design-library`. Run the catalog step before preparing the local asset pack so its `catalogURL` can point to `design-library/studio2/catalog.json`. The output is inside the ignored private asset directory. Never include these files in a public deployment. A public build can load generated designs and the browser's own saved items without the pack.
+
+Keep the older curated IDs where the archive path matches. A legacy project uses its original renderer. New insertions embed the complete stone layer, including colours, relative centres and individual hole diameters. Those projects can be opened even if the private package or a saved item becomes unavailable. An unusual diameter above the project limit of 30 mm requires an explicit SS change before insertion. The source remains intact.
+
+The private catalog stores each centre as a pair of 24-bit hundredths of a millimetre and a 16-bit index into the design's colour and diameter table. This covers wide drawings without quantization. It avoids thousands of small file requests. Filtering uses the prepared measurements. Views decode the current tiles on demand and retain up to 72 decoded items. The image matcher processes batches and yields during indexing.
+
+The quality filter uses the default material gap, previous audit and actual spacing. The minimum scale for mixed stones is the largest ratio of required centre distance to current distance over all pairs. The calculation includes both radii, material gap and the import review's 0.003 mm rounding allowance. A common SS uses the closest centres. A coincident pair cannot be separated by scaling. New dimensions include the outside radii. Users can insert original geometry or request a fitted copy. Cut validation and a physical test remain separate.
+
+Personal collections and saved selections live in the separate local IndexedDB database `rhinestone-studio2-library`. A saved selection freezes visible stones on the current side as one editable reusable layer. Removing a collection keeps its designs. Favorites use the editor's existing persistence. Personal library changes apply to the current browser and origin.
+
+Run `npm test -- tests/studio2Catalog.test.ts` to check spacing, stable IDs, filters, invalid input and portable layers without private data.

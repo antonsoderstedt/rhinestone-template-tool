@@ -24,7 +24,8 @@ export interface SyncEnv {
 
 /** The few R2 calls the backup uses (the full type package is not a dependency). */
 export interface R2Bucket {
-  put(key: string, value: string): Promise<unknown>;
+  put(key: string, value: string, options?: { onlyIf: { etagDoesNotMatch: string } }): Promise<unknown>;
+  get(key: string): Promise<{ text(): Promise<string> } | null>;
   list(options?: { prefix?: string }): Promise<{ objects: Array<{ key: string; size: number; uploaded: Date | string }> }>;
   delete(keys: string | string[]): Promise<void>;
 }

@@ -14,6 +14,7 @@ import type { RhinestoneTemplate, TemplateLibraryEntry, TemplateLibraryRecord, T
 import { useStudioTheme } from '../lib/studioTheme';
 import { planPreviousSessionKeep } from './previousSession';
 import TestPatchPanel from './TestPatchPanel';
+import PatternBrowser from './properties/PatternBrowser';
 import PatternPackPanel from './PatternPackPanel';
 import { patternPackSourceOf } from './patternPackSource';
 import MoreFormatsPanel from './MoreFormatsPanel';
@@ -134,6 +135,7 @@ export default function EditorShell() {
   const [designSurface, setDesignSurface] = useState<'canvas' | 'garment'>('canvas');
   const [fitRequestId, setFitRequestId] = useState(0);
   // Phones and tablets: which panel the bottom bar has open under the canvas.
+  const [patternsOpen, setPatternsOpen] = useState(false);
   const [fullCanvas, setFullCanvas] = useState(false);
   const [mobilePanel, setMobilePanel] = useState<MobilePanel>('none');
   const isMobile = useIsMobileStudio();
@@ -1821,7 +1823,23 @@ export default function EditorShell() {
 
       {/* Keep the panel components mounted, including unfinished inputs, while offering more canvas space. */}
       <div className={`flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--studio-bg)] lg:flex-row ${fullCanvas ? 'lg:[&>aside]:hidden' : ''}`}>
+        {patternsOpen && (
+          <PatternBrowser
+            grid={state.gridTool}
+            replacesDraft={!state.editableTemplate.editingPart && !!(state.editableTemplate.isEditable ? state.editableTemplate.stones.length : state.template?.stones.length)}
+            onClose={() => setPatternsOpen(false)}
+            onChoose={(updates, template) => {
+              setPatternsOpen(false);
+              setFullCanvas(false);
+              if (!isMobile) setToolSettingsCollapsed(false);
+              setMobilePanel('design');
+              dispatch({ type: 'APPLY_PATTERN', updates, template });
+              requestCanvasFit();
+            }}
+          />
+        )}
         <StudioToolRail
+          onOpenPatterns={() => setPatternsOpen(true)}
           activeTool={state.activeTool}
           mobileOpen={mobilePanel === 'tools'}
           onSelectTool={(tool) => {

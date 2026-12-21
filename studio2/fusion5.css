@@ -1,0 +1,399 @@
+#dialog.fusion5 {
+  width: min(1080px, 96vw);
+  max-height: 95dvh;
+}
+.fusion5 > .heading {
+  height: 56px;
+  padding: 0 20px;
+}
+.fu5 {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(95dvh - 56px);
+  font-size: 13px;
+}
+.fu5top,
+.fu5end,
+.fu5overlay,
+.fu5lock {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.fu5top {
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.fu5top label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+  min-width: 0;
+}
+.fu5top .seg {
+  margin-left: auto;
+}
+#fuLayer {
+  min-width: 0;
+  width: min(254px, 32vw);
+  text-overflow: ellipsis;
+}
+#fuDim {
+  color: #5d6076;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.fu5body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  min-height: 0;
+  flex: 1;
+}
+.fu5work {
+  background: #f4f5f9;
+  padding: 16px;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-height: 0;
+  min-width: 0;
+}
+.fu5viewer {
+  position: relative;
+  background: #181b30;
+  border-radius: 12px;
+  overflow: hidden;
+}
+#fuCanvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  cursor: crosshair;
+}
+#fuCanvas:focus-visible {
+  outline: 2px solid #d5c9ff;
+  outline-offset: -3px;
+}
+.fu5overlay {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: 11px;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.fu5overlay .seg,
+.fu5overlay button {
+  pointer-events: auto;
+}
+.fu5overlay .seg,
+#fuZoom {
+  background: #30344e;
+  color: white;
+}
+.fu5overlay .seg button {
+  color: #f3f4ff;
+  padding: 0 9px;
+}
+.fu5overlay .seg button.active,
+#fuZoom[aria-pressed='true'] {
+  color: #252443;
+  background: #f8f8ff;
+}
+.fu5overlay button:hover {
+  background: #414669;
+}
+#fuLegend {
+  position: absolute;
+  bottom: 10px;
+  text-align: center;
+  width: 100%;
+  font-size: 12px;
+  color: #dcdeef;
+  pointer-events: none;
+}
+.fu5scores {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding-top: 14px;
+  gap: 6px;
+}
+.fu5scores > div {
+  text-align: center;
+}
+.fu5scores > div + div {
+  border-left: 1px solid #dcdce7;
+}
+.fu5scores b,
+#fuDiff small {
+  display: block;
+  font-variant-numeric: tabular-nums;
+  margin-top: 3px;
+}
+.fu5scores b {
+  font-size: 15px;
+  font-weight: 620;
+}
+.fu5scores small,
+#fuDiff small {
+  color: #5d6076;
+}
+.fu5edit {
+  display: grid;
+  align-content: start;
+  padding: 19px;
+  gap: 19px;
+  overflow: auto;
+  max-height: 620px;
+}
+.fu5edit h3,
+.fu5edit label {
+  font-size: 13px;
+  font-weight: 620;
+}
+.fu5edit select {
+  margin-top: 7px;
+  font-weight: 490;
+}
+.fu5edit .fu5lock {
+  margin-top: 9px;
+  min-height: 25px;
+  gap: 2px;
+  font-weight: 500;
+  cursor: pointer;
+}
+#fuOptions {
+  display: flex;
+  gap: 7px;
+  margin-top: 10px;
+}
+#fuOptions button {
+  flex: 1;
+  display: grid;
+  gap: 4px;
+  padding: 4px 4px 7px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  position: relative;
+  white-space: normal;
+}
+#fuOptions button.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+#fuOptions button:disabled {
+  opacity: 0.82;
+}
+#fuOptions button canvas {
+  width: 100%;
+  border-radius: 6px;
+  background: #1a1c31;
+}
+#fuOptions b {
+  font-size: 12px;
+}
+#fuOptions small {
+  font-size: 11px;
+  color: #565975;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.fu5band output {
+  float: right;
+  color: #555972;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+.fu5band input {
+  display: block;
+}
+#fuFeedback {
+  margin: 0;
+  color: #575c73;
+  line-height: 1.58;
+}
+.fu5end {
+  padding: 14px 20px;
+  border-top: 1px solid var(--line);
+  gap: 8px;
+}
+#fuDiff {
+  margin-right: auto;
+}
+#fuDiff b {
+  font-weight: 620;
+  font-size: 14px;
+}
+@media (min-width: 781px) {
+  .fu5body {
+    height: clamp(355px, 66dvh, 630px);
+    flex: 0 1 auto;
+  }
+}
+@media (max-width: 780px) {
+  #dialog.fusion5 {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+  }
+  .fusion5 > .heading {
+    height: 46px;
+    padding: 0 12px;
+  }
+  .fu5 {
+    max-height: calc(100dvh - 46px);
+    height: calc(100dvh - 46px);
+  }
+  .fu5top {
+    gap: 7px;
+    padding: 6px 12px;
+  }
+  .fu5top .seg {
+    margin: 0 auto;
+  }
+  .fu5top .seg button {
+    padding: 0 10px;
+  }
+  .fu5top label {
+    flex: 1;
+  }
+  #fuLayer {
+    width: 100%;
+  }
+  #fuDim {
+    font-size: 11px;
+  }
+  .fu5body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: clamp(235px, 40dvh, 425px) minmax(0, 1fr);
+    overflow: auto;
+  }
+  .fu5work {
+    padding: 8px;
+  }
+  .fu5scores {
+    padding-top: 7px;
+  }
+  .fu5scores b {
+    font-size: 12px;
+  }
+  .fu5scores small {
+    font-size: 10px;
+  }
+  .fu5overlay {
+    top: 6px;
+    left: 6px;
+    right: 6px;
+  }
+  .fu5overlay button {
+    font-size: 12px;
+    gap: 4px;
+  }
+  #fuLegend {
+    font-size: 11px;
+  }
+  .fu5edit {
+    padding: 11px 14px;
+    gap: 10px;
+  }
+  .fu5base {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: end;
+    gap: 7px;
+  }
+  .fu5base .fu5lock {
+    font-size: 12px;
+    padding-bottom: 5px;
+  }
+  .fu5cards h3 {
+    display: none;
+  }
+  #fuOptions {
+    margin-top: 1px;
+  }
+  #fuOptions button {
+    grid-template-columns: 1fr 1.15fr;
+    padding: 5px;
+    align-items: center;
+    gap: 2px;
+  }
+  #fuOptions button canvas {
+    grid-row: span 2;
+  }
+  #fuOptions small {
+    font-size: 10px;
+  }
+  .fu5end {
+    padding: 9px 12px;
+    gap: 6px;
+  }
+  .fu5end button {
+    padding: 0 9px;
+    min-height: 42px;
+  }
+  #fuDiff b {
+    font-size: 12px;
+  }
+  #fuDiff small {
+    font-size: 10px;
+  }
+}
+@media (max-height: 570px) {
+  .fu5body {
+    min-height: 280px;
+  }
+  .fu5 {
+    max-height: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .fu5top label {
+    flex: 1 1 190px;
+  }
+  .fu5top .seg {
+    flex: 1 1 100%;
+    justify-content: center;
+  }
+  .fu5top .seg button {
+    flex: 1;
+    min-height: 32px;
+  }
+  .fu5top {
+    gap: 4px 12px;
+  }
+  #fuDim {
+    max-width: 45%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .fu5body {
+    grid-template-rows: clamp(206px, 38dvh, 412px) minmax(0, 1fr);
+  }
+  .fu5edit {
+    gap: 8px;
+  }
+  .fu5overlay button svg {
+    width: 15px;
+    height: 15px;
+  }
+}
+@media (max-width: 360px) {
+  #fuDim {
+    display: none;
+  }
+  .fu5end .primary svg {
+    display: none;
+  }
+  .fu5overlay button {
+    padding: 0 6px;
+  }
+}

@@ -121,7 +121,7 @@ export function GridToolProperties({ state, dispatch }: ToolPropertiesProps) {
         </div>
       )}
 
-      {design && <GarmentGallery grid={gridTool} design={design} template={state.template}
+      {design && <GarmentGallery key={design.group} grid={gridTool} design={design} template={state.template}
         update={updates => dispatch({type:'UPDATE_GRID_TOOL', updates})} />}
       {area && !design && (
         <>

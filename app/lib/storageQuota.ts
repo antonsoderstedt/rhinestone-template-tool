@@ -44,9 +44,9 @@ export function getStorageStatus(usedChars: number, limit: number = LOCAL_STORAG
   const level: StorageLevel = fraction >= STORAGE_CRITICAL_AT ? 'critical' : fraction >= STORAGE_WARN_AT ? 'warning' : 'ok';
   const advice =
     level === 'critical'
-      ? 'Saving is about to fail. Make a backup now, then delete designs you no longer need.'
+      ? 'Storage is nearly full. Make a backup and download local-only Studio 2 projects before freeing space.'
       : level === 'warning'
-        ? 'Getting full. Make a backup and delete designs you no longer need before it fills up.'
+        ? 'Storage is filling up. Make a backup and download local-only Studio 2 projects.'
         : null;
   return { usedChars, fraction, level, label: `${percent}% of this browser's storage is used`, advice };
 }

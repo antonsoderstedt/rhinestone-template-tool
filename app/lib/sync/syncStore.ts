@@ -4,7 +4,7 @@
 
 import { createBrowserSyncDeps, syncOnce, type SyncOutcome } from './syncClient';
 
-export type SyncPhase = 'unknown' | 'disabled' | 'syncing' | 'ok' | 'partial' | 'offline' | 'signin' | 'error' | 'pending' | 'conflict' | 'damaged';
+export type SyncPhase = 'unknown' | 'disabled' | 'syncing' | 'ok' | 'partial' | 'offline' | 'signin' | 'error' | 'pending' | 'conflict' | 'damaged' | 'clock';
 
 export interface SyncSnapshot {
   phase: SyncPhase;

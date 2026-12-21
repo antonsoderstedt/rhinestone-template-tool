@@ -7,6 +7,7 @@ import {
   type CalibrationProfile,
   type WorkspaceVault,
   EMPTY_WORKSPACE_VAULT,
+  hasCurrentApproval,
   readActiveCalibrationProfileId,
   readWorkspaceVault,
   setActiveCalibrationProfile,
@@ -65,7 +66,6 @@ export default function SettingsPage() {
 
   function handleSetActiveProfile(id: string | null) {
     if (!setActiveCalibrationProfile(id)) { setSaveError(true); return; }
-    if (id === null && !markSyncDeletion('settings', 'active-calibration')) setSaveError(true);
     setActiveProfileIdState(id);
   }
 
@@ -208,7 +208,7 @@ export default function SettingsPage() {
             <div className="mt-5 space-y-3">
               {vault.calibrationProfiles.map((profile) => {
                 const isActive = activeProfileId === profile.id;
-                const isApproved = Boolean(profile.approvedAt);
+                const isApproved = hasCurrentApproval(profile);
                 return (
                   <div
                     key={profile.id}

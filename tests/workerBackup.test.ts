@@ -8,13 +8,15 @@ import worker from '../worker/index';
 import { KEEP_BACKUPS, dumpDatabase, runBackup, sqlValue } from '../worker/backup';
 import { resetAuditState } from '../worker/audit';
 import { resetSchemaFlag } from '../worker/sync';
+import { createBrowserSyncDeps } from '../app/lib/sync/syncClient';
+import { isStudio2Design, STUDIO2_VERSION } from '../app/lib/studio2Project';
 import { restorableSql, statementsOf } from '../scripts/d1-restore-sql.mjs';
 import type { BackupEnv, D1Database, R2Bucket } from '../worker/types';
 
 let mf: Miniflare;
 let db: D1Database;
 let target: D1Database;
-let bucket: R2Bucket & { get(key: string): Promise<{ text(): Promise<string> }> };
+let bucket: R2Bucket;
 let env: BackupEnv;
 
 beforeAll(async () => {
@@ -72,7 +74,7 @@ describe('the backup of a real database', () => {
     expect(listed.backups[0]!.key).toBe(made.key);
 
     // restored into an empty database through the same rewrite the restore script uses (long INSERTs are cut into short ones)
-    const sql = await (await bucket.get(made.key)).text();
+    const sql = await (await bucket.get(made.key))!.text();
     const restore = restorableSql(sql);
     for (const statement of statementsOf(restore)) await target.prepare(statement).run();
 
@@ -133,7 +135,7 @@ it('restores a scheduled snapshot into another D1 and rolls back a later update 
   await worker.scheduled({}, env);
   const added = (await bucket.list({ prefix: '' })).objects.filter(item => !previous.has(item.key));
   expect(added).toHaveLength(1);
-  const snapshot = await (await bucket.get(added[0]!.key)).text();
+  const snapshot = await (await bucket.get(added[0]!.key))!.text();
   const after = '2025-01-01T11:00:00.000Z';
   const save = (revision: string, body: string) => call(path('template') + '&updatedAt=' + after, {
     method: 'PUT', body, headers: { 'x-sync-expected': revision },
@@ -149,4 +151,57 @@ it('restores a scheduled snapshot into another D1 and rolls back a later update 
     expect((await found.text()) === body, kind).toBe(true);
   }
   expect(await (await call(path('template'))).text()).toBe('second revision');
+}, 120_000);
+
+it('restores a whole Studio revision when an upload races a snapshot, including a change in chunk count', async () => {
+  const project = (revision: number, chars: number) => ({
+    designId: 'snapshot', revision, revisionId: 'token' + revision,
+    updatedAt: `2025-01-01T10:0${revision}:00.000Z`,
+    snapshot: {
+      version: STUDIO2_VERSION, fav: [],
+      doc: {
+        kind: 'tee', side: 'front', name: 'Image ' + revision, bg: '#191b32', tone: '#eeeeee',
+        dx: 0, dy: 0, w: 200, h: 150,
+        objects: [{ id: 'one', type: 'image', image: 'art', x: 2, y: 1, w: 30, h: 30, a: 0, gap: 1, color: '#123456', ss: 'SS10' }],
+      },
+      assets: { art: 'data:image/png;base64,' + String(revision).repeat(chars) },
+    },
+  });
+  const request = (DB: D1Database) => createBrowserSyncDeps(async (url, init) => call(String(url), init, { ...env, DB }));
+  const versions = [project(1, 120), project(2, 680_000), project(3, 680_000), project(4, 120)];
+  const save = (i: number) => request(db).putItem('studio2', 'snapshot', versions[i].updatedAt, JSON.stringify(versions[i]), versions[i - 1]?.updatedAt ?? '');
+  await save(0);
+  const keys = new Set<string>();
+  for (let i = 1; i < versions.length; i++) {
+    let raced = false;
+    const racing: D1Database = {
+      prepare: query => db.prepare(query),
+      batch: async statements => {
+        raced = true;
+        const [snapshot] = await Promise.all([db.batch(statements), save(i)]);
+        return snapshot;
+      },
+    };
+    const made = await runBackup({ ...env, DB: racing }, '2027-01-01T10:00:00.000Z');
+    expect(raced).toBe(true);
+    expect(keys.has(made!.key)).toBe(false);
+    keys.add(made!.key);
+    const dump = await (await bucket.get(made!.key))!.text();
+    for (const statement of statementsOf(restorableSql(dump))) await target.prepare(statement).run();
+    const item = await request(target).getItem('studio2', 'snapshot');
+    const body = JSON.parse(item!.data);
+    expect(isStudio2Design(body)).toBe(true);
+    expect(item!.updatedAt).toBe(body.updatedAt);
+    expect([i, i + 1]).toContain(body.revision);
+    expect(item!.data === JSON.stringify(versions[body.revision - 1])).toBe(true);
+  }
+  // Damage only the isolated restored copy. A failed verification cannot rotate good backups.
+  const invalid = structuredClone(versions[3]);
+  invalid.snapshot.doc.objects.push({ ...invalid.snapshot.doc.objects[0], x: 25 });
+  await target.prepare("UPDATE chunks SET data = ? WHERE kind = 'studio2' AND id = 'snapshot' AND n = 0")
+    .bind(JSON.stringify(invalid)).run();
+  await expect(runBackup({ ...env, DB: target })).rejects.toThrow('Invalid or mismatched Studio revision');
+  await target.prepare("DELETE FROM chunks WHERE kind = 'studio2' AND id = 'snapshot' AND n = 0").run();
+  await expect(runBackup({ ...env, DB: target })).rejects.toThrow('Incomplete sync item');
+  for (const key of keys) expect(await bucket.get(key)).not.toBeNull();
 }, 120_000);

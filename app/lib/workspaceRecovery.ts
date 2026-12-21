@@ -1,5 +1,5 @@
 import { calibrationFreshness, type CalibrationFreshness } from './calibrationFreshness';
-import type { WorkspaceVault } from './workspaceVault';
+import { hasCurrentApproval, type WorkspaceVault } from './workspaceVault';
 
 export type WorkspaceRecoverySummary = {
   totalSavedDesigns: number;
@@ -30,36 +30,34 @@ export type RecoveryActionPlan = {
 
 export function getCalibrationGateSummary(vault: WorkspaceVault, activeProfileId: string | null = null, now: Date = new Date()): CalibrationGateSummary {
   const profiles = [...vault.calibrationProfiles].sort((left, right) => (right.updatedAt ?? '').localeCompare(left.updatedAt ?? ''));
-  const activeProfile = profiles.find((profile) => profile.id === activeProfileId)
-    ?? profiles.find((profile) => profile.approvedAt)
-    ?? profiles[0]
-    ?? null;
-  const approvedProfiles = profiles.filter((profile) => Boolean(profile.approvedAt));
+  const activeProfile = profiles.find((profile) => profile.id === activeProfileId) ?? null;
+  const approvedProfiles = profiles.filter(hasCurrentApproval);
   const lastApproved = approvedProfiles[0] ?? null;
 
-  const workflowState: 'Ready' | 'Warning' = approvedProfiles.length > 0 ? 'Ready' : 'Warning';
+  const ready = hasCurrentApproval(activeProfile);
+  const workflowState: 'Ready' | 'Warning' = ready ? 'Ready' : 'Warning';
 
   return {
     activeProfileName: activeProfile?.name ?? null,
-    activeProfileApproved: Boolean(activeProfile?.approvedAt),
+    activeProfileApproved: ready,
     approvedCalibrationCount: approvedProfiles.length,
     lastApprovedAt: lastApproved?.approvedAt ?? null,
     workflowState,
-    freshness: calibrationFreshness(activeProfile?.approvedAt ? activeProfile : lastApproved, now),
-    nextStep: approvedProfiles.length > 0
+    freshness: calibrationFreshness(activeProfile, now),
+    nextStep: ready
       ? 'Production is gated by an approved profile. Keep this setup visible before export.'
       : 'Approve the active calibration profile before the next production cut.',
   };
 }
 
 export function getRecoveryActionPlan(vault: WorkspaceVault, hasAutosave = false): RecoveryActionPlan {
-  const hasApprovedProfile = vault.calibrationProfiles.some((profile) => Boolean(profile.approvedAt));
+  const hasApprovedProfile = vault.calibrationProfiles.some(hasCurrentApproval);
 
   if (hasAutosave) {
     return {
       label: 'Resume autosave',
       description: 'Jump back into the latest local draft before the next production pass.',
-      href: '/rhinestone',
+      href: '/rhinestone/recover/',
     };
   }
 
@@ -78,13 +76,13 @@ export function getRecoveryActionPlan(vault: WorkspaceVault, hasAutosave = false
   };
 }
 
-export function getWorkspaceRecoverySummary(vault: WorkspaceVault, hasAutosave = false): WorkspaceRecoverySummary {
-  const approvedCalibrationCount = vault.calibrationProfiles.filter((profile) => Boolean(profile.approvedAt)).length;
-  const activeCalibrationProfile = vault.calibrationProfiles.find((profile) => profile.approvedAt) ?? null;
+export function getWorkspaceRecoverySummary(vault: WorkspaceVault, hasAutosave = false, activeId: string | null = null): WorkspaceRecoverySummary {
+  const approved = vault.calibrationProfiles.filter(hasCurrentApproval);
+  const approvedCalibrationCount = approved.length;
+  const activeCalibrationProfile = approved.find(profile => profile.id === activeId);
 
   let workflowStatus: 'Ready' | 'Warning' | 'Blocked' = 'Ready';
-  if (vault.calibrationProfiles.length === 0) workflowStatus = 'Warning';
-  else if (approvedCalibrationCount === 0) workflowStatus = 'Warning';
+  if (!activeCalibrationProfile) workflowStatus = 'Warning';
   else if (!hasAutosave && vault.designPreferences.length === 0 && vault.htvDesigns.length === 0) workflowStatus = 'Blocked';
 
   return {

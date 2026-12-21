@@ -1,0 +1,435 @@
+.catalogControls {
+  margin: 0 15px;
+  display: grid;
+  gap: 8px;
+  flex-shrink: 0;
+  align-items: center;
+}
+.catalogControls .search {
+  margin: 0;
+  min-width: 0;
+}
+.catalogSource,
+.catalogType {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+.catalogSource button {
+  flex: 1;
+  min-width: 0;
+  padding: 0 5px;
+  font-size: 12px;
+  min-height: 31px;
+  color: #565975;
+}
+.catalogSource button:last-child,
+.catalogType button {
+  flex: 0 0 32px;
+  padding: 0;
+}
+.catalogSource button.active,
+.catalogType button.active {
+  color: var(--accent);
+  background: var(--tint);
+}
+.catalogSource svg,
+.catalogType svg {
+  width: 16px;
+}
+.catalogType {
+  gap: 6px;
+}
+.catalogType select,
+.catalogExtras select {
+  min-width: 0;
+  text-overflow: ellipsis;
+  height: 33px;
+  padding: 0 6px;
+  font-size: 12px;
+}
+.catalogType button {
+  border: 1px solid var(--line);
+}
+.catalogExtras:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin: 9px 15px 3px;
+}
+.catalogExtras label {
+  display: grid;
+  gap: 3px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.catalogExtras select {
+  color: var(--ink);
+  height: 30px;
+}
+.catalogSummary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--muted);
+  min-height: 31px;
+  margin-bottom: 3px;
+  gap: 4px;
+}
+.catalogSummary button {
+  min-height: 26px;
+  padding: 0 3px;
+  color: var(--accent);
+  font-size: 11px;
+}
+.catalogMeta,
+.catalogTags {
+  display: block;
+  max-width: 100%;
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 10px;
+  font-weight: 450;
+  color: #5e627a;
+}
+.catalogMeta .bundle {
+  color: #925016;
+  font-weight: 600;
+}
+.catalogMeta .studio {
+  color: #533fc0;
+  font-weight: 600;
+}
+.catalogTags {
+  display: none;
+}
+.catalogCredit {
+  margin: 0 16px 10px;
+  padding: 8px 10px;
+  color: var(--muted);
+  background: #f6f7fa;
+  border-radius: 8px;
+  line-height: 1.55;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.catalogCredit summary {
+  cursor: pointer;
+  font-weight: 550;
+  color: var(--ink);
+}
+.catalogCredit small {
+  font-size: 11px;
+}
+.wide .catalogMeta,
+.wide .catalogTags {
+  display: block;
+  font-size: 11px;
+}
+@media (min-width: 746px) {
+  .wide .catalogControls {
+    grid-template-columns: 1fr 240px 200px;
+    gap: 14px;
+  }
+  .wide .catalogExtras:not([hidden]) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .wide .catalogSummary,
+  .wide .catalogSummary button {
+    font-size: 13px;
+  }
+}
+@media (max-width: 745px) {
+  .catalogControls {
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+  }
+  .catalogControls .search {
+    grid-column: 1/-1;
+  }
+  .catalogSource button {
+    font-size: 11px;
+    padding: 0 3px;
+  }
+  .catalogSource button:last-child {
+    flex-basis: 26px;
+  }
+  .catalogType select {
+    font-size: 11px;
+  }
+  .catalogExtras:not([hidden]) {
+    display: flex;
+    overflow: auto;
+    flex-shrink: 0;
+  }
+  .catalogExtras label {
+    flex: 1 0 120px;
+  }
+  .catalogSummary {
+    min-height: 22px;
+    margin-bottom: 0;
+  }
+}
+.catalogStrip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin: 11px 0 7px;
+}
+.catalogStrip b {
+  font-weight: 600;
+  font-size: 12px;
+  margin-right: 4px;
+}
+.catalogStrip button {
+  border: 1px solid var(--line);
+  font-size: 12px;
+  border-radius: 20px;
+  min-height: 31px;
+  padding: 0 12px;
+}
+.catalogStrip button span {
+  font-size: 11px;
+  color: var(--muted);
+}
+.catalogStrip button[aria-pressed='true'] {
+  border-color: #34245c;
+  color: white;
+  background: #34245c;
+}
+.catalogStrip button[aria-pressed='true'] span {
+  color: #e4ddfc;
+}
+@media (max-width: 745px) {
+  .catalogStrip {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+  .catalogStrip button {
+    flex-shrink: 0;
+  }
+}
+.catalogControls .catalogSource select,
+.catalogExtras input[type='text'] {
+  min-width: 0;
+  height: 32px;
+  text-overflow: ellipsis;
+  padding: 0 6px;
+  font-size: 12px;
+}
+.catalogControls .catalogSource select,
+.catalogControls .catalogType select:first-child {
+  flex: 1;
+}
+.catalogControls .catalogSource button {
+  flex: 0 0 31px;
+  border: 1px solid var(--line);
+  padding: 0;
+}
+.catalogControls .catalogType select:last-child {
+  width: 37%;
+  min-width: 75px;
+}
+.catalogExtras .measure4 {
+  grid-column: span 2;
+  color: var(--muted);
+}
+.catalogExtras label {
+  min-width: 0;
+}
+.catalogStrip {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding-bottom: 5px;
+}
+.catalogStrip button,
+.catalogStrip b {
+  flex-shrink: 0;
+}
+.catalogToolbar,
+.catalogPager {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 3px 0 11px;
+}
+.catalogToolbar button,
+.catalogPager button {
+  margin: 0;
+  min-height: 31px;
+  border-radius: 8px;
+  min-width: 30px;
+  font-size: 11px;
+  padding: 0 6px;
+  color: var(--accent);
+  background: var(--tint);
+}
+.catalogToolbar button:first-child {
+  width: auto;
+  margin: 0;
+}
+.catalogToolbar button[data-catalog-action='own'] {
+  flex: 1;
+  max-width: 170px;
+}
+.catalogToolbar svg,
+.catalogPager svg,
+.catalogAdd svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+.catalogPager {
+  justify-content: center;
+  gap: 14px;
+  color: var(--muted);
+  font-size: 12px;
+  margin: 17px auto 0;
+}
+.catalogMeta .own {
+  color: #196c5a;
+  font-weight: 600;
+}
+.tile .catalogQuality,
+.tile .catalogZone {
+  display: block;
+  color: #6b6f83;
+  font-size: 10px;
+  font-weight: 450;
+  line-height: 1.35;
+  white-space: normal;
+  margin-top: 3px;
+}
+.tile .catalogQuality.adjust {
+  color: #99501a;
+}
+.tile .catalogQuality.ready {
+  color: #1b7159;
+}
+.tile .catalogAdd {
+  position: absolute;
+  top: 38px;
+  right: 3px;
+  opacity: 0;
+  background: #20233cdb;
+  min-height: 29px;
+  min-width: 29px;
+  padding: 4px;
+  color: #fff;
+}
+.tile .catalogAdd:hover {
+  background: #494663;
+}
+.tile:hover .catalogAdd,
+.tile:focus-within .catalogAdd {
+  opacity: 1;
+}
+.catalogEditor section {
+  display: grid;
+  gap: 12px;
+  padding: 18px;
+}
+.catalogEditor label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 550;
+}
+.catalogEditor .catalogCheck {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.catalogEditor input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
+}
+.catalogEditor small,
+.catalogEditor p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.catalogEditor p[role='alert']:empty {
+  display: none;
+}
+.catalogEditor p[role='alert'] {
+  color: #a03923;
+}
+.catalogEditor b {
+  overflow-wrap: anywhere;
+}
+@media (min-width: 746px) {
+  .wide .catalogType select:last-child {
+    min-width: 86px;
+  }
+  .wide .catalogToolbar button {
+    padding-inline: 13px;
+    font-size: 12px;
+  }
+  .wide .tile .catalogQuality,
+  .wide .tile .catalogZone {
+    font-size: 11px;
+  }
+}
+@media (max-width: 1190px) and (min-width: 971px) {
+  #drawer .catalogToolbar button:first-child span {
+    display: none;
+  }
+}
+@media (max-width: 745px) {
+  .catalogExtras .measure4 {
+    min-width: 160px;
+  }
+  .catalogControls .catalogType select,
+  .catalogControls .catalogSource select {
+    font-size: 11px;
+    padding-inline: 3px;
+  }
+  .catalogSource,
+  .catalogType {
+    gap: 3px;
+  }
+  .catalogToolbar {
+    margin-block: 0 7px;
+  }
+}
+@media (hover: none) {
+  .tile .catalogAdd,
+  .tile .heart,
+  .tile .tryIcon4 {
+    opacity: 1;
+  }
+}
+@media (max-width: 745px) {
+  .wide .catalogControls {
+    grid-template-columns: 1fr;
+  }
+  .wide .catalogControls .catalogSource select,
+  .wide .catalogControls .catalogType select {
+    font-size: 12px;
+    padding-inline: 6px;
+  }
+  .wide .catalogExtras:not([hidden]) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-height: 24dvh;
+  }
+  .wide .catalogExtras .measure4 {
+    grid-column: span 2;
+  }
+  .tile .catalogAdd,
+  .tile .heart {
+    opacity: 1;
+  }
+}

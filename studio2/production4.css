@@ -1,0 +1,316 @@
+dialog.prod4 {
+  width: min(1040px, 96vw);
+  max-height: 94dvh;
+  overflow: hidden;
+}
+.p4body {
+  display: grid;
+  grid-template-columns: 1.28fr 1fr;
+  height: min(78dvh, 740px);
+  font-size: 13px;
+}
+.p4left,
+.p4right {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.p4left {
+  padding: 18px;
+  background: #f2f3f9;
+  align-items: center;
+  gap: 12px;
+}
+.p4left .p4pick {
+  background: #e5e7f1;
+}
+.p4frame {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 0;
+  flex: 1;
+  width: 100%;
+}
+#p4canvas {
+  display: block;
+  max-height: 100%;
+  max-width: 100%;
+  box-shadow: 0 6px 24px #15193e20;
+}
+.p4left .p4pager,
+.p4actions,
+.p4map > div,
+.p4material h3,
+.p4scope {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.p4pager button {
+  background: white;
+}
+.p4scope {
+  justify-content: space-between;
+  padding: 15px 20px 10px;
+}
+.p4summary {
+  padding: 0 20px 8px;
+  font-size: 16px;
+}
+.p4body p {
+  margin: 0;
+  line-height: 1.45;
+  color: #555972;
+  font-size: 12px;
+}
+.p4left p {
+  text-align: center;
+}
+.p4body button {
+  font-size: 13px;
+}
+.p4pick,
+.p4tabs {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.p4pick {
+  padding: 3px;
+  border-radius: 10px;
+  background: #f1f2f7;
+}
+.p4pick button {
+  flex: 1;
+  min-height: 31px;
+  color: #434860;
+}
+.p4pick button.active {
+  background: white;
+  box-shadow: 0 1px 5px #17203a19;
+  color: var(--accent);
+  font-weight: 620;
+}
+.p4tabs {
+  border-bottom: 1px solid var(--line);
+  padding: 0 18px;
+}
+.p4tabs button {
+  flex: 1;
+  border-radius: 6px 6px 0 0;
+  min-height: 40px;
+  border-bottom: 2px solid transparent;
+}
+.p4tabs button.active {
+  background: transparent;
+  border-color: var(--accent);
+}
+.p4content {
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  overscroll-behavior: contain;
+  gap: 11px;
+  padding: 17px 20px;
+}
+.p4content > * {
+  flex: none;
+}
+.p4body .p4content h3 {
+  margin: 5px 0 0;
+  font-size: 14px;
+}
+.p4row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  color: #5a6073;
+  gap: 6px;
+}
+.p4row b {
+  color: #2c3146;
+  text-align: right;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.p4check {
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+}
+.p4bottom {
+  padding: 13px 20px 17px;
+  border-top: 1px solid var(--line);
+}
+.p4bottom p {
+  margin: 0 0 10px;
+  font-weight: 550;
+}
+.p4actions > * {
+  flex: 1;
+  min-height: 38px;
+  white-space: normal;
+}
+.p4left .p4actions > * {
+  background: white;
+  flex: auto;
+  padding: 0 12px;
+}
+.p4body button:hover:not(:disabled, :active, .primary) {
+  background-color: #e9e5ff;
+}
+.p4pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.p4content label {
+  font-size: 12px;
+  font-weight: 520;
+  color: #495069;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.p4content label :is(input, select) {
+  color: #242939;
+}
+.p4alert {
+  display: flex;
+  align-items: center;
+  color: #8f3418;
+  background: #ffeddf;
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: 8px;
+  white-space: normal;
+  line-height: 1.35;
+  text-align: left;
+  justify-content: flex-start;
+}
+.p4material {
+  display: grid;
+  gap: 12px;
+  padding: 13px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+}
+.p4material input:disabled {
+  background: #f4f4f9;
+}
+.p4material .p4box {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+}
+.p4material label input[type='checkbox'] {
+  height: 18px;
+  width: 18px;
+  flex-shrink: 0;
+  accent-color: var(--accent);
+}
+.p4material em,
+.p4map em {
+  display: inline-block;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  border: 1px solid #0001;
+}
+.p4map {
+  display: grid;
+  gap: 6px;
+}
+.p4map b {
+  flex: 1;
+  font-size: 12px;
+}
+.p4map select {
+  width: 107px;
+  font-family: ui-monospace, monospace;
+  height: 31px;
+}
+.p4ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 3px solid #ff6077;
+  box-shadow: 0 0 0 2px #fff8;
+  pointer-events: none;
+  z-index: 10;
+}
+@media (max-width: 850px) {
+  .p4body {
+    grid-template-columns: 1fr 1.12fr;
+  }
+  .p4left {
+    padding: 14px;
+  }
+  .p4left .p4actions {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .p4bottom .p4actions > * {
+    padding: 3px 6px;
+  }
+}
+@media (max-width: 700px) {
+  dialog.prod4 {
+    overflow-y: auto;
+  }
+  .prod4 .heading {
+    position: sticky;
+    top: 0;
+    background: white;
+    z-index: 1;
+  }
+  .p4body {
+    display: block;
+    height: auto;
+  }
+  .p4left {
+    gap: 7px;
+    padding: 10px;
+  }
+  .p4frame {
+    min-height: 140px;
+    height: 27dvh;
+    flex: none;
+  }
+  .p4content {
+    overflow: visible;
+  }
+  .p4bottom {
+    position: sticky;
+    bottom: 0;
+    background: white;
+  }
+  .p4scope,
+  .p4bottom,
+  .p4content,
+  .p4summary {
+    padding-inline: 13px;
+  }
+  .p4actions {
+    gap: 6px;
+  }
+  .p4left .p4actions > * {
+    padding: 0 7px;
+  }
+  .p4material {
+    padding: 9px;
+  }
+  .p4pick button,
+  .p4body button {
+    font-size: 12px;
+    padding-inline: 6px;
+  }
+}

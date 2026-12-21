@@ -1,6 +1,7 @@
 import type { TemplateLibraryEntry } from '@/src/lib/rhinestone-engine/index';
 import type { WorkspaceVault } from './workspaceVault';
 import { mergeWorkspaceBackup, type WorkspaceBackup } from './workspaceBackup';
+import { readStudio2Project } from './studio2Project';
 
 interface RestoreOps {
   repository: {
@@ -11,7 +12,7 @@ interface RestoreOps {
   write(next: WorkspaceVault, expected: WorkspaceVault): boolean;
 }
 
-/** The two stores have separate commit points. Report only completed writes so a partial restore is safe to retry. */
+/** The stores have separate commit points. Report only completed writes so a partial restore is safe to retry. */
 export async function restoreWorkspaceBackup(backup: WorkspaceBackup, ops: RestoreOps) {
   const failed: string[] = [];
   let added = 0, updated = 0, skipped = 0;
@@ -38,9 +39,12 @@ export async function restoreWorkspaceBackup(backup: WorkspaceBackup, ops: Resto
   // A transferred profile needs a test cut on this machine.
   const merged = mergeWorkspaceBackup({ ...latest, rhinestoneDesigns: [] }, {
     ...backup, rhinestoneDesigns: [],
+    studio2Designs: backup.studio2Designs?.map(entry => ({
+      ...entry, snapshot: { ...entry.snapshot, doc: readStudio2Project(entry.snapshot).doc },
+    })),
     calibrationProfiles: backup.calibrationProfiles?.map(profile => ({ ...profile, approvedAt: undefined })),
   });
-  const { htvDesigns, papercraftDesigns, calibrationProfiles, summary } = merged;
+  const { htvDesigns, papercraftDesigns, studio2Designs, calibrationProfiles, summary } = merged;
   const changed = [
     ...htvDesigns.filter(e => !latest.htvDesigns.includes(e)).map(e => 'HTV · ' + e.name),
     ...papercraftDesigns.filter(e => !latest.papercraftDesigns.includes(e)).map(e => 'Papercraft · ' + e.name),
@@ -50,6 +54,16 @@ export async function restoreWorkspaceBackup(backup: WorkspaceBackup, ops: Resto
     failed.push(...changed);
     summary.addedHtv = summary.addedPapercraft = summary.addedCalibration = 0;
     summary.updatedHtv = summary.updatedPapercraft = summary.updatedCalibration = 0;
+  }
+  const projects = studio2Designs.filter(e => !latest.studio2Designs?.includes(e));
+  if (projects.length) {
+    const current = ops.read();
+    if (JSON.stringify(current.studio2Designs) !== JSON.stringify(latest.studio2Designs) ||
+        !ops.write({ ...current, studio2Designs }, current) ||
+        JSON.stringify(ops.read().studio2Designs) !== JSON.stringify(studio2Designs)) {
+      failed.push(...projects.map(e => 'Studio 2.0 · ' + e.snapshot.doc.name));
+      summary.addedStudio2 = summary.updatedStudio2 = 0;
+    }
   }
   summary.addedRhinestone = added;
   summary.updatedRhinestone = updated;

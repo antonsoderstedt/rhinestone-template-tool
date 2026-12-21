@@ -1,6 +1,7 @@
 name: CI
 
 on:
+  workflow_call:
   pull_request:
   push:
     branches:
@@ -40,7 +41,7 @@ jobs:
     # The real build, served by the real Worker on a local D1, driven by a browser (ADR 0068). A job of its own, so that a slow
     # or flaky browser step never hides the result of the unit tests.
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
 
     steps:
       - name: Checkout

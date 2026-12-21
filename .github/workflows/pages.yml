@@ -4,9 +4,7 @@ name: Deploy to GitHub Pages
 # One-time setting: Repository > Settings > Pages > Build and deployment > Source = "GitHub Actions".
 
 on:
-  push:
-    branches:
-      - main
+  # Publishing the public site is a separate decision from merging private work.
   workflow_dispatch:
 
 permissions:
@@ -19,7 +17,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  checks:
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
   build:
+    needs: checks
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -33,7 +39,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
 
       - name: Install dependencies
@@ -48,7 +54,13 @@ jobs:
       - name: Exclude local and private libraries from the public artifact
         run: |
           mkdir -p public-site
-          rsync -a --exclude='/fonts/rhinestone/' --exclude='/fonts/rhinestone-library/' --exclude='/fonts/workspace-installed/' --exclude='/font-library/' out/ public-site/
+          rsync -a --exclude='/fonts/rhinestone/' --exclude='/fonts/rhinestone-library/' --exclude='/fonts/workspace-installed/' --exclude='/font-library/' --exclude='/design-library/' out/ public-site/
+
+      - name: Verify the public artifact and the Studio entry point
+        run: node_modules/.bin/tsx scripts/verify-studio-package.ts public-site --public
+
+      - name: Record the deployed revision
+        run: printf '%s\n' "$GITHUB_SHA" > public-site/studio-version.txt
 
       - name: Do not run the site through Jekyll
         run: touch public-site/.nojekyll

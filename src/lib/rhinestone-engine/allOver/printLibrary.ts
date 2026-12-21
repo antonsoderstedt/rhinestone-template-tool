@@ -1,3 +1,5 @@
+import { POP_COLLECTION } from './popCollection';
+import { DENIM_COLLECTION } from './denimCollection';
 import type { Pen } from './printDrawing';
 
 export const PRINT_GROUPS = ['denim', 'repeat', 'bandana', 'trim', 'pocket'] as const;
@@ -8,7 +10,13 @@ function design(id: string, group: PrintGroup, en: string, sv: string, w: number
 
 // For repeated designs w and h are the fundamental period in centre spacings.
 // A panel or a pocket is drawn once, inside the customer's measurements.
-export const GARMENT_PRINTS = [
+export type PrintDesign = ReturnType<typeof design> & {
+  draw?: (p: Pen) => void;
+  keywords?: string;
+  minSpan?: number;
+  palette?: [string, string];
+};
+export const GARMENT_PRINTS: PrintDesign[] = [
   design('classic', 'denim', 'Straight rows', 'Raka rader', 1, 1, 2.85),
   design('honey', 'denim', 'Honeycomb', 'Bikaka', 1, Math.sqrt(3), 1.37),
   design('bias', 'denim', 'On the bias', 'På diagonal', Math.SQRT2, Math.SQRT2, 2.15),
@@ -41,8 +49,9 @@ export const GARMENT_PRINTS = [
   design('ribbon', 'pocket', 'Silk bow', 'Sidenrosett', 0, 0),
   design('pocket-paisley', 'pocket', 'Paisley & bloom', 'Paisley och blomma', 0, 0),
   design('comet', 'pocket', 'Shooting star', 'Stjärnfall', 0, 0),
+  ...DENIM_COLLECTION,
+  ...POP_COLLECTION,
 ];
-export type PrintDesign = (typeof GARMENT_PRINTS)[number];
 export const findPrint = (id: unknown) => GARMENT_PRINTS.find((d) => d.id === id);
 
 function animal(p: Pen, leopard: boolean) {
@@ -92,7 +101,10 @@ function animal(p: Pen, leopard: boolean) {
         const u = (tau * i) / 32,
           v = (tau * j) / 28;
         const phi = 4 * v + u + 1.9 * Math.sin(u) + 1.4 * Math.cos(2 * u + v) + 0.42 * Math.sin(3 * u - 2 * v);
-        if (Math.cos(phi) > 0.35 + 0.43 * Math.cos(2 * u - v) || Math.cos(phi + 2.25) > 0.88 + 0.28 * Math.sin(u + 2 * v))
+        if (
+          Math.cos(phi) > 0.35 + 0.43 * Math.cos(2 * u - v) ||
+          Math.cos(phi + 2.25) > 0.88 + 0.28 * Math.sin(u + 2 * v)
+        )
           p.dot(i, j);
       }
   }
@@ -132,10 +144,12 @@ function trim(p: Pen, id: string, w: number, h: number) {
   }
 }
 
-export const canOffset = (id: string) => ['hearts', 'love', 'daisy', 'stellar', 'flight', 'kiss', 'paisley'].includes(id);
+export const canOffset = (id: string) =>
+  ['hearts', 'love', 'daisy', 'stellar', 'flight', 'kiss', 'paisley'].includes(id);
 
 export function printCell(d: PrintDesign, p: Pen, random: () => number, offset = false) {
   const { w, h, id } = d;
+  if (d.draw) return d.draw(p);
   if (d.group === 'trim') return trim(p, id, w, h);
   if (id === 'classic') return p.dot(0, 0);
   if (['honey', 'bias', 'stagger'].includes(id)) {

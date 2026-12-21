@@ -5,19 +5,20 @@
  *   GET  /api/sync/item?kind=&id=                 one item's data, raw, with its time in headers
  *   PUT  /api/sync/item?kind=&id=&updatedAt=[&deleted=1]   the body is the item's data, raw
  *
- * The data is stored as text and never parsed here (a Worker on the free plan has 10 ms of CPU per request): big items are cut
- * into chunks that fit a database row. A deletion is kept as an item without data, so the other devices learn of it.
+ * Data is stored as text in chunks that fit a database row. Studio 2 revisions are validated before replacing
+ * the previous version. A deletion is kept as an item without data, so the other devices learn of it.
  */
 
 import { checkAccess } from './access';
+import { parseStudio2Revision, record } from './studio2Format';
 import type { D1Database, SyncEnv } from './types';
 
-export const SYNC_KINDS = ['template', 'asset', 'htv', 'papercraft', 'calibration', 'settings', 'fontpref', 'designpref', 'font'] as const;
+export const SYNC_KINDS = ['template', 'asset', 'htv', 'papercraft', 'studio2', 'calibration', 'settings', 'fontpref', 'designpref', 'font'] as const;
 const KIND_SET: ReadonlySet<string> = new Set(SYNC_KINDS);
 const ID_PATTERN = /^[A-Za-z0-9._:~-]{1,160}$/;
 const CHUNK_CHARS = 300_000;
 const MAX_BODY_CHARS = 30_000_000;
-/** A device whose clock runs ahead would win every conflict for ever: a time further ahead than this is replaced by the server's time. */
+/** Reject outliers before writing. Changing only the header makes the payload unreadable. */
 const MAX_CLOCK_AHEAD_MS = 5 * 60_000;
 
 let schemaReady = false;
@@ -105,15 +106,26 @@ export async function handleSync(request: Request, env: SyncEnv, fetcher: typeof
     }
 
     if (request.method === 'PUT') {
-      const asked = url.searchParams.get('updatedAt');
-      if (!isTimestamp(asked)) return json({ error: 'Bad updatedAt.' }, 400);
+      const updatedAt = url.searchParams.get('updatedAt');
+      if (!isTimestamp(updatedAt)) return json({ error: 'Bad updatedAt.' }, 400);
       const serverTime = now();
-      const updatedAt = Date.parse(asked) > Date.parse(serverTime) + MAX_CLOCK_AHEAD_MS ? serverTime : asked;
+      if (Date.parse(updatedAt) > Date.parse(serverTime) + MAX_CLOCK_AHEAD_MS)
+        return json({ error: 'Check the device clock and retry sync.', code: 'clock_ahead', serverTime }, 422);
       const deleted = url.searchParams.get('deleted') === '1';
       // The workspace settings, the language and the unit exist once and are never deleted.
       if (deleted && kind === 'settings' && ['workspace', 'language', 'unit'].includes(id)) return json({ error: 'This item cannot be deleted.' }, 400);
       const body = deleted ? '' : await request.text();
       if (body.length > MAX_BODY_CHARS) return json({ error: 'Too large.' }, 413);
+      if (!deleted && kind === 'studio2') {
+        const project = parseStudio2Revision(body, id, updatedAt);
+        if (!project) return json({ error: 'Invalid Studio 2 project or mismatched revision.', code: 'invalid_project' }, 422);
+        // An older open tab can still send the full local file. Reject the
+        // entire write so the server never changes the contents of a revision.
+        const { doc } = project.snapshot;
+        if ([doc, doc.otherSide].some(page => record(page) && (page.photo != null || page.photoPreview != null || page.photoThumb != null))) {
+          return json({ error: 'Garment photos stay on this device. Reload Studio and retry sync.', code: 'garment_photo' }, 422);
+        }
+      }
 
       const existing = await db.prepare('SELECT updated_at FROM items WHERE owner = ? AND kind = ? AND id = ?').bind(owner, kind, id).first<{ updated_at: string }>();
       const expected = request.headers.get('x-sync-expected');

@@ -1,5 +1,8 @@
+import { Miniflare } from 'miniflare';
 import { describe, expect, it } from 'vitest';
 import { MAX_STATEMENT_BYTES, restorableSql, splitStatement, statementsOf } from '../scripts/d1-restore-sql.mjs';
+import { dumpDatabase } from '../worker/backup';
+import type { D1Database } from '../worker/types';
 
 const longInsert = (text: string, key = "'k'") => `INSERT INTO "chunks" ("id","n","data") VALUES(${key},0,'${text.replace(/'/g, "''")}');`;
 
@@ -37,6 +40,49 @@ describe('splitting an export for restore (ADR 0066)', () => {
   it('refuses a long statement it does not understand', () => {
     expect(() => splitStatement(`DELETE FROM x WHERE a = '${'x'.repeat(70000)}';`)).toThrow();
   });
+
+  it('refuses unsafe columns, ambiguous share keys and nonliteral row selectors', () => {
+    const data = 'x'.repeat(70_000);
+    for (const [columns, values] of [
+      ['"token" OR 1, "project"', "'one'"],
+      ['"name", "project"', "'one'"],
+      ['"token", "TOKEN", "project"', "'one','two'"],
+      ['"token", "project"', 'NULL'],
+      ['"token", "project"', '1 OR 1'],
+    ]) {
+      expect(() => splitStatement(`INSERT INTO "shares" (${columns}) VALUES(${values},'${data}');`)).toThrow();
+    }
+    expect(() => splitStatement(longInsert(data, '1 OR 1'))).toThrow();
+  });
+
+  it('restores two large share columns independently, even when share metadata matches', async () => {
+    const runtime = new Miniflare({
+      modules: true, script: 'export default { scheduled() {} }',
+      d1Databases: { DB: 'share-source', COPY: 'share-restore' },
+    });
+    try {
+      const source = await runtime.getD1Database('DB') as unknown as D1Database;
+      const target = await runtime.getD1Database('COPY') as unknown as D1Database;
+      await source.prepare('CREATE TABLE shares (token TEXT PRIMARY KEY, owner TEXT NOT NULL, name TEXT NOT NULL, stones INTEGER NOT NULL, created_at TEXT NOT NULL, expires_at TEXT NOT NULL, preview TEXT NOT NULL, project TEXT NOT NULL)').run();
+      for (const letter of ['A', 'B']) {
+        const preview = JSON.stringify(Array.from({ length: 13_000 }, (_, i) => [i % 100, Math.floor(i / 100), letter === 'A' ? 3 : 4]));
+        const project = JSON.stringify({ name: "Åsa's 💎;\n" + letter, artwork: letter.repeat(155_000) });
+        await source.prepare('INSERT INTO shares VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+          .bind(letter.repeat(22), 'test', "Åsa's", 13_000, '2026-01-01', '2026-01-15', preview, project).run();
+      }
+      const { sql } = await dumpDatabase(source);
+      const statements = statementsOf(restorableSql(sql));
+      for (const statement of statements) {
+        expect(Buffer.byteLength(statement)).toBeLessThanOrEqual(MAX_STATEMENT_BYTES);
+        if (statement.startsWith('UPDATE')) expect(statement).toMatch(/ WHERE "token" = '[AB]{22}';$/);
+        await target.prepare(statement).run();
+      }
+      const query = 'SELECT * FROM shares ORDER BY token';
+      expect((await target.prepare(query).all()).results).toEqual((await source.prepare(query).all()).results);
+    } finally {
+      await runtime.dispose();
+    }
+  }, 30_000);
 
   it('splits at a semicolon outside quotes only', () => {
     expect(statementsOf("INSERT INTO t VALUES('a;\nb');\nINSERT INTO t VALUES('it''s;');\n")).toEqual([

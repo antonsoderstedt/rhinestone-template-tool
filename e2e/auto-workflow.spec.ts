@@ -3,7 +3,7 @@ import { watchErrors,readDownload } from './helpers';
 
 test('measured SS10 reaches the real export and cannot be approved by SS20',async({page})=>{
   for(const size of ['SS10','SS20']){
-    await page.goto('/rhinestone/');
+    await page.goto('/rhinestone/recover/');
     await page.evaluate(stoneSize=>{
       const t=new Date().toISOString();
       const p={id:'measure',name:'TEST',materialProfileId:'magic-flock-cricut-maker',createdAt:t,updatedAt:t,approvedAt:t,
@@ -30,7 +30,7 @@ test('measured SS10 reaches the real export and cannot be approved by SS20',asyn
 
 test('one-size comparison recomputes, survives undo and redo and transfers exactly once',async({page})=>{
   const errors=watchErrors(page);
-  await page.goto('/rhinestone/');
+  await page.goto('/rhinestone/recover/');
   await page.getByRole('button',{name:'Artwork',exact:true}).first().click();
   await page.locator('#artwork-upload-input').setInputFiles({
     name:'arm.svg',mimeType:'image/svg+xml',buffer:Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100"><rect width="60" height="100"/><rect x="57" y="45" width="43" height="3.7"/></svg>')

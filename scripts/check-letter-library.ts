@@ -41,7 +41,7 @@ async function main() {
       const missingGlyphs = [...chars].filter(c => !glyphs[c]);
       const kind = alphabet.libraryRelativeDir.includes('.zip/') ? 'ZIP/SVG' : alphabet.combinedSources ? 'SVG strip' : 'SVG';
       console.log(JSON.stringify({ kind, name: id, size, text, ...result, missingGlyphs: missingGlyphs.join('') }));
-      if (output && Object.keys(glyphs).length) writeFileSync(join(output, id + '-' + size + '.json'), JSON.stringify(glyphs), { mode: 0o600 });
+      if (output && chars.length && !missingGlyphs.length) writeFileSync(join(output, id + '-' + size + '.json'), JSON.stringify(glyphs), { mode: 0o600 });
     }
   }
 }

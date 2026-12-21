@@ -30,7 +30,7 @@ test('a font that answers late does not overwrite the design of the font chosen 
     await route.fulfill({ status: 200, contentType: 'font/woff', body: readFileSync(file) });
   });
 
-  await page.goto('/rhinestone/');
+  await page.goto('/rhinestone/recover/');
   await page.getByRole('navigation', { name: 'Studio tools' }).getByRole('button', { name: 'Text', exact: true }).click();
   await page.locator('textarea').first().fill('HELLO');
   const stones = () => page.locator('svg circle').count();
