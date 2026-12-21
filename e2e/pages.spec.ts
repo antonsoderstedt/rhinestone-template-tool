@@ -38,3 +38,15 @@ test('the Worker routes answer on the real build', async ({ request }) => {
     expect((await request.get(path)).status(), path).toBe(200);
   }
 });
+
+test('the studio offers recovery when its script is unreachable', async ({ page }) => {
+  await page.route('**/studio-runtime/editor.js', route => route.abort());
+  await page.goto('/rhinestone/');
+  const retry = page.getByRole('button', { name: 'Försök igen' });
+  await expect(retry).toBeVisible({ timeout: 25000 });
+  await expect(page.getByRole('link', { name: 'Öppna sparade projekt' })).toHaveAttribute('href', '/designs/');
+  await page.unroute('**/studio-runtime/editor.js');
+  await retry.click();
+  await expect(page.frameLocator('iframe[title="Rhinestone Studio 2.0"]').locator('#dialog.home20')).toBeVisible();
+  await expect(retry).toHaveCount(0);
+});
