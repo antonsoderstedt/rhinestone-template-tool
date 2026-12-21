@@ -22,8 +22,8 @@ const face = { name: 'Provtext', source: 'Strasstypsnitt', g: { T: points.toStri
 const pack = { localSVG: [], stoneFonts: { 'sample-font': face }, wearAssets: {} };
 
 // Exercise the shipped JS/CSS even in CI without uploading an owner's private library.
-async function privateFixture(ctx: BrowserContext) {
-  const src = editorDocument('', true).replaceAll('&', '&amp;').replaceAll('"', '&quot;');
+async function privateFixture(ctx: BrowserContext, adminLibrary = false) {
+  const src = editorDocument('', true, adminLibrary).replaceAll('&', '&amp;').replaceAll('"', '&quot;');
   await ctx.route('**/rhinestone/studio/', r => r.fulfill({
     contentType: 'text/html',
     body: '<body style="margin:0"><iframe title="Rhinestone Studio 2.0" style="border:none;width:100vw;height:99vh" srcdoc="' + src + '"></iframe></body>',
@@ -83,7 +83,8 @@ test('Studio 2 • full catalog, sizing, own collections and similarity', async 
 });
 
 test('Studio 2 • opening does not wait for fonts, admin overlays apply to the gallery', async ({ page, context }) => {
-  await privateFixture(context);
+  // Admin overrides are enabled by the sync flag independently of bundled fonts.
+  await privateFixture(context, true);
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
   await context.route('**/design-library/studio2/pack.json', async r => { await gate; await r.fallback(); });

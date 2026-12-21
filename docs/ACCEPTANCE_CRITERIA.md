@@ -1116,3 +1116,14 @@ These must hold across all phases:
 - [x] S11–S12, S21–S22, S28. Exercise simulated pinch and cancellation, landscape, dimensions, blank work, keyboard focus and garment selection.
 - [ ] Verify hardware gestures, pen, palm rejection, VoiceOver and a material transfer across adjacent sheets.
 - [ ] Verify target access, actual CI and protected branch settings, and a production-like restore before live rollout.
+
+## Local design tools · release checks (ADR 0145)
+
+- [x] 01–05. Retain the active picture's width, SS size and count limit. Preserve a non-square foreground through project and SVG readback. Block invalid inputs, empty masks and silent budget overruns.
+- [x] 06–10. Exercise Swedish counts, additions and removals, percentages and model errors. Check edited stones on copy and undo. Preview physical profile changes and clashes.
+- [x] 11–14. Compare measured zones and hole edges in Foto and 3D. Keep size and both faces, and constrain sleeve projection to the requested panel.
+- [x] 15–18. Exercise the remote fallback, private opt-ins, file transfer, duplicate detection, package checks and style application. Run locally without paid inference.
+- [x] 19–21. Check camera displacement, all hoodie normal maps, and transparent edges and neckline after a file round trip.
+- [x] 22. Check narrow-screen keyboard selection, accessible names, live status and camera controls.
+- [ ] Test variant selection, camera controls and warning announcements with macOS VoiceOver on the target device.
+- [ ] Confirm real garment measurements and perform the physical cut and transfer with the intended materials.

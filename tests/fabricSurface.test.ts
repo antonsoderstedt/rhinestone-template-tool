@@ -23,4 +23,17 @@ describe('Gem placement on sewn meshes', () => {
     expect(drapePoints(stones, [{ positions: Array(9).fill(0) }], 1).filter(Boolean)).toHaveLength(0);
     expect(stones).toEqual(before);
   });
+  it('rejects occluded sleeves, body stones on sleeves, opposite faces and missing panel metadata', () => {
+    const body = { ...front, panel: 'body' as const };
+    const sleeve = { ...back, panel: 'sleeve' as const };
+    const pts = [body, sleeve].map(({ panel }) => ({ ...stones[0], panel }));
+    const [a, b] = drapePoints(pts, [body, sleeve], 1);
+    expect(a?.surface).toBe(0);
+    expect(b).toBeUndefined();
+    const [c, d] = drapePoints(pts, [body, sleeve], -1);
+    expect(c).toBeUndefined();
+    expect(d?.surface).toBe(1);
+    expect(drapePoints(pts, [{ ...body, face: -1 }], 1)[0]).toBeUndefined();
+    expect(drapePoints(pts, [front], 1)[1]).toBeUndefined();
+  });
 });

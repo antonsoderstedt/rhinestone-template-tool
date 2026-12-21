@@ -67,7 +67,6 @@ describe('sleeve placement in the 3D preview', () => {
         ];
     const [x, y, w, h] = hood ? [0.318, 0.415, 0.072, 0.172] : [0.347, 0.374, 0.097, 0.106];
     const grid: { x: number; y: number }[] = [];
-    const interior: typeof grid = [];
     for (const [mw, mh] of models) {
       const crop = mw === 750;
       for (const scale of [0.87, 0.935, 1, 1.07, 1.15, 1.23]) {
@@ -75,29 +74,31 @@ describe('sleeve placement in the 3D preview', () => {
           fullHeight = mh * (1 + (scale - 1) * 0.52);
         const height = fullHeight * (crop ? 0.74 : 1);
         for (const sign of [-1, 1]) {
-          const delta = sleeveOffset(kind, sign < 0 ? 'armL' : 'armR', width, height, crop);
-          for (let i = -5; i <= 5; i++)
-            for (let j = -5; j <= 5; j++) {
-              const point = {
-                x: (1000 * ((sign * x + (i * w) / 10) * width + delta.x)) / width,
-                y: (-1000 * ((y + (j * h) / 10) * fullHeight + delta.y)) / height,
-              };
-              grid.push(point);
-              // The very corners of a cropped tee meet the adjoining body panel.
-              if (!crop || (Math.abs(i) < 5 && Math.abs(j) < 5)) interior.push(point);
-            }
+          const zone = sign < 0 ? 'armL' : 'armR';
+          const move = (u: number, v: number) => {
+            const flat = { x: sign * x * width + u, y: y * fullHeight + v };
+            const delta = sleeveOffset(kind, zone, width, height, crop, flat);
+            return { x: flat.x + delta.x, y: flat.y + delta.y };
+          };
+          const a = move(0, 0), b = move(12, 16);
+          expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeCloseTo(20, 7);
+          // Both the full zone and the audit's 21 × 21 grid with a 2 mm inset.
+          for (const inset of [0, 2])
+            for (let i = -10; i <= 10; i++)
+              for (let j = -10; j <= 10; j++) {
+                const point = move(i * (w * width - 2 * inset) / 20, j * (h * fullHeight - 2 * inset) / 20);
+                grid.push({ x: (1000 * point.x) / width, y: (-1000 * point.y) / height });
+              }
         }
       }
     }
     for (const side of [1, -1] as const) {
-      const hits = (pts: typeof grid, surfaces: TriangleSurface[]) =>
-        drapePoints(
-          pts.map(({ x, y }) => ({ x: side * x, y })),
-          surfaces,
-          side
-        ).filter((hit) => hit && side * hit.nz > 0).length;
-      expect(hits(grid, all)).toBe(grid.length);
-      expect(hits(interior, sleeves)).toBe(interior.length);
+      const points = grid.map(({ x, y }) => ({ x: side * x, y }));
+      const hits = drapePoints(points, all, side);
+      // Check the actual frontmost triangle. Merely having a sleeve
+      // somewhere behind a visible body triangle is insufficient.
+      expect(hits.filter((hit) => hit && side * hit.nz > 0 && sleeves.includes(all[hit.surface])))
+        .toHaveLength(grid.length);
     }
   });
 });

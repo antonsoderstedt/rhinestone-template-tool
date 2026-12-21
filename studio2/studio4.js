@@ -177,7 +177,14 @@ function special4(o) {
       undefined,
       'outline full'
     );
-  if (o.exact4) s += '<small>Hål sparade per sten. Kontrollera avstånd efter skalning.</small>';
+  if (o.exact4) {
+    const dots = geometry(o);
+    const fixed = dots.filter(p => p[4] > 0).length;
+    const label = !fixed ? 'Håldiametern följer profilen.' : fixed === dots.length
+      ? 'Håldiametern är sparad per sten.'
+      : 'Vissa hål har fast diameter. Övriga följer profilen.';
+    s += '<small>' + label + ' Kontrollera avstånd efter skalning.</small>';
+  }
   if (
     ['shape', 'image'].includes(o.type) ||
     design?.period ||

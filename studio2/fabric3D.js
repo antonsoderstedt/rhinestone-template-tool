@@ -6,7 +6,7 @@ import { makeJeans3D } from './jeans3D';
 import { createClothSimulation } from './clothSimulation';
 import { drapePoints } from './fabricSurface';
 
-function release(group) {
+function release(group, retained = new Set()) {
   const materials = new Set(),
     textures = new Set(),
     geometries = new Set();
@@ -21,6 +21,7 @@ function release(group) {
     mat.dispose();
   }
   for (const tex of textures) {
+    if (retained.has(tex)) continue;
     tex.image?.close?.();
     tex.dispose();
   }
@@ -56,6 +57,7 @@ async function clothMesh({ kind, width, height, color, base, flare }, signal) {
     .makeScale(scaleX, scaleY, Math.min(scaleX, scaleY) * 0.94)
     .multiply(new T.Matrix4().makeTranslation(-center.x, -box.max.y, -center.z));
   const result = new T.Group();
+  const retained = new Set();
   scene.traverse((o) => {
     if (!o.isMesh) return;
     const geo = o.geometry.clone();
@@ -63,14 +65,17 @@ async function clothMesh({ kind, width, height, color, base, flare }, signal) {
     if (!geo.attributes.normal) geo.computeVertexNormals();
     const mat = new T.MeshStandardMaterial({ color, side: T.DoubleSide, roughness: 0.89, metalness: 0 });
     if (o.material.normalMap) {
+      // The four hoodie panels share one GLTF material. Keep its texture
+      // alive until the last consumer (the fitting scene) is released.
       mat.normalMap = o.material.normalMap;
-      o.material.normalMap = null;
+      mat.normalScale.copy(o.material.normalScale);
+      retained.add(mat.normalMap);
     }
     const mesh = new T.Mesh(geo, mat);
     mesh.name = o.name;
     result.add(mesh);
   });
-  release(scene);
+  release(scene, retained);
   return result;
 }
 
@@ -204,19 +209,32 @@ function mountStones(group, sections) {
   const surfaces = [];
   group.traverse((mesh) => {
     if (!mesh.isMesh || mesh.userData.ignoreStones) return;
-    surfaces.push({ positions: mesh.geometry.attributes.position.array, indices: mesh.geometry.index?.array });
+    // Both hoodie sleeves are one mesh. The tee has separate shells for
+    // the front and back, so a ray through the neck can hit the far side.
+    const sleeve = ['Object_18', 'Object_20', 'Male_Hoodie_body_shape_03_001'].includes(mesh.name);
+    const face = /^Object_(8|10|11|12)$/.test(mesh.name) ? 1 : /^Object_(6|14|15|16)$/.test(mesh.name) ? -1 : undefined;
+    surfaces.push({
+      positions: mesh.geometry.attributes.position.array,
+      indices: mesh.geometry.index?.array,
+      panel: sleeve ? 'sleeve' : 'body',
+      face,
+    });
   });
-  let missed = 0,
-    depth = 0,
+  const misses = sections.map(() => []);
+  let depth = 0,
     count = 0;
   const anchors = [];
   for (const [section, { stones, side }] of sections.entries()) {
-    const pts = stones.map((p) => ({ x: p.x * side, y: -p.y }));
+    const pts = stones.map((p) => ({
+      x: p.x * side,
+      y: -p.y,
+      panel: /^arm[LR]$/.test(p.zone) ? 'sleeve' : 'body',
+    }));
     const hits = drapePoints(pts, surfaces, side);
     for (let i = 0; i < pts.length; i++) {
-      const hit = hits[i];
-      if (!hit) {
-        if (!section) missed++;
+      const hit = hits[i], stone = stones[i];
+      if (!hit || (stone.zone === 'armL' && stone.x >= 0) || (stone.zone === 'armR' && stone.x <= 0)) {
+        misses[section].push(i);
         continue;
       }
       if (!section) {
@@ -226,7 +244,7 @@ function mountStones(group, sections) {
       anchors.push({ ...stones[i], ...pts[i], ...hit });
     }
   }
-  const info = { missed, pivot: count ? depth / count : 0 };
+  const info = { missed: misses[0]?.length ?? 0, misses, pivot: count ? depth / count : 0 };
   if (!anchors.length) return info;
   const gem = new T.InstancedMesh(
     gemGeometry(),
@@ -253,7 +271,17 @@ function mountStones(group, sections) {
   const up = new T.Vector3(0, 0, 1),
     obj = new T.Object3D();
   const col = new T.Color();
-  anchors.forEach(({ x, y, z, nx, ny, nz, d, color }, i) => {
+  const flagged = anchors.filter((p) => p.outside).length;
+  if (flagged) {
+    info.rings = new T.InstancedMesh(
+      new T.RingGeometry(0.5, 0.79, 24),
+      new T.MeshBasicMaterial({ color: 0xff5b00, side: T.DoubleSide, toneMapped: false }),
+      flagged
+    );
+    group.add(info.rings);
+  }
+  let ringIndex = 0;
+  anchors.forEach(({ x, y, z, nx, ny, nz, d, color, outside, holeD }, i) => {
     const normal = new T.Vector3(nx, ny, nz);
     obj.quaternion.setFromUnitVectors(up, normal);
     obj.rotateZ(i * 2.39996);
@@ -265,6 +293,11 @@ function mountStones(group, sections) {
     obj.updateMatrix();
     gem.setMatrixAt(i, obj.matrix);
     gem.setColorAt(i, col.set(color));
+    if (outside) {
+      obj.scale.setScalar(holeD);
+      obj.updateMatrix();
+      info.rings.setMatrixAt(ringIndex++, obj.matrix);
+    }
   });
   group.add(rim, gem);
   return info;
@@ -293,7 +326,7 @@ export async function fittingScene(canvas, source, signal, failed) {
   signal.addEventListener('abort', dispose, { once: true });
   try {
     signal.throwIfAborted();
-    const { missed, pivot } = mountStones(garment, sections);
+    const { missed, misses, pivot, rings } = mountStones(garment, sections);
     const scene = new T.Scene();
     scene.add(garment);
     garment.traverse((o) => {
@@ -332,10 +365,13 @@ export async function fittingScene(canvas, source, signal, failed) {
     const flash = new T.DirectionalLight(0xffffff, 2);
     scene.add(new T.HemisphereLight(0xfffcfa, 0xbab5d2, 1.42), key, fill, edge, flash);
     const v = new T.Vector3(),
-      eye = new T.Vector3();
+      eye = new T.Vector3(),
+      cameraRight = new T.Vector3(),
+      cameraUp = new T.Vector3();
     const size = new T.Box3().setFromObject(garment, true).getSize(new T.Vector3());
     function paint() {
-      const { zoom, angle, power, yaw, pitch, centerX, centerY } = settings;
+      const { zoom, angle, power, yaw, pitch, centerX, centerY, panX = 0, panY = 0 } = settings;
+      if (rings) rings.visible = !settings.hideWarnings;
       const aspect = canvas.width / canvas.height;
       const span = Math.max(height * 1.14, (size.x * 1.14) / aspect) / zoom;
       cam.top = span / 2;
@@ -347,11 +383,13 @@ export async function fittingScene(canvas, source, signal, failed) {
       const tilt = (pitch * Math.PI) / 180;
       const horizontal = Math.sin(rot),
         depth = Math.cos(rot);
-      // Orbit about the garment centre. Pan parallel to the image plane.
-      const offsetX = centerX * side,
-        offsetY = height * 0.5 - centerY;
-      v.set(offsetX, -height / 2 + offsetY, pivot * Math.min(1, zoom - 1));
+      // The orbit target is in garment mm. Panning is a fraction of the
+      // viewport in the camera basis, including zoom, framing and tilt.
+      v.set(centerX * side, -centerY, pivot * Math.min(1, zoom - 1));
       eye.set(horizontal * Math.cos(tilt), Math.sin(tilt), depth * Math.cos(tilt));
+      cameraRight.set(depth, 0, -horizontal);
+      cameraUp.crossVectors(eye, cameraRight);
+      v.addScaledVector(cameraRight, -panX * span * aspect).addScaledVector(cameraUp, panY * span);
       cam.position.copy(v).addScaledVector(eye, 3500);
       cam.lookAt(v);
       const sun = (angle * Math.PI) / 180;
@@ -397,7 +435,7 @@ export async function fittingScene(canvas, source, signal, failed) {
       paint();
       if (next.play && !frame) frame = requestAnimationFrame(tick);
     }
-    return { draw, missed, dispose };
+    return { draw, missed, misses, dispose };
   } catch (error) {
     dispose();
     throw error;

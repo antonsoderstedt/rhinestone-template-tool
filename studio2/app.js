@@ -291,6 +291,24 @@ function motif(id) {
   const d = lib[id];
   return base('motif', d.name, { key: id, w: d.w, h: d.h, ss: d.ss, gap: Math.max(0.51, d.pitch - sizes[d.ss]) });
 }
+// Atelier stones can extend outside nominal frames after individual edits.
+// Test the requested placement first and preserve relative positions on retry.
+function atelierMove20(layers, dx, dy) {
+  const others = visible().flatMap(points);
+  if (!others.length) return { dx, dy };
+  const stones = layers.flatMap(points);
+  const before = cutClearance4(others, gap20).conflicts;
+  const clear = () => {
+    const moved = stones.map(p => ({ ...p, x: p.x + dx, y: p.y + dy }));
+    return cutClearance4([...others, ...moved], gap20).conflicts === before;
+  };
+  if (!clear()) {
+    const box = cutBounds4(others);
+    dx = box.x + box.w + 8 - cutBounds4(stones).x;
+    if (!clear()) return null;
+  }
+  return { dx, dy };
+}
 function insert(o, pt, extra) {
   if (pt) {
     o.x = pt.x;
@@ -300,6 +318,12 @@ function insert(o, pt, extra) {
     o.x = x - doc.dx;
     o.y = y - doc.dy;
   } else vacantPosition(o);
+  if (o.atelier) {
+    const move = atelierMove20([o], 0, 0);
+    if (!move) return false;
+    o.x += move.dx;
+    o.y += move.dy;
+  }
   snapshot();
   o.zone = zoneKey4(doc);
   doc.objects.push(o);

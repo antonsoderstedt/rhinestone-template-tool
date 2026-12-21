@@ -1,12 +1,15 @@
 // Project from a flat sewing panel onto the closest visible triangle.
 // Work in mm. Each side is viewed straight on, with +Y up, +Z facing front.
-type Point = { x: number; y: number };
+type Panel = 'body' | 'sleeve';
+type Point = { x: number; y: number; panel?: Panel };
 export type TriangleSurface = {
   positions: ArrayLike<number>;
   indices?: ArrayLike<number>;
+  panel?: Panel;
+  face?: 1 | -1;
 };
 export function drapePoints(stones: Point[], surfaces: TriangleSurface[], side: 1 | -1) {
-  const hits = new Array<{ z: number; nx: number; ny: number; nz: number } | undefined>(stones.length);
+  const hits = new Array<{ z: number; nx: number; ny: number; nz: number; surface: number } | undefined>(stones.length);
   if (!stones.length) return hits;
   // Bucket the stone centres rather than duplicating the full garment mesh.
   const bins = new Map<number, number[]>();
@@ -18,7 +21,7 @@ export function drapePoints(stones: Point[], surfaces: TriangleSurface[], side: 
     if (bin) bin.push(index);
     else bins.set(id, [index]);
   });
-  for (const { positions: p, indices: i } of surfaces) {
+  for (const [surface, { positions: p, indices: i }] of surfaces.entries()) {
     const len = i?.length ?? p.length / 3;
     for (let n = 0; n < len; n += 3) {
       const a = i ? 3 * i[n] : 3 * n,
@@ -56,10 +59,18 @@ export function drapePoints(stones: Point[], surfaces: TriangleSurface[], side: 
             const nx = uy * vz - uz * vy,
               ny = uz * vx - ux * vz;
             const inv = (side * Math.sign(denom)) / Math.hypot(nx, ny, denom);
-            hits[id] = { z: depth, nx: nx * inv, ny: ny * inv, nz: denom * inv };
+            hits[id] = { z: depth, nx: nx * inv, ny: ny * inv, nz: denom * inv, surface };
           }
         }
     }
+  }
+  // Reject a wrong *visible* panel, even if the intended sleeve sits just
+  // behind it. Mounting a stone on the occluded triangle hides the mistake.
+  for (let i = 0; i < hits.length; i++) {
+    const hit = hits[i];
+    if (!hit) continue;
+    const { panel, face } = surfaces[hit.surface];
+    if ((stones[i].panel && stones[i].panel !== panel) || (face && face !== side)) hits[i] = undefined;
   }
   return hits;
 }

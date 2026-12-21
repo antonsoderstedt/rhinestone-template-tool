@@ -399,9 +399,9 @@ describe('vault, sync and backup', () => {
     expect(studio2Vault.read().designs).toEqual([]);
   });
 
-  it('syncs both sides of artwork without photos, previews or approval and transfers the full project by file', async () => {
+  it.each(['jpeg', 'png'])('keeps %s garment photos in files and out of sync on both sides', async (format) => {
     const local = design();
-    const photo = 'data:image/jpeg;base64,QUJD';
+    const photo = 'data:image/' + format + ';base64,QUJD';
     const thumb = 'data:image/png;base64,VEhVTUI=';
     const artwork = 'data:image/png;base64,QVJU';
     local.snapshot.assets = { shirt: photo, preview: thumb, motif: artwork };

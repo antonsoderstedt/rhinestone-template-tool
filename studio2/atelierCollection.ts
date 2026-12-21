@@ -1,5 +1,5 @@
-// The studio project contains only the finished stones and their recipe.
-// The personal style and source photos stay in a separate per-browser store.
+// The project can include a generated image layer. References and preferences
+// live in a separate per-origin database with their own opt-in transfer.
 import { cleanRecipe, validImage } from './atelierRecipes';
 
 export type Piece = {
@@ -20,14 +20,18 @@ async function database() {
     req.onsuccess = () => resolve(req.result);
   });
 }
-export async function collection(add: Piece[] = [], remove: string[] = []) {
+export async function collection(add: Piece[] = [], remove: string[] = [], restoring = false) {
   const db = await database();
   try {
     return await new Promise<Piece[]>((resolve, reject) => {
       const tx = db.transaction('pieces', add.length || remove.length ? 'readwrite' : 'readonly');
       const store = tx.objectStore('pieces');
       for (const id of remove) store.delete(id);
-      for (const item of add) store.put(item);
+      for (const item of add) {
+        // Abort the entire restore on a concurrent insert, never replace artwork.
+        if (restoring && item.type !== 'profile') store.add(item);
+        else store.put(item);
+      }
       const req = store.getAll();
       tx.onabort = () => reject(tx.error);
       tx.oncomplete = () => {

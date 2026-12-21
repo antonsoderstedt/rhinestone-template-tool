@@ -56,6 +56,79 @@ dialog.atelier[open] {
   border: 1px solid #dfe0ea;
   font-weight: 560;
 }
+.at-machine a,
+.at-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.at-machine a {
+  font-weight: 600;
+  color: var(--accent);
+  text-underline-offset: 3px;
+  min-height: 28px;
+}
+.at-switch button {
+  min-width: 32px;
+  justify-content: center;
+}
+.at-switch button span:empty {
+  display: none;
+}
+.at-switch strong {
+  font-variant-numeric: tabular-nums;
+}
+.at-backup {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.at-backup h3 {
+  font-size: 16px;
+  margin: 0;
+}
+.at-backup > strong {
+  overflow-wrap: anywhere;
+}
+.atelier .at-backup .at-check {
+  min-height: 27px;
+  align-self: stretch;
+}
+.at-physical {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.atelier .at-physical select {
+  min-width: 0;
+}
+.atelier input[data-option]:invalid {
+  border-color: #a62339;
+}
+.atelier :is(a, button, select, input):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+#atThumbs button:focus-visible {
+  outline: 3px solid #34209f;
+  outline-offset: 0;
+}
+@media (max-width: 370px) {
+  .at-switch {
+    gap: 0;
+  }
+  .at-switch button {
+    min-width: 26px;
+  }
+  .atelier .at-physical label {
+    font-size: 12px;
+  }
+  .atelier .at-physical :is(select, input[type='number']) {
+    padding-inline: 5px;
+  }
+  .at-variants [data-at='more'] svg {
+    display: none;
+  }
+}
 .atelier .at-text {
   color: var(--accent);
   padding: 0 4px;

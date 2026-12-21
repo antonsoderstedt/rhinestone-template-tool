@@ -162,7 +162,10 @@ function pasteLayers20() {
 }
 function duplicate20(list, useRepeat = true) {
   if (!list.length || list.some((o) => o.locked || o.hidden)) return;
-  const { dx, dy } = (useRepeat && repeatFor20(list)) || { dx: 10, dy: 10 };
+  const requested = (useRepeat && repeatFor20(list)) || { dx: 10, dy: 10 };
+  const move = list.some(o => o.atelier) ? atelierMove20(list, requested.dx, requested.dy) : requested;
+  if (!move) return toast('Kopian har överlappande hål. Kontrollera avstånden i Produktion.');
+  const { dx, dy } = move;
   const source = { x: list[0].x, y: list[0].y };
   change(() => {
     const copies = duplicate(list, 0);

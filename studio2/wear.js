@@ -516,6 +516,15 @@ function wearRender(focus) {
   }
   $('#wearFile').onchange = (ev) => wearPhoto(ev.target.files[0]);
 }
+// Keep cutouts, including holes inside the silhouette, in the same private
+// photo asset. Opaque imports retain the smaller JPEG representation.
+function encodeGarmentPhoto(canvas, quality) {
+  const { width, height } = canvas;
+  const rgba = canvas.getContext('2d').getImageData(0, 0, width, height).data;
+  for (let i = 3; i < rgba.length; i += 4)
+    if (rgba[i] !== 255) return canvas.toDataURL('image/png');
+  return canvas.toDataURL('image/jpeg', quality);
+}
 async function wearPhoto(file) {
   if (!file) return;
   const draft = wearDraft;
@@ -533,13 +542,11 @@ async function wearPhoto(file) {
     const factor = Math.min(1, 1500 / Math.max(im.width, im.height)),
       c = document.createElement('canvas'),
       id = uid();
-    c.width = im.width * factor;
-    c.height = im.height * factor;
+    c.width = Math.max(1, Math.round(im.width * factor));
+    c.height = Math.max(1, Math.round(im.height * factor));
     const ctx = c.getContext('2d');
-    ctx.fillStyle = '#eeeef4';
-    ctx.fillRect(0, 0, c.width, c.height);
     ctx.drawImage(im, 0, 0, c.width, c.height);
-    assetMap[id] = c.toDataURL('image/jpeg', 0.88);
+    assetMap[id] = encodeGarmentPhoto(c, 0.88);
     wearDraft = {
       ...wearModel('tee'),
       ...(!wearNew && wearId(doc) !== 'blank' ? { side: doc.side } : {}),
@@ -547,7 +554,7 @@ async function wearPhoto(file) {
       photoRatio: c.height / c.width,
       photoW: 650,
     };
-    wearRender('[data-wear="photoWidth"]');
+    wearRender('.wearConfig [data-photo-start]');
   } catch {
     if (draft === wearDraft && wearInDialog()) toast('Välj en läsbar PNG, JPG eller WebP under 12 MB.');
   }
@@ -558,7 +565,7 @@ async function wearRestore(d, assets) {
     if (!/^[a-z0-9]+$/.test(d.photo) || !Number.isFinite(d.photoW) || d.photoW < 50 || d.photoW > 3500)
       throw Error();
     let src = assets[d.photo];
-    if (typeof src !== 'string' || !/^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(src)) throw Error();
+    if (typeof src !== 'string' || !/^data:image\/(jpeg|png);base64,[a-zA-Z0-9+/]+={0,2}$/.test(src)) throw Error();
     let im = await decode(src);
     if (d.photoMap5 && (im.width !== d.photoMap5.uw || im.height !== d.photoMap5.uh))
       throw Error('Fotots mått har ändrats');

@@ -1,6 +1,9 @@
 // Optical preview only. The source photograph and the millimetre layout stay immutable.
-type Stone = { x: number; y: number; d: number; color: string };
-type View = { angle: number; power: number; zoom: number; centerX: number; centerY: number };
+type Stone = { x: number; y: number; d: number; color: string; holeD?: number; outside?: boolean };
+type View = {
+  angle: number; power: number; zoom: number; centerX: number; centerY: number;
+  panX?: number; panY?: number; hideWarnings?: boolean;
+};
 type RGB = [number, number, number];
 const tau = Math.PI * 2;
 const sat = (n: number) => Math.max(0, Math.min(1, n));
@@ -223,20 +226,25 @@ export function createFabricPhoto(
   const shade = glow(background, true),
     shine = glow(background, false);
   const cache = new Map<string, HTMLCanvasElement>();
-  const list = stones.flatMap((p) => {
+  const misses: number[] = [];
+  const flagged = stones.filter((p) => p.outside);
+  const list = stones.flatMap((p, index) => {
     const i = cloth.contact(p);
-    if (i < 0) return [];
+    if (i < 0) {
+      misses.push(index);
+      return [];
+    }
     return [{ ...p, i, rgb: parseColor(p.color), phase: randomPhase(p.x, p.y) }];
   });
   const omitted = stones.length - list.length;
-  return (canvas: HTMLCanvasElement, view: View) => {
+  const render = (canvas: HTMLCanvasElement, view: View) => {
     const g = canvas.getContext('2d');
     const W = canvas.width,
       H = canvas.height;
     if (!g || !W || !H || canvas === background) return omitted;
     const scale = Math.min(W / width, H / height) * view.zoom;
-    const X = W / 2 - view.centerX * scale,
-      Y = H / 2 - view.centerY * scale,
+    const X = W * (0.5 + (view.panX ?? 0)) - view.centerX * scale,
+      Y = H * (0.5 + (view.panY ?? 0)) - view.centerY * scale,
       w = width * scale,
       h = height * scale;
     const angle = (view.angle * Math.PI) / 180,
@@ -332,7 +340,19 @@ export function createFabricPhoto(
         g.drawImage(shine, x + lx * r * 0.55 - reach, y + ly * r * 0.55 - reach, reach * 2, reach * 2);
       }
     }
+    if (!view.hideWarnings && flagged.length) {
+      g.globalAlpha = 1;
+      g.strokeStyle = '#ff5b00';
+      for (const p of flagged) {
+        const radius = (p.holeD ?? p.d) * scale / 2;
+        g.lineWidth = Math.max(1.5, radius * 0.58);
+        g.beginPath();
+        g.arc(X + p.x * scale, Y + p.y * scale, radius + g.lineWidth / 2, 0, tau);
+        g.stroke();
+      }
+    }
     g.restore();
     return omitted;
   };
+  return Object.assign(render, { misses });
 }

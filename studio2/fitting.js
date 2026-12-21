@@ -27,7 +27,8 @@ async function fittingPhoto(d, garment, stones) {
     h,
     stones.map((p) => ({ ...p, x: p.x + px, y: p.y + py }))
   );
-  return (canvas, s) => renderPhoto(canvas, { ...s, centerX: s.centerX + px, centerY: s.centerY + py });
+  const draw = (canvas, s) => renderPhoto(canvas, { ...s, centerX: s.centerX + px, centerY: s.centerY + py });
+  return Object.assign(draw, { misses: renderPhoto.misses });
 }
 function openFitting() {
   fittingSession?.abort();
@@ -44,6 +45,8 @@ function openFitting() {
     zoom: 1,
     centerX: 0,
     centerY: 0,
+    panX: 0,
+    panY: 0,
     angle: -32,
     power: 0.78,
     yaw: 0,
@@ -52,6 +55,7 @@ function openFitting() {
     wind: 0.46,
     stiffness: 0.62,
     selection: false,
+    borrowed: false,
   };
   const item = (act, icon, label, attr = '') =>
     `<button type="button" data-fit="${act}" ${attr}>${I(icon)}<span>${label}</span></button>`;
@@ -61,7 +65,7 @@ function openFitting() {
     start,
     end,
     value
-  ) => `<label class="fr-range"><span>${title}<output id="fr-${key}"></output></span>
+  ) => `<label class="fr-range"><span>${title}<span id="fr-${key}" aria-hidden="true"></span></span>
     <input type="range" min="${start}" max="${end}" value="${value}" aria-label="${title}" data-fr="${key}"></label>`;
   dialog(
     'Foto & 3D',
@@ -75,8 +79,11 @@ function openFitting() {
       <div class="fr-tabs">${item('photo', 'Camera', 'Foto', 'aria-pressed="true"')}${item('space', 'Orbit', '3D', 'aria-pressed="false"')}</div>
       <label>Plagg<select id="frModel">${options(list, model)}</select></label>
       <div id="frSides" class="fr-tabs">${item('front', '', 'Framsida')}${item('back', '', 'Baksida')}</div>
+      <label id="frBorrowRow" class="fr-check" hidden><input id="frBorrow" type="checkbox"><span></span></label>
       <label>Placering i förhandsvisningen<select id="frZone"></select></label>
       ${current().some((o) => !o.hidden) && current().length < visible().length ? '<label class="fr-check"><input id="frSelection" type="checkbox"> Visa bara markerat</label>' : ''}
+      <small id="frDimensions"></small>
+      <details id="frIssues" hidden><summary>Granska berörda stenar</summary><div></div></details>
       <section><h3>${I('Sun')} Studioljus</h3>
         ${range('angle', 'Vinkel', -180, 180, s.angle)}${range('power', 'Styrka', 0, 100, s.power * 100)}
       </section>
@@ -84,11 +91,18 @@ function openFitting() {
         ${item('play', 'Orbit', 'Starta rörelse', 'class="fr-play"')}
         ${range('wind', 'Vind', 0, 100, s.wind * 100)}${range('stiffness', 'Styvhet', 0, 100, s.stiffness * 100)}
         ${range('yaw', 'Rotation', -180, 180, 0)}
+        ${range('pitch', 'Lutning', -48, 48, 0)}
       </section>
+      <div class="fr-pan" role="group" aria-label="Panorera">
+        <span>Panorera</span>
+        ${['vänster', 'uppåt', 'nedåt', 'höger'].map((name, i) =>
+          item('pan' + i, '', ['←', '↑', '↓', '→'][i], 'aria-label="Panorera ' + name + '"')).join('')}
+      </div>
       <small id="frHint"></small>
+      <small id="frKeyboard"></small>
       ${item('reset', 'RotateCcw', 'Återställ vy')}
     </div></div>
-    <div class="fr-footer"><span id="frReport" aria-live="polite"></span>${item('save', 'Download', 'Spara PNG', 'class="primary ts-button" disabled')}</div>`,
+    <div class="fr-footer"><span id="frReport" role="status" aria-atomic="true"></span>${item('save', 'Download', 'Spara PNG', 'class="primary ts-button" disabled')}</div>`,
     'fitting-room'
   );
   const area = $('#frArea'),
@@ -111,10 +125,12 @@ function openFitting() {
     frame = 0,
     display,
     dragFit,
-    borrowed = false,
-    zoneMiss = 0;
+    zoneMiss = 0,
+    reverseZoneMiss = 0;
   const original = () => s.model === own;
-  const scaleOf = (key) => (['angle', 'yaw'].includes(key) ? 1 : 100);
+  const scaleOf = (key) => (['angle', 'yaw', 'pitch'].includes(key) ? 1 : 100);
+  const faceLabel = (side) => (side === 'back' ? 'Baksida' : 'Framsida');
+  const otherSide = () => (s.side === 'back' ? 'front' : 'back');
   const drawButton = () => {
     control('play').innerHTML = I(s.play ? 'Pause' : 'Orbit') + (s.play ? 'Pausa rörelse' : 'Starta rörelse');
     control('play').setAttribute('aria-pressed', String(s.play));
@@ -123,7 +139,10 @@ function openFitting() {
     for (const input of $$('[data-fr]')) {
       const key = input.dataset.fr;
       input.value = Math.round(s[key] * scaleOf(key));
-      $('#fr-' + key).textContent = input.value + (scaleOf(key) === 1 ? '°' : ' %');
+      const degrees = scaleOf(key) === 1;
+      const unit = degrees ? (Math.abs(+input.value) === 1 ? 'grad' : 'grader') : 'procent';
+      input.setAttribute('aria-valuetext', input.value + ' ' + unit);
+      $('#fr-' + key).textContent = input.value + (degrees ? '°' : ' %');
     }
     drawButton();
   }
@@ -166,20 +185,25 @@ function openFitting() {
       const msg = marks.length
         ? fmt(marks.length) + (marks.length === 1 ? ' sten' : ' stenar') + ' på vald sida'
         : 'Inga stenar på denna sida';
-      const position = borrowed
-        ? 'Tillfällig placering från ' + (doc.side === 'back' ? 'baksidan' : 'framsidan')
+      const position = s.borrowed
+        ? 'Lånat från ' + (s.side === 'front' ? 'baksidan' : 'framsidan')
         : s.placement === 'original'
           ? 'Projektets placering'
           : 'Tillfällig placering';
-      report.textContent = [
+      const reverseMiss = scene?.misses?.[1]?.length || 0;
+      const text = [
+        faceLabel(s.side) + (d.photo ? '' : ' · ' + d.garmentSize),
         msg,
-        omitted ? fmt(omitted) + ' utanför tyget i vyn' : '',
+        omitted ? fmt(omitted) + (scene ? ' utan träff på rätt plaggdel' : ' utanför tyget i vyn') : '',
         zoneMiss ? fmt(zoneMiss) + ' utanför den fria ytan' : '',
+        reverseMiss ? faceLabel(otherSide()) + ' · ' + fmt(reverseMiss) + ' utan träff på rätt plaggdel' : '',
+        reverseZoneMiss ? faceLabel(otherSide()) + ' · ' + fmt(reverseZoneMiss) + ' utanför den fria ytan' : '',
         position,
       ]
         .filter(Boolean)
         .join(' · ');
-      report.classList.toggle('fr-warn', omitted > 0 || zoneMiss > 0);
+      if (report.textContent !== text) report.textContent = text;
+      report.classList.toggle('fr-warn', omitted + zoneMiss + reverseMiss + reverseZoneMiss > 0);
     } catch {
       showError();
     }
@@ -201,33 +225,119 @@ function openFitting() {
     s.zoom = detail ? Math.max(1, Math.min(11, zoom)) : 1;
     s.yaw = 0;
     s.pitch = 0;
+    s.panX = 0;
+    s.panY = 0;
     sliders();
   }
-  function stones(objects, dx, dy, byZone) {
-    return objects
+  function defaultZone(zones, frameData) {
+    return Object.hasOwn(zones, frameData?.zone) ? frameData.zone : Object.keys(zones)[0];
+  }
+  function stones(target, zones, frameData, objects, placement, width, height) {
+    const atProject = placement === 'original';
+    const fallback = defaultZone(zones, frameData);
+    const m = photoTool5.active(target);
+    const beyondPhoto = m && photoTool5.outsideCheck(m);
+    const layers = frameData?.objects || objects;
+    const numbers = new Map(layers.map((o, i) => [o, i + 1]));
+    const counts = new Map();
+    for (const o of layers) if (o.name) counts.set(o.name, (counts.get(o.name) || 0) + 1);
+    const pts = objects
       .filter((o) => !o.hidden)
-      .flatMap((o) => {
-        const shift = byZone?.(o.zone) || { x: 0, y: 0 };
-        return points(o).map((p) => ({
-          x: p.x + dx + shift.x,
-          y: p.y + dy + shift.y,
+      .flatMap((o, layer) => {
+        const zone = atProject ? (Object.hasOwn(zones, o.zone) ? o.zone : fallback) : placement;
+        const number = numbers.get(o) ?? layer + 1;
+        const label = o.name && counts.get(o.name) > 1 ? o.name + ' · Lager ' + number + ' nedifrån' : o.name || 'Lager ' + number;
+        return points(o).map((p, index) => ({
+          x: p.x + (atProject ? frameData.dx : 0),
+          y: p.y + (atProject ? frameData.dy : 0),
           d: cutEngine4.getStoneSizeProfile(p.ss).stoneDiameterMm,
+          holeD: p.d,
           color: mapped20(p),
+          zone,
+          zoneName: zones[zone][0],
+          layer: label,
+          layerId: o.id ?? layer,
+          index: index + 1,
         }));
       });
+    if (!pts.length) return pts;
+    if (!atProject) {
+      const { x, y } = extents(pts, true);
+      for (const p of pts) {
+        p.x += zones[placement][1] - x;
+        p.y += zones[placement][2] - y;
+      }
+    }
+    // Measure the flat cutting holes in the relevant face's own zones.
+    // Only then move each optical crystal to the hanging panel.
+    for (const p of pts) {
+      const margin = target.measure4?.[s.model + '-' + target.side + '-' + p.zone]?.margin || 0;
+      p.outside = beyondPhoto
+        ? beyondPhoto(p)
+        : canvasGeometry20.zonePlacement([{ x: p.x, y: p.y, d: p.holeD }], zones[p.zone], 0, 0, margin).misses > 0;
+      if (s.view === 'space' && /^arm[LR]$/.test(p.zone)) {
+        const shift = sleeveOffset(target.kind, p.zone, width, height, s.model === 'baby', p);
+        p.x += shift.x;
+        p.y += shift.y;
+      }
+    }
+    return pts;
   }
-  function extents(pts) {
+  function extents(pts, holes = false) {
     let l = Infinity,
       r = -Infinity,
       t = Infinity,
       b = -Infinity;
-    for (const { x, y, d } of pts) {
+    for (const p of pts) {
+      const { x, y } = p, d = holes ? p.holeD : p.d;
       l = Math.min(l, x - d / 2);
       r = Math.max(r, x + d / 2);
       t = Math.min(t, y - d / 2);
       b = Math.max(b, y + d / 2);
     }
     return { x: (l + r) / 2, y: (t + b) / 2, w: r - l, h: b - t };
+  }
+  function describeIssues(sections) {
+    const details = $('#frIssues');
+    const lines = details.querySelector('div');
+    lines.replaceChildren();
+    const groups = new Map();
+    for (const [section, { stones: pts, side }] of sections.entries()) {
+      const absent = new Set(scene ? scene.misses?.[section] : photo?.misses);
+      pts.forEach((p, i) => {
+        if (!p.outside && !absent.has(i)) return;
+        const reason = [
+          p.outside ? 'hål utanför fri yta' : '',
+          absent.has(i) ? (scene ? 'saknar träff på rätt plaggdel' : 'utanför tyget') : '',
+        ].filter(Boolean).join(', ');
+        const key = JSON.stringify([side, p.layerId, reason]);
+        if (!groups.has(key)) {
+          const label = [side === 1 ? 'Framsida' : 'Baksida', p.zoneName, p.layer, reason].join(' · ');
+          groups.set(key, { label, ranges: [] });
+        }
+        const { ranges } = groups.get(key);
+        const prev = ranges.at(-1);
+        if (prev && p.index === prev[1] + 1) prev[1] = p.index;
+        else ranges.push([p.index, p.index]);
+      });
+    }
+    for (const { label, ranges } of groups.values()) {
+      const row = document.createElement('p');
+      row.textContent = label + ' · sten ' + ranges.map(([a, b]) => a === b ? a : a + '–' + b).join(', ');
+      lines.append(row);
+    }
+    details.hidden = !groups.size;
+    const mm = new Intl.NumberFormat('sv-SE', { maximumFractionDigits: 4 });
+    const sizes = new Map();
+    for (const p of marks) {
+      sizes.set(p.d + '/' + p.holeD, p);
+      if (sizes.size > 3) break;
+    }
+    const pairs = [...sizes.values()].slice(0, 3).map((p) => mm.format(p.d) + ' / ' + mm.format(p.holeD));
+    $('#frDimensions').textContent = [
+      sizes.size ? 'Sten / skärhål i mm · ' + pairs.join(' · ') + (sizes.size > 3 ? ' …' : '') : '',
+      zoneMiss || reverseZoneMiss ? 'Orange ringar visar skärhål utanför fri yta. Ringarna sparas inte i PNG.' : '',
+    ].filter(Boolean).join('. ');
   }
   async function loadModel(keepDetail = false) {
     pending?.abort();
@@ -250,6 +360,11 @@ function openFitting() {
     control('space').disabled = custom;
     $('#frSim').hidden = !space;
     $('#frSides').hidden = custom;
+    $('#frIssues').hidden = true;
+    $('#frDimensions').textContent = '';
+    $('#frKeyboard').textContent = space
+      ? 'Med fokus på bilden kan du rotera och luta med piltangenterna. Skift + pil panorerar.'
+      : 'Med fokus på bilden kan du panorera med piltangenterna.';
     for (const side of ['front', 'back']) control(side).setAttribute('aria-pressed', String(s.side === side));
     $('#frHint').textContent = custom
       ? 'Ditt foto visas med projektets mått. Välj en plaggmodell för 3D.'
@@ -262,76 +377,84 @@ function openFitting() {
     control('save').disabled = true;
     const out = (display = document.createElement('canvas'));
     out.setAttribute('role', 'img');
+    out.tabIndex = 0;
+    out.setAttribute('aria-describedby', 'frReport frDimensions frKeyboard');
     out.setAttribute('aria-label', (space ? '3D' : 'Foto') + ' · ' + list[s.model]);
     screen.replaceChildren(out);
     area.classList.toggle('fr-space', space);
     try {
       await privateFaces20;
       if (signal.aborted || !live()) return;
-      d = original() ? { ...doc, side: s.side } : { ...wearModel(s.model), side: s.side };
+      // The layer source is the requested project face, independent of
+      // which garment is being tried on. The editor selection is face-local.
+      const opposite = s.side !== doc.side;
+      const selectedFace = opposite ? doc.otherSide : doc;
+      const reverse = opposite ? doc : doc.otherSide;
+      const canBorrow = !selectedFace?.objects.some((o) => !o.hidden) && !!reverse?.objects.some((o) => !o.hidden);
+      if (!canBorrow) s.borrowed = false;
+      $('#frBorrowRow').hidden = !canBorrow;
+      $('#frBorrowRow span').textContent = 'Låna motiv från ' + (s.side === 'front' ? 'baksidan' : 'framsidan');
+      $('#frBorrow').checked = s.borrowed;
+      if (opposite || s.borrowed) s.selection = false;
+      if ($('#frSelection')) {
+        $('#frSelection').disabled = opposite || s.borrowed;
+        $('#frSelection').checked = s.selection;
+      }
+      const frameData = s.borrowed ? reverse : selectedFace;
+      const items = s.selection ? current() : frameData?.objects || [];
+      d = {
+        ...(original() ? doc : wearModel(s.model)),
+        garmentSize: doc.garmentSize || 'M',
+        measure4: doc.measure4,
+        side: s.side,
+      };
       garment = wearCalc(d);
       const zoneSelect = $('#frZone');
       const zones = Object.fromEntries(Object.entries(garment.zones).map(([key, v]) => [key, v[0]]));
-      const opposite = original() && s.side !== doc.side;
-      const frameData = opposite ? doc.otherSide : doc;
-      borrowed = opposite && !frameData?.objects.some((o) => !o.hidden);
-      const projectPosition = original() && !!frameData && !borrowed;
+      const projectPosition = original() && !!frameData && !s.borrowed;
       if (!Object.hasOwn(zones, s.placement) && (!projectPosition || s.placement !== 'original'))
-        s.placement = projectPosition ? 'original' : Object.keys(zones)[0];
+        s.placement = projectPosition ? 'original' : defaultZone(zones, frameData);
       zoneSelect.innerHTML = options(
         { ...(projectPosition ? { original: 'Som i projektet' } : {}), ...zones },
         s.placement
       );
-      const items = opposite && !borrowed ? frameData.objects : s.selection ? current() : visible();
-      if ($('#frSelection')) $('#frSelection').disabled = opposite && !borrowed;
-      const zone = garment.zones[s.placement] || wearZone(d);
-      const atProject = s.placement === 'original';
+      const zone = garment.zones[s.placement] || garment.zones[defaultZone(zones, frameData)];
       const [, , mw, mh] = wearModels[s.model] || [];
       const factor = wearSizes[d.garmentSize] || 1;
       const width = mw * factor,
         height = mh * (1 + (factor - 1) * 0.52) * (s.model === 'baby' ? 0.74 : 1);
-      const adjust = (key) =>
-        space ? sleeveOffset(d.kind, key, width, height, s.model === 'baby') : { x: 0, y: 0 };
-      marks = atProject
-        ? stones(items, frameData.dx, frameData.dy, (key) => adjust(key || frameData.zone))
-        : stones(items, 0, 0);
-      zoneMiss = 0;
-      if (!atProject && marks.length) {
-        const { x, y } = extents(marks);
-        const shift = adjust(s.placement);
-        for (const p of marks) {
-          p.x += zone[1] + shift.x - x;
-          p.y += zone[2] + shift.y - y;
-        }
-        const margin = d.measure4?.[s.model + '-' + s.side + '-' + s.placement]?.margin || 0;
-        zoneMiss = canvasGeometry20.zonePlacement(marks, zone, -shift.x, -shift.y, margin).misses;
-      }
+      marks = stones(d, garment.zones, frameData, items, s.placement, width, height);
+      zoneMiss = marks.filter((p) => p.outside).length;
+      reverseZoneMiss = 0;
+      const zoneNames = [...new Set(marks.map((p) => p.zoneName))].join(', ') || zone[0];
+      out.setAttribute('aria-label', [
+        space ? '3D' : 'Foto', list[s.model], custom ? '' : d.garmentSize, faceLabel(s.side),
+        s.placement === 'original' ? 'Som i projektet' : 'Tillfällig placering', zoneNames,
+      ].filter(Boolean).join(' · '));
       if (custom) {
         const m = photoTool5.active(d);
-        if (m) zoneMiss = photoTool5.outsideMarks(m, marks);
         if (!m?.confirmed)
           $('#frHint').textContent =
             'Måtten är preliminära. Kontrollera dem i Mät plaggfoto. Välj en plaggmodell för 3D.';
       }
-      if (
-        space &&
-        (atProject ? items.some((o) => /^arm[LR]$/.test(o.zone || frameData.zone)) : /^arm[LR]$/.test(s.placement))
-      ) {
+      if (space && marks.some((p) => /^arm[LR]$/.test(p.zone))) {
         $('#frHint').textContent =
-          'Placeringen följer ärmens vinkel i 3D. Kontrollera sömmen på plagget. Dra för att rotera.';
+          'Ärmens läge i 3D är uppskattat. Kontrollera sömmen på plagget. Dra för att rotera.';
       }
       focus = marks.length ? extents(marks) : { x: zone[1], y: zone[2], w: zone[3], h: zone[4] };
       sourceBox = space ? [d.kind === 'jeans' ? width * 0.5 : width, height, 0, height / 2] : garment.box;
       home(keepDetail && marks.length > 0);
+      const side = s.side === 'back' ? -1 : 1;
+      const sections = [{ side, stones: marks }];
       if (space) {
-        const side = s.side === 'back' ? -1 : 1;
-        const sections = [{ side, stones: marks }];
-        const reverse = opposite ? doc : doc.otherSide;
-        if (original() && !borrowed && !s.selection && reverse?.objects.length)
-          sections.push({
-            side: -side,
-            stones: stones(reverse.objects, reverse.dx, reverse.dy, (key) => adjust(key || reverse.zone)),
-          });
+        if (!s.borrowed && !s.selection && reverse?.objects.length) {
+          const other = { ...d, side: otherSide() };
+          const zones = wearCalc(other).zones;
+          const placement = original() ? 'original' : defaultZone(zones, reverse);
+          const back = stones(other, zones, reverse, reverse.objects, placement, width, height);
+          sections.push({ side: -side, stones: back });
+          reverseZoneMiss = back.filter((p) => p.outside).length;
+        }
         const src = studioRoot + '/studio-runtime/fabric3D.js';
         const { fittingScene } = await import(src);
         if (signal.aborted || !live()) return;
@@ -366,6 +489,7 @@ function openFitting() {
             'Plaggfotot saknas i det här biblioteket. Här visas en illustration med samma placering.';
       }
       if (!signal.aborted && live()) {
+        describeIssues(sections);
         control('play').disabled = !space;
         control('detail').disabled = !marks.length;
         control('full').disabled = false;
@@ -381,7 +505,8 @@ function openFitting() {
   function switchModel() {
     s.placement = 'original';
     s.view = s.model === 'photo' ? 'photo' : s.view;
-    s.side = original() ? doc.side : wearModel(s.model).side;
+    if (s.model === 'photo') s.side = doc.side;
+    s.borrowed = false;
     void loadModel();
   }
   function save() {
@@ -411,12 +536,12 @@ function openFitting() {
         // Render the same frozen pose at print-preview resolution, then
         // restore the viewport before the browser paints the next frame.
         try {
-          scene.draw({ ...s, w: saved.width, h: saved.height });
+          scene.draw({ ...s, w: saved.width, h: saved.height, hideWarnings: true });
           g.drawImage(display, 0, 0);
         } finally {
           scene.draw({ ...s, w, h });
         }
-      } else photo(saved, s);
+      } else photo(saved, { ...s, hideWarnings: true });
       saved.toBlob((blob) => {
         if (!blob) return failed();
         if (!active.aborted && live()) download(blob, 'image/png', space ? '-3D.png' : '-plaggfoto.png');
@@ -425,6 +550,35 @@ function openFitting() {
       failed();
     }
   }
+  const directions = [[-1, 0], [0, -1], [0, 1], [1, 0]];
+  function pan(dx, dy, start = s) {
+    const { width, height } = area.getBoundingClientRect();
+    if (!width || !height) return;
+    s.panX = start.panX + dx / width;
+    s.panY = start.panY + dy / height;
+  }
+  function nudge(i) {
+    const [dx, dy] = directions[i];
+    pan(dx * 32, dy * 32);
+  }
+  function orbit(yaw, pitch) {
+    s.yaw = ((((yaw + 180) % 360) + 360) % 360) - 180;
+    s.pitch = Math.max(-48, Math.min(48, pitch));
+  }
+  on(area, 'keydown', (ev) => {
+    if (ev.altKey || ev.metaKey || ev.ctrlKey || (!scene && !photo)) return;
+    const i = ['ArrowLeft', 'ArrowUp', 'ArrowDown', 'ArrowRight'].indexOf(ev.key);
+    if (i < 0) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (ev.shiftKey || !scene) nudge(i);
+    else {
+      const [x, y] = directions[i];
+      orbit(s.yaw + x * 5, s.pitch + y * 5);
+      sliders();
+    }
+    redraw();
+  });
   on($dialog, 'click', (ev) => {
     const action = ev.target.closest('[data-fit]')?.dataset.fit;
     if (!action || !live()) return;
@@ -434,10 +588,14 @@ function openFitting() {
       return void loadModel(s.zoom > 1);
     }
     if (action === 'front' || action === 'back') {
+      if (s.side === action) return;
       s.side = action;
+      s.borrowed = false;
+      s.selection = false;
       s.placement = 'original';
       return void loadModel();
     }
+    if (/^pan[0-3]$/.test(action)) nudge(+action[3]);
     if (action === 'save' && (scene || photo)) return save();
     if (action === 'play') {
       s.play = !s.play;
@@ -466,6 +624,11 @@ function openFitting() {
       s.selection = el.checked;
       return void loadModel(s.zoom > 1);
     }
+    if (el.id === 'frBorrow') {
+      s.borrowed = el.checked;
+      s.placement = 'original';
+      return void loadModel();
+    }
   });
   on($dialog, 'input', (ev) => {
     const key = ev.target.dataset.fr;
@@ -490,8 +653,8 @@ function openFitting() {
       yaw: s.yaw,
       pitch: s.pitch,
       angle: s.angle,
-      cx: s.centerX,
-      cy: s.centerY,
+      panX: s.panX,
+      panY: s.panY,
       pan: ev.shiftKey,
     };
   });
@@ -500,12 +663,9 @@ function openFitting() {
     const dx = ev.clientX - dragFit.x,
       dy = ev.clientY - dragFit.y;
     if (dragFit.pan) {
-      const mm = Math.max(sourceBox[0] / area.clientWidth, sourceBox[1] / area.clientHeight) / s.zoom;
-      s.centerX = dragFit.cx - dx * mm;
-      s.centerY = dragFit.cy - dy * mm;
+      pan(dx, dy, dragFit);
     } else if (s.view === 'space') {
-      s.yaw = ((((dragFit.yaw + dx * 0.53 + 180) % 360) + 360) % 360) - 180;
-      s.pitch = Math.max(-48, Math.min(48, dragFit.pitch + dy * 0.31));
+      orbit(dragFit.yaw + dx * 0.53, dragFit.pitch + dy * 0.31);
     } else s.angle = Math.max(-180, Math.min(180, dragFit.angle + dx * 0.65));
     sliders();
     redraw();

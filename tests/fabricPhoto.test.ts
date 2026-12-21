@@ -71,6 +71,26 @@ describe('still garment photography', () => {
     expect(image[4 * (25 * 100 + 80) + 3]).toBe(0);
   });
 
+  it('honours transparent outer edges and neck openings, and omits the hole guide from the saved image', () => {
+    const image = new Uint8ClampedArray(100 * 50 * 4);
+    for (let y = 0; y < 50; y++) for (let x = 10; x < 90; x++) {
+      if (y < 15 && x > 40 && x < 60) continue;
+      image[4 * (y * 100 + x) + 3] = 255;
+    }
+    const source = canvas(100, 50, image), output = canvas(100, 50);
+    const render = createFabricPhoto(source.element, 100, 50, [
+      gem(5, 20), gem(50, 8), { ...gem(50, 25, 2.8), holeD: 3.43, outside: true },
+    ]);
+    expect(render.misses).toEqual([0, 1]);
+    const pan = { ...view, panX: 0.1, panY: -0.2 };
+    expect(render(output.element, pan)).toBe(2);
+    expect(output.context.arc).toHaveBeenCalledWith(60, 15, 1.4, 0, Math.PI * 2);
+    expect(output.context.arc).toHaveBeenLastCalledWith(60, 15, 3.43 / 2 + 0.75, 0, Math.PI * 2);
+    expect(output.context.stroke).toHaveBeenCalledTimes(1);
+    render(output.element, { ...pan, hideWarnings: true });
+    expect(output.context.stroke).toHaveBeenCalledTimes(1);
+  });
+
   it('moves a contact shadow opposite the light while the faceted stone stays centred', () => {
     const source = canvas(100, 50),
       output = canvas(800, 400);

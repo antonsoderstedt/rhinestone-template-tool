@@ -1,4 +1,10 @@
-import { dimensions } from '../../studio2/atelierDimensions.mjs';
+import {
+  artworkDescription,
+  AtelierInputError,
+  validateDimensions,
+} from '../../studio2/atelierDimensions.mjs';
+import { requestedInstructions } from '../../studio2/atelierInstructions.mjs';
+import { ModelError } from './errors.mjs';
 // Local inference only. Installation and downloads live in setup-text.mjs.
 import { spawn } from 'node:child_process';
 import { join, resolve } from 'node:path';
@@ -11,23 +17,43 @@ const malformed = 'Textmodellen gav ett ofullständigt förslag. Prova en kortar
 let owned;
 
 async function local(path, init) {
-  const response = await fetch('http://' + host + '/api/' + path, { ...init, redirect: 'error' });
-  if (!response.ok) throw new Error(offline);
-  return response.json();
+  let response;
+  try {
+    response = await fetch('http://' + host + '/api/' + path, { ...init, redirect: 'error' });
+  } catch (error) {
+    init.signal.throwIfAborted();
+    if (error?.name === 'TimeoutError' || error?.name === 'AbortError') throw error;
+    if (path === 'chat') throw new ModelError('Kontakten med Ollama bröts under tolkningen. Försök igen.');
+    throw new ModelError(offline, 'unavailable');
+  }
+  if ([408, 504].includes(response.status)) throw new DOMException('Timeout', 'TimeoutError');
+  if (!response.ok) throw new ModelError(offline, 'unavailable');
+  try {
+    return await response.json();
+  } catch {
+    init.signal.throwIfAborted();
+    throw new ModelError(malformed);
+  }
+}
+
+async function checkText(signal) {
+  const child = owned?.child;
+  if (!owned?.bound || child.killed) return false;
+  const timeout = AbortSignal.timeout(2200);
+  const init = { signal: signal ? AbortSignal.any([signal, timeout]) : timeout };
+  const [status, tags] = await Promise.all([local('status', init), local('tags', init)]);
+  return (
+    owned?.child === child &&
+    !child.killed &&
+    status?.cloud?.disabled === true &&
+    Array.isArray(tags?.models) &&
+    tags.models.some((m) => m?.name === model && m.digest === QWEN_DIGEST)
+  );
 }
 
 export async function textStatus() {
-  const child = owned?.child;
-  if (!owned?.bound || child.killed) return false;
   try {
-    const init = { signal: AbortSignal.timeout(2200) };
-    const [status, tags] = await Promise.all([local('status', init), local('tags', init)]);
-    return (
-      owned?.child === child &&
-      !child.killed &&
-      status.cloud?.disabled === true &&
-      tags.models.some((m) => m.name === model && m.digest === QWEN_DIGEST)
-    );
+    return await checkText();
   } catch {
     return false;
   }
@@ -87,9 +113,10 @@ export async function startText(root) {
       });
       timer = setTimeout(() => resolve(false), 12_000);
     });
-    if (!(await Promise.race([listening, done])) || owned?.child !== child) throw new Error(offline);
+    if (!(await Promise.race([listening, done])) || owned?.child !== child)
+      throw new ModelError(offline, 'unavailable');
     owned.bound = true;
-    if (!(await textStatus())) throw new Error(offline);
+    if (!(await textStatus())) throw new ModelError(offline, 'unavailable');
     return { stop };
   } catch (error) {
     await stop();
@@ -160,13 +187,18 @@ const format = {
   additionalProperties: false,
   properties: {
     imagePrompt: { type: 'string', minLength: 1, maxLength: 320 },
-    recipe: { type: 'object', additionalProperties: false, properties: controls, required: Object.keys(controls) },
+    recipe: {
+      type: 'object',
+      additionalProperties: false,
+      properties: controls,
+      required: Object.keys(controls),
+    },
   },
   required: ['imagePrompt', 'recipe'],
 };
 
 function cleanRecipe(input, strict = false) {
-  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error(malformed);
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new ModelError(malformed);
   const patch = {};
   for (const [key, spec] of Object.entries(fields)) {
     if (!Object.hasOwn(input, key)) continue;
@@ -175,131 +207,50 @@ function cleanRecipe(input, strict = false) {
       ? spec.enum.includes(value)
       : Number.isInteger(value) && value >= spec.minimum && value <= spec.maximum;
     if (valid) patch[key] = value;
-    else if (strict) throw new Error(malformed);
+    else if (strict) throw new ModelError(malformed);
   }
   return patch;
-}
-
-// Exact sizes and percentages come from user input, never a model's arithmetic.
-// Bind explicit Swedish controls before planning. Small models can otherwise
-// prefer the previous subject over a short request such as "Rosett".
-const subjects = {
-  butterfly: /fjäril|butterfl/,
-  heart: /hjärta|heart/,
-  bow: /rosett|\bbows?\b/,
-  flame: /flamma\b|flammor|låga\b|lågor|flames?\b/,
-  star: /stjärna|stars?\b/,
-  flower: /blomm|flower|daisy/,
-  orbit: /planet|omloppsbana|orbit|saturn/,
-  skull: /död?skall|skull/,
-  grid: /rutnät|rutmönster|\bgrid/,
-  dragon: /\bdrak(?:e|ar)|dragon/,
-  zodiac: /stjärntecken|zodiac/,
-  pocket: /fickkant|fickbård|pocket trim/,
-};
-const accents = {
-  pink: /rosa|pink/,
-  red: /röd|rubin|\bred\b/,
-  blue: /blå|safir|blue/,
-  silver: /silver|kristall/,
-  gold: /guld|gold/,
-  black: /svart|black/,
-};
-const styles = { tribal: /tribal/, y2k: /y2k/, minimal: /minimal/, coquette: /coquette/, gothic: /gotisk|gothic/ };
-const signs = [
-  'väduren',
-  'oxen',
-  'tvillingarna',
-  'kräftan',
-  'lejonet',
-  'jungfrun',
-  'vågen',
-  'skorpionen',
-  'skytten',
-  'stenbocken',
-  'vattumannen',
-  'fiskarna',
-];
-
-function requestedControls(prompt, current) {
-  const request = prompt
-    .toLowerCase()
-    .split(/\b(?:mot|till en ny|replace with|instead use)\b/)
-    .at(-1);
-  const fixed = {};
-  const first = (table) =>
-    Object.keys(table)
-      .filter((key) => table[key].test(request))
-      .sort((a, b) => request.search(table[a]) - request.search(table[b]))[0];
-  const subject = first(subjects);
-  const accent = first(accents);
-  const style = first(styles);
-  if (subject) fixed.kind = subject;
-  if (
-    /^(?:lägg till|ta bort|inga|utan|add |remove |without )/.test(request) &&
-    /hjärtan|stjärnor|glitter|stars|hearts/.test(request)
-  )
-    fixed.kind = current.kind;
-  if (accent) fixed.hue = accent;
-  if (style) fixed.style = style;
-  const words = request.split(/[^\p{L}]+/u);
-  const sign = fields.sign.enum.find((s, i) => words.includes(s) || words.includes(signs[i]));
-  if (sign && (fixed.kind === 'zodiac' || current.kind === 'zodiac' || !fixed.kind)) {
-    fixed.kind = 'zodiac';
-    fixed.sign = sign;
-  }
-  if ((fixed.kind || current.kind) === 'butterfly') {
-    if (/asymmetr/.test(request)) fixed.wing = 'asymmetric';
-    else if (/spetsig|pointed|sharp/.test(request)) fixed.wing = 'sharp';
-    else if (/runda|round/.test(request)) fixed.wing = 'round';
-    else if (/eldving|flamving|flammande|fiery wings/.test(request)) fixed.wing = 'fire';
-  }
-  if (/(?:utan|inga|ta bort|without)\s+(?:små\s+)?(?:dekor|stjärn|hjärt|glitter)/.test(request))
-    fixed.decoration = 'none';
-  else if (/stjärnor|stars\b/.test(request)) fixed.decoration = 'stars';
-  else if (/hjärtan|hearts\b/.test(request)) fixed.decoration = 'hearts';
-  else if (/glitter|sparkles/.test(request)) fixed.decoration = 'sparkles';
-  const copies = request.match(
-    /\b(två|tre|fyra|fem|two|three|four|five|[2-5])\s+(?:rad|kolumn|row|column|gånger|times)/
-  );
-  if (copies) {
-    const numbers = ['två', 'tre', 'fyra', 'fem', 'two', 'three', 'four', 'five'];
-    fixed.repeat = Number(copies[1]) || (numbers.indexOf(copies[1]) % 4) + 2;
-  }
-  return fixed;
 }
 
 const system = [
   'Convert the latest Swedish request to an English icon illustration, then classify the requested design using the JSON controls.',
   'First write a brief English imagePrompt describing ONLY what the person just requested, up to 30 words. For a new motif keep their actual subject even if controls do not have it. Omit measurements, stone counts, text and the item of clothing. For an edit with no subject, use previous motif and apply the requested changes.',
   'Then set the recipe. Preserve previous values where the request does not override them. The request always has priority over the previous design and preferences.',
+  'Use a mirrored pair when pair is true. Do not describe removed decorations in the image prompt.',
   'Mapping: rosett=bow, döskalle=skull, fjäril=butterfly, låga=flame, drake=dragon, rutig=grid, hjärta=heart, blomma=flower, ficka=pocket, stjärntecken=zodiac, stjärnor=stars, stjärna=star, minimalistisk=minimal, silver=silver, guld=gold, röd=red, blå=blue, svart=black, rosa=pink. Use sign none except zodiac, wing auto except butterfly.',
   'Detail 1 is simple, 3 intricate. Controls:',
   ...Object.entries(controls).map(([key, spec]) => key + ': ' + spec.enum.join(', ')),
 ].join('\n');
 
-export async function interpret({ prompt, recipe = {}, profile = '' }, signal) {
+export async function interpret({ prompt, recipe = {}, profile = '', imageOnly = false }, signal) {
   if (
     typeof prompt !== 'string' ||
     !prompt.trim() ||
     prompt.length > 600 ||
+    !recipe ||
+    typeof recipe !== 'object' ||
+    Array.isArray(recipe) ||
     typeof profile !== 'string' ||
     profile.length > 300
   )
-    throw new Error('Kontrollera beskrivningen och stilprofilen.');
+    throw new AtelierInputError('Kontrollera beskrivningen och stilprofilen.');
   signal?.throwIfAborted();
+  validateDimensions({ ...defaults, ...recipe, pair: recipe.pair === true });
+  if (['width', 'budget'].some((key) => Object.hasOwn(recipe, key) && !Number.isInteger(recipe[key])))
+    throw new AtelierInputError('Ange bredd och stenbudget som heltal.');
   const current = { ...defaults, ...cleanRecipe(recipe) };
-  const fixed = requestedControls(prompt, current);
-  const physical = dimensions(prompt, current);
+  if (typeof recipe.pair === 'boolean') current.pair = recipe.pair;
+  const fixed = requestedInstructions(prompt, current, imageOnly);
   const context = { ...current, ...fixed };
-  const visual = Object.fromEntries(Object.keys(controls).map((k) => [k, context[k]]));
+  const visual = Object.fromEntries([...Object.keys(controls), 'pair'].map((k) => [k, context[k]]));
   const user =
     (profile ? 'Preferences: ' + profile + '\n' : '') +
     'Base design: ' +
     JSON.stringify(visual) +
     '\nLatest request (must follow): ' +
     prompt.trim();
-  if (!(await textStatus())) throw new Error(offline);
+  if (!(await checkText(signal))) throw new ModelError(offline, 'unavailable');
+  signal?.throwIfAborted();
   const timeout = AbortSignal.timeout(60_000);
   const reply = await local('chat', {
     method: 'POST',
@@ -319,24 +270,30 @@ export async function interpret({ prompt, recipe = {}, profile = '' }, signal) {
     }),
   });
   if (
-    reply.done !== true ||
+    reply?.done !== true ||
     reply.model !== model ||
     typeof reply.message?.content !== 'string' ||
     reply.message.content.length > 4096
   )
-    throw new Error(malformed);
+    throw new ModelError(malformed);
   let result;
   try {
     result = JSON.parse(reply.message.content);
   } catch {
-    throw new Error(malformed);
+    throw new ModelError(malformed);
   }
-  if (typeof result?.imagePrompt !== 'string' || !result.imagePrompt.trim() || result.imagePrompt.length > 320)
-    throw new Error(malformed);
+  if (
+    typeof result?.imagePrompt !== 'string' ||
+    !result.imagePrompt.trim() ||
+    result.imagePrompt.length > 320
+  )
+    throw new ModelError(malformed);
   if (result.recipe?.sign === 'none') delete result.recipe.sign;
   const patch = cleanRecipe(result.recipe, true);
+  const imagePrompt = artworkDescription(result.imagePrompt);
+  if (!imagePrompt) throw new ModelError(malformed);
   return {
-    recipe: { ...current, ...patch, ...fixed, ...physical },
-    imagePrompt: result.imagePrompt.trim(),
+    recipe: { ...current, ...patch, ...fixed, ...(imageOnly ? { pair: false } : {}) },
+    imagePrompt,
   };
 }

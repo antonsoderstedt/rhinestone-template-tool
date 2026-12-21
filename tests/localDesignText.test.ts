@@ -59,6 +59,25 @@ describe('local-only text planner', () => {
     vi.clearAllMocks();
   });
 
+  it('keeps production instructions out of the picture without deleting visual counts', async () => {
+    output = { recipe: {}, imagePrompt: 'A Y2K bow with 2 stars, 75 mm wide, up to 100 stones, SS6' };
+    const plan = await interpret({
+      prompt: 'Rosett med 2 stjärnor, 75 mm, max 100 stenar, SS6',
+      recipe: base,
+    });
+    expect(plan.imagePrompt).toBe('A Y2K bow with 2 stars');
+    expect(plan.recipe).toMatchObject({ width: 75, budget: 100, ss: 'SS6' });
+  });
+
+  it('applies the single-frame width limit only to the AI picture', async () => {
+    const prompt = 'Två rosetter 75 mm, högst 100 stenar';
+    output = { recipe: { kind: 'bow' }, imagePrompt: 'Two ribbon bows' };
+    const image = await interpret({ prompt, recipe: base, imageOnly: true });
+    expect(image.recipe).toMatchObject({ kind: 'bow', width: 75, budget: 100, pair: false });
+    expect(image.imagePrompt).toBe('Two ribbon bows');
+    await expect(interpret({ prompt, recipe: base })).rejects.toThrow('86');
+  });
+
   it('pins the service, environment, model, schema and local request destination', async () => {
     expect(spawn).toHaveBeenCalledWith(
       '/test-root/bin/ollama',
@@ -85,7 +104,12 @@ describe('local-only text planner', () => {
       )
     ).toBe(true);
     const last = JSON.parse(String(request.mock.calls.at(-1)?.[1]?.body));
-    expect(last).toMatchObject({ model: 'qwen3:4b', stream: false, think: false, format: { type: 'object' } });
+    expect(last).toMatchObject({
+      model: 'qwen3:4b',
+      stream: false,
+      think: false,
+      format: { type: 'object' },
+    });
     expect(last.messages[1].content).toContain('Y2K');
     expect(last.messages[1].content).not.toContain('private junk');
   });
@@ -93,7 +117,11 @@ describe('local-only text planner', () => {
   it('preserves dimensions by default and gives explicit millimetres, SS and stone budget priority', async () => {
     output = { recipe: { width: 50, budget: 900, ss: 'SS6' }, imagePrompt };
     const action = async (prompt: string) => (await interpret({ prompt, recipe: base })).recipe;
-    expect(await action('Gör vingarna 20 procent större')).toMatchObject({ width: 120, budget: 240, ss: 'SS10' });
+    expect(await action('Gör vingarna 20 procent större')).toMatchObject({
+      width: 120,
+      budget: 240,
+      ss: 'SS10',
+    });
     expect(await action('Minska bredden med 10 %')).toMatchObject({ width: 90 });
     expect(await action('Fjäril, 12,5 cm med max 175 stenar, SS16')).toMatchObject({
       width: 125,
@@ -102,13 +130,20 @@ describe('local-only text planner', () => {
     });
     expect(await action('95 mm högst 200 SS6')).toMatchObject({ width: 95, budget: 200, ss: 'SS6' });
     expect(await action('Max 12 cm med SS10 stenar')).toMatchObject({ width: 120, budget: 240, ss: 'SS10' });
-    expect(await action('Max 12,5 cm med SS 10 stenar')).toMatchObject({ width: 125, budget: 240, ss: 'SS10' });
+    expect(await action('Max 12,5 cm med SS 10 stenar')).toMatchObject({
+      width: 125,
+      budget: 240,
+      ss: 'SS10',
+    });
     expect(await action('Under 170 stenar')).toMatchObject({ budget: 169 });
     expect(await action('Använd 25% färre stenar')).toMatchObject({ width: 100, budget: 180 });
   });
 
   it('uses explicit Swedish controls over stale model choices', async () => {
-    output = { recipe: { kind: 'butterfly', style: 'coquette', hue: 'blue', decoration: 'hearts' }, imagePrompt };
+    output = {
+      recipe: { kind: 'butterfly', style: 'coquette', hue: 'blue', decoration: 'hearts' },
+      imagePrompt,
+    };
     const request = async (prompt: string) => (await interpret({ prompt, recipe: base })).recipe;
     expect(await request('En minimalistisk rosett i silver med små stjärnor')).toMatchObject({
       kind: 'bow',
@@ -133,9 +168,70 @@ describe('local-only text planner', () => {
     expect(await request('Fickkant med silverstenar')).toMatchObject({ kind: 'pocket' });
   });
 
+  it('respects paired subjects, negated accents and scoped arithmetic even when the model disagrees', async () => {
+    output = {
+      recipe: { kind: 'star', decoration: 'stars', hue: 'pink', width: 110, budget: 290 },
+      imagePrompt,
+    };
+    const request = async (prompt: string, pair = false) =>
+      (await interpret({ prompt, recipe: { ...base, hue: 'gold', width: 160, budget: 300, pair } })).recipe;
+    expect(await request('Två rosa fjärilar, max 1 200 stenar')).toMatchObject({
+      kind: 'butterfly',
+      hue: 'pink',
+      budget: 1200,
+      pair: true,
+    });
+    expect(await request('Två flammor')).toMatchObject({ kind: 'flame', pair: true });
+    expect(await request('En rosa fjäril utan rosa stjärnor', true)).toMatchObject({
+      kind: 'butterfly',
+      decoration: 'none',
+      pair: false,
+    });
+    expect(await request('Ta bort rosa glitter', true)).toMatchObject({
+      hue: 'gold',
+      kind: 'butterfly',
+      decoration: 'none',
+      pair: true,
+    });
+    expect(await request('Lägg till två små hjärtan')).toMatchObject({
+      kind: 'butterfly',
+      decoration: 'hearts',
+      pair: false,
+    });
+    expect(await request('Minska antalet stenar med 20 % men behåll bredden')).toMatchObject({
+      width: 160,
+      budget: 240,
+    });
+    expect(await request('Bredd 16 cm, 50 % färre stenar')).toMatchObject({ width: 160, budget: 150 });
+  });
+
   it('does not silently exceed an impossible budget or size', async () => {
-    for (const prompt of ['Fjäril med max 20 stenar', 'Drake 28 cm', 'Stjärna SS12']) {
-      await expect(interpret({ prompt, recipe: base })).rejects.toThrow();
+    request.mockClear();
+    for (const prompt of [
+      'Fjäril med max 20 stenar',
+      'Drake 28 cm',
+      'Stjärna SS12',
+      'En eller två fjärilar',
+    ]) {
+      await expect(interpret({ prompt, recipe: base })).rejects.toMatchObject({ code: 'invalid_input' });
+    }
+    for (const recipe of [{ width: 300 }, { budget: 10 }, { ss: 'SS12' }, { width: 75, pair: true }]) {
+      await expect(interpret({ prompt: 'Rosett', recipe })).rejects.toMatchObject({ code: 'invalid_input' });
+    }
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('distinguishes a timeout and an interrupted generation from a missing service', async () => {
+    request.mockRejectedValueOnce(new TypeError('/private/health'));
+    await expect(interpret({ prompt: 'Rosett' })).rejects.toMatchObject({ code: 'unavailable' });
+    for (const [failure, expected] of [
+      [new TypeError('/private/model'), { code: 'model_error', message: expect.stringContaining('bröts') }],
+      [new DOMException('/private/model', 'TimeoutError'), { name: 'TimeoutError' }],
+    ] as const) {
+      request.mockResolvedValueOnce(Response.json({ cloud: { disabled: true } }));
+      request.mockResolvedValueOnce(Response.json({ models: [{ name: 'qwen3:4b', digest }] }));
+      request.mockRejectedValueOnce(failure);
+      await expect(interpret({ prompt: 'Rosett' })).rejects.toMatchObject(expected);
     }
   });
 
@@ -185,7 +281,9 @@ describe('local-only text planner', () => {
       init?.signal?.throwIfAborted();
       return Response.json({});
     });
-    await expect(interpret({ prompt: 'Rosett' }, controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
+    await expect(interpret({ prompt: 'Rosett' }, controller.signal)).rejects.toMatchObject({
+      name: 'AbortError',
+    });
   });
 
   it('rejects malformed or out-of-policy model output', async () => {

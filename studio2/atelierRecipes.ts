@@ -1,4 +1,4 @@
-import { dimensions } from './atelierDimensions.mjs';
+import { requestedInstructions } from './atelierInstructions.mjs';
 // Stored JSON, model output and loaded project metadata are all untrusted.
 // These values describe artwork. Material, measured diameter and actual
 // clearance always come from the open Studio project.
@@ -93,25 +93,17 @@ export function makeSeries(r: Recipe) {
   const list = variations(r);
   return [r.kind, ...group.filter((k) => k !== r.kind)].slice(0, 6).map((kind, i) => ({ ...list[i], kind }));
 }
-// Keep explicit physical limits even if a small language model misreads a number.
-export function applyIdea(current: Recipe, reply: Partial<Recipe>, description: string) {
-  const text = description.toLowerCase().replace(/(\d),(\d)/g, '$1.$2');
-  const next = { ...current, ...reply, ...dimensions(text, current), seed: current.seed, pair: current.pair };
-  if (
-    /\b(?:två|2|ett par)\s+(?:spegelvända |matchande )?(?:fjäril|hjärt|dödskall|rosett|motiv|drak|blomm|fick|planeter)/.test(
-      text
-    )
-  )
-    next.pair = true;
-  if (
-    /\b(?:en|ett|1)\s+(?:fjäril|hjärta|dödskalle|rosett|motiv|drake|blomma|ficka|planet)\b/.test(text) &&
-    !/\b(?:två|2|ett par)\s/.test(text)
-  )
-    next.pair = false;
-  if (next.budget < 40 || next.budget > 1500) throw Error('Välj en stenbudget mellan 40 och 1 500.');
-  if (next.width < (next.pair ? 86 : 40) || next.width > 220)
-    throw Error('Välj en bredd mellan ' + (next.pair ? 86 : 40) + ' och 220 mm.');
-  return cleanRecipe(next);
+// Preserve the original seed and copy count unless the user requests a new count.
+export function applyIdea(current: Recipe, reply: Partial<Recipe>, description: string, imageOnly = false) {
+  const fixed = requestedInstructions(description, current, imageOnly);
+  return cleanRecipe({
+    ...current,
+    ...reply,
+    seed: current.seed,
+    pair: current.pair,
+    ...fixed,
+    ...(imageOnly ? { pair: false } : {}),
+  });
 }
 export function descriptionFor(r: Recipe) {
   const subject = {
@@ -139,5 +131,7 @@ export function descriptionFor(r: Recipe) {
     .join(', ');
 }
 export function validImage(url: unknown): url is string {
-  return typeof url === 'string' && url.length < 6000000 && /^data:image\/png;base64,[a-zA-Z0-9+/]+=*$/.test(url);
+  return (
+    typeof url === 'string' && url.length < 6000000 && /^data:image\/png;base64,[a-zA-Z0-9+/]+=*$/.test(url)
+  );
 }

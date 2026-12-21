@@ -70,7 +70,7 @@ export function isStudio2Project(value: unknown): value is Studio2Project {
     if (page.photo == null) continue;
     if (!id(page.photo) || !Object.hasOwn(assets, page.photo) ||
         typeof page.photoW !== 'number' || !Number.isFinite(page.photoW) || page.photoW < 50 || page.photoW > 3500 ||
-        !String(assets[page.photo]).startsWith('data:image/jpeg;base64,')) return false;
+        !/^data:image\/(jpeg|png);base64,/.test(String(assets[page.photo]))) return false;
     photos.add(assets[page.photo]);
   }
   for (let i = 0; i < layers.length; i++) {

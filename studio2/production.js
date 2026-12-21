@@ -205,6 +205,15 @@ const prod4 = (() => {
       ' mm mellan hålens kanter. Inställningar för hål och färger finns under Profil och Material.</p>'
     );
   }
+  function profileImpact(holes) {
+    // Compare the visible arrangement on the canvas, before splitting into sheets.
+    const raw = visible().flatMap(points);
+    const next = raw.map(p => p.exact ? p : { ...p, d: hole20(p.ss, { holes }).d });
+    const box = cutBounds4(next);
+    const conflicts = cutClearance4(next, gap).conflicts;
+    return n(box.w, 2) + ' × ' + n(box.h, 2) + ' mm · ' +
+      (conflicts ? n(conflicts) + ' krockpar. Kontrollera avstånden.' : 'Inga krockar.');
+  }
   function profileUI(s) {
     return (
       '<h3>Magic Flock · ' +
@@ -213,7 +222,8 @@ const prod4 = (() => {
       '<div class="p4pick">' +
       switcher('default', measurements20.size ? 'Aktiv profil' : 'Standard', !active.custom) +
       switcher('custom', 'Mina mått', active.custom) +
-      '</div>' +
+      '</div><p id="p4Impact" role="status">Synliga lager · ' + profileImpact(active.cfg.holes) +
+      '</p>' + (active.custom ? '<p>Med standard eller aktiv profil · ' + profileImpact({}) + '</p>' : '') +
       s.holes
         .map(
           (h) =>
@@ -991,6 +1001,14 @@ const prod4 = (() => {
     if (!b || b.disabled) return;
     ev.stopPropagation();
     execute(b.dataset.prod);
+  });
+  $dialog.addEventListener('input', (ev) => {
+    const field = ev.target;
+    if (!active || !field.dataset.prodKey?.startsWith('diam:')) return;
+    const ss = field.dataset.prodKey.slice(5);
+    $('#p4Impact').textContent = field.validity.valid && field.value
+      ? 'Med det nya måttet · ' + profileImpact({ ...active.cfg.holes, [ss]: customHole(ss, +field.value, false) })
+      : 'Ange en giltig håldiameter för att förhandsgranska ändringen.';
   });
   $dialog.addEventListener('change', (ev) => {
     if (!ev.target.dataset.prodKey) return;

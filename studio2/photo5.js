@@ -171,20 +171,18 @@ const photoTool5 = (() => {
     }
     return r;
   }
-  function outside(m, objects) {
+  // Both production and the fitting room test the cutting hole. A preview
+  // may also have a smaller, optical diameter for the actual crystal.
+  function outsideCheck(m) {
     const { poly } = layout(m);
+    return (p, dx = 0, dy = 0) =>
+      room(poly, p.x + dx, p.y + dy) + 0.0001 < m.margin + (p.holeD ?? p.d) / 2;
+  }
+  function outside(m, objects) {
+    const beyond = outsideCheck(m);
     let misses = 0;
     for (const o of objects)
-      for (const p of points(o)) if (room(poly, p.x + doc.dx, p.y + doc.dy) + 0.0001 < m.margin + p.d / 2) misses++;
-    return misses;
-  }
-  // Preview marks already use absolute photo coordinates, including a
-  // temporary placement. Reuse the calibrated pocket and its seam allowance.
-  function outsideMarks(m, marks) {
-    const { poly } = layout(m);
-    let misses = 0;
-    for (const p of marks)
-      if (room(poly, p.x, p.y) + 0.0001 < m.margin + p.d / 2) misses++;
+      for (const p of points(o)) if (beyond(p, doc.dx, doc.dy)) misses++;
     return misses;
   }
   function issues(objects = visible()) {
@@ -693,11 +691,9 @@ const photoTool5 = (() => {
         base.width = uw;
         base.height = uh;
         const g = base.getContext('2d', { willReadFrequently: true });
-        g.fillStyle = '#eeeef4';
-        g.fillRect(0, 0, uw, uh);
         if (demo) g.drawImage(im, 695, 30, uw, uh, 0, 0, uw, uh);
         else g.drawImage(im, 0, 0, uw, uh);
-        surface = demo || file ? base.toDataURL('image/jpeg', 0.92) : source;
+        surface = demo || file ? encodeGarmentPhoto(base, 0.92) : source;
         let size = Math.min(uw, uh) * 0.52;
         m =
           !file && first && hint
@@ -841,5 +837,5 @@ const photoTool5 = (() => {
     if (ev.target.closest('[data-photo-start]')) launch(wearInDialog());
   });
   window.photoIssues5 = issues;
-  return { open: launch, valid, active, layout, garment, artwork, fit, controls, panel, estimate, outsideMarks };
+  return { open: launch, valid, active, layout, garment, artwork, fit, controls, panel, estimate, outsideCheck };
 })();

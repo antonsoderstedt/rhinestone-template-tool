@@ -216,46 +216,59 @@ function svgInput4(source) {
   out.mixed = !!svg.querySelector('path,polygon,rect,line,image,text');
   return out;
 }
-function importUpdate4() {
-  const a = imported4;
-  if (!a || !$('#importPreview4')) return;
-  const w = inMM4($('#imWidth4').value),
-    h = w * a.ratio,
-    kind = $('#imKind4').value,
-    ss = $('#imSS4').value;
-  const error = (m) => {
-    $('#imNotice4').textContent = m;
-    $('#imApply4').disabled = true;
-    a.ready = null;
-  };
-  if (kind === 'review')
-    return error('Hålimport pausad. ' + a.svg.error + ' Förenkla SVG-filen eller välj en annan tolkning.');
-  if (!(w >= 1 && h >= 1 && Math.max(w, h) <= 1200))
-    return error(
-      'Ange verklig bredd i ' +
-        measureUnit +
-        '. Längsta sidan får vara högst ' +
-        unitValue4(1200) +
-        ' ' +
-        measureUnit +
-        '.'
-    );
-  const options = { w, h, ss, image: a.id, fill: kind };
-  if (a.onApply) options.gap = Math.max(0.88, hole20(ss).d - sizes[ss] + gap20 + 0.02);
-  let o = base('image', a.name, options);
+
+// Try a coarser spacing, keeping the requested dimensions, contour and SS.
+// Raster masks and staggered rows make counts discontinuous. Only offer a
+// measured, non-empty candidate that passed the same checks as the preview.
+function fitImport4(original, budget, makePlan) {
+  const { o, ps } = original;
+  if (!(budget > 0 && ps.length > budget) || o.type !== 'image') return null;
+  const d = sizes[o.ss],
+    factor = ps.length / budget,
+    estimate = (d + o.gap) * (o.fill === 'outline' && !original.extra ? factor : Math.sqrt(factor)) - d;
+  let low = Math.floor(o.gap * 100),
+    high = Math.ceil(Math.max(o.w, o.h) * 100) + 1,
+    best = null,
+    gap = Math.max(low + 1, Math.min(high - 1, Math.ceil(estimate * 100)));
+  while (high - low > 1) {
+    const candidate = makePlan(gap / 100);
+    if (candidate.ps?.length > budget) low = gap;
+    else {
+      high = gap;
+      if (candidate.ps?.length && !candidate.error) best = candidate;
+    }
+    gap = Math.floor((low + high) / 2);
+  }
+  return best;
+}
+
+function importSourceError4(issue, confirmed) {
+  if (issue === 'empty') return 'Bilden är genomskinlig eller saknar synligt motiv. Välj en tydligare bild.';
+  if (confirmed) return '';
+  if (issue === 'flat') return 'Bilden ser enfärgad ut. Välj en tydligare bild eller bekräfta att hela ytan ska användas.';
+  if (issue === 'faint') return 'Motivet har låg kontrast. Välj en tydligare bild eller bekräfta silhuetten.';
+  return '';
+}
+
+function importAllowed4(plan, budget, approved) {
+  return !!plan?.ps?.length && !plan.error && (!(plan.ps.length > budget) || approved);
+}
+
+function importPlan4(a, { w, h, kind, ss, match }, gap) {
+  let o = base('image', a.name, { w, h, ss, image: a.id, fill: kind, gap }),
+    extra = null;
   if (kind === 'holes') {
     const pts = a.svg.holes.map(([x, y, c, r, declared]) => {
       const d = Number((r * w).toFixed(7)),
         matched = Object.hasOwn(sizes, declared)
           ? declared
           : Object.keys(sizes).sort((a, b) => Math.abs(sizes[a] - d) - Math.abs(sizes[b] - d))[0];
-      return [x, y, c, $('#imMatch4').checked ? matched : ss, d];
+      return [x, y, c, match ? matched : ss, d];
     });
     if (pts.some((p) => p[4] <= 0 || p[4] > 30))
-      return error('Kontrollera skalan. Filen innehåller cirklar som inte ser ut som stenhål.');
+      return { error: 'Kontrollera skalan. Filen innehåller cirklar som inte ser ut som stenhål.' };
     o = base('stroke', a.name, { w, h, ss: pts[0][3], pts, exact4: true });
   }
-  a.extra = null;
   if (kind === 'layers4') {
     o.fill = 'outline';
     o.name = a.name + ' · Kontur';
@@ -263,23 +276,32 @@ function importUpdate4() {
       bins = stoneBins4(outline);
     const inside = geometry({ ...o, fill: 'hex' }),
       d = sizes[ss];
-    const pts = inside.filter(([x, y]) => bins.clearance(x, y, d, o.gap) <= 0).map(([x, y]) => [x / w, y / h]);
+    const pts = inside.filter(([x, y]) => bins.clearance(x, y, d, gap) <= 0).map(([x, y]) => [x / w, y / h]);
     if (!outline.length || !pts.length || inside.problem4)
-      return error('Båda lagren behöver plats. Välj en annan storlek eller enbart kontur.');
+      return { error: 'Båda lagren behöver plats. Välj en annan storlek eller enbart kontur.' };
     o.group = uid();
-    a.extra = base('stroke', a.name + ' · Fyllning', { w, h, ss, group: o.group, exact4: true, pts });
+    extra = base('stroke', a.name + ' · Fyllning', { w, h, ss, group: o.group, exact4: true, gap, pts });
   }
   let ps = points(o);
-  if (a.extra) ps = ps.concat(points(a.extra));
-  if (!ps.length) return error('Inga stenar får plats. Prova större mått, mindre stenar eller en annan tolkning.');
-  if (a.onApply && cutClearance4(ps, gap20).conflicts)
-    return error('Hålen sitter för tätt. Prova mindre stenar eller en annan tolkning.');
-  const c = $('#importPreview4'),
+  if (extra) ps = ps.concat(points(extra));
+  if (!ps.length) return { error: 'Inga stenar får plats. Prova större mått, mindre stenar eller en annan tolkning.' };
+  if (kind !== 'holes' && cutClearance4(ps, gap20).conflicts)
+    return { error: 'Hålen sitter för tätt. Prova mindre stenar eller en annan tolkning.' };
+  return { o, extra, ps };
+}
+
+function drawImport4(a) {
+  const { o, ps } = a.preview || {},
+    im = maskImages[a.id],
+    crop = a.crop || [0, 0, im.naturalWidth, im.naturalHeight],
+    w = o?.w || crop[2],
+    h = o?.h || crop[3],
+    c = $('#importPreview4'),
     g = c.getContext('2d'),
     s = Math.min((c.width - 32) / w, (c.height - 32) / h),
     x = (c.width - w * s) / 2,
     y = (c.height - h * s) / 2;
-  const split = x + w * s * (+$('#imSlide4').value / 100);
+  const split = x + w * s * (ps ? +$('#imSlide4').value / 100 : 1);
   g.clearRect(0, 0, c.width, c.height);
   g.save();
   g.beginPath();
@@ -287,8 +309,9 @@ function importUpdate4() {
   g.clip();
   g.fillStyle = '#babcd1';
   g.fillRect(x, y, w * s, h * s);
-  g.drawImage(maskImages[a.id], x, y, w * s, h * s);
+  g.drawImage(im, ...crop, x, y, w * s, h * s);
   g.restore();
+  if (!ps) return;
   g.save();
   g.beginPath();
   g.rect(split, 0, c.width, c.height);
@@ -297,33 +320,102 @@ function importUpdate4() {
   g.restore();
   g.fillStyle = '#bba9ff';
   g.fillRect(split - 1, y, 2, h * s);
+}
+
+function showImport4(a) {
+  const { o, ps, extra } = a.preview,
+    over = ps.length > a.budget,
+    adjusted = a.preview === a.adjusted;
+  $('#imSlide4').disabled = false;
+  drawImport4(a);
   $('#imNotice4').textContent =
-    lengthLabel(w) +
-    ' × ' +
-    lengthLabel(h) +
-    ' ' +
-    measureUnit +
-    ' · ' +
-    ps.length +
-    ' stenar' +
-    (ps.length > a.budget ? ' · Över din gräns på ' + a.budget + ' stenar. Prova mindre bredd eller större stenar.' : '') +
-    (a.extra
+    lengthLabel(o.w) + ' × ' + lengthLabel(o.h) + ' ' + measureUnit + ' · ' + ps.length + ' stenar' +
+    (a.budget ? (over ? ' · Över din gräns på ' : ' · Max ') + a.budget + ' stenar' : '') +
+    (extra
       ? ' · Två grupperade lager. Dubbelklicka för att redigera en del.'
-      : kind === 'holes'
+      : o.type === 'stroke'
         ? ' · Exakta cirkelmått. Kontrollera SS-valet.' +
           (a.svg.mixed ? ' Övrig grafik utelämnas.' : '') +
           (a.svg.hidden ? ' Dolda cirklar utelämnade · ' + a.svg.hidden + '.' : '') +
           ' ' +
           [...materialInfo4([o])].map(([key, count]) => count + ' × ' + key + ' mm').join(' · ')
-        : ' · Silhuetten anpassas till angivna mått.');
-  $('#imCheck4').hidden = kind !== 'holes';
-  $('#imApply4').disabled = false;
-  a.ready = o;
+        : ' · Låsta proportioner.') +
+    (a.budget && a.crop && a.crop[0] < 2 && a.crop[1] < 2 &&
+      a.crop[2] >= maskImages[a.id].naturalWidth - 3 && a.crop[3] >= maskImages[a.id].naturalHeight - 3
+      ? ' Motiv ända ut i kanten. Kontrollera att bakgrunden inte blir stenar.'
+      : '');
+  const free = a.sheet.height - 2 * a.sheet.pad;
+  $('#imHeight4').hidden = cutBounds4(ps).h <= free + 1e-6;
+  $('#imHeight4').textContent = 'Höjden överstiger ' + unitValue4(free) + ' ' + measureUnit +
+    ' på ett skärark. Minska bredden eller granska uppdelningen i Produktion.';
+  $('#imBudget4').hidden = !over && !adjusted;
+  $('#imApproval4').hidden = !over;
+  $('#imApprove4').checked = false;
+  if (over) $('#imApproval4 span').textContent = 'Jag godkänner ' + ps.length + ' stenar trots gränsen på ' + a.budget + '.';
+  $('#imFit4').hidden = !a.adjusted;
+  if (a.adjusted) {
+    $('#imFit4').textContent = adjusted ? 'Återställ stenavståndet' : 'Anpassa till gränsen';
+    $('#imProposal4').textContent =
+      (adjusted ? 'Stenavståndet har ökats' : 'Öka stenavståndet') +
+      ' från ' + decimal4(a.original.o.gap) + ' till ' + decimal4(a.adjusted.o.gap) + ' mm' +
+      (adjusted ? '.' : ' för att få ' + a.adjusted.ps.length + ' stenar.') + ' Mått och ' + o.ss + ' behålls.';
+  } else if (over) {
+    $('#imProposal4').textContent = 'Ingen glesare placering hittades. Prova mindre bredd eller större stenar.';
+  }
+  $('#imApply4').disabled = !importAllowed4(a.preview, a.budget, false);
 }
+
+function importUpdate4(ev) {
+  const a = imported4;
+  if (!a || !$('#importPreview4')) return;
+  // Comparing the original and stones does not change the proposal or consent.
+  if (ev?.target.id === 'imSlide4') return drawImport4(a);
+  if (ev?.target.id === 'imApprove4') {
+    $('#imApply4').disabled = !importAllowed4(a.preview, a.budget, ev.target.checked);
+    return;
+  }
+  a.original = a.adjusted = a.preview = null;
+  $('#imApply4').disabled = $('#imSlide4').disabled = true;
+  $('#imApprove4').checked = false;
+  $('#imBudget4').hidden = $('#imHeight4').hidden = true;
+  const kind = $('#imKind4').value,
+    holes = kind === 'holes',
+    issue = holes || kind === 'review' ? null : a.mask.issue;
+  $('#imCheck4').hidden = !holes;
+  $('#imSource4').hidden = !['flat', 'faint'].includes(issue);
+  const error = (m) => {
+    $('#imNotice4').textContent = m;
+    drawImport4(a);
+  };
+  a.crop = holes || kind === 'review' ? null : a.mask.crop;
+  if (kind === 'review')
+    return error('Hålimport pausad. ' + a.svg.error + ' Förenkla SVG-filen eller välj en annan tolkning.');
+  const problem = importSourceError4(issue, $('#imConfirm4').checked);
+  if (problem) return error(problem);
+  const w = inMM4($('#imWidth4').value),
+    h = w * (holes ? a.svg.ratio : a.mask.ratio),
+    ss = $('#imSS4').value;
+  if (w >= 1 && w <= 1200 && h > 1200)
+    return error('Höjden blir ' + lengthLabel(h) + ' ' + measureUnit +
+      '. Minska bredden så att höjden blir högst ' + unitValue4(1200) + ' ' + measureUnit + '.');
+  if (!(w >= 1 && h >= 1 && Math.max(w, h) <= 1200))
+    return error('Ange verklig bredd i ' + measureUnit + '. Båda sidorna måste vara mellan ' +
+      unitValue4(1) + ' och ' + unitValue4(1200) + ' ' + measureUnit + '.');
+  const settings = { w, h, kind, ss, match: $('#imMatch4').checked },
+    make = (gap) => importPlan4(a, settings, gap),
+    original = make(Math.max(0.88, hole20(ss).d - sizes[ss] + gap20 + 0.02));
+  if (original.error) return error(original.error);
+  a.original = a.preview = original;
+  a.adjusted = fitImport4(original, a.budget, make);
+  showImport4(a);
+}
+
 function applyImport4() {
-  const o = imported4?.ready;
-  if (!o) return;
-  const { extra, onApply } = imported4;
+  const a = imported4;
+  if (!a || !importAllowed4(a.preview, a.budget, $('#imApprove4').checked)) return;
+  const { o, ps, extra } = a.preview,
+    { onApply } = a;
+  if (a.budget) o.importBudget4 = { limit: a.budget, count: ps.length, approvedOverrun: ps.length > a.budget };
   imported4 = null;
   if (onApply) {
     onApply();
@@ -335,6 +427,32 @@ function applyImport4() {
   fitAll();
   paint();
 }
+// PNGs of printed artwork sometimes have a tiny transparent corner. If the
+// rest of the border is clearly black or white, blend those few pixels into
+// the paper before storing a NEW image. Existing project masks never change.
+function normalizePaper4(data, width, height) {
+  let translucent = 0, dark = 0, light = 0;
+  const total = width * height;
+  for (let i = 0; i < total; i++) {
+    const k = i * 4;
+    if (data[k + 3] < 255) {
+      if (++translucent > total * 0.05) return false;
+    } else if (i < width || i >= total - width || i % width === 0 || i % width === width - 1) {
+      if (Math.min(data[k], data[k + 1], data[k + 2]) >= 245) light++;
+      if (Math.max(data[k], data[k + 1], data[k + 2]) <= 10) dark++;
+    }
+  }
+  if (!translucent || Math.max(light, dark) < (2 * width + 2 * height - 4) * 0.85) return false;
+  const background = light > dark ? 255 : 0;
+  for (let k = 0; k < data.length; k += 4) {
+    if (data[k + 3] === 255) continue;
+    const alpha = data[k + 3] / 255;
+    for (let c = k; c < k + 3; c++) data[c] = data[c] * alpha + background * (1 - alpha);
+    data[k + 3] = 255;
+  }
+  return true;
+}
+
 async function loadImage(file, initial = null) {
   if (!file || file.size > 12e6) return toast('Använd en bild under 12 MB.');
   try {
@@ -349,27 +467,32 @@ async function loadImage(file, initial = null) {
       id = uid(),
       f = Math.min(1, 1500 / Math.max(im.width, im.height)),
       c = document.createElement('canvas');
-    c.width = im.width * f;
-    c.height = im.height * f;
-    c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+    c.width = Math.max(1, Math.round(im.width * f));
+    c.height = Math.max(1, Math.round(im.height * f));
+    const ctx = c.getContext('2d');
+    ctx.drawImage(im, 0, 0, c.width, c.height);
+    if (!svg && file.type !== 'image/jpeg') {
+      const frame = ctx.getImageData(0, 0, c.width, c.height);
+      if (normalizePaper4(frame.data, c.width, c.height)) ctx.putImageData(frame, 0, 0);
+    }
     const encoded = c.toDataURL(), mask = await decode(encoded);
     if (initial?.isCurrent && !initial.isCurrent()) return;
+    const source = window.studioImageMask4(mask);
+    if (!source) throw Error('Bilden saknar mått.');
     initial?.onReady?.();
     assetMap[id] = encoded;
     maskImages[id] = mask;
     imported4 = {
-      id, name: file.name, svg, ratio: svg?.ratio || im.height / im.width,
+      id, name: file.name, svg, mask: source, sheet: createStudioPlanner().defaults(doc),
       budget: initial?.budget, onApply: initial?.onApply,
     };
-    if (initial?.onCancel) {
-      $dialog.addEventListener('close', () => {
-        if (imported4?.id !== id) return;
-        imported4 = null;
-        delete assetMap[id];
-        delete maskImages[id];
-        if (!$dialog.open) initial.onCancel();
-      }, { once: true });
-    }
+    $dialog.addEventListener('close', () => {
+      if (imported4?.id !== id) return;
+      imported4 = null;
+      delete assetMap[id];
+      delete maskImages[id];
+      if (!$dialog.open) initial?.onCancel?.();
+    }, { once: true });
     const holes = svg?.holes.length > 0,
       unit = svg?.width || initial?.width;
     dialog(
@@ -379,25 +502,32 @@ async function loadImage(file, initial = null) {
         (holes ? '<option value="holes">Färdig hålmall · ' + svg.holes.length + ' cirklar</option>' : '') +
         '<option value="hex">Fylld silhuett</option><option value="layers4">Kontur och fyllning · två lager</option><option value="outline">Kontur</option><option value="double">Dubbel kontur</option><option value="solid">Raka rader</option></select></label><div class="row"><label>Bredd (' +
         measureUnit +
-        ')<input type="text" inputmode="decimal" id="imWidth4" value="' +
+        ')<input type="text" inputmode="decimal" id="imWidth4" aria-describedby="imNotice4" value="' +
         (unit ? unitValue4(unit) : '') +
         '" placeholder="Ange ett mått"></label><label>Stenstorlek<select id="imSS4">' +
         options(Object.fromEntries(Object.keys(sizes).map((x) => [x, x])), initial?.ss || 'SS10') +
         '</select></label></div><label id="imCheck4" ' +
         (holes ? '' : 'hidden') +
-        '><input type="checkbox" checked id="imMatch4"> Föreslå närmaste SS per cirkel</label><canvas id="importPreview4" width="720" height="392"></canvas><label>Original &nbsp; / &nbsp; Stenar<input id="imSlide4" type="range" min="0" max="100" value="42"></label><small id="imNotice4" role="status"></small><div class="row">' +
+        '><input type="checkbox" checked id="imMatch4"> Föreslå närmaste SS per cirkel</label>' +
+        '<label id="imSource4" hidden><input type="checkbox" id="imConfirm4">' +
+        (source.issue === 'faint' ? 'Använd den svaga silhuetten ändå' : 'Fyll hela bildytan med stenar') +
+        '</label><canvas id="importPreview4" width="720" height="392" aria-label="Original och stenar i samma skala" aria-describedby="imNotice4"></canvas>' +
+        '<label>Original &nbsp; / &nbsp; Stenar<input id="imSlide4" type="range" min="0" max="100" value="42"></label>' +
+        '<small id="imNotice4" role="status"></small><small id="imHeight4" role="status" hidden></small>' +
+        '<div id="imBudget4" hidden><small id="imProposal4" role="status"></small>' +
+        '<button type="button" class="outline" aria-describedby="imProposal4" id="imFit4"></button>' +
+        '<label id="imApproval4"><input type="checkbox" id="imApprove4"><span></span></label></div><div class="row">' +
         button('close', '', 'Avbryt') +
-        button('import4', 'Plus', 'Lägg till', undefined, 'primary', 'id="imApply4"') +
+        button('import4', 'Plus', 'Lägg till', undefined, 'primary', 'id="imApply4" disabled') +
         '</div></div>'
     );
     $('.im4').oninput = importUpdate4;
-    if (!unit) {
-      const a = $('#importPreview4').getContext('2d'),
-        s = Math.min(690 / im.width, 360 / im.height);
-      a.fillStyle = '#e2e2f0';
-      a.fillRect(0, 0, 720, 392);
-      a.drawImage(im, 360 - (im.width * s) / 2, 196 - (im.height * s) / 2, im.width * s, im.height * s);
-    }
+    $('#imFit4').onclick = () => {
+      const a = imported4;
+      if (!a?.adjusted) return;
+      a.preview = a.preview === a.adjusted ? a.original : a.adjusted;
+      showImport4(a);
+    };
     importUpdate4();
   } catch {
     if (initial?.isCurrent && initial.isCurrent()) throw Error('Bilden kunde inte läsas. Prova en annan bild.');

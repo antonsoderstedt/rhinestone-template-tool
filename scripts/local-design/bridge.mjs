@@ -1,3 +1,5 @@
+import { failure } from './errors.mjs';
+
 // Deliberately separate from Next routes and the deployed Worker. Only the
 // local launcher mounts these commands, and never proxies arbitrary URLs.
 export function localHost(host, port) {
@@ -28,7 +30,7 @@ export function createLocalBridge({ port, imageRoot, textStatus, imageStatus, in
       res.setHeader('x-content-type-options', 'nosniff');
       res.end(JSON.stringify(data));
     };
-    const error = (status, message) => reply(status, { error: message });
+    const error = (status, message, code = 'invalid_input') => reply(status, { error: message, code });
     const { host, origin } = req.headers;
     if (
       !localHost(host, port) ||
@@ -36,7 +38,7 @@ export function createLocalBridge({ port, imageRoot, textStatus, imageStatus, in
       (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin') ||
       (origin && origin !== 'http://' + host)
     )
-      return error(403, 'Öppna studion på den här datorn.');
+      return error(403, 'Öppna studion på den här datorn.', 'forbidden');
     if (req.url === '/_atelier/status' && req.method === 'GET') {
       const ready = async (check) => {
         try {
@@ -48,13 +50,13 @@ export function createLocalBridge({ port, imageRoot, textStatus, imageStatus, in
       return reply(200, { text: await ready(textStatus), image: await ready(() => imageStatus(imageRoot)) });
     }
     const image = req.url === '/_atelier/image';
-    if (!image && req.url !== '/_atelier/text') return error(404, 'Okänt kommando.');
+    if (!image && req.url !== '/_atelier/text') return error(404, 'Okänt kommando.', 'not_found');
     if (
       req.method !== 'POST' ||
       origin !== 'http://' + host ||
       req.headers['content-type']?.split(';')[0] !== 'application/json'
     )
-      return error(403, 'Öppna studion på den här datorn.');
+      return error(403, 'Öppna studion på den här datorn.', 'forbidden');
     const chunks = [];
     const limit = image ? 1800000 : 16384;
     if (Number(req.headers['content-length']) > limit) {
@@ -97,12 +99,15 @@ export function createLocalBridge({ port, imageRoot, textStatus, imageStatus, in
       return error(400, 'Skriv en kort beskrivning på högst 600 tecken.');
     }
     if (res.destroyed) return;
-    if (active) return error(409, 'En annan generering pågår på datorn. Försök igen om en stund.');
+    if (active) return error(409, 'En annan generering pågår på datorn. Försök igen om en stund.', 'busy');
     const controller = new AbortController();
     active = controller;
     const cancel = () => controller.abort();
     res.once('close', cancel);
-    const timeout = setTimeout(cancel, image ? 240000 : 90000);
+    const timeout = setTimeout(
+      () => controller.abort(new DOMException('Timeout', 'TimeoutError')),
+      image ? 240000 : 90000
+    );
     try {
       const data = image
         ? {
@@ -112,17 +117,11 @@ export function createLocalBridge({ port, imageRoot, textStatus, imageStatus, in
               controller.signal
             ),
           }
-        : await interpret({ prompt, recipe, profile }, controller.signal);
+        : await interpret({ prompt, recipe, profile, imageOnly: input.imageOnly === true }, controller.signal);
+      controller.signal.throwIfAborted();
       return reply(200, data);
-    } catch {
-      return error(
-        503,
-        controller.signal.aborted
-          ? 'Genereringen tog för lång tid. Försök med en kortare text.'
-          : image
-            ? 'Draw Things kunde inte rita bilden. Kontrollera den lokala modellen och försök igen.'
-            : 'Ollama kunde inte tolka idén. Prova att förenkla texten eller använd reglagen.'
-      );
+    } catch (reason) {
+      return error(...failure(controller.signal.reason ?? reason, image));
     } finally {
       active = undefined;
       res.off('close', cancel);

@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Readable } from 'node:stream';
 import { createLocalBridge } from '../scripts/local-design/bridge.mjs';
+import { interpret as plan } from '../scripts/local-design/text.mjs';
+import { ModelError } from '../scripts/local-design/errors.mjs';
 
 function local() {
   const interpret = vi.fn(async ({ recipe }) => ({ recipe, imagePrompt: 'a rose' }));
@@ -40,6 +42,45 @@ function local() {
   return { call, interpret, generateImage };
 }
 describe('Mac-only Studio assistant', () => {
+  it('distinguishes invalid Swedish inputs from a missing local service before inference', async () => {
+    const { call, interpret } = local();
+    interpret.mockImplementation((input) => plan(input));
+    for (const [prompt, reason] of [
+      ['Rosett 24 cm', '220 mm'],
+      ['Rosett SS12', 'SS6, SS10 eller SS16'],
+      ['Drake 1 501 stenar', '1 500'],
+      ['Två fjärilar, 50 mm', '86'],
+      ['Ta bort glitter och lägg till glitter', 'dekoration'],
+    ]) {
+      expect(await call('text', { prompt })).toMatchObject({
+        code: 400,
+        data: { code: 'invalid_input', error: expect.stringContaining(reason) },
+      });
+    }
+    expect(await call('text', { prompt: 'Rosett 20 cm' })).toMatchObject({
+      code: 503,
+      data: { code: 'unavailable' },
+    });
+  });
+  it('reports timeouts, interruptions and model failures separately and releases each job', async () => {
+    const { call, interpret, generateImage } = local();
+    const image = { imagePrompt: 'rose', seed: 1 };
+    for (const [name, status, code] of [
+      ['TimeoutError', 504, 'timeout'],
+      ['AbortError', 408, 'aborted'],
+    ] as const) {
+      const fault = new DOMException('/private/local/machine', name);
+      interpret.mockRejectedValueOnce(fault);
+      generateImage.mockRejectedValueOnce(fault);
+      for (const result of [await call('text', { prompt: 'Ros' }), await call('image', image)]) {
+        expect(result).toMatchObject({ code: status, data: { code } });
+        expect(JSON.stringify(result.data)).not.toContain('private');
+      }
+    }
+    interpret.mockRejectedValueOnce(new ModelError('Ofullständigt förslag.'));
+    expect(await call('text', { prompt: 'Ros' })).toMatchObject({ code: 502, data: { code: 'model_error' } });
+    expect((await call('image', image)).code).toBe(200);
+  });
   it('only accepts same-origin local commands, rejects remote or oversized inputs', async () => {
     const { call, interpret, generateImage } = local();
     const text = { prompt: 'En fjäril', recipe: {} };
@@ -71,7 +112,10 @@ describe('Mac-only Studio assistant', () => {
     expect(
       (await call('text', { recipe, prompt: 'En ros', model: 'other', reference: 'never sent' })).data
     ).toEqual({ recipe, imagePrompt: 'a rose' });
-    expect(interpret).toHaveBeenCalledWith({ recipe, prompt: 'En ros', profile: '' }, expect.any(AbortSignal));
+    expect(interpret).toHaveBeenCalledWith(
+      { recipe, prompt: 'En ros', profile: '', imageOnly: false },
+      expect.any(AbortSignal)
+    );
     expect((await call('image', { imagePrompt: 'a rose', seed: 2 })).code).toBe(200);
     expect(generateImage).toHaveBeenCalledOnce();
   });

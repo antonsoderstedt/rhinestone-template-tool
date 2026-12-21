@@ -63,6 +63,45 @@ dialog.fitting-room[open] {
   width: 100%;
   height: 100%;
 }
+#frScreen canvas:focus-visible {
+  outline: 3px solid #5434c0;
+  outline-offset: -4px;
+}
+.fr-pan {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 530;
+}
+.fr-pan button {
+  padding: 0;
+  min-width: 34px;
+  min-height: 34px;
+  font-size: 18px;
+  border: 1px solid var(--line);
+  background: #f6f7fa;
+}
+#frDimensions:empty {
+  display: none;
+}
+#frIssues {
+  color: #803504;
+  background: #fff3e7;
+  padding: 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+#frIssues summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+#frIssues p {
+  margin: 8px 0 0;
+  line-height: 1.45;
+}
 #frWaiting {
   position: absolute;
   top: 50%;
@@ -185,7 +224,7 @@ dialog.fitting-room[open] {
   cursor: pointer;
   accent-color: #6643d5;
 }
-.fr-range output {
+.fr-range > span > span {
   color: #575b70;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
@@ -268,6 +307,8 @@ dialog.fitting-room[open] {
   }
   #frReport {
     font-size: 11px;
+    max-height: 18dvh;
+    overflow-y: auto;
   }
   .fr-panel section {
     gap: 7px;

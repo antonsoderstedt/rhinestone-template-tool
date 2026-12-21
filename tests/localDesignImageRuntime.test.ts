@@ -30,6 +30,7 @@ const png = async (size: number) =>
 
 afterEach(async () => {
   expect(await readdir(root)).toEqual([]);
+  vi.restoreAllMocks();
   vi.clearAllMocks();
 });
 afterAll(async () => rm(root, { recursive: true, force: true }));
@@ -88,4 +89,18 @@ it('serializes jobs, kills a running process on cancel, and releases the next re
   await started;
   failure.emit('close', 1);
   await expect(retry).rejects.toThrow('Draw Things');
+});
+
+it('distinguishes the internal deadline from a cancelled request and stops the CLI', async () => {
+  const deadline = new AbortController();
+  vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(deadline.signal);
+  const child = cli();
+  const ready = once(child.stdin, 'finish');
+  const job = generateImage(root, { imagePrompt: 'Heart', seed: 1 });
+  await ready;
+  expect(AbortSignal.timeout).toHaveBeenCalledWith(180_000);
+  deadline.abort(new DOMException('Timed out', 'TimeoutError'));
+  expect(child.kill).toHaveBeenCalledWith('SIGTERM');
+  child.emit('close', null);
+  await expect(job).rejects.toMatchObject({ name: 'TimeoutError' });
 });

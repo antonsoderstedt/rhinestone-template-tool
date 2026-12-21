@@ -3,6 +3,8 @@ import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import sharp from 'sharp';
 import { imageModel, verifyImages } from './setup-image.mjs';
+import { artworkDescription, AtelierInputError } from '../../studio2/atelierDimensions.mjs';
+import { ModelError } from './errors.mjs';
 
 const png = 'data:image/png;base64,';
 const size = 768;
@@ -36,18 +38,18 @@ async function normalize(bytes, width, error) {
       throw new Error();
     return await image.flatten({ background: '#ffffff' }).png().toBuffer();
   } catch {
-    throw new Error(error);
+    throw error;
   }
 }
 
 async function parseReference(value) {
   if (value == null || value === '') return;
   if (typeof value !== 'string' || value.length > 2_000_000 || !value.startsWith(png))
-    throw new Error(invalidReference);
+    throw new AtelierInputError(invalidReference);
   const base64 = value.slice(png.length);
   const bytes = Buffer.from(base64, 'base64');
-  if (bytes.toString('base64') !== base64) throw new Error(invalidReference);
-  return normalize(bytes, 512, invalidReference);
+  if (bytes.toString('base64') !== base64) throw new AtelierInputError(invalidReference);
+  return normalize(bytes, 512, new AtelierInputError(invalidReference));
 }
 
 function run(root, dir, prompt, seed, ref, signal) {
@@ -62,7 +64,7 @@ function run(root, dir, prompt, seed, ref, signal) {
     '--prompt-file',
     '-',
     '--negative-prompt',
-    'photograph, realistic, 3D, paper texture, colorful, gradient, grey, blurry, text, letters, watermark, border, pattern, collage, duplicate, person, arms, skin, cropped, shadow',
+    'photograph, realistic, 3D, paper texture, colorful, gradient, grey, blurry, text, letters, watermark, border, frame, background pattern, checkerboard, tiles, texture, clutter, collage, duplicate, person, arms, skin, cropped, shadow',
     '--steps',
     '16',
     '--cfg',
@@ -110,12 +112,13 @@ function run(root, dir, prompt, seed, ref, signal) {
       clearTimeout(watchdog);
       signal.removeEventListener('abort', stop);
       if (signal.aborted) reject(signal.reason);
-      else if (crashed || code !== 0) reject(new Error(failed));
+      else if (crashed || code !== 0) reject(new ModelError(failed));
       else ok();
     });
     child.stdin.end(
-      prompt +
-        ', single centered design, black and white stencil, thick confident outlines, white background, high contrast, generous empty margins, clean flat vector graphic'
+      'Single isolated black silhouette of ' +
+        prompt +
+        ', on a completely empty plain white background. Centered stencil icon, simple bold shape, high contrast, wide white margins on every side.'
     );
   });
 }
@@ -130,10 +133,10 @@ export async function generateImage(root, request, signal) {
     !imagePrompt.trim() ||
     imagePrompt.includes('\0')
   ) {
-    throw new Error('Skriv en bildbeskrivning på högst 1 000 tecken.');
+    throw new AtelierInputError('Skriv en bildbeskrivning på högst 1 000 tecken.');
   }
-  if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) throw new Error('Ogiltigt variationsfrö.');
-  if (busy) throw new Error('En bild skapas redan. Vänta tills den är klar eller avbryt.');
+  if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) throw new AtelierInputError('Ogiltigt variationsfrö.');
+  if (busy) throw new ModelError('En bild skapas redan. Vänta tills den är klar eller avbryt.', 'busy');
   busy = true;
   const timeout = AbortSignal.timeout(timeoutMs);
   const active = signal ? AbortSignal.any([signal, timeout]) : timeout;
@@ -145,19 +148,21 @@ export async function generateImage(root, request, signal) {
       await verifyImages(root, true, active);
     } catch {
       active.throwIfAborted();
-      throw new Error(offline);
+      throw new ModelError(offline, 'unavailable');
     }
     dir = await mkdtemp(join(root, '.draw-'));
     if (ref) await writeFile(join(dir, 'reference.png'), ref, { mode: 0o600, signal: active });
-    await run(root, dir, imagePrompt.trim(), seed, ref, active);
+    const subject = artworkDescription(imagePrompt);
+    if (!subject) throw new AtelierInputError('Beskriv också motivet du vill rita.');
+    await run(root, dir, subject, seed, ref, active);
     const path = join(dir, 'motif.png');
-    if ((await stat(path)).size > 5_000_000) throw new Error(failed);
-    const result = await normalize(await readFile(path, { signal: active }), size, failed);
+    if ((await stat(path)).size > 5_000_000) throw new ModelError(failed);
+    const result = await normalize(await readFile(path, { signal: active }), size, new ModelError(failed));
     active.throwIfAborted();
     return png + result.toString('base64');
   } catch (error) {
     signal?.throwIfAborted();
-    if (timeout.aborted) throw new Error('Tiden för den lokala bildgenereringen gick ut. Försök igen.');
+    timeout.throwIfAborted();
     throw error;
   } finally {
     busy = false;
