@@ -1419,3 +1419,11 @@ Resolve each hole in millimetres. A fixed source diameter wins over a local over
 For a proposed uniform centre scale, compare neighbouring pairs against half the sum of their diameters plus the requested edge clearance. The largest required ratio bounds the scale from below. Coincident centres cannot be fixed by scaling. To reduce stone usage, remove stones with the most neighbours first, updating the degrees after each removal and using deterministic interleaved tie ordering. Recheck the resulting layout across visible layers. Never shrink holes to fit an area.
 
 Each sheet owns whole holes. During readback use the sheet offsets to recover the source positions. Verify dimensions, material and one-to-one assignment for every hole. Check the spacing across sheet boundaries using the engine's shift allowance. Only non-cut instructions may contain assembly guides.
+
+### Local parametric motifs
+
+`motifLab/generateMotif` takes a bounded recipe, seed, outer width, stone budget, resolved hole diameter and material gap. Fit the cubic outlines in millimetres, keep sharp corners and sample each connecting curve by travel distance. Use a staggered lattice for a solid or seeded gradient fill and keep interior openings clear. The zodiac designs use the existing twelve sign glyphs.
+
+Accept mirrored pairs together. Check every centre against nearby holes with the larger of the requested and default material gaps, plus 0.015 mm for coordinate rounding. Increase pitch to fit the budget, omit fine strokes below twelve pitches across the design and spread any remaining sparse selection across the entire motif. Recover the requested outer span by expanding centre distances while preserving the hole diameter.
+
+The result contains local coordinates and accent flags. Studio owns material choice, calibration approval, colour mapping, whole-project collision checks and circle-only export. A successful preview provides no physical calibration or machine approval.

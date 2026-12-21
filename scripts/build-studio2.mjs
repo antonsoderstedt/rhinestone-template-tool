@@ -47,6 +47,7 @@ const scripts = [
   'fusion5',
   'canvas20',
   'assistant',
+  'atelier',
   'home',
 ];
 const css = [
@@ -66,6 +67,7 @@ const css = [
   'fusion5',
   'canvas20',
   'studio20',
+  'atelier',
 ];
 const join = (list, ext) =>
   list
@@ -76,6 +78,7 @@ const join = (list, ext) =>
 const contents = [
   "import './engine.js';import {createStudioPlanner} from './planner';import {cutClearance4,cutBounds4,sheetPlan} from './check';import * as cutEngine4 from './cutEngine';import { studioClient } from '../app/editor/auto/client';",
   "import { readStudioLibrary } from './privateLibrary';",
+  "import * as atelierModel from './atelierRecipes'; import { buildMotif as buildAtelierMotif } from './atelierBuilder'; import { collection as atelierCollection } from './atelierCollection';",
   'const icons=' + JSON.stringify(icons),
   read('mount.js'),
   'async function createEditor(){',

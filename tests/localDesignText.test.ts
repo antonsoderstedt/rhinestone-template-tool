@@ -1,0 +1,203 @@
+import { EventEmitter } from 'node:events';
+import { PassThrough } from 'node:stream';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { spawn } from 'node:child_process';
+import { interpret, startText, textStatus, QWEN_DIGEST } from '../scripts/local-design/text.mjs';
+
+vi.mock('node:child_process', () => ({ spawn: vi.fn() }));
+
+const base = {
+  kind: 'butterfly',
+  style: 'y2k',
+  detail: 2,
+  decoration: 'stars',
+  fill: 'outline',
+  width: 100,
+  budget: 240,
+  ss: 'SS10',
+  hue: 'pink',
+  wing: 'sharp',
+};
+const imagePrompt = 'butterfly with sharp wings and two small stars';
+
+describe('local-only text planner', () => {
+  let service: Awaited<ReturnType<typeof startText>>;
+  let output: unknown;
+  let disabled: boolean;
+  let digest: string;
+  const request = vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.signal?.aborted) throw init.signal.reason;
+    if (url.endsWith('/api/status')) return Response.json({ cloud: { disabled } });
+    if (url.endsWith('/api/tags')) return Response.json({ models: [{ name: 'qwen3:4b', digest }] });
+    if (url.endsWith('/api/chat'))
+      return Response.json({ done: true, model: 'qwen3:4b', message: { content: JSON.stringify(output) } });
+    throw Error('Unexpected request');
+  });
+  beforeEach(async () => {
+    output = { recipe: {}, imagePrompt };
+    disabled = true;
+    digest = QWEN_DIGEST;
+    request.mockClear();
+    vi.stubGlobal('fetch', request);
+    vi.mocked(spawn).mockImplementation(() => {
+      const process = Object.assign(new EventEmitter(), {
+        pid: 12345,
+        stderr: new PassThrough(),
+        exitCode: null,
+        signalCode: null,
+        killed: false,
+        kill: () => process.emit('exit', 0),
+      });
+      queueMicrotask(() => process.stderr.write('Listening on 127.0.0.1:11574\n'));
+      return process as unknown as ReturnType<typeof spawn>;
+    });
+    service = await startText('/test-root');
+  });
+  afterEach(async () => {
+    await service?.stop();
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+  });
+
+  it('pins the service, environment, model, schema and local request destination', async () => {
+    expect(spawn).toHaveBeenCalledWith(
+      '/test-root/bin/ollama',
+      ['serve'],
+      expect.objectContaining({
+        env: expect.objectContaining({
+          HOME: '/test-root/home',
+          OLLAMA_HOST: '127.0.0.1:11574',
+          OLLAMA_NO_CLOUD: '1',
+          OLLAMA_MODELS: '/test-root/models',
+        }),
+      })
+    );
+    output = { recipe: { style: 'minimal' }, imagePrompt };
+    const result = await interpret({
+      prompt: 'Mer minimalistiskt',
+      recipe: { ...base, secret: 'private junk' },
+      profile: 'Y2K',
+    });
+    expect(result).toEqual({ recipe: { ...base, style: 'minimal' }, imagePrompt });
+    expect(
+      request.mock.calls.every(
+        ([url, opts]) => url.startsWith('http://127.0.0.1:11574/api/') && opts?.redirect === 'error'
+      )
+    ).toBe(true);
+    const last = JSON.parse(String(request.mock.calls.at(-1)?.[1]?.body));
+    expect(last).toMatchObject({ model: 'qwen3:4b', stream: false, think: false, format: { type: 'object' } });
+    expect(last.messages[1].content).toContain('Y2K');
+    expect(last.messages[1].content).not.toContain('private junk');
+  });
+
+  it('preserves dimensions by default and gives explicit millimetres, SS and stone budget priority', async () => {
+    output = { recipe: { width: 50, budget: 900, ss: 'SS6' }, imagePrompt };
+    const action = async (prompt: string) => (await interpret({ prompt, recipe: base })).recipe;
+    expect(await action('Gör vingarna 20 procent större')).toMatchObject({ width: 120, budget: 240, ss: 'SS10' });
+    expect(await action('Minska bredden med 10 %')).toMatchObject({ width: 90 });
+    expect(await action('Fjäril, 12,5 cm med max 175 stenar, SS16')).toMatchObject({
+      width: 125,
+      budget: 175,
+      ss: 'SS16',
+    });
+    expect(await action('95 mm högst 200 SS6')).toMatchObject({ width: 95, budget: 200, ss: 'SS6' });
+    expect(await action('Max 12 cm med SS10 stenar')).toMatchObject({ width: 120, budget: 240, ss: 'SS10' });
+    expect(await action('Max 12,5 cm med SS 10 stenar')).toMatchObject({ width: 125, budget: 240, ss: 'SS10' });
+    expect(await action('Under 170 stenar')).toMatchObject({ budget: 169 });
+    expect(await action('Använd 25% färre stenar')).toMatchObject({ width: 100, budget: 180 });
+  });
+
+  it('uses explicit Swedish controls over stale model choices', async () => {
+    output = { recipe: { kind: 'butterfly', style: 'coquette', hue: 'blue', decoration: 'hearts' }, imagePrompt };
+    const request = async (prompt: string) => (await interpret({ prompt, recipe: base })).recipe;
+    expect(await request('En minimalistisk rosett i silver med små stjärnor')).toMatchObject({
+      kind: 'bow',
+      style: 'minimal',
+      hue: 'silver',
+      decoration: 'stars',
+    });
+    expect(await request('En röd dödskalle i tribalstil')).toMatchObject({
+      kind: 'skull',
+      style: 'tribal',
+      hue: 'red',
+    });
+    expect(await request('Döskalle utan hjärtan')).toMatchObject({ kind: 'skull', decoration: 'none' });
+    expect(await request('Byt hjärtat mot en planet')).toMatchObject({ kind: 'orbit' });
+    expect(await request('Gör vingarna flammande')).toMatchObject({ kind: 'butterfly', wing: 'fire' });
+    expect(await request('Fyra rader prickar i ett rutnät')).toMatchObject({ kind: 'grid', repeat: 4 });
+    expect(await request('Lejonet som stjärntecken i guld')).toMatchObject({
+      kind: 'zodiac',
+      sign: 'leo',
+      hue: 'gold',
+    });
+    expect(await request('Fickkant med silverstenar')).toMatchObject({ kind: 'pocket' });
+  });
+
+  it('does not silently exceed an impossible budget or size', async () => {
+    for (const prompt of ['Fjäril med max 20 stenar', 'Drake 28 cm', 'Stjärna SS12']) {
+      await expect(interpret({ prompt, recipe: base })).rejects.toThrow();
+    }
+  });
+
+  it('rejects invalid local inputs and handles cancellation before transmission', async () => {
+    await expect(interpret({ prompt: '   ' })).rejects.toThrow();
+    await expect(interpret({ prompt: 'x'.repeat(601) })).rejects.toThrow();
+    await expect(interpret({ prompt: 'Fjäril', profile: 'a'.repeat(301) })).rejects.toThrow();
+    await expect(interpret({ prompt: 'Fjäril' }, AbortSignal.abort())).rejects.toMatchObject({
+      name: 'AbortError',
+    });
+    expect(request.mock.calls.some(([url]) => url.endsWith('/api/chat'))).toBe(false);
+  });
+
+  it('rejects an untrusted model, disabled protection, and stopped backend', async () => {
+    disabled = false;
+    await expect(interpret({ prompt: 'Rosett' })).rejects.toThrow();
+    disabled = true;
+    digest = 'wrong';
+    await expect(interpret({ prompt: 'Rosett' })).rejects.toThrow();
+    digest = QWEN_DIGEST;
+    await service.stop();
+    expect(await textStatus()).toBe(false);
+    await expect(interpret({ prompt: 'Rosett' })).rejects.toThrow();
+    expect(request.mock.calls.some(([url]) => url.endsWith('/api/chat'))).toBe(false);
+  });
+
+  it('will not borrow an existing process on a conflicting port', async () => {
+    await expect(startText('/second-root')).rejects.toThrow();
+    await service.stop();
+    request.mockClear();
+    vi.mocked(spawn).mockImplementationOnce(() => {
+      const child = Object.assign(new EventEmitter(), { pid: 12345, stderr: new PassThrough() });
+      queueMicrotask(() => child.emit('exit', 1));
+      return child as unknown as ReturnType<typeof spawn>;
+    });
+    await expect(startText('/second-root')).rejects.toThrow();
+    expect(await textStatus()).toBe(false);
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('propagates cancellation to running inference', async () => {
+    const controller = new AbortController();
+    request.mockImplementationOnce(async () => Response.json({ cloud: { disabled: true } }));
+    request.mockImplementationOnce(async () => Response.json({ models: [{ name: 'qwen3:4b', digest }] }));
+    request.mockImplementationOnce(async (_url, init) => {
+      controller.abort();
+      init?.signal?.throwIfAborted();
+      return Response.json({});
+    });
+    await expect(interpret({ prompt: 'Rosett' }, controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it('rejects malformed or out-of-policy model output', async () => {
+    for (const invalid of [
+      { recipe: { kind: 'alien' }, imagePrompt },
+      { recipe: { width: 999 }, imagePrompt },
+      { recipe: {}, imagePrompt: '' },
+      { recipe: {}, imagePrompt: 'a'.repeat(601) },
+      { recipe: { style: 'evil' }, imagePrompt },
+    ]) {
+      output = invalid;
+      await expect(interpret({ prompt: 'Fjäril med hjärta' })).rejects.toThrow();
+    }
+  });
+});

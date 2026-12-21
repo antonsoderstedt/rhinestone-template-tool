@@ -1,0 +1,132 @@
+// Deliberately separate from Next routes and the deployed Worker. Only the
+// local launcher mounts these commands, and never proxies arbitrary URLs.
+export function localHost(host, port) {
+  return host === '127.0.0.1:' + port || host === 'localhost:' + port;
+}
+
+function validReference(input) {
+  if (input === undefined || input === null || input === '') return true;
+  if (typeof input !== 'string' || !/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(input)) return false;
+  const header = Buffer.from(input.slice(22, 62), 'base64');
+  return (
+    header.length >= 24 &&
+    header.toString('hex', 0, 8) === '89504e470d0a1a0a' &&
+    header.toString('ascii', 12, 16) === 'IHDR' &&
+    header.readUInt32BE(16) === 512 &&
+    header.readUInt32BE(20) === 512
+  );
+}
+
+export function createLocalBridge({ port, imageRoot, textStatus, imageStatus, interpret, generateImage }) {
+  let active;
+  return async function localBridge(req, res) {
+    const reply = (status, data) => {
+      if (res.destroyed || res.writableEnded) return;
+      res.statusCode = status;
+      res.setHeader('content-type', 'application/json; charset=utf-8');
+      res.setHeader('cache-control', 'no-store');
+      res.setHeader('x-content-type-options', 'nosniff');
+      res.end(JSON.stringify(data));
+    };
+    const error = (status, message) => reply(status, { error: message });
+    const { host, origin } = req.headers;
+    if (
+      !localHost(host, port) ||
+      req.headers['x-studio-local'] !== '1' ||
+      (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin') ||
+      (origin && origin !== 'http://' + host)
+    )
+      return error(403, 'Öppna studion på den här datorn.');
+    if (req.url === '/_atelier/status' && req.method === 'GET') {
+      const ready = async (check) => {
+        try {
+          return !!(await check());
+        } catch {
+          return false;
+        }
+      };
+      return reply(200, { text: await ready(textStatus), image: await ready(() => imageStatus(imageRoot)) });
+    }
+    const image = req.url === '/_atelier/image';
+    if (!image && req.url !== '/_atelier/text') return error(404, 'Okänt kommando.');
+    if (
+      req.method !== 'POST' ||
+      origin !== 'http://' + host ||
+      req.headers['content-type']?.split(';')[0] !== 'application/json'
+    )
+      return error(403, 'Öppna studion på den här datorn.');
+    const chunks = [];
+    const limit = image ? 1800000 : 16384;
+    if (Number(req.headers['content-length']) > limit) {
+      req.resume();
+      return error(413, 'Välj en mindre bild eller kortare text.');
+    }
+    let length = 0,
+      input;
+    try {
+      for await (const bytes of req) {
+        length += bytes.length;
+        if (length > limit) return error(413, 'Välj en mindre bild eller kortare text.');
+        chunks.push(bytes);
+      }
+      input = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    } catch {
+      return error(400, 'Kunde inte läsa förslaget.');
+    }
+    if (!input || typeof input !== 'object' || Array.isArray(input)) return error(400, 'Ogiltigt förslag.');
+    const { prompt, recipe = {}, profile = '', imagePrompt, reference, seed } = input;
+    const valid = (value, max) => typeof value === 'string' && value.trim().length > 0 && value.length <= max;
+    if (image) {
+      if (
+        !valid(imagePrompt, 1000) ||
+        !Number.isInteger(seed) ||
+        seed < 0 ||
+        seed > 0xffffffff ||
+        !validReference(reference)
+      )
+        return error(400, 'Kontrollera bildbeskrivningen och referensen.');
+    } else if (
+      !valid(prompt, 600) ||
+      typeof profile !== 'string' ||
+      profile.length > 300 ||
+      !recipe ||
+      typeof recipe !== 'object' ||
+      Array.isArray(recipe) ||
+      JSON.stringify(recipe).length > 1200
+    ) {
+      return error(400, 'Skriv en kort beskrivning på högst 600 tecken.');
+    }
+    if (res.destroyed) return;
+    if (active) return error(409, 'En annan generering pågår på datorn. Försök igen om en stund.');
+    const controller = new AbortController();
+    active = controller;
+    const cancel = () => controller.abort();
+    res.once('close', cancel);
+    const timeout = setTimeout(cancel, image ? 240000 : 90000);
+    try {
+      const data = image
+        ? {
+            image: await generateImage(
+              imageRoot,
+              { imagePrompt, seed, reference: reference || undefined },
+              controller.signal
+            ),
+          }
+        : await interpret({ prompt, recipe, profile }, controller.signal);
+      return reply(200, data);
+    } catch {
+      return error(
+        503,
+        controller.signal.aborted
+          ? 'Genereringen tog för lång tid. Försök med en kortare text.'
+          : image
+            ? 'Draw Things kunde inte rita bilden. Kontrollera den lokala modellen och försök igen.'
+            : 'Ollama kunde inte tolka idén. Prova att förenkla texten eller använd reglagen.'
+      );
+    } finally {
+      active = undefined;
+      res.off('close', cancel);
+      clearTimeout(timeout);
+    }
+  };
+}

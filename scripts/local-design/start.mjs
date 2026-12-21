@@ -1,0 +1,57 @@
+import { createServer } from 'node:http';
+import path from 'node:path';
+import next from 'next';
+import { createLocalBridge, localHost } from './bridge.mjs';
+import { startText, textStatus, interpret } from './text.mjs';
+import { imageStatus, generateImage } from './image.mjs';
+
+// No secret, model or inference routes go in the public build. The editor
+// only calls this same-origin server on loopback. Keep weights outside Git.
+const root = path.resolve(process.env.STUDIO_MODEL_DIR || '../work/local-design');
+const port = 3031,
+  hostname = '127.0.0.1';
+const app = next({ dev: false, hostname, port });
+const handle = app.getRequestHandler();
+const imageRoot = path.join(root, 'image');
+const bridge = createLocalBridge({ port, imageRoot, textStatus, imageStatus, interpret, generateImage });
+let text;
+const server = createServer(async (req, res) => {
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  if (!localHost(req.headers.host, port)) return res.writeHead(403).end();
+  try {
+    if (req.url.startsWith('/_atelier/')) return await bridge(req, res);
+    return await handle(req, res);
+  } catch {
+    if (!res.headersSent) res.writeHead(500);
+    res.end();
+  }
+});
+server.requestTimeout = 30000;
+await app.prepare();
+let closing = false;
+const finish = async () => {
+  if (closing) return;
+  closing = true;
+  server.close();
+  server.closeAllConnections();
+  await text?.stop();
+  await app.close();
+};
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, finish);
+server.once('error', async (error) => {
+  console.error(error.code === 'EADDRINUSE' ? 'Port 3031 används redan.' : error.message);
+  process.exitCode = 1;
+  await finish();
+});
+server.listen(port, hostname, async () => {
+  console.log('Rhinestone Studio · http://localhost:3031/rhinestone?tool=atelier');
+  try {
+    text = await startText(path.join(root, 'text'));
+    if (!server.listening) return text.stop();
+    console.log('Ollama lokalt · redo');
+  } catch {
+    console.warn('Ollama är avstängt. Formverktygen fungerar fortfarande.');
+  }
+  console.log('Draw Things lokalt · ' + ((await imageStatus(imageRoot)) ? 'redo' : 'avstängt'));
+});

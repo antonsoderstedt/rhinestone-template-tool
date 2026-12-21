@@ -241,6 +241,7 @@ function importUpdate4() {
         '.'
     );
   const options = { w, h, ss, image: a.id, fill: kind };
+  if (a.onApply) options.gap = Math.max(0.88, hole20(ss).d - sizes[ss] + gap20 + 0.02);
   let o = base('image', a.name, options);
   if (kind === 'holes') {
     const pts = a.svg.holes.map(([x, y, c, r, declared]) => {
@@ -271,6 +272,8 @@ function importUpdate4() {
   let ps = points(o);
   if (a.extra) ps = ps.concat(points(a.extra));
   if (!ps.length) return error('Inga stenar får plats. Prova större mått, mindre stenar eller en annan tolkning.');
+  if (a.onApply && cutClearance4(ps, gap20).conflicts)
+    return error('Hålen sitter för tätt. Prova mindre stenar eller en annan tolkning.');
   const c = $('#importPreview4'),
     g = c.getContext('2d'),
     s = Math.min((c.width - 32) / w, (c.height - 32) / h),
@@ -303,6 +306,7 @@ function importUpdate4() {
     ' · ' +
     ps.length +
     ' stenar' +
+    (ps.length > a.budget ? ' · Över din gräns på ' + a.budget + ' stenar. Prova mindre bredd eller större stenar.' : '') +
     (a.extra
       ? ' · Två grupperade lager. Dubbelklicka för att redigera en del.'
       : kind === 'holes'
@@ -319,15 +323,19 @@ function importUpdate4() {
 function applyImport4() {
   const o = imported4?.ready;
   if (!o) return;
-  const extra = imported4.extra;
+  const { extra, onApply } = imported4;
   imported4 = null;
+  if (onApply) {
+    onApply();
+    if (mode === 'garment' && visible().length) mode = 'design';
+  }
   insert(o, null, extra);
   panel = '';
   render();
   fitAll();
   paint();
 }
-async function loadImage(file) {
+async function loadImage(file, initial = null) {
   if (!file || file.size > 12e6) return toast('Använd en bild under 12 MB.');
   try {
     const svg = file.type === 'image/svg+xml' ? svgInput4(await file.text()) : null;
@@ -344,13 +352,28 @@ async function loadImage(file) {
     c.width = im.width * f;
     c.height = im.height * f;
     c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
-    assetMap[id] = c.toDataURL();
-    maskImages[id] = await decode(assetMap[id]);
-    imported4 = { id, name: file.name, svg, ratio: svg?.ratio || im.height / im.width };
+    const encoded = c.toDataURL(), mask = await decode(encoded);
+    if (initial?.isCurrent && !initial.isCurrent()) return;
+    initial?.onReady?.();
+    assetMap[id] = encoded;
+    maskImages[id] = mask;
+    imported4 = {
+      id, name: file.name, svg, ratio: svg?.ratio || im.height / im.width,
+      budget: initial?.budget, onApply: initial?.onApply,
+    };
+    if (initial?.onCancel) {
+      $dialog.addEventListener('close', () => {
+        if (imported4?.id !== id) return;
+        imported4 = null;
+        delete assetMap[id];
+        delete maskImages[id];
+        if (!$dialog.open) initial.onCancel();
+      }, { once: true });
+    }
     const holes = svg?.holes.length > 0,
-      unit = svg?.width;
+      unit = svg?.width || initial?.width;
     dialog(
-      'Ladda upp · ' + file.name,
+      initial?.onApply ? 'Gör till strass' : 'Ladda upp · ' + file.name,
       '<div class="filemenu im4"><label>Tolka som <select id="imKind4">' +
         (svg?.error ? '<option value="review">Granska SVG-filen</option>' : '') +
         (holes ? '<option value="holes">Färdig hålmall · ' + svg.holes.length + ' cirklar</option>' : '') +
@@ -359,7 +382,7 @@ async function loadImage(file) {
         ')<input type="text" inputmode="decimal" id="imWidth4" value="' +
         (unit ? unitValue4(unit) : '') +
         '" placeholder="Ange ett mått"></label><label>Stenstorlek<select id="imSS4">' +
-        options(Object.fromEntries(Object.keys(sizes).map((x) => [x, x])), 'SS10') +
+        options(Object.fromEntries(Object.keys(sizes).map((x) => [x, x])), initial?.ss || 'SS10') +
         '</select></label></div><label id="imCheck4" ' +
         (holes ? '' : 'hidden') +
         '><input type="checkbox" checked id="imMatch4"> Föreslå närmaste SS per cirkel</label><canvas id="importPreview4" width="720" height="392"></canvas><label>Original &nbsp; / &nbsp; Stenar<input id="imSlide4" type="range" min="0" max="100" value="42"></label><small id="imNotice4" role="status"></small><div class="row">' +
@@ -377,6 +400,7 @@ async function loadImage(file) {
     }
     importUpdate4();
   } catch {
+    if (initial?.isCurrent && initial.isCurrent()) throw Error('Bilden kunde inte läsas. Prova en annan bild.');
     toast('Välj en läsbar SVG, JPG, PNG eller WebP.');
   }
 }
