@@ -660,7 +660,6 @@ async function legacyProjects4() {
         e(item.source) +
         '</p>' +
         button('legacyOpen4:' + i, 'CopyPlus', 'Öppna som kopia') +
-        (item.href ? '<p>' + projectLink4(item.href, 'Öppna i v1') + '</p>' : '') +
         '</section>'
     )
     .join('');
@@ -703,9 +702,9 @@ async function importProject4(input, asCopy = false, href) {
   } catch (err) {
     if (err.message === 'generator')
       return dialog(
-        'Öppna i v1',
-        '<div class="filemenu"><p>Projektet saknar en sparad stenlista. Öppna det i v1 och spara en redigerbar kopia med stenar.</p>' +
-          projectLink4(href || vault4.classicUrl, 'Öppna v1') +
+        'Återställ äldre projekt',
+        '<div class="filemenu"><p>Projektet saknar en sparad stenlista. Öppna originalet och spara en redigerbar kopia med stenar.</p>' +
+          projectLink4(href || vault4.classicUrl, 'Öppna originalet') +
           '</div>'
       );
     toast('Projektet kunde inte öppnas. Originalet ligger kvar.');

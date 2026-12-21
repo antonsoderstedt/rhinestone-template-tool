@@ -18,7 +18,8 @@ function file(name: string) {
   return full;
 }
 const json = (name: string) => JSON.parse(readFileSync(file(name), 'utf8'));
-for (const name of ['rhinestone/index.html', 'rhinestone/studio/index.html', 'studio-runtime/editor.js',
+const editorEntries = ['index.html', 'rhinestone/index.html', 'rhinestone/studio/index.html'];
+for (const name of [...editorEntries, 'workspace/index.html', 'rhinestone/recover/index.html', 'studio-runtime/editor.js',
   'studio-runtime/editor.css', 'studio-runtime/auto.js']) file(name);
 const designs = 'design-library/';
 const fonts = 'font-library/';
@@ -26,8 +27,10 @@ if (mode === '--public') {
   for (const dir of [designs, fonts, 'fonts/rhinestone', 'fonts/rhinestone-library', 'fonts/workspace-installed'])
     check(!existsSync(resolve(root, dir)), 'private path ' + dir);
   const base = (process.env.NEXT_PUBLIC_BASE_PATH || '').replace(/\/$/, '');
-  const entry = readFileSync(file('rhinestone/studio/index.html'), 'utf8');
-  check(entry.includes('src="' + base + '/_next/static/'), 'incorrect base path for the public editor');
+  for (const name of editorEntries) {
+    const entry = readFileSync(file(name), 'utf8');
+    check(entry.includes('src="' + base + '/_next/static/'), 'incorrect base path for ' + name);
+  }
   console.log('Public package verified.');
 } else {
   check(mode === '--private', 'expected --private or --public');

@@ -1,10 +1,11 @@
 import { expect, test } from './fixtures';
 import { watchErrors } from './helpers';
 
-const PAGES = ['/', '/rhinestone/', '/garment/', '/htv/', '/papercraft/', '/papercraft/draw/', '/fonts/', '/admin/'];
+const STUDIO = ['/', '/rhinestone/', '/rhinestone/studio/'];
+const PAGES = ['/workspace/', '/rhinestone/recover/', '/garment/', '/htv/', '/papercraft/', '/papercraft/draw/', '/fonts/', '/admin/'];
 
 test.describe('every page opens without an error', () => {
-  for (const path of PAGES) {
+  for (const path of [...STUDIO, ...PAGES]) {
     test(path, async ({ page }) => {
       const errors = watchErrors(page);
       const response = await page.goto(path);
@@ -12,7 +13,21 @@ test.describe('every page opens without an error', () => {
       // Not `networkidle`: a page that keeps loading fonts in the background never reaches it. A moment is enough to catch what the page throws as it starts.
       await page.waitForTimeout(1500);
       await expect(page.locator('main, [role=main], body').first()).toBeVisible();
-      expect(await page.title()).toBe('Rhinestone Template Tool');
+      if (STUDIO.includes(path)) {
+        const editor = page.frameLocator('iframe[title="Rhinestone Studio 2.0"]');
+        const home = editor.locator('#dialog.home20');
+        await expect(home).toBeVisible({ timeout: 15000 });
+        await expect(home).toHaveAccessibleName('Rhinestone Studio 2.0');
+        const tools = home.getByRole('link', { name: 'Fler verktyg', exact: true });
+        await expect(tools).toBeVisible();
+        await expect(tools).toHaveAttribute('href', '/workspace/');
+        await home.locator('[data-act=resume20]').first().click();
+        await expect(home).toBeHidden();
+        await expect(editor.locator('#canvas')).toBeVisible();
+      } else {
+        expect(await page.title()).toBe('Rhinestone Template Tool');
+        if (path === '/workspace/') await expect(page.getByRole('heading', { name: 'What do you want to make?' })).toBeVisible();
+      }
       expect(errors).toEqual([]);
     });
   }

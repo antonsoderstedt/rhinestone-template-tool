@@ -57,7 +57,7 @@ export function getRecoveryActionPlan(vault: WorkspaceVault, hasAutosave = false
     return {
       label: 'Resume autosave',
       description: 'Jump back into the latest local draft before the next production pass.',
-      href: '/rhinestone',
+      href: '/rhinestone/recover/',
     };
   }
 

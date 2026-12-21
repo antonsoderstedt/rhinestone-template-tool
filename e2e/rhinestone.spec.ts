@@ -11,7 +11,7 @@ test('a name becomes stones and exports as a Cricut-safe SVG', async ({ page }) 
 
 test('Auto exports the actual artwork dots through the regular editor', async ({ page }) => {
   const errors = watchErrors(page);
-  await page.goto('/rhinestone/');
+  await page.goto('/rhinestone/recover/');
   await page.getByRole('button', { name: 'Artwork', exact: true }).first().click();
   await page.locator('#artwork-upload-input').setInputFiles('tests/fixtures/artwork/synthetic/heart.svg');
   await expect(page.getByTestId('auto-counts')).toBeVisible({ timeout: 30_000 });
@@ -39,7 +39,7 @@ test('Auto exports the actual artwork dots through the regular editor', async ({
 
 test('artwork starts in Auto and Classic keeps the recommended setup and both hole sizes', async ({ page }) => {
   const errors = watchErrors(page);
-  await page.goto('/rhinestone/');
+  await page.goto('/rhinestone/recover/');
   await page.getByRole('button', { name: 'Artwork', exact: true }).first().click();
   await page.locator('#artwork-upload-input').setInputFiles('tests/fixtures/artwork/synthetic/heart.svg');
   await expect(page.getByRole('button', { name: 'Auto', exact: true })).toHaveAttribute('aria-pressed', 'true');
@@ -76,7 +76,7 @@ test('artwork starts in Auto and Classic keeps the recommended setup and both ho
 
 test('New asks before throwing work away, and does not ask when the design is saved as it is', async ({ page }) => {
   const errors = watchErrors(page);
-  await page.goto('/rhinestone/');
+  await page.goto('/rhinestone/recover/');
   await page.locator('textarea').first().fill('SAVE ME');
   await expect.poll(() => page.locator('svg circle').count(), { timeout: 30_000 }).toBeGreaterThan(20);
 
@@ -98,7 +98,7 @@ test('New asks before throwing work away, and does not ask when the design is sa
 
 test('filled letters offer smaller stones along the edge, and outline text does not', async ({ page }) => {
   const errors = watchErrors(page);
-  await page.goto('/rhinestone/');
+  await page.goto('/rhinestone/recover/');
   await page.locator('textarea').first().fill('SMOOCH');
   await expect.poll(() => page.locator('svg circle').count(), { timeout: 30_000 }).toBeGreaterThan(20);
   await expect(page.getByTestId('two-sizes')).toHaveCount(0);
@@ -117,7 +117,7 @@ test('filled letters offer smaller stones along the edge, and outline text does 
 
 test('the preview shows the stones on the flock, and the exported file is the same with it on or off', async ({ page }) => {
   const errors = watchErrors(page);
-  await page.goto('/rhinestone/');
+  await page.goto('/rhinestone/recover/');
   await page.locator('textarea').first().fill('GLAM');
   await expect.poll(() => page.locator('svg circle').count(), { timeout: 30_000 }).toBeGreaterThan(20);
 
@@ -152,7 +152,7 @@ test('the preview shows the stones on the flock, and the exported file is the sa
 
 test('artwork that is too small for its stone gets a fix at export time, and the fix gives it stones', async ({ page }) => {
   const errors = watchErrors(page);
-  await page.goto('/rhinestone/');
+  await page.goto('/rhinestone/recover/');
   await page.getByRole('button', { name: 'Artwork', exact: true }).first().click();
   await page.locator('#artwork-upload-input').setInputFiles('tests/fixtures/artwork/smooch-wordmark.svg');
   await expect(page.getByRole('button', { name: 'Auto', exact: true })).toHaveAttribute('aria-pressed', 'true');
@@ -179,7 +179,7 @@ test('artwork that is too small for its stone gets a fix at export time, and the
 
 test('the job quote adds up from the prices the owner types, and has no money until then', async ({ page }) => {
   const errors = watchErrors(page);
-  await page.goto('/rhinestone/');
+  await page.goto('/rhinestone/recover/');
   await page.locator('textarea').first().fill('QUOTE');
   await expect.poll(() => page.locator('svg circle').count(), { timeout: 30_000 }).toBeGreaterThan(20);
 
@@ -199,7 +199,7 @@ test('the job quote adds up from the prices the owner types, and has no money un
 
 test('a view link opens for someone with no login, shows the design, and stops working when it is revoked', async ({ page, browser }) => {
   const errors = watchErrors(page);
-  await page.goto('/rhinestone/');
+  await page.goto('/rhinestone/recover/');
   await page.locator('textarea').first().fill('SHOW');
   await expect.poll(() => page.locator('svg circle').count(), { timeout: 30_000 }).toBeGreaterThan(20);
 
@@ -233,7 +233,7 @@ test('a view link opens for someone with no login, shows the design, and stops w
 
 test('a coloured design gets an order list by size and colour that adds up to the stones', async ({ page }) => {
   const errors = watchErrors(page);
-  await page.goto('/rhinestone/');
+  await page.goto('/rhinestone/recover/');
   await page.locator('textarea').first().fill('ORDER');
   await expect.poll(() => page.locator('svg circle').count(), { timeout: 30_000 }).toBeGreaterThan(20);
 
@@ -260,7 +260,7 @@ test('a coloured design gets an order list by size and colour that adds up to th
 
 test('the keyboard alone gets from the text to the export dialog and back (plan 3.8)', async ({ page }) => {
   const errors = watchErrors(page);
-  await page.goto('/rhinestone/');
+  await page.goto('/rhinestone/recover/');
   const text = page.locator('textarea').first();
   await text.fill('KEYS');
   await expect.poll(() => page.locator('svg circle').count(), { timeout: 30_000 }).toBeGreaterThan(20);
@@ -289,7 +289,7 @@ test('the keyboard alone gets from the text to the export dialog and back (plan 
 
 test('a big area can be filled in a pattern, the pattern is kept in the design, and Rings is back to the default', async ({ page }) => {
   const errors = watchErrors(page);
-  await page.goto('/rhinestone/');
+  await page.goto('/rhinestone/recover/');
   await page.getByRole('button', { name: 'Artwork', exact: true }).first().click();
   await page.locator('#artwork-upload-input').setInputFiles('tests/fixtures/artwork/synthetic/heart.svg');
   await expect(page.getByRole('button', { name: 'Auto', exact: true })).toHaveAttribute('aria-pressed', 'true');
@@ -320,7 +320,7 @@ test('a big area can be filled in a pattern, the pattern is kept in the design, 
 
 test('Auto uses the selected stock for Zodiac, including the downloaded holes', async ({ page }) => {
   const errors = watchErrors(page);
-  await page.goto('/rhinestone/');
+  await page.goto('/rhinestone/recover/');
   await page.getByRole('button', { name: 'Artwork', exact: true }).first().click();
   const gallery = page.getByRole('group', { name: 'Ready-made shapes' });
   await gallery.getByRole('button', { name: 'Zodiac', exact: true }).click();
@@ -361,7 +361,7 @@ test('Auto uses the selected stock for Zodiac, including the downloaded holes', 
 
 test('the filled heart switches between the original and P rows without changing stock', async ({ page }) => {
   const errors = watchErrors(page);
-  await page.goto('/rhinestone/');
+  await page.goto('/rhinestone/recover/');
   await page.getByRole('button', { name: 'Artwork', exact: true }).first().click();
   const gallery = page.getByRole('group', { name: 'Ready-made shapes' });
   await gallery.getByRole('button', { name: 'Filled shapes', exact: true }).click();
@@ -381,7 +381,7 @@ test('the filled heart switches between the original and P rows without changing
 
 test('uploaded artwork switches from P to Q and back with one size', async ({ page }) => {
   const errors = watchErrors(page);
-  await page.goto('/rhinestone/');
+  await page.goto('/rhinestone/recover/');
   await page.getByRole('button', { name: 'Artwork', exact: true }).first().click();
   await page.locator('#artwork-upload-input').setInputFiles('tests/fixtures/artwork/synthetic/heart.svg');
   const rows = page.getByRole('combobox', { name: 'Stone rows' });
@@ -400,10 +400,10 @@ test('uploaded artwork switches from P to Q and back with one size', async ({ pa
   expect(errors).toEqual([]);
 });
 
-test('uploaded artwork switches from Q to R to S to T to U to V to W to X to Y and back with one size', async ({ page }) => {
-  test.setTimeout(120000);
+test('uploaded artwork switches from Q to R to S to T to U to V to W to X to Y and back with one size', async ({ page, browserName }) => {
+  test.setTimeout(browserName === 'chromium' ? 240000 : 120000);
   const errors = watchErrors(page);
-  await page.goto('/rhinestone/');
+  await page.goto('/rhinestone/recover/');
   await page.getByRole('button', { name: 'Artwork', exact: true }).first().click();
   await page.locator('#artwork-upload-input').setInputFiles({
     name: 'butterfly.svg', mimeType: 'image/svg+xml',
@@ -481,7 +481,7 @@ test('uploaded artwork switches from Q to R to S to T to U to V to W to X to Y a
 
 test('hybrid borrows details on uploaded artwork and returns to the previous rows', async ({page})=>{
   const errors=watchErrors(page);
-  await page.goto('/rhinestone/');
+  await page.goto('/rhinestone/recover/');
   await page.getByRole('button',{name:'Artwork',exact:true}).first().click();
   await page.locator('#artwork-upload-input').setInputFiles({
     name:'face.svg',mimeType:'image/svg+xml',

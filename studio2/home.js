@@ -89,7 +89,7 @@ function home20() {
       button('legacy4', 'Archive', 'Tidigare projekt') +
       '<a href="' +
       e(studioRoot) +
-      '/rhinestone/" target="_top">Öppna tidigare verktyget ' +
+      '/workspace/" target="_top">Fler verktyg ' +
       I('ArrowUpRight') +
       '</a></div></div>',
     'home20'

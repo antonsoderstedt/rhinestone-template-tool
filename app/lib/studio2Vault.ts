@@ -71,7 +71,7 @@ async function legacy(): Promise<Legacy[]> {
   for (const item of userTemplates) {
     if (!item.builtIn && !item.readOnly) designs.push({
       name: item.name, source: 'Rhinestone v1', data: item.snapshot.project,
-      href: withBasePath('/rhinestone/?designId=' + encodeURIComponent(item.templateId)),
+      href: withBasePath('/rhinestone/recover/?designId=' + encodeURIComponent(item.templateId)),
     });
   }
   const autosave = localStorage.getItem(DEFAULT_TEMPLATE_LIBRARY_STORAGE_KEY + '-autosave');
@@ -79,7 +79,7 @@ async function legacy(): Promise<Legacy[]> {
     try {
       const entry = JSON.parse(autosave);
       if (entry?.snapshot?.project) designs.push({
-        name: entry.name, source: 'Senaste utkastet i v1', data: entry.snapshot.project, href: withBasePath('/rhinestone/'),
+        name: entry.name, source: 'Senaste utkastet i v1', data: entry.snapshot.project, href: withBasePath('/rhinestone/recover/'),
       });
     } catch { /* Leave a damaged autosave untouched for recovery in the original editor. */ }
   }
@@ -109,7 +109,7 @@ export const studio2Vault = {
     resetApprovals(project, studioMachineToken());
   },
   backupUrl: withBasePath('/designs/#workspace-backup'),
-  classicUrl: withBasePath('/rhinestone/'),
+  classicUrl: withBasePath('/rhinestone/recover/'),
   async sync() {
     if (enabled()) await runSyncNow(true);
     return getSyncSnapshot().phase;

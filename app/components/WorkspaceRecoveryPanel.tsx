@@ -36,7 +36,7 @@ export default function WorkspaceRecoveryPanel() {
       <h2 className="text-xl font-semibold text-ink">{t('Pick up where you left off')}</h2>
       <div className="mt-4 flex flex-wrap gap-3">
         {summary.hasAutosave && (
-          <Link href="/rhinestone" className="inline-flex items-center gap-2 rounded-xl bg-ink px-4 py-2.5 text-sm font-semibold text-ink-inverse">
+          <Link href="/rhinestone/recover/" className="inline-flex items-center gap-2 rounded-xl bg-ink px-4 py-2.5 text-sm font-semibold text-ink-inverse">
             <FolderOpen className="h-4 w-4" aria-hidden="true" />
             {t('Open your last draft')}
           </Link>

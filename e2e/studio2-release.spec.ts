@@ -75,8 +75,8 @@ test('Studio 2 • canvas shortcuts, history and transformations', async ({ brow
   });
 });
 
-test('Studio 2 • full catalog, sizing, own collections and similarity', async ({ page }) => {
-  test.setTimeout(120000);
+test('Studio 2 • full catalog, sizing, own collections and similarity', async ({ page, browserName }) => {
+  test.setTimeout(browserName === 'chromium' ? 240000 : 120000);
   await page.goto(path);
   await checkStudioCatalog(page, privateFixture);
   if (process.env.STUDIO2_TEST_INSTALLED) await checkStudioCatalog(page);

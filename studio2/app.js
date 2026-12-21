@@ -2224,7 +2224,13 @@ async function boot() {
   });
   void loadPrivateCatalog();
   await recoverProject4();
-  if (small() && !seamOpen4()) panel = '';
+  const query = new URLSearchParams(window.parent.location.search);
+  const tool = query.has('project') ? null : query.get('tool');
+  const requestedPanel = tool === 'text' ? 'text' : tool === 'svg' ? 'image' : '';
+  if (!seamOpen4() && !$dialog.open) {
+    if (requestedPanel) panel = requestedPanel;
+    else if (small()) panel = '';
+  }
   render();
   if (!seamOpen4()) fitAll();
   paint();
@@ -2245,5 +2251,5 @@ async function boot() {
     if (resized && !view.manual && mode !== 'garment' && visible().length) fitAll();
     paint();
   }).observe(stage);
-  if (!head4.rev && !head4.dirty && !$dialog.open && !seamOpen4()) home20();
+  if (!requestedPanel && !head4.rev && !head4.dirty && !$dialog.open && !seamOpen4()) home20();
 }

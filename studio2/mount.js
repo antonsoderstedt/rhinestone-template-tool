@@ -12,8 +12,8 @@ async function mountStudio(start) {
     surface.textContent = 'Studion kunde inte starta. ';
     const back = document.createElement('a');
     back.target = '_top';
-    back.href = studioRoot + '/rhinestone/';
-    back.textContent = 'Öppna tidigare version';
+    back.href = studioRoot + '/designs/';
+    back.textContent = 'Öppna sparade projekt';
     surface.append(back);
   }
 }

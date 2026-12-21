@@ -3,7 +3,7 @@ import { readDownload } from './helpers';
 
 test('canvas controls preserve geometry and give space back', async ({ page }) => {
   await page.setViewportSize({ width: 1512, height: 739 });
-  await page.goto('/rhinestone/');
+  await page.goto('/rhinestone/recover/');
   const input = page.locator('textarea').first();
   await input.fill('CANVAS');
   const canvas = page.locator('svg[data-design-canvas]');
@@ -48,7 +48,7 @@ test('canvas controls preserve geometry and give space back', async ({ page }) =
 });
 
 test('export keyboard sequence with a visible focus ring and return to trigger', async ({ page }) => {
-  await page.goto('/rhinestone/');
+  await page.goto('/rhinestone/recover/');
   const input = page.locator('textarea').first();
   await input.fill('KEYS');
   await expect.poll(() => page.locator('svg[data-design-canvas] circle').count(), { timeout: 30000 }).toBeGreaterThan(10);
@@ -71,7 +71,7 @@ test('export keyboard sequence with a visible focus ring and return to trigger',
 });
 
 test('add to canvas keeps a single object, scales a saved layer and undoes it', async ({ page }) => {
-  await page.goto('/rhinestone/');
+  await page.goto('/rhinestone/recover/');
   const input = page.locator('textarea').first();
   await input.fill('HI');
   const circles = page.locator('svg[data-design-canvas] circle[fill-opacity]');
@@ -98,7 +98,7 @@ test('add to canvas keeps a single object, scales a saved layer and undoes it', 
 });
 
 test('outline resizing previews the new count, cancel and apply stay separate', async ({page}) => {
-  await page.goto('/rhinestone/');
+  await page.goto('/rhinestone/recover/');
   const input = page.locator('textarea').first();
   await input.fill('');
   await expect(page.locator('svg[data-design-canvas] circle[fill-opacity]')).toHaveCount(0);
@@ -125,7 +125,7 @@ test('outline resizing previews the new count, cancel and apply stay separate', 
 
 test('laptop canvas keeps controls reachable, restores text focus and fits a full project row', async ({page}) => {
   await page.setViewportSize({width:1024,height:680});
-  await page.goto('/rhinestone/');
+  await page.goto('/rhinestone/recover/');
   const bar = page.getByRole('region', {name:'Project actions'});
   const field = page.locator('textarea').first();
   const button = (name:string) => page.getByRole('button', {name,exact:true}).first();

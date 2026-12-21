@@ -59,6 +59,9 @@ jobs:
       - name: Verify the public artifact and the Studio entry point
         run: node_modules/.bin/tsx scripts/verify-studio-package.ts public-site --public
 
+      - name: Record the deployed revision
+        run: printf '%s\n' "$GITHUB_SHA" > public-site/studio-version.txt
+
       - name: Do not run the site through Jekyll
         run: touch public-site/.nojekyll
 

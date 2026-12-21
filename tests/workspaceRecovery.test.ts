@@ -123,7 +123,7 @@ describe('workspace recovery summary', () => {
   it('prefers the most urgent recovery action in order', () => {
     expect(getRecoveryActionPlan(baseVault, true)).toMatchObject({
       label: 'Resume autosave',
-      href: '/rhinestone',
+      href: '/rhinestone/recover/',
     });
 
     expect(getRecoveryActionPlan({
