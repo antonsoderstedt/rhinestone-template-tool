@@ -48,6 +48,7 @@ const scripts = [
   'canvas20',
   'assistant',
   'atelier',
+  'fitting',
   'home',
 ];
 const css = [
@@ -68,6 +69,7 @@ const css = [
   'canvas20',
   'studio20',
   'atelier',
+  'fitting',
 ];
 const join = (list, ext) =>
   list
@@ -78,6 +80,8 @@ const join = (list, ext) =>
 const contents = [
   "import './engine.js';import {createStudioPlanner} from './planner';import {cutClearance4,cutBounds4,sheetPlan} from './check';import * as cutEngine4 from './cutEngine';import { studioClient } from '../app/editor/auto/client';",
   "import { readStudioLibrary } from './privateLibrary';",
+  "import { createFabricPhoto } from './fabricPhoto';",
+  "import { sleeveOffset } from './fabricZones';",
   "import * as atelierModel from './atelierRecipes'; import { buildMotif as buildAtelierMotif } from './atelierBuilder'; import { collection as atelierCollection } from './atelierCollection';",
   'const icons=' + JSON.stringify(icons),
   read('mount.js'),
@@ -111,6 +115,18 @@ await build({
   legalComments: 'eof',
 });
 writeFileSync(out + '/editor.css', join(css, 'css'));
+// Keep Three.js out of the canvas startup path. The viewer imports it on first use.
+await build({
+  entryPoints: ['studio2/fabric3D.js'],
+  bundle: true,
+  platform: 'browser',
+  format: 'esm',
+  minify: true,
+  target: 'es2022',
+  outfile: out + '/fabric3D.js',
+  legalComments: 'eof',
+});
+copyFileSync('node_modules/three/LICENSE', out + '/Three.txt');
 for (const name of ['OFL', 'Lucide', 'ProductionLicenses'])
   copyFileSync('studio2/' + name + '.txt', out + '/' + name + '.txt');
 copyFileSync('node_modules/color-name/LICENSE', out + '/ColorName.txt');

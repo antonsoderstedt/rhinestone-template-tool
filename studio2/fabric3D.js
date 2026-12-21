@@ -1,0 +1,405 @@
+// Loaded on the first 3D preview only. World units are millimetres. The editor
+// passes a snapshot of visible centres. This module has no project write path.
+import * as T from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { makeJeans3D } from './jeans3D';
+import { createClothSimulation } from './clothSimulation';
+import { drapePoints } from './fabricSurface';
+
+function release(group) {
+  const materials = new Set(),
+    textures = new Set(),
+    geometries = new Set();
+  group.traverse((o) => {
+    if (o.isInstancedMesh) o.dispose();
+    if (o.geometry) geometries.add(o.geometry);
+    if (o.material) for (const m of [o.material].flat()) materials.add(m);
+  });
+  for (const geo of geometries) geo.dispose();
+  for (const mat of materials) {
+    for (const tex of Object.values(mat)) if (tex?.isTexture) textures.add(tex);
+    mat.dispose();
+  }
+  for (const tex of textures) {
+    tex.image?.close?.();
+    tex.dispose();
+  }
+}
+
+async function clothMesh({ kind, width, height, color, base, flare }, signal) {
+  if (kind === 'jeans') return makeJeans3D({ width, height, flare, color });
+  const response = await fetch(base + '/models/' + (kind === 'hoodie' ? 'hoodie' : 'tee') + '-real.glb', {
+    signal,
+    mode: 'same-origin',
+    redirect: 'error',
+  });
+  if (!response.ok) throw Error('Modellfilen saknas.');
+  const raw = await response.arrayBuffer();
+  signal.throwIfAborted();
+  const { scene } = await new GLTFLoader().parseAsync(raw, '');
+  if (signal.aborted) {
+    release(scene);
+    signal.throwIfAborted();
+  }
+  // The files use different lengths, offsets and camera angles. Straighten
+  // the shoulder line and bake mesh transforms before sampling triangles.
+  const transform = new T.Matrix4().makeRotationY(((kind === 'tee' ? 28 : 19) * Math.PI) / 180);
+  if (kind === 'tee') transform.premultiply(new T.Matrix4().makeRotationZ(-0.046));
+  scene.applyMatrix4(transform);
+  scene.updateMatrixWorld(true);
+  const box = new T.Box3().setFromObject(scene, true),
+    center = box.getCenter(new T.Vector3()),
+    dims = box.getSize(new T.Vector3());
+  const scaleX = (width * (kind === 'tee' ? 0.81 : 0.7)) / dims.x,
+    scaleY = height / dims.y;
+  const bake = new T.Matrix4()
+    .makeScale(scaleX, scaleY, Math.min(scaleX, scaleY) * 0.94)
+    .multiply(new T.Matrix4().makeTranslation(-center.x, -box.max.y, -center.z));
+  const result = new T.Group();
+  scene.traverse((o) => {
+    if (!o.isMesh) return;
+    const geo = o.geometry.clone();
+    geo.applyMatrix4(new T.Matrix4().multiplyMatrices(bake, o.matrixWorld));
+    if (!geo.attributes.normal) geo.computeVertexNormals();
+    const mat = new T.MeshStandardMaterial({ color, side: T.DoubleSide, roughness: 0.89, metalness: 0 });
+    if (o.material.normalMap) {
+      mat.normalMap = o.material.normalMap;
+      o.material.normalMap = null;
+    }
+    const mesh = new T.Mesh(geo, mat);
+    mesh.name = o.name;
+    result.add(mesh);
+  });
+  release(scene);
+  return result;
+}
+
+// A displacement field shared by garment, seams, settings and faceted stones.
+// The physics solver stays small regardless of the resolution of the meshes.
+function clothField(width, height, kind) {
+  const sim = createClothSimulation({ width, height, kind });
+  const cols = 64,
+    rows = 67;
+  const data = new Uint16Array(cols * rows * 4);
+  const map = new T.DataTexture(data, cols, rows, T.RGBAFormat, T.HalfFloatType);
+  map.minFilter = map.magFilter = T.LinearFilter;
+  map.needsUpdate = true;
+  const size = new T.Vector2(width, height);
+  const lightPanel = new T.Vector3();
+  const vec = new Float32Array(3);
+  const half = T.DataUtils.toHalfFloat;
+  function step(dt, wind, stiffness) {
+    sim.step(dt, wind, stiffness);
+    for (let i = 0, n = 0; i < rows; i++)
+      for (let j = 0; j < cols; j++, n += 4) {
+        const x = width * ((j + 0.5) / cols - 0.5),
+          y = (height * (i + 0.5)) / rows;
+        sim.sample(x, y, 1, vec);
+        data[n] = half(vec[0]);
+        data[n + 1] = half(-vec[1]);
+        data[n + 2] = half(vec[2]);
+        sim.sample(x, y, -1, vec);
+        data[n + 3] = half(vec[2]);
+      }
+    map.needsUpdate = true;
+  }
+  function bind(mat) {
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.weaveSize = { value: size };
+      shader.uniforms.woven = { value: map };
+      if (mat.userData.crystal) {
+        // Reflect two studio softboxes in the actual crown facets. Orthographic
+        // view rays are parallel. Rotating the garment moves each highlight.
+        shader.uniforms.lightPanel = { value: lightPanel };
+        shader.fragmentShader =
+          'uniform vec3 lightPanel;\n' +
+          shader.fragmentShader.replace(
+            '#include <opaque_fragment>',
+            `
+          vec3 ray = reflect(vec3(0.,0.,-1.),normal);
+          float plane = dot(ray.xy,lightPanel.xy);
+          float across = dot(ray.xy,vec2(lightPanel.y,-lightPanel.x));
+          float pane = 1. - smoothstep(.10,.19,abs(plane-.73));
+          float rim = 1. - smoothstep(.03,.10,abs(plane+.88));
+          float spec = pow(max(0.,dot(ray,vec3(lightPanel.xy*.86,.51))),90.);
+          float gleam = pane*(1.-smoothstep(.42,.58,abs(across))) + .5*rim;
+          outgoingLight = outgoingLight*(.44 + .55*max(0.,ray.z)) +
+             (.24+diffuseColor.rgb*.76) * lightPanel.z * (1.45*gleam+spec*6.);
+          #include <opaque_fragment>
+        `
+          );
+      }
+      shader.vertexShader =
+        `
+        uniform sampler2D woven;
+        uniform vec2 weaveSize;
+        vec3 clothOffset(vec3 p){
+          vec4 d=texture2D(woven,vec2(.5,0.)+vec2(p.x,-p.y)/weaveSize);
+          return vec3(d.xy,mix(d.w,d.z,smoothstep(-48.,48.,p.z)));
+        }
+        ` +
+        shader.vertexShader
+          .replace(
+            '#include <beginnormal_vertex>',
+            `
+          #include <beginnormal_vertex>
+          #ifndef USE_INSTANCING
+            vec3 diff=clothOffset(position);
+            vec3 dx=(clothOffset(position+vec3(3.,0.,0.))-diff)/3.;
+            vec3 dy=(clothOffset(position+vec3(0.,3.,0.))-diff)/3.;
+            objectNormal=normalize(objectNormal-vec3(dot(dx,objectNormal),dot(dy,objectNormal),0.));
+          #endif
+        `
+          )
+          .replace(
+            '#include <project_vertex>',
+            `
+          vec4 mvPosition=vec4(transformed,1.);
+          #ifdef USE_INSTANCING
+            mvPosition=instanceMatrix*mvPosition;
+            mvPosition.xyz+=clothOffset(instanceMatrix[3].xyz);
+          #else
+            mvPosition.xyz+=clothOffset(mvPosition.xyz);
+          #endif
+          mvPosition=modelViewMatrix*mvPosition;
+          gl_Position=projectionMatrix*mvPosition;
+        `
+          );
+    };
+  }
+  return {
+    step,
+    bind,
+    lightPanel,
+    reset() {
+      sim.reset();
+      data.fill(0);
+      map.needsUpdate = true;
+    },
+    dispose() {
+      map.dispose();
+    },
+  };
+}
+
+function gemGeometry() {
+  const p = [];
+  const point = (i, r, z) => [Math.cos((i * Math.PI) / 6) * r, Math.sin((i * Math.PI) / 6) * r, z];
+  for (let i = 0; i < 12; i++) {
+    const a = point(i, 0.5, 0),
+      b = point(i + 1, 0.5, 0),
+      c = point(i + 0.5, 0.4, 0.18),
+      f = point(i - 0.5, 0.4, 0.18);
+    const d = point(i, 0.22, 0.29),
+      e = point(i + 1, 0.22, 0.29);
+    p.push(...a, ...b, ...c, ...a, ...c, ...f, ...f, ...c, ...d, ...d, ...c, ...e, ...d, ...e, 0, 0, 0.29);
+  }
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.Float32BufferAttribute(p, 3));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function mountStones(group, sections) {
+  const surfaces = [];
+  group.traverse((mesh) => {
+    if (!mesh.isMesh || mesh.userData.ignoreStones) return;
+    surfaces.push({ positions: mesh.geometry.attributes.position.array, indices: mesh.geometry.index?.array });
+  });
+  let missed = 0,
+    depth = 0,
+    count = 0;
+  const anchors = [];
+  for (const [section, { stones, side }] of sections.entries()) {
+    const pts = stones.map((p) => ({ x: p.x * side, y: -p.y }));
+    const hits = drapePoints(pts, surfaces, side);
+    for (let i = 0; i < pts.length; i++) {
+      const hit = hits[i];
+      if (!hit) {
+        if (!section) missed++;
+        continue;
+      }
+      if (!section) {
+        depth += hit.z;
+        count++;
+      }
+      anchors.push({ ...stones[i], ...pts[i], ...hit });
+    }
+  }
+  const info = { missed, pivot: count ? depth / count : 0 };
+  if (!anchors.length) return info;
+  const gem = new T.InstancedMesh(
+    gemGeometry(),
+    new T.MeshStandardMaterial({
+      roughness: 0.115,
+      metalness: 0.48,
+      flatShading: true,
+      side: T.DoubleSide,
+    }),
+    anchors.length
+  );
+  gem.material.userData.crystal = true;
+  const rim = new T.InstancedMesh(
+    new T.CircleGeometry(0.55, 12),
+    new T.MeshBasicMaterial({
+      transparent: true,
+      opacity: 0.32,
+      depthWrite: false,
+      color: 0x100d17,
+      side: T.DoubleSide,
+    }),
+    anchors.length
+  );
+  const up = new T.Vector3(0, 0, 1),
+    obj = new T.Object3D();
+  const col = new T.Color();
+  anchors.forEach(({ x, y, z, nx, ny, nz, d, color }, i) => {
+    const normal = new T.Vector3(nx, ny, nz);
+    obj.quaternion.setFromUnitVectors(up, normal);
+    obj.rotateZ(i * 2.39996);
+    obj.scale.setScalar(d);
+    obj.position.set(x, y, z).addScaledVector(normal, 0.075 * d);
+    obj.updateMatrix();
+    rim.setMatrixAt(i, obj.matrix);
+    obj.position.addScaledVector(normal, 0.048 * d);
+    obj.updateMatrix();
+    gem.setMatrixAt(i, obj.matrix);
+    gem.setColorAt(i, col.set(color));
+  });
+  group.add(rim, gem);
+  return info;
+}
+
+// Orthographic projection keeps the size constant while turning a garment.
+// Only advance the solver during playback, never during a paused export.
+export async function fittingScene(canvas, source, signal, failed) {
+  const { kind, width, height, sections, side } = source;
+  const garment = await clothMesh(source, signal);
+  let frame = 0,
+    renderer,
+    disposed = false,
+    last = 0;
+  let settings;
+  const field = clothField(kind === 'jeans' ? width * 0.435 : width, height, kind);
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    cancelAnimationFrame(frame);
+    field.dispose();
+    release(garment);
+    renderer?.dispose();
+    if (renderer && !renderer.getContext().isContextLost()) renderer.forceContextLoss();
+  }
+  signal.addEventListener('abort', dispose, { once: true });
+  try {
+    signal.throwIfAborted();
+    const { missed, pivot } = mountStones(garment, sections);
+    const scene = new T.Scene();
+    scene.add(garment);
+    garment.traverse((o) => {
+      if (!o.isMesh) return;
+      o.frustumCulled = false;
+      for (const m of [o.material].flat()) field.bind(m);
+    });
+    const cam = new T.OrthographicCamera(-1, 1, 1, -1, 1, 9000);
+    renderer = new T.WebGLRenderer({
+      canvas,
+      antialias: true,
+      alpha: true,
+      preserveDrawingBuffer: true,
+      powerPreference: 'high-performance',
+    });
+    canvas.addEventListener(
+      'webglcontextlost',
+      () => {
+        if (!disposed) {
+          dispose();
+          failed();
+        }
+      },
+      { signal, once: true }
+    );
+    renderer.setClearColor(0xecebef, 0);
+    renderer.toneMapping = T.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.02;
+    let shaderError = false;
+    renderer.debug.onShaderError = () => {
+      shaderError = true;
+    };
+    const key = new T.DirectionalLight(0xfff6ee);
+    const fill = new T.DirectionalLight(0xd1e4ff, 1.15);
+    const edge = new T.DirectionalLight(0xfff9ff, 1.9);
+    const flash = new T.DirectionalLight(0xffffff, 2);
+    scene.add(new T.HemisphereLight(0xfffcfa, 0xbab5d2, 1.42), key, fill, edge, flash);
+    const v = new T.Vector3(),
+      eye = new T.Vector3();
+    const size = new T.Box3().setFromObject(garment, true).getSize(new T.Vector3());
+    function paint() {
+      const { zoom, angle, power, yaw, pitch, centerX, centerY } = settings;
+      const aspect = canvas.width / canvas.height;
+      const span = Math.max(height * 1.14, (size.x * 1.14) / aspect) / zoom;
+      cam.top = span / 2;
+      cam.bottom = -cam.top;
+      cam.right = (span * aspect) / 2;
+      cam.left = -cam.right;
+      cam.updateProjectionMatrix();
+      const rot = (side === 1 ? 0 : Math.PI) + (yaw * Math.PI) / 180;
+      const tilt = (pitch * Math.PI) / 180;
+      const horizontal = Math.sin(rot),
+        depth = Math.cos(rot);
+      // Orbit about the garment centre. Pan parallel to the image plane.
+      const offsetX = centerX * side,
+        offsetY = height * 0.5 - centerY;
+      v.set(offsetX, -height / 2 + offsetY, pivot * Math.min(1, zoom - 1));
+      eye.set(horizontal * Math.cos(tilt), Math.sin(tilt), depth * Math.cos(tilt));
+      cam.position.copy(v).addScaledVector(eye, 3500);
+      cam.lookAt(v);
+      const sun = (angle * Math.PI) / 180;
+      const right = Math.cos(sun),
+        up = -Math.sin(sun);
+      field.lightPanel.set(right, up, power);
+      key.position.set(horizontal * 0.82 + depth * right, up, depth * 0.82 - horizontal * right);
+      key.intensity = power * 4.6;
+      fill.position.set(depth, 0.18, -horizontal);
+      edge.position.set(-horizontal, 0.42, -depth);
+      flash.position.set(horizontal - 0.27 * depth, -0.24, depth + 0.27 * horizontal);
+      flash.intensity = power * 1.02;
+      renderer.render(scene, cam);
+      if (shaderError || renderer.getContext().isContextLost()) throw Error('3D-visningen avbröts.');
+    }
+    function tick(time) {
+      frame = 0;
+      if (disposed || !settings.play) return;
+      try {
+        const dt = last ? Math.min(0.066, (time - last) / 1000) : 0.018;
+        last = time;
+        field.step(dt, settings.wind, settings.stiffness);
+        paint();
+        frame = requestAnimationFrame(tick);
+      } catch {
+        dispose();
+        failed();
+      }
+    }
+    function draw(next, reset = false) {
+      if (disposed) return;
+      settings = next;
+      if (reset) {
+        field.reset();
+        last = 0;
+      }
+      if (!next.play) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+        last = 0;
+      }
+      if (canvas.width !== next.w || canvas.height !== next.h) renderer.setSize(next.w, next.h, false);
+      paint();
+      if (next.play && !frame) frame = requestAnimationFrame(tick);
+    }
+    return { draw, missed, dispose };
+  } catch (error) {
+    dispose();
+    throw error;
+  }
+}

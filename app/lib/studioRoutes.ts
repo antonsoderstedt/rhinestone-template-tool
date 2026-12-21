@@ -10,5 +10,5 @@ export function needsProjectRecovery(search: string, hash: string): boolean {
   if (params.get('project')) return false;
   const tool = params.get('tool');
   return hash.startsWith('#share=') || ['designId', 'asset', 'font', 'text', 'placement'].some((key) => params.get(key)) ||
-    Boolean(tool && tool !== 'text' && tool !== 'svg' && tool !== 'atelier');
+    Boolean(tool && !['text', 'svg', 'atelier', 'fitting'].includes(tool));
 }

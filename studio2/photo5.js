@@ -178,6 +178,15 @@ const photoTool5 = (() => {
       for (const p of points(o)) if (room(poly, p.x + doc.dx, p.y + doc.dy) + 0.0001 < m.margin + p.d / 2) misses++;
     return misses;
   }
+  // Preview marks already use absolute photo coordinates, including a
+  // temporary placement. Reuse the calibrated pocket and its seam allowance.
+  function outsideMarks(m, marks) {
+    const { poly } = layout(m);
+    let misses = 0;
+    for (const p of marks)
+      if (room(poly, p.x, p.y) + 0.0001 < m.margin + p.d / 2) misses++;
+    return misses;
+  }
   function issues(objects = visible()) {
     if (!doc.photo) return [];
     const m = active(doc),
@@ -832,5 +841,5 @@ const photoTool5 = (() => {
     if (ev.target.closest('[data-photo-start]')) launch(wearInDialog());
   });
   window.photoIssues5 = issues;
-  return { open: launch, valid, active, layout, garment, artwork, fit, controls, panel, estimate };
+  return { open: launch, valid, active, layout, garment, artwork, fit, controls, panel, estimate, outsideMarks };
 })();

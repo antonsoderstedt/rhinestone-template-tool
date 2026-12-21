@@ -8,7 +8,7 @@ describe('Studio launch routes', () => {
   it.each(['/workspace/', '/rhinestone/recover/', '/rhinestone-other', '/designs/'])('retains the workspace shell at %s', (path) => {
     expect(isStudioSurface(path)).toBe(false);
   });
-  it.each(['', '?utm_source=favorites', '?tool=svg', '?tool=atelier', '?tool=text', '?project=abc&designId=earlier'])('opens %s in Studio 2', (query) => {
+  it.each(['', '?utm_source=favorites', '?tool=svg', '?tool=atelier', '?tool=fitting', '?tool=text', '?project=abc&designId=earlier'])('opens %s in Studio 2', (query) => {
     expect(needsProjectRecovery(query, '')).toBe(false);
   });
   it.each(['?designId=a%2Bb', '?asset=123', '?text=YES', '?font=foo&text=YES', '?placement=pocket', '?tool=grid'])('preserves %s', (query) => {

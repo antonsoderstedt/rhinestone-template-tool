@@ -2,6 +2,7 @@ const features5 = [
   ['assistant', 'Sparkles', 'Designhjälp', 'Jämför passform, detaljer, stenåtgång och avstånd före ändring.'],
   ['fusion', 'Lasso', 'Byt detalj', 'Behåll formen och hämta en del från ett annat förslag.'],
   ['photo', 'Camera', 'Mät plaggfoto', 'Markera en ficka och kontrollera måtten på ditt plagg.'],
+  ['fitting', 'Orbit', 'Foto & 3D', 'Se motivet på plagget och prova rörelse, ljus och olika placeringar.'],
   ['search', 'ScanSearch', 'Sök med bild', 'Hitta liknande motiv i ditt bibliotek.'],
   ['light', 'Sun', 'Ljus och strass', 'Prova kristall, AB och svart strass i sidoljus.'],
   ['budget', 'Grid3X3', 'Stenbudget', 'Jämför tre toningar med ett högsta antal stenar.'],
@@ -25,6 +26,7 @@ function feature5(k) {
     return trigger('view:preview');
   }
   const open = {
+    fitting: openFitting,
     fusion: window.openFusion5,
     search: openSearch5,
     photo: openPhoto5,
