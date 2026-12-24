@@ -15,13 +15,14 @@ export default function PatternConversion({
 }: Actions & { picture: Picture; pattern: Pattern }) {
   const [ss, setSs] = useState<Recipe['ss']>('SS6');
   const [scale, setScale] = useState('');
+  const measured = picture.correction?.measure?.width;
   const { plans, error } = useMemo(() => {
     try {
-      return { plans: planDots(pattern, picture.name, ss) };
+      return { plans: planDots(pattern, picture.name, ss, measured) };
     } catch (e) {
       return { error: e instanceof Error ? e.message : 'Välj mindre stenar för att behålla alla prickar.' };
     }
-  }, [pattern, picture.name, ss]);
+  }, [pattern, picture.name, ss, measured]);
   const sizeControl = (
     <label>
       Stenstorlek
@@ -43,6 +44,7 @@ export default function PatternConversion({
     );
   const plan =
     plans.find((p) => p.id === scale) ??
+    plans.find((p) => p.id === 'measured') ??
     plans.find((p) => p.id === 'faithful') ??
     plans.find((p) => p.id === 'exact') ??
     plans[0];
@@ -53,7 +55,10 @@ export default function PatternConversion({
   const mm = (n: number) => n.toLocaleString('sv-SE', { maximumFractionDigits: 2 });
   return (
     <>
-      <div className={c.options} style={{ gridTemplateColumns: 'repeat(' + plans.length + ',minmax(0,1fr))' }}>
+      <div
+        className={c.options}
+        style={{ gridTemplateColumns: 'repeat(' + (plans.length > 3 ? 2 : plans.length) + ',minmax(0,1fr))' }}
+      >
         {plans.map((p) => (
           <button
             className={c.size}
@@ -69,14 +74,22 @@ export default function PatternConversion({
           </button>
         ))}
       </div>
+      {measured && !plans.some((p) => p.id === 'measured') && (
+        <small className={c.alert}>
+          Den uppmätta bredden ger för täta hål eller ett för stort motiv. Välj en annan storlek eller mindre
+          stenar.
+        </small>
+      )}
       <small>
-        {id === 'compact'
-          ? 'Varje prick flyttas högst ' + mm(Math.ceil(maxMove * 100) / 100) + ' mm för att minska motivet.'
-          : id === 'faithful'
-            ? 'Närmast bildens typiska prickstorlek. Alla mittpunkter behåller sina inbördes lägen.'
-            : id === 'light'
-              ? 'Samma prickar i samma mönster. Större avstånd gör motivet luftigare.'
-              : 'Minsta storlek som behåller prickarnas inbördes lägen och säkra mellanrum.'}
+        {id === 'measured'
+          ? 'Prickarna följer dina mått för hela bildytan. Storleken nedan gäller enbart stenarna.'
+          : id === 'compact'
+            ? 'Varje prick flyttas högst ' + mm(Math.ceil(maxMove * 100) / 100) + ' mm för att minska motivet.'
+            : id === 'faithful'
+              ? 'Närmast bildens typiska prickstorlek. Alla mittpunkter behåller sina inbördes lägen.'
+              : id === 'light'
+                ? 'Samma prickar i samma mönster. Större avstånd gör motivet luftigare.'
+                : 'Minsta storlek som behåller prickarnas inbördes lägen och säkra mellanrum.'}
       </small>
       <Result item={{ ...item, name: 'En sten per prick' }} original={picture.preview} />
       <div className={c.cols}>
@@ -92,8 +105,10 @@ export default function PatternConversion({
           {overflow && (
             <span>
               Motivet ryms inte på vald yta ({available.label}, {Math.round(available.width)} ×{' '}
-              {Math.round(available.height)} mm). Välj Lägg till på plagget för att se om motivet får plats på en
-              större yta.
+              {Math.round(available.height)} mm).{' '}
+              {actions.pairing
+                ? 'Prova ett större plagg.'
+                : 'Välj Lägg till på plagget för att se om motivet får plats på en större yta.'}
             </span>
           )}
           {sheet && <span>Du kan behöva dela upp motivet på flera ark.</span>}

@@ -1,0 +1,540 @@
+'use client';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowUpRight,
+  Check,
+  ChevronDown,
+  ImagePlus,
+  Lasso,
+  MessageCircle,
+  Shapes,
+  Sparkles,
+  Undo2,
+  X,
+} from 'lucide-react';
+import { nice, type Point, type Project } from '../project';
+import { localCall } from '../ideas/ideas';
+import { instruction } from './intents.mjs';
+import { parseCommand, type Destination } from './commands';
+import { marked, propose, versions, type Context, type Proposal } from './propose';
+import Variants from './Variants';
+import c from './Crystal.module.css';
+
+export type DraftChange = {
+  source: Project;
+  selected: string;
+  proposal?: Proposal;
+  original?: boolean;
+  region?: Point[];
+  tracing?: boolean;
+};
+type Status = { text: boolean; image: boolean } | null;
+type Props = Context & {
+  draft?: DraftChange;
+  update: (d?: DraftChange) => void;
+  apply: (q: Proposal) => void;
+  status: Status;
+  navigate: (tool: Destination, prompt?: string, file?: File) => void;
+  undo: () => void;
+  canUndo: boolean;
+};
+const help =
+  'Skriv en ändring eller klicka på ett förslag. Du får se resultatet på plagget innan du bestämmer dig.';
+const start = ['Lägg till ett hjärta', 'Lägg till en cirkel med ringar', 'Skriv ”Habibi” i guld'];
+const fallback = 'Prova ”gör den rosa” eller ”flytta 5 mm upp”. Du kan också skapa en ny bild från din idé.';
+export function Jewel({ size = 22 }: { size?: number }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 32 32" width={size} height={size}>
+      <path fill="#7450e3" d="M2 12 9 4h14l7 8-14 17Z" />
+      <path fill="#a493ff" d="M2 12h9L9 4Zm19 0h9l-7-8Z" />
+      <path fill="#5133bd" d="m16 29 5-17h9Z" />
+      <path fill="#c4c0ff" d="m11 12 5-8 5 8Z" />
+      <path fill="#9876f3" d="M11 12h10l-5 17Z" />
+      <path fill="white" d="m8 9 1.2 3.6L13 14l-3.8 1L8 19l-1-4-4-1 4-1.4Z" />
+    </svg>
+  );
+}
+export default function Crystal({
+  p,
+  id,
+  scene,
+  zone,
+  draft,
+  update,
+  apply,
+  status,
+  navigate,
+  undo,
+  canUndo,
+}: Props) {
+  const layer = p.layers.find((l) => l.id === id && l.side === p.garment.side);
+  const entry = scene.entries.find((e) => e.layer.id === id);
+  const [text, write] = useState('');
+  const [message, say] = useState('');
+  const [busy, loading] = useState(false);
+  const [free, offer] = useState('');
+  const [choices, show] = useState<string[]>([]);
+  const [prompt, remember] = useState('');
+  const [history, save] = useState<string[]>([]);
+  const controller = useRef<AbortController | null>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const file = useRef<HTMLInputElement>(null);
+  const anchor = useRef<HTMLDivElement>(null);
+  const q = draft?.proposal;
+  const candidateEntry = q?.scene.entries.find((e) => e.layer.id === q.id);
+  const focusLayer = candidateEntry?.layer ?? layer;
+  const focusEntry = candidateEntry ?? entry;
+  const area = draft?.region;
+  const valid = !!entry?.local.length && !layer?.locked;
+  const n = useMemo(() => (entry && area ? marked(entry, area).size : 0), [entry, area]);
+  useEffect(() => {
+    if (!window.matchMedia('(max-width:840px)').matches) input.current?.focus({ preventScroll: true });
+    return () => controller.current?.abort();
+  }, []);
+  useEffect(() => () => controller.current?.abort(), [p, id, area]);
+  function reset() {
+    controller.current?.abort();
+    update();
+    show([]);
+    loading(false);
+    say('');
+    offer('');
+    remember('');
+  }
+  function draw() {
+    if (!valid) {
+      say('Markera först ett synligt, olåst lager med stenar.');
+      return;
+    }
+    reset();
+    update({ source: p, selected: id, tracing: true });
+  }
+  function log(value: string) {
+    save((h) => [value, ...h.filter((a) => a !== value)].slice(0, 8));
+  }
+  function submitProposal() {
+    if (!q || q.blocked || draft?.source !== p || draft.selected !== id) return;
+    apply(q);
+    reset();
+    say('Ändringen är på plagget. Du kan ångra eller be mig justera mer.');
+  }
+  async function run(raw: string, useModel = false, fromBase = false) {
+    const value = raw.trim();
+    if (!value || busy) return;
+    const task = new AbortController();
+    controller.current?.abort();
+    controller.current = task;
+    const current = { source: p, selected: id, region: area };
+    loading(true);
+    say('');
+    offer('');
+    try {
+      // Translation into one model action would discard literal measurements,
+      // quoted lettering and artwork prompts. Keep those exact when possible.
+      const literal = /["“”'«]|\d\s*(?:cm|mm|%|grader|°)|\bss\s*\d|#[0-9a-f]{6}|^(?:skriv|generera)\s/iu.test(
+        value
+      );
+      let command = useModel && !literal ? { kind: 'unknown' as const } : parseCommand(value);
+      let via = useModel && literal ? 'Jag behöll dina exakta uppgifter. ' : '';
+      if (command.kind === 'unknown') {
+        if (!status?.text) {
+          offer(value);
+          say('Språkmodellen är inte ansluten. ' + fallback);
+          return;
+        }
+        const response = await localCall('crystal', task.signal, {
+          prompt: value,
+          kind: layer?.kind ?? 'none',
+        });
+        if (task.signal.aborted) return;
+        const action = instruction(response.intent);
+        if (!action || response.intent === 'help') {
+          offer(value);
+          say(fallback);
+          return;
+        }
+        via = 'Lokal AI föreslår ”' + action + '”. ';
+        command = parseCommand(action);
+        if (command.kind === 'open') {
+          if (command.tool === 'image') offer(value);
+          say(via + 'Välj verktyg här nedanför.');
+          show([action]);
+          return;
+        }
+      }
+      if (command.kind === 'open') {
+        if (q) {
+          say('Använd eller avbryt förslaget först.');
+          return;
+        }
+        navigate(command.tool, command.prompt);
+        return;
+      }
+      if (command.kind === 'region') {
+        draw();
+        return;
+      }
+      if (command.kind === 'undo') {
+        reset();
+        if (!q && canUndo) undo();
+        else if (!q) say('Det finns ingen ändring att ångra.');
+        return;
+      }
+      if (command.kind === 'cancel') {
+        reset();
+        return;
+      }
+      if (command.kind === 'variants' || command.kind === 'compare') {
+        if (q) {
+          say('Använd eller avbryt förslaget först för att jämföra nya varianter.');
+          return;
+        }
+        if (!layer || layer.locked || layer.hidden || area) {
+          say('Välj först ett helt, olåst lager.');
+          return;
+        }
+        update();
+        show(command.kind === 'compare' ? command.sizes : versions(layer));
+        say(via + 'Välj en variant för att granska den på plagget. Alla utgår från originalet.');
+        return;
+      }
+      if (command.kind === 'quality') {
+        const displayed = q && !draft?.original ? q.scene : scene;
+        const count =
+          (q ? (draft?.original ? 'Original · ' : 'Förslag · ') : '') +
+          nice(displayed.dots.length, 0) +
+          ' stenar på ' +
+          (p.garment.side === 'back' ? 'baksidan' : 'framsidan') +
+          '. ';
+        say(
+          count +
+            (displayed.errors.join(' ') ||
+              'Inga placeringsfel hittades på den här sidan. Kontrollera båda sidor under Produktion.')
+        );
+        return;
+      }
+      if (command.kind !== 'edit') {
+        say(help + ' Prova Skriv ”Habibi” i rosa eller välj Egen bild för en färdig förlaga.');
+        return;
+      }
+      // Variants always branch from the same source. A typed follow-up can instead
+      // refine a pending preview without storing intermediate steps in history.
+      const refine = q && !fromBase && !area;
+      const ctx = refine ? { p: q.p, id: q.id, scene: q.scene, zone } : { p, id, scene, zone, region: area };
+      const candidate = await propose(ctx, command.edit);
+      if (task.signal.aborted) return;
+      if (refine) {
+        candidate.note = [q.note, candidate.note].filter(Boolean).join(' ');
+        candidate.change =
+          nice(scene.dots.length, 0) + ' → ' + nice(candidate.scene.dots.length, 0) + ' stenar på sidan';
+      }
+      update({ ...current, proposal: candidate });
+      if (!fromBase) show([]);
+      remember(refine ? prompt + ' · ' + value : value);
+      log(value);
+      say(via);
+      write('');
+      requestAnimationFrame(() => anchor.current?.scrollIntoView({ block: 'nearest' }));
+    } catch (err) {
+      if (!task.signal.aborted)
+        say(err instanceof Error ? err.message : 'Kunde inte skapa förslaget. Försök igen.');
+    } finally {
+      if (task === controller.current) loading(false);
+    }
+  }
+  const options =
+    q && !area
+      ? focusLayer?.kind === 'fabric'
+        ? ['Fyll med ringar', 'Tona nedåt', 'Gör den rosa']
+        : ['Flytta 5 mm upp', 'Gör 10 % mindre', 'Gör den guld']
+      : area
+        ? ['Gör dem rosa', '20 % färre stenar', 'Ta bort markerade stenar']
+        : !layer || layer.hidden || layer.locked
+          ? start
+          : layer.material === 'vinyl'
+            ? ['Lägg till strasskant', 'Gör den guld', 'Byt till strass', 'Gör 10 % mindre']
+            : layer.recipe
+              ? ['Byt dekor till hjärtan', '20 % färre stenar', 'Gör dekoren guld', 'Visa fem varianter']
+              : layer.kind === 'dots' || layer.kind === 'stroke'
+                ? ['Rensa ensamma stenar', '20 % färre stenar', 'Gör den guld', 'Visa fem varianter']
+                : ['Fyll med ringar', 'Fyll i spiral', 'Fyll luckor', 'Visa fem varianter'];
+  if (draft?.tracing)
+    return (
+      <div className={c.box}>
+        <strong>Markera med lasso</strong>
+        <p>
+          Rita runt stenarna på {layer?.name}. Släpp för att välja.{' '}
+          {layer?.pair ? 'Båda sidor i paret följer med.' : ''}
+        </p>
+        <button className={c.link} onClick={reset}>
+          Avbryt markering
+        </button>
+      </div>
+    );
+  return (
+    <div className={c.box}>
+      <div className={c.lead}>
+        <Jewel size={33} />
+        <div>
+          <strong>{focusLayer?.name || 'Din design'}</strong>
+          <p>
+            {focusLayer?.locked
+              ? 'Låst lager'
+              : focusLayer?.hidden
+                ? 'Dolt lager'
+                : focusEntry
+                  ? (q ? 'Förslag · ' : '') +
+                    (focusEntry.vinyl.length ? 'Vinyl' : nice(focusEntry.dots.length, 0) + ' stenar') +
+                    (focusLayer?.pair ? ' · spegelpar' : '')
+                  : 'Lägg till ett motiv eller välj ett lager'}
+          </p>
+        </div>
+        <kbd>⌘ K</kbd>
+      </div>
+      {area && (
+        <div className={c.selection}>
+          <span>
+            {n
+              ? nice(n, 0) + ' markerade' + (layer?.pair ? ' per sida i paret' : '')
+              : 'Inga stenar i området'}
+          </span>
+          <button className={c.link} onClick={reset}>
+            Avmarkera
+          </button>
+        </div>
+      )}
+      {!q && !area && (
+        <p>{layer?.locked ? 'Lås upp lagret för att redigera eller be om ett nytt motiv.' : help}</p>
+      )}
+      {q && (
+        <div ref={anchor} className={c.proposal} aria-live="polite">
+          <strong>{prompt}</strong>
+          <p>{q.change}</p>
+          {q.note && <p>{q.note}</p>}
+          {q.blocked && <p role="alert">{q.blocked} Justera förslaget innan du använder det.</p>}
+          <div className={c.tabs}>
+            {['Original', 'Förslag'].map((s, i) => (
+              <button
+                key={s}
+                aria-pressed={i === 0 ? !!draft.original : !draft.original}
+                onClick={() => update({ ...draft, original: i === 0 })}
+              >
+                {s}
+              </button>
+            ))}
+          </div>
+          <div className={c.actions}>
+            <button className={c.link} onClick={reset}>
+              Avbryt
+            </button>
+            <button
+              className={c.submit}
+              disabled={!!q.blocked || busy || draft.original}
+              onClick={submitProposal}
+            >
+              <Check size={15} />
+              Använd förslag
+            </button>
+          </div>
+          {area && <p>Varje förslag för markeringen utgår från originalet.</p>}
+          {draft.original && <p>Välj Förslag för att godkänna ändringen.</p>}
+        </div>
+      )}
+      <div className={c.form}>
+        <label htmlFor="crystal-message">
+          {q && !area ? 'Justera förslaget' : area ? 'Ändra markerade stenar' : 'Vad vill du göra?'}
+        </label>
+        <textarea
+          id="crystal-message"
+          ref={input}
+          maxLength={600}
+          value={text}
+          onChange={(e) => write(e.target.value)}
+          placeholder={area ? 'Gör dem guld…' : 'Flytta 5 mm upp och gör den rosa…'}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              void run(text);
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              reset();
+              input.current?.blur();
+            }
+          }}
+        />
+        <div className={c.actions}>
+          <input
+            type="file"
+            hidden
+            ref={file}
+            accept="image/jpeg,image/png,image/webp"
+            aria-label="Välj fil till Crystal"
+            onChange={(e) => {
+              const pick = e.target.files?.[0];
+              e.target.value = '';
+              if (pick) navigate('reference', undefined, pick);
+            }}
+          />
+          <button
+            className={c.link}
+            title="Gör en strassmall av din bild"
+            aria-label="Ladda upp egen bild"
+            disabled={!!q}
+            onClick={() => file.current?.click()}
+          >
+            <ImagePlus size={16} />
+            Egen bild
+          </button>
+          {busy ? (
+            <button
+              className={c.link}
+              onClick={() => {
+                controller.current?.abort();
+                loading(false);
+              }}
+            >
+              <X size={14} />
+              Avbryt
+            </button>
+          ) : (
+            <button className={c.submit} onClick={() => void run(text)} disabled={!text.trim()}>
+              <ArrowUpRight size={16} />
+              Visa förslag
+            </button>
+          )}
+        </div>
+      </div>
+      <div className={c.actions}>
+        <button
+          className={c.link}
+          onClick={() => void run(text, true)}
+          title="Tolka fritext med Ollama på datorn"
+          disabled={busy || !status?.text || !text.trim()}
+        >
+          <Sparkles size={15} />
+          {status?.text ? 'Tolka med lokal AI' : 'Direktkommandon'}
+        </button>
+        {valid && !q && (
+          <button className={c.link} onClick={draw}>
+            <Lasso size={15} />
+            {area ? 'Ringa in igen' : 'Ringa in'}
+          </button>
+        )}
+      </div>
+      <div role="status" className={c.reply}>
+        {busy ? 'Tar fram förslaget…' : message}
+        {!!free && (
+          <button className={c.link} onClick={() => navigate('image', free)}>
+            Använd som bildidé <ArrowUpRight size={14} />
+          </button>
+        )}
+      </div>
+      {choices.length > 1 ? (
+        <Variants
+          p={p}
+          id={id}
+          scene={scene}
+          labels={choices}
+          selected={q ? prompt : ''}
+          busy={busy}
+          pick={(label, original) => {
+            if (original) {
+              update();
+              say('Du tittar på originalet.');
+              remember('');
+            } else void run(label, false, true);
+          }}
+        />
+      ) : (
+        <div className={c.options}>
+          {(choices.length ? choices : options).map((s) => (
+            <button key={s} disabled={busy} onClick={() => void run(s, false, !!choices.length)}>
+              {s}
+            </button>
+          ))}
+        </div>
+      )}
+      {!!choices.length && (
+        <button className={c.link} onClick={() => show([])}>
+          Fler tips
+        </button>
+      )}
+      {!q && (
+        <div className={c.actions}>
+          <button className={c.link} onClick={() => void run('Kontrollera motivet')}>
+            <Check size={15} />
+            Kontrollera motivet
+          </button>
+          <button className={c.link} onClick={undo} disabled={!canUndo}>
+            <Undo2 size={14} />
+            Ångra steg
+          </button>
+        </div>
+      )}
+      {!!scene.errors.length && !q && <p role="alert">{scene.errors[0]}</p>}
+      {!q && (
+        <div className={c.handoffs}>
+          <button onClick={() => navigate('image', text.trim() || undefined)}>
+            <Sparkles size={17} />
+            <span>
+              Skapa en ny AI-bild
+              <small>Beskriv fritt{status?.image ? ' · lokal modell redo' : ' · kräver Draw Things'}</small>
+            </span>
+            <ArrowUpRight size={15} />
+          </button>
+          <button onClick={() => navigate('motif')}>
+            <Shapes size={17} />
+            <span>
+              Former och text<small>Fasta motiv med redigerbara val</small>
+            </span>
+            <ArrowUpRight size={15} />
+          </button>
+          <button onClick={() => navigate('review')}>
+            <Check size={17} />
+            <span>
+              Produktion<small>Båda sidor, material och kostnad</small>
+            </span>
+            <ArrowUpRight size={15} />
+          </button>
+        </div>
+      )}
+      <details className={c.tips}>
+        <summary>
+          <MessageCircle size={15} />
+          Exempel och senaste frågor
+          <ChevronDown size={15} />
+        </summary>
+        <p>
+          Enter skickar. Skriv mått i mm eller cm. Välj ett lager eller högerklicka på motivet. Frågor finns
+          kvar medan panelen är öppen.
+        </p>
+        {Array.from(
+          new Set([
+            ...history,
+            ...start,
+            'Flytta 5 mm upp',
+            'Rotera 15 grader',
+            'Jämför SS6 och SS10',
+            'Visa plagget i 3D',
+            'Öppna strasstext',
+          ])
+        ).map((s) => (
+          <button
+            className={c.link}
+            key={s}
+            onClick={() => {
+              write(s);
+              input.current?.focus();
+            }}
+          >
+            {s}
+          </button>
+        ))}
+        <p>
+          Direktkommandon fungerar offline. För friare önskemål kan den lokala textmodellen välja en åtgärd.
+          Den får frågan och lagertypen.
+        </p>
+      </details>
+    </div>
+  );
+}

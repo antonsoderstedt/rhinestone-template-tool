@@ -1,0 +1,235 @@
+import { shapes, swatches, holes, type Layer } from '../project';
+
+export type Destination =
+  | 'review'
+  | 'preview'
+  | 'reference'
+  | 'image'
+  | 'text'
+  | 'motif'
+  | 'inspiration'
+  | 'garment'
+  | 'draw'
+  | 'fabric'
+  | 'projects';
+export type Edit = {
+  style?: string;
+  color?: string;
+  ss?: string;
+  moveX?: number;
+  moveY?: number;
+  width?: number;
+  scale?: number;
+  rotation?: number;
+  pair?: boolean;
+  flip?: boolean;
+  keep?: number;
+  budget?: number;
+  isolated?: boolean;
+  remove?: boolean;
+  detail?: number;
+  decor?: 'none' | 'stars' | 'hearts' | 'sparkles';
+  accent?: boolean;
+  shape?: keyof typeof shapes;
+  lettering?: string;
+  seed?: boolean;
+  extra?: number;
+  material?: Layer['material'];
+  border?: boolean;
+};
+export type Command =
+  | { kind: 'open'; tool: Destination; prompt?: string }
+  | { kind: 'edit'; edit: Edit }
+  | { kind: 'compare'; sizes: string[] }
+  | { kind: 'help' | 'unknown' | 'variants' | 'region' | 'undo' | 'cancel' | 'quality' };
+
+const palette: [RegExp, string][] = [
+  [/kristall|silver|\bvit[at]?\b/, swatches[0]],
+  [/rosa|pink/, swatches[1]],
+  [/röd|rubin/, swatches[2]],
+  [/lila|violett/, swatches[3]],
+  [/blå|safir/, swatches[4]],
+  [/turkos|mint/, swatches[5]],
+  [/guld|gyll|gold/, swatches[6]],
+  [/svart|black/, swatches[7]],
+  [/grön/, '#30b67c'],
+  [/orange/, '#ff8632'],
+];
+const patterns: [RegExp, string][] = [
+  [/spiral/, 'spiral'],
+  [/radi(?:al|ell).*ton|ton.*radie|tona radiellt|ton.*centrum|ton.*mitten/, 'fadeRadial'],
+  [/koncentrisk|ring(ar|form)|radial|radiell/, 'rings'],
+  [/luckor|luckfyllning|mellanrum.*små/, 'infill'],
+  [/dubbel.*(kontur|rad)/, 'double'],
+  [/kontur|ytterkant/, 'contour'],
+  [/följ.*form|organisk/, 'flow'],
+  [/tät|hexagon|fylld|fyll hela/, 'hex'],
+  [/strössel|sprid ut/, 'scatter'],
+  [/tona.*upp/, 'fadeUp'],
+  [/tona|avtoning|toning/, 'fadeDown'],
+  [/rutnät/, 'grid'],
+  [/diagonal/, 'diagonal'],
+  [/blanda.*storlek/, 'pave'],
+];
+const shapeNames: [RegExp, keyof typeof shapes][] = [
+  [/hjärta/, 'heart'],
+  [/stjärna/, 'star'],
+  [/cirkel|rundel/, 'round'],
+  [/blomma/, 'flower'],
+  [/diamant/, 'diamond'],
+  [/blixt/, 'bolt'],
+  [/kvadrat/, 'square'],
+  [/måne/, 'moon'],
+  [/glitter/, 'spark'],
+];
+const num = (s: string) => Number(s.replace(',', '.'));
+const mm = (value: string, unit: string) => Number((num(value) * (unit === 'cm' ? 10 : 1)).toFixed(3));
+export function parseCommand(raw: string): Command {
+  const source = raw.trim().normalize('NFC');
+  const t = source
+    .replace(/["“”'«].*?["“”'»]/gu, '""')
+    .toLowerCase()
+    .replace(/[?!]+$/, '');
+  if (!t || /^(hjälp|tips|visa tips|vad kan du.*|hur fungerar.*)$/.test(t)) return { kind: 'help' };
+  if (/^(ångra|undo)( senaste)?$/.test(t)) return { kind: 'undo' };
+  if (/^(avbryt|släng förslag(et)?|börja om)$/.test(t)) return { kind: 'cancel' };
+  if (/^(markera område|lasso|ringa in.*)$/.test(t)) return { kind: 'region' };
+  const sizes = Array.from(new Set(Array.from(t.matchAll(/\bss\s*(\d+)/g), (m) => 'SS' + m[1])));
+  if (sizes.some((key) => !['SS6', 'SS10', 'SS16'].includes(key))) throw Error('Välj SS6, SS10 eller SS16.');
+  if (/jämför.*(?:ss|stenstorlek)/.test(t) || sizes.length > 1)
+    return {
+      kind: 'compare',
+      sizes: sizes.length > 1 ? sizes : Array.from(new Set([...sizes, 'SS6', 'SS10'])).slice(0, 2),
+    };
+  if (/varianter|versioner|alternativ/.test(t)) return { kind: 'variants' };
+  if (/kontrollera (motivet|placering)|kvalitet|ligger.*tätt|får.*plats|hur många stenar/.test(t))
+    return { kind: 'quality' };
+  if (/produktion|kostar|kostnad|materialåtgång|export|skärfil|skära ut|provskär/.test(t))
+    return { kind: 'open', tool: 'review' };
+  if (/förhandsvisa|3d|visa plagget/.test(t)) return { kind: 'open', tool: 'preview' };
+  if (/inspiration|bildbibliotek|sparade bilder/.test(t)) return { kind: 'open', tool: 'inspiration' };
+  if (/egen bild|eget foto|ladda upp|prickmönster|bild till strass|strass.*(foto|bild)|referensbild/.test(t))
+    return { kind: 'open', tool: 'reference' };
+  if (/all[- ]?over|hela plagget/.test(t)) return { kind: 'open', tool: 'fabric' };
+  if (/^(byt plagg|garderob.*|välj plagg|placeringar)$/.test(t)) return { kind: 'open', tool: 'garment' };
+  if (/^(projekt|mina projekt)$/.test(t)) return { kind: 'open', tool: 'projects' };
+  if (/^(rita själv|pensel|frihand)$/.test(t)) return { kind: 'open', tool: 'draw' };
+  if (/^(öppna strasstext|text|skriv text)$/.test(t)) return { kind: 'open', tool: 'text' };
+  if (/^(skapa en ny ai-bild|ai-bild|ny bild)$/.test(t)) return { kind: 'open', tool: 'image' };
+  const image = source.match(
+    /^(?:(?:generera|skapa|rita)\s+(?:en\s+)?(?:ny\s+)?(?:ai[- ]?)?bild(?:\s+(?:av|med|på))?|ai[- ]?bild|generera)\s*[: ]\s*(.+)$/i
+  );
+  if (image) return { kind: 'open', tool: 'image', prompt: image[1] };
+  const e: Edit = {};
+  const lettering = source.match(
+    /^(?:skriv|lägg till (?:texten|text)|skapa text(?:en)?)\s+(?:texten\s+)?["“”'«](.+?)["“”'»]/i
+  );
+  if (lettering) e.lettering = lettering[1];
+  else if (/^(skriv|lägg till text|skapa text)/.test(t)) {
+    const value = source.replace(/^(?:skriv|lägg till text(?:en)?|skapa text(?:en)?)\s*/i, '').trim();
+    return { kind: 'open', tool: 'text', prompt: value };
+  }
+  let s = lettering ? source.slice(lettering[0].length).toLowerCase() : t;
+  if (/(?:^|\s)(?:inte|aldrig|utom|lås|behåll)(?:\s|$)/.test(s)) return { kind: 'unknown' };
+  if (
+    !lettering &&
+    /^(lägg till|skapa|rita|gör en |gör ett |ny |nytt )/.test(s) &&
+    (!/spegelpar|dekor|ny variant|strasskant|strasskontur/.test(s) || shapeNames.some(([r]) => r.test(s)))
+  ) {
+    const shape = shapeNames.find(([r]) => r.test(s))?.[1];
+    if (!shape)
+      return {
+        kind: 'open',
+        tool: /fjäril|rosett|drake|dödskalle|planet|flamma/.test(s) ? 'motif' : 'image',
+        prompt: source,
+      };
+    e.shape = shape;
+  }
+  if (/^ta bort (?:de )?(markerade stenarna|markeringen|stenarna i området)$/.test(s)) e.remove = true;
+  if (/rensa.*(ensamma|enstaka|strö)|ta bort.*(isolerade|ensamma)/.test(s)) e.isolated = true;
+  if (/utan dekor|ta bort (?:alla )?(?:dekor|stjärnor|hjärtan)/.test(s)) e.decor = 'none';
+  else if (/dekor|byt.* mot/.test(s)) {
+    const target = s.split(' mot ').at(-1)!;
+    if (/hjärt/.test(target)) e.decor = 'hearts';
+    else if (/glitter/.test(target)) e.decor = 'sparkles';
+    else if (/stjärn/.test(target)) e.decor = 'stars';
+  }
+  if (/ta bort|radera/.test(s) && !e.remove && !e.isolated && !e.decor) return { kind: 'unknown' };
+  if (/-\d+(?:[,.]\d+)?\s*(cm|mm)/.test(s)) throw Error('Använd positiva avstånd och skriv riktningen.');
+  s = s.replace(
+    /(\d+(?:[,.]\d+)?)\s*(cm|mm)\s*(?:åt\s+|till\s+)?(höger|vänster|uppåt|nedåt|upp|ner|ned)(?!\p{L})/gu,
+    (_, v, u, d) => {
+      const value = mm(v, u);
+      if (d === 'höger' || d === 'vänster') e.moveX = (e.moveX ?? 0) + (d === 'höger' ? value : -value);
+      else e.moveY = (e.moveY ?? 0) + (d.startsWith('upp') ? -value : value);
+      return ' ';
+    }
+  );
+  s = s.replace(/(höger|vänster|uppåt|nedåt|upp|ner|ned)\s+(\d+(?:[,.]\d+)?)\s*(cm|mm)\b/g, (_, d, v, u) => {
+    const value = mm(v, u);
+    if (d === 'höger' || d === 'vänster') e.moveX = (e.moveX ?? 0) + (d === 'höger' ? value : -value);
+    else e.moveY = (e.moveY ?? 0) + (d.startsWith('upp') ? -value : value);
+    return ' ';
+  });
+  if (/flytta|förskjut/.test(s) && e.moveX === undefined && e.moveY === undefined)
+    throw Error('Skriv till exempel ”Flytta 5 mm upp och 1 cm höger”.');
+  // Consume only the measurement next to the spacing instruction. A width
+  // elsewhere in the same sentence must never become the requested spacing.
+  function spacing(_match: string, value: string, unit: string) {
+    if (e.extra !== undefined) throw Error('Ange ett enda stenavstånd per förslag.');
+    e.extra = mm(value, unit);
+    return ' ';
+  }
+  s = s.replace(
+    /(?:stenavstånd(?:et)?|extra avstånd|mellanrum(?:met)?)\s*(?:(?:till|på|är|med|:)\s*)?(\d+(?:[,.]\d+)?)\s*(cm|mm)\b/g,
+    spacing
+  );
+  s = s.replace(
+    /(\d+(?:[,.]\d+)?)\s*(cm|mm)\s+(?:i\s+)?(?:extra\s+)?(?:stenavstånd|avstånd|mellanrum)(?!\p{L})/gu,
+    spacing
+  );
+  const widths = Array.from(s.matchAll(/(\d+(?:[,.]\d+)?)\s*(mm|cm)\b/g));
+  if (widths.length > 1 || (widths.length && /stenavstånd|extra avstånd|mellanrum/.test(s)))
+    throw Error('Ange en bredd och ett tydligt stenavstånd, till exempel ”60 mm bred med 2 mm mellanrum”.');
+  if (widths.length) {
+    if (/höjd|hög\b/.test(s)) throw Error('Ange bredden i mm. Höjden följer proportionerna.');
+    e.width = mm(widths[0][1], widths[0][2]);
+  }
+  const percent = s.match(/(-?\d+(?:[,.]\d+)?)\s*(?:%|procent)/);
+  const amount = percent ? num(percent[1]) : undefined;
+  const thin =
+    /färre|glesare|luftigare|glesa ut|mer luft|mindre tätt|mindre tät|för tätt|för tät|minska.*antal/.test(s);
+  if (thin) e.keep = 1 - (amount ?? 20) / 100;
+  else if (/större|förstora|öka bredd/.test(s)) e.scale = 1 + (amount ?? 15) / 100;
+  else if (/mindre|förminska|krymp|minska bredd/.test(s)) e.scale = 1 - (amount ?? 15) / 100;
+  if (amount !== undefined && (amount <= 0 || (!e.keep && !e.scale)))
+    throw Error('Skriv exempelvis ”20 % färre stenar” eller ”10 % större”.');
+  const cap = s.match(/(?:max(?:imalt)?|högst|budget|tak)\s*(\d[\d ]*)/);
+  if (cap) e.budget = Number(cap[1].replaceAll(' ', ''));
+  const rotation = s.match(/(-?\d+(?:[,.]\d+)?)\s*(?:°|grader)/);
+  if (rotation) e.rotation = num(rotation[1]) * (/moturs/.test(s) ? -1 : 1);
+  const stone = s.match(/\bss\s*(\d+)/);
+  if (stone) {
+    e.ss = 'SS' + stone[1];
+    if (!Object.hasOwn(holes, e.ss))
+      throw Error('Välj en av storlekarna ' + Object.keys(holes).join(', ') + '.');
+  }
+  if (/spegelpar|båda fick|spegla.*andra sidan/.test(s))
+    e.pair = !/utan spegelpar|stäng av spegelpar/.test(s);
+  else if (/spegelvänd|spegla/.test(s)) e.flip = true;
+  const color = s.match(/#[0-9a-f]{6}(?![0-9a-f])/)?.[0] ?? palette.find(([rx]) => rx.test(s))?.[1];
+  if (color) {
+    e.color = color;
+    if (/accent|dekor/.test(s)) e.accent = true;
+  }
+  const style = patterns.find(([rx]) => rx.test(s))?.[1];
+  if (style && !(thin && style === 'hex')) e.style = style;
+  if (/mer detaljer|fler detaljer|detaljrik/.test(s)) e.detail = 3;
+  if (/förenkla|minimalistisk/.test(s)) e.detail = 1;
+  if (/ny variant|slumpa om/.test(s)) e.seed = true;
+  if (/strasskant|strasskontur|stenar runt.*vinyl|kontur runt.*vinyl/.test(s))
+    return { kind: 'edit', edit: { border: true, ss: e.ss, color: e.color } };
+  if (/vinyl|htv/.test(s)) e.material = 'vinyl';
+  if (/till strass|till stenar/.test(s)) e.material = 'stone';
+  return Object.keys(e).length ? { kind: 'edit', edit: e } : { kind: 'unknown' };
+}

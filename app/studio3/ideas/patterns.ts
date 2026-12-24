@@ -10,10 +10,16 @@ import type { Recipe } from './ideas';
 
 const gap = getDefaultMaterialProfile().minimumEdgeSpacingMm;
 type Fit = ReturnType<typeof fitDotPattern>;
-type Scale = 'compact' | 'exact' | 'faithful' | 'light';
-const labels = { compact: 'Kompakt', exact: 'Exakta lägen', faithful: 'Originalskala', light: 'Luftigare' };
+type Scale = 'compact' | 'exact' | 'faithful' | 'light' | 'measured';
+const labels = {
+  compact: 'Kompakt',
+  exact: 'Exakta lägen',
+  faithful: 'Originalskala',
+  light: 'Luftigare',
+  measured: 'Uppmätt',
+};
 
-export function planDots(pattern: DotPattern, name: string, ss: Recipe['ss']) {
+export function planDots(pattern: DotPattern, name: string, ss: Recipe['ss'], measuredWidth?: number) {
   const displayDiameter = getStoneSizeProfile(ss).stoneDiameterMm;
   const d = getRecommendedHoleDiameter(ss);
   const settings = { ss, d, gap: gap + 0.005 };
@@ -41,6 +47,19 @@ export function planDots(pattern: DotPattern, name: string, ss: Recipe['ss']) {
     return { id, label: labels[id], maxMove, item: { name, ss, width, height, dots, displayDiameter } };
   }
   const choices = [];
+  if (measuredWidth && measuredWidth >= 40 && measuredWidth <= 1200) {
+    let min = Infinity,
+      max = -Infinity;
+    for (const point of pattern.points) {
+      min = Math.min(min, point.x);
+      max = Math.max(max, point.x);
+    }
+    const measured = d + ((max - min) * measuredWidth) / pattern.widthPx;
+    if (measured >= exact.minWidth && measured > d) {
+      const fit = fitDotPattern(pattern, { ...settings, width: measured });
+      if (fits(fit)) choices.push(option('measured', fit));
+    }
+  }
   if (sheet?.compact && fits(sheet)) choices.push(option('compact', sheet));
   if (fits(exact)) choices.push(option('exact', exact));
   if (largeWidth <= imageLimits.width) {

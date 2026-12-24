@@ -1,0 +1,158 @@
+export type EntryFields = {
+  name: string;
+  group: string;
+  tags: string;
+  favorite?: boolean;
+  prompt?: string;
+};
+export type Reference = Omit<EntryFields, 'tags' | 'favorite'> & {
+  id: string;
+  changed: number;
+  thumbnail: string;
+  tags: string[];
+  favorite: boolean;
+};
+const fold = (text: string) => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+const thumbnailOK = (v: string) =>
+  v.length <= 600000 && /^data:image\/(?:png|jpeg|webp);base64,[a-zA-Z0-9+/]+=*$/.test(v);
+export function boardEntry(fields: EntryFields, thumbnail: string): Reference {
+  const name = fields.name.trim().slice(0, 100),
+    group = fields.group.trim().slice(0, 60) || 'Mina bilder';
+  if (!name) throw Error('Ge bilden ett namn.');
+  if (!thumbnailOK(thumbnail)) throw Error('Kunde inte skapa en lokal miniatyr.');
+  const tags: string[] = [];
+  for (const tag of fields.tags.split(',').map((t) => t.trim().slice(0, 48))) {
+    if (tag && tags.length < 16 && !tags.some((other) => fold(other) === fold(tag))) tags.push(tag);
+  }
+  return {
+    id: crypto.randomUUID(),
+    changed: Date.now(),
+    name,
+    group,
+    tags,
+    thumbnail,
+    favorite: fields.favorite === true,
+    ...(fields.prompt && { prompt: fields.prompt.trim().slice(0, 600) }),
+  };
+}
+
+export function filterBoard(entries: Reference[], query: string, group: string, favorites: boolean) {
+  const terms = fold(query).trim().split(/\s+/);
+  return entries.filter((entry) => {
+    if ((group && entry.group !== group) || (favorites && !entry.favorite)) return false;
+    const text = fold([entry.name, entry.group, entry.prompt, ...entry.tags].join(' '));
+    return terms.every((term) => text.includes(term));
+  });
+}
+
+function open() {
+  return new Promise<IDBDatabase>((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') {
+      reject(Error('Lokal lagring är avstängd i webbläsaren.'));
+      return;
+    }
+    const request = indexedDB.open('rhinestone-studio3-inspiration', 1);
+    request.onupgradeneeded = () => {
+      request.result.createObjectStore('cards', { keyPath: 'id' });
+      request.result.createObjectStore('files');
+    };
+    request.onerror = () => reject(request.error);
+    let blocked = false;
+    request.onblocked = () => {
+      blocked = true;
+      reject(Error('Stäng andra flikar med inspiration och försök igen.'));
+    };
+    request.onsuccess = () => {
+      if (blocked) request.result.close();
+      else resolve(request.result);
+    };
+  });
+}
+// Both records are committed together. Browsing and searching never reads the original files.
+async function transaction<T>(
+  mode: IDBTransactionMode,
+  operation: (cards: IDBObjectStore, files: IDBObjectStore) => IDBRequest<T>,
+) {
+  const db = await open();
+  try {
+    return await new Promise<T>((resolve, reject) => {
+      const tx = db.transaction(['cards', 'files'], mode);
+      tx.onabort = () => reject(tx.error ?? Error('Lagringen avbröts.'));
+      try {
+        const result = operation(tx.objectStore('cards'), tx.objectStore('files'));
+        tx.oncomplete = () => resolve(result.result);
+      } catch (e) {
+        tx.abort();
+        reject(e);
+      }
+    });
+  } finally {
+    db.close();
+  }
+}
+
+function isReference(card: Reference) {
+  return (
+    card &&
+    typeof card.id === 'string' &&
+    typeof card.name === 'string' &&
+    typeof card.group === 'string' &&
+    typeof card.thumbnail === 'string' &&
+    thumbnailOK(card.thumbnail) &&
+    Array.isArray(card.tags) &&
+    card.tags.every((t) => typeof t === 'string') &&
+    (!card.prompt || typeof card.prompt === 'string') &&
+    Number.isFinite(card.changed)
+  );
+}
+export async function listReferences() {
+  const items: Reference[] = await transaction('readonly', (cards) => cards.getAll());
+  return items.filter(isReference).sort((a, b) => b.changed - a.changed);
+}
+export async function saveReference(entry: Reference, file: File) {
+  if (
+    !isReference(entry) ||
+    !file.size ||
+    file.size > 12 * 1024 ** 2 ||
+    !['image/png', 'image/jpeg', 'image/webp'].includes(file.type)
+  )
+    throw Error('Välj PNG, JPG eller WebP upp till 12 MB.');
+  await transaction('readwrite', (cards, files) => {
+    files.add(file, entry.id);
+    return cards.add(entry);
+  });
+}
+export async function changeReference(entry: Reference) {
+  if (!isReference(entry)) throw Error('Bilden kunde inte läsas.');
+  const updated = { ...entry, changed: Math.max(Date.now(), entry.changed + 1) };
+  await transaction('readwrite', (cards) => {
+    const original = cards.get(entry.id);
+    original.onsuccess = () => {
+      if (original.result?.changed === entry.changed) cards.put(updated);
+    };
+    return original;
+  }).then((record) => {
+    if (!record) throw Error('Bilden har tagits bort i en annan flik. Öppna Inspiration igen.');
+    if (record.changed !== entry.changed)
+      throw Error('Bilden har ändrats i en annan flik. Öppna Inspiration igen för att se den senaste versionen.');
+  });
+  return updated;
+}
+export async function originalFile(id: string): Promise<File> {
+  const file = await transaction('readonly', (_, files) => files.get(id));
+  if (!(file instanceof File)) throw Error('Bilden finns inte längre kvar i den här webbläsaren.');
+  return file;
+}
+export async function deleteReference(id: string) {
+  await transaction('readwrite', (cards, files) => {
+    files.delete(id);
+    return cards.delete(id);
+  });
+}
+export function boardError(error: unknown) {
+  if (error instanceof DOMException) {
+    if (error.name === 'QuotaExceededError') return 'Lagringen är full. Frigör utrymme och försök igen.';
+    return 'Webbläsaren kunde inte öppna den lokala lagringen. Kontrollera webbplatsens behörigheter.';
+  }
+  return error instanceof Error ? error.message : 'Bilden kunde inte sparas i den här webbläsaren.';
+}

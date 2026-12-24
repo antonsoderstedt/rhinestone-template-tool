@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Check, Copy, Download, Eraser, FilePlus2, FolderOpen, PenLine, Plus, Upload, X } from 'lucide-react';
+import { ArrowLeftRight, Check, Copy, Download, Eraser, FilePlus2, FolderOpen, PenLine, Plus, Upload, X } from 'lucide-react';
+import { fill } from '@/src/lib/rhinestone-engine/studio3';
 import { models, fits, sizes, sizeFor } from '../../studio2/wardrobe';
 import { getStoneSizeProfile } from '../../studio2/cutEngine';
 import { ground, type Garment } from './preview/ground';
@@ -9,7 +10,7 @@ import Preview from './preview/Preview';
 import { useJob } from './jobs';
 import { upload } from './ideas/pictures';
 import { NumberBox, Options, Palette } from './Inspector';
-import { archive, exportTrial } from './export';
+export { default as Review } from './production/Production';
 import {
   add,
   brushes,
@@ -17,16 +18,18 @@ import {
   createProject,
   crystal,
   fills,
+  gap,
+  holes,
   layerBase,
   moveToModel,
-  nice,
   parseProject,
+  rose,
   shape,
   shapes,
   type Layer,
   type Project,
 } from './project';
-import { assemble, describePoints, path, reduceConflicts, type Scene } from './scene';
+import { assemble, path, type Scene } from './scene';
 import { download, filename, listDrafts, type Draft } from './storage';
 import type { Pen } from './Canvas';
 import c from './Studio.module.css';
@@ -78,15 +81,21 @@ export function Modal({
 }
 
 export function Look({ p, scene }: { p: Project; scene: Scene }) {
+  const [side, select] = useState(p.garment.side);
+  const garment = useMemo(() => ({ ...p.garment, side }), [p.garment, side]);
+  const visible = useMemo(
+    () => side === p.garment.side ? scene : assemble({ ...p, garment }),
+    [garment, p, scene, side]
+  );
   const dots = useMemo(
     () =>
-      scene.dots.map((d) => ({
+      visible.dots.map((d) => ({
         ...d,
         d: getStoneSizeProfile(d.ss as Parameters<typeof getStoneSizeProfile>[0]).stoneDiameterMm,
       })),
-    [scene]
+    [visible]
   );
-  return <Preview garment={p.garment} dots={dots} vinyl={scene.vinyl} name={p.name} />;
+  return <Preview garment={garment} dots={dots} vinyl={visible.vinyl} name={p.name} selectSide={select} />;
 }
 
 function Thumbnail({ g }: { g: Garment }) {
@@ -424,12 +433,37 @@ export function Draw({ pen, set, finish }: { pen: Pen; set: (pen: Pen) => void; 
     </div>
   );
 }
+function InfillSample({ ss, color, accent, tone }: { ss: string; color: string; accent: string; tone: string }) {
+  // Small, dense colour swatch independent of the full garment's spacing and budget.
+  const dots = useMemo(() => fill(
+    [[{ x: 0, y: 0 }, { x: 54, y: 0 }, { x: 54, y: 16 }, { x: 0, y: 16 }]],
+    { style: 'infill', ss, d: holes[ss], gap, maxCount: 150, seed: 7 }
+  ), [ss]);
+  return (
+    <svg role="img" aria-label="Färgprov för luckfyllning" viewBox="-1 -1 56 18" width="100%"
+      style={{ background: tone, borderRadius: 10, border: '1px solid var(--line)' }}>
+      {dots.map((dot, i) => {
+        const r = getStoneSizeProfile(dot.ss as Parameters<typeof getStoneSizeProfile>[0]).stoneDiameterMm / 2;
+        return (
+          <g key={i} transform={`translate(${dot.x} ${dot.y})`}>
+            <circle r={r} data-ss={dot.ss} fill={dot.ss === ss ? color : accent} stroke="#0003" strokeWidth={0.15} />
+            <circle cx={-r * 0.32} cy={-r * 0.38} r={r * 0.29} fill="#ffffffab" />
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
 export function Fabric({ p, change }: Update) {
   const [style, setStyle] = useState('fadeDown'),
     [ss, setSs] = useState('SS10'),
     [extra, setExtra] = useState(4),
     [limit, setLimit] = useState(2000),
-    [color, setColor] = useState(crystal);
+    [color, setColor] = useState(crystal),
+    [accent, setAccent] = useState(rose);
+  const infill = style === 'infill';
+  const second = ss === 'SS6' ? 'SS10' : 'SS6';
   const { face } = ground(p.garment);
   return (
     <div className={c.stack}>
@@ -443,7 +477,22 @@ export function Fabric({ p, change }: Update) {
         <NumberBox label="Max stenar" value={limit} min={1} max={40000} step={1} onChange={setLimit} />
       </div>
       <NumberBox label="Extra mellanrum (mm)" value={extra} max={50} onChange={setExtra} />
-      <Palette value={color} set={setColor} />
+      <Palette label={infill ? 'Färg ' + ss : 'Färg'} value={color} set={setColor} />
+      {infill && (
+        <>
+          <Palette label={'Accent ' + second} value={accent} set={setAccent} />
+          <div className={c.stackSm}>
+            <div className={c.between}>
+              <b>Färgprov</b>
+              <button type="button" className={c.link} onClick={() => { setColor(accent); setAccent(color); }}>
+                <ArrowLeftRight size={14} /> Byt plats
+              </button>
+            </div>
+            <InfillSample ss={ss} color={color} accent={accent} tone={p.garment.tone} />
+            <small>SS6 fyller luckorna mellan {ss === 'SS6' ? second : ss}. Avståndet på plagget kan bli större.</small>
+          </div>
+        </>
+      )}
       <button
         className={c.primary}
         onClick={() => {
@@ -452,6 +501,7 @@ export function Fabric({ p, change }: Update) {
               style,
               ss,
               color,
+              accent: infill ? accent : rose,
               extra,
               limit,
               side: p.garment.side,
@@ -469,109 +519,6 @@ export function Fabric({ p, change }: Update) {
       <p>
         Kontrollera sömmar, dragkedjor och fickor på det verkliga plagget. Använd suddet för att skapa fria ytor.
       </p>
-    </div>
-  );
-}
-
-export function Review({ p, scene, change }: { scene: Scene } & Update) {
-  const [showRepair, repair] = useState(false);
-  const fixed = useMemo(() => (showRepair ? reduceConflicts(p) : p), [showRepair, p]);
-  const after = useMemo(() => (showRepair ? assemble(fixed) : scene), [fixed, scene, showRepair]);
-  const removed = scene.dots.length - after.dots.length;
-  const batch = useMemo(() => {
-    try {
-      return { files: exportTrial(p), error: '' };
-    } catch (e) {
-      return { files: [], error: errorText(e) };
-    }
-  }, [p]);
-  const cuts = batch.files.filter((f) => f.name.includes('/strass/') || f.name.includes('/vinyl/'));
-  return (
-    <div className={c.stack}>
-      <h3>
-        {p.name} · {p.garment.side === 'front' ? 'Fram' : 'Bak'}
-      </h3>
-      {describePoints(scene.dots).map((row) => (
-        <div key={row.ss + row.color} className={c.between}>
-          <span className={c.row}>
-            <i style={{ background: row.color }} />
-            {row.ss} · {row.color}
-          </span>
-          <b>{nice(row.count)} st</b>
-        </div>
-      ))}
-      <p>
-        {nice(scene.dots.length)} stenar och {scene.vinyl.length} vinyldelar på den här sidan.
-      </p>
-      {batch.error ? (
-        <div role="alert" className={c.warn}>
-          {batch.error}
-        </div>
-      ) : (
-        <div className={c.good}>
-          <Check size={16} />
-          Geometrin kontrollerad · endast prov · {cuts.length} skärark totalt
-        </div>
-      )}
-      {!!scene.bad.size &&
-        (showRepair ? (
-          <div className={c.stackSm}>
-            <p>
-              {removed
-                ? nice(removed) +
-                  ' stenar tas bort från olåsta lager. Berörda lager blir enskilda stenar. Du kan ångra.'
-                : 'Inga olåsta stenar kan tas bort.'}{' '}
-              {after.errors.join(' ')}
-            </p>
-            {!!removed && (
-              <button
-                className={c.secondary}
-                onClick={() => {
-                  change(fixed);
-                  repair(false);
-                }}
-              >
-                Ta bort {nice(removed)} stenar
-              </button>
-            )}
-          </div>
-        ) : (
-          <button className={c.secondary} onClick={() => repair(true)}>
-            Beräkna rensning av den här sidan
-          </button>
-        ))}
-      <p>
-        Alla synliga lager på fram- och baksidan ingår. Strassmallar är rättvända, vinyl är redan speglad.
-        Kontrollera måtten efter import och provskär först.
-      </p>
-      {cuts.length > 0 && (
-        <details>
-          <summary>Visa skärfiler</summary>
-          {cuts.map((f) => (
-            <button
-              className={c.link}
-              key={f.name}
-              onClick={() => download(f.data, 'image/svg+xml', f.name.split('/').join('-'))}
-            >
-              {f.name}
-            </button>
-          ))}
-        </details>
-      )}
-      <button
-        className={c.primary}
-        disabled={!cuts.length}
-        onClick={() => download(archive(batch.files), 'application/zip', filename(p.name) + '-prov.zip')}
-      >
-        <Download size={16} />
-        Hämta provmallar och guide · ZIP
-      </button>
-      <button
-        className={c.secondary}
-        onClick={() => download(JSON.stringify(p), 'application/json', filename(p.name) + '.studio3.json')}
-      >
-        Spara redigerbart projekt
-      </button>
     </div>
   );
 }

@@ -2,7 +2,8 @@ import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { spawn } from 'node:child_process';
-import { interpret, startText, startTextAtBoot, textStatus, QWEN_DIGEST } from '../scripts/local-design/text.mjs';
+import { suggestions } from '../app/studio3/crystal/intents.mjs';
+import { crystalIntent, interpret, startText, startTextAtBoot, textStatus, QWEN_DIGEST } from '../scripts/local-design/text.mjs';
 
 vi.mock('node:child_process', () => ({ spawn: vi.fn() }));
 
@@ -57,6 +58,24 @@ describe('local-only text planner', () => {
     await service?.stop();
     vi.unstubAllGlobals();
     vi.clearAllMocks();
+  });
+
+  it('offers the local model a complete Swedish menu without sending layer contents and rejects invented actions', async () => {
+    output = { intent: 'airy' };
+    const prompt = 'Jag vill gärna ha lite mer luft';
+    const signal = new AbortController().signal;
+    await expect(crystalIntent({ prompt }, signal)).resolves.toEqual({ intent: 'airy' });
+    const call = request.mock.calls.find(([url]) => url.endsWith('/api/chat'))!;
+    const body = JSON.parse(call[1]!.body as string);
+    expect(body.messages).toHaveLength(2);
+    expect(body.messages[1]).toEqual({ role: 'user', content: prompt });
+    const declared = body.messages[0].content.split('\n').slice(1).map((s: string) => s.split(' = ')[0]);
+    expect(declared).toEqual(Object.keys(suggestions));
+    expect(body.format.properties.intent.enum).toEqual(declared);
+    output = { intent: 'deleteAll' };
+    await expect(crystalIntent({ prompt }, signal)).rejects.toThrow(/ofullständigt/);
+    disabled = false;
+    await expect(crystalIntent({ prompt }, signal)).rejects.toThrow(/inte redo/);
   });
 
   it('keeps production instructions out of the picture without deleting visual counts', async () => {

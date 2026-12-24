@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import path from 'node:path';
 import next from 'next';
 import { createLocalBridge, localHost } from './bridge.mjs';
-import { startTextAtBoot, textStatus, interpret } from './text.mjs';
+import { startTextAtBoot, textStatus, interpret, crystalIntent } from './text.mjs';
 import { imageStatus, generateImage } from './image.mjs';
 
 // No secret, model or inference routes go in the public build. The editor
@@ -14,7 +14,15 @@ const port = prototype ? 3033 : 3031,
 const app = next({ dev: false, hostname, port });
 const handle = app.getRequestHandler();
 const imageRoot = path.join(root, 'image');
-const bridge = createLocalBridge({ port, imageRoot, textStatus, imageStatus, interpret, generateImage });
+const bridge = createLocalBridge({
+  port,
+  imageRoot,
+  textStatus,
+  imageStatus,
+  interpret,
+  generateImage,
+  crystalIntent,
+});
 let text;
 let booting = true;
 const server = createServer(async (req, res) => {

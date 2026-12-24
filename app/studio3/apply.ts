@@ -1,6 +1,7 @@
 import { hues } from '../../studio2/atelierRecipes';
 import { add, layerBase, motif, type Layer, type Project } from './project';
-import { dotBounds, renderLayer } from './scene';
+import { assemble, dotBounds, renderLayer } from './scene';
+import { checkedPlacement } from './changeGuard';
 import { makeText } from './lettering';
 import type { IdeaItem } from './ideas/ideas';
 import { ground } from './preview/ground';
@@ -22,6 +23,33 @@ export async function applyIdeas(p: Project, items: IdeaItem[], target?: Layer, 
   if (target?.locked) throw Error('Lås upp det markerade lagret först.');
   const { zones } = ground(p.garment);
   const layers = await Promise.all(items.map(ideaLayer));
+  const layout = items[0]?.pairLayout;
+  if (layout) {
+    if (target || layers.length !== 2 || (layout !== 'row' && layout !== 'stack'))
+      throw Error('Lägg till båda motiven som nya lager.');
+    const [a, b] = layers.map((l) => renderLayer(l));
+    const row = layout === 'row';
+    // Position around the centre of the joint bounding box, including the 10 mm gap.
+    const x = row ? [-b.width / 2 - 5, a.width / 2 + 5] : [0, 0];
+    const y = row ? [0, 0] : [-b.height / 2 - 5, a.height / 2 + 5];
+    const fallback = zones.mid ?? Object.values(zones)[0];
+    const locations =
+      zoneId && zones[zoneId]
+        ? [zones[zoneId]]
+        : [fallback, ...Object.values(zones).filter((z) => z !== fallback)];
+    let message = '';
+    for (const [, cx, cy] of locations.slice(0, 12)) {
+      const next = add(
+        p,
+        layers.map((l, i) => ({ ...l, x: cx + x[i], y: cy + y[i], pair: false, side: p.garment.side }))
+      );
+      const check = assemble(next);
+      if (!check.errors.length) return checkedPlacement(p, next, check);
+      message ||= check.errors[0];
+      if (p.layers.some((l) => l.kind === 'fabric' && !l.hidden)) break;
+    }
+    throw Error(message + ' Välj en större yta eller ändra placering på plagget. Båda förslagen finns kvar.');
+  }
   const result: Layer[] = [];
   for (const [i, l] of layers.entries()) {
     const placement = items[i].placement;
@@ -80,7 +108,10 @@ export async function applyIdeas(p: Project, items: IdeaItem[], target?: Layer, 
       flip: swapped ? target.flip : false,
     });
   }
-  if (!target) return add(p, result);
+  if (!target) return checkedPlacement(p, add(p, result));
   const [first, ...rest] = result;
-  return add({ ...p, layers: p.layers.map((l) => (l.id === target.id ? { ...first, id: l.id } : l)) }, rest);
+  return checkedPlacement(
+    p,
+    add({ ...p, layers: p.layers.map((l) => (l.id === target.id ? { ...first, id: l.id } : l)) }, rest)
+  );
 }

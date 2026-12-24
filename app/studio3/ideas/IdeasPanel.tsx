@@ -29,11 +29,16 @@ import {
   type ImageSettings,
 } from './ideas';
 import { generate, upload, type Picture } from './pictures';
-import { Apply, Preview, Result, type Actions, type Props } from './Preview';
+import { Apply, Preview, Result, type Actions, type Props, type IdeaRequest } from './Preview';
+import Perspective from './Perspective';
+import PairDesigner, { type Staged } from './PairDesigner';
 import Conversion from './Conversion';
 import Library from './Library';
+import Inspiration, { SavePicture } from './Inspiration';
+import { ImageHistory, type Variant, PromptHelp } from './Guidance';
 import c from './ideas.module.css';
 
+export type { IdeaRequest } from './Preview';
 export type { IdeaItem, Recipe } from './ideas';
 
 const choices = {
@@ -67,7 +72,7 @@ async function preview(items: IdeaItem[]): Promise<Suggestion> {
         height,
         dots: local.map((p) => ({ ...p, x: p.x + width / 2, y: p.y + height / 2 })),
       };
-    })
+    }),
   );
   return variants(items).map((option) => ({
     items: option,
@@ -110,9 +115,12 @@ function Create({
   menuRequest,
   selectedRecipe,
   onModeChange,
+  onStatus,
   ...actions
 }: Omit<Props, 'mode'>) {
-  const [mode, setMode] = useState<Mode>(menuRequest?.mode ?? initialMode);
+  const [mode, setMode] = useState<Mode>(
+    menuRequest?.mode === 'inspiration' ? initialMode : (menuRequest?.mode ?? initialMode),
+  );
   const [idea, setIdea] = useState('');
   const [word, setWord] = useState('');
   const [width, setWidth] = useState('160');
@@ -124,8 +132,12 @@ function Create({
   const [translate, setTranslate] = useState(true);
   const [status, setStatus] = useState<{ text: boolean; image: boolean } | null>(null);
   const [probe, setProbe] = useState(0);
+  const [pair, setPair] = useState<Staged[]>([]);
+  const panel = useRef<HTMLDivElement>(null);
   const [source, setSource] = useState<Picture>();
   const [picture, setPicture] = useState<Picture & { settings?: ImageSettings }>();
+  const [count, setCount] = useState(1);
+  const [history, setHistory] = useState<Variant[]>([]);
   const [options, setOptions] = useState<Suggestion>([]);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
@@ -138,6 +150,10 @@ function Create({
     motif = mode === 'motif';
   const hasResult = !!(options.length || picture);
 
+  const notifyStatus = useEffectEvent(() => onStatus?.(status));
+  useEffect(() => {
+    notifyStatus();
+  }, [status]);
   useEffect(() => {
     const ctrl = new AbortController();
     localCall('status', ctrl.signal)
@@ -151,13 +167,16 @@ function Create({
   }, [probe]);
   useEffect(() => () => active.current?.abort(), []);
   useEffect(() => {
-    if (hasResult || error) proposal.current?.scrollIntoView?.({ block: 'nearest' });
+    if (hasResult || error) proposal.current?.scrollIntoView?.({ block: 'start' });
   }, [hasResult, error]);
-  function reset() {
+  function cancel() {
     active.current?.abort();
     active.current = null;
     setBusy('');
     setError('');
+  }
+  function reset() {
+    cancel();
     setPicture(undefined);
     setTranslation('');
     setOptions([]);
@@ -169,15 +188,9 @@ function Create({
       onModeChange?.(next);
     }
   }
-  const handleMenu = useEffectEvent((next: Mode) => choose(next));
-  const requested = menuRequest?.mode;
-  useEffect(() => {
-    if (!requested) return;
-    const frame = requestAnimationFrame(() => handleMenu(requested));
-    return () => cancelAnimationFrame(frame);
-  }, [requested, menuRequest?.version]);
-  function run(label: string, task: (signal: AbortSignal) => Promise<void>) {
-    reset();
+  function run(label: string, task: (signal: AbortSignal) => Promise<void>, preserve = false) {
+    if (preserve) cancel();
+    else reset();
     const ctrl = new AbortController();
     active.current = ctrl;
     setBusy(label);
@@ -187,7 +200,7 @@ function Create({
           setError(
             e instanceof TypeError
               ? 'Kunde inte läsa lokala resurser. Kontrollera studion och försök igen.'
-              : failure(e)
+              : failure(e),
           );
       })
       .finally(() => {
@@ -197,15 +210,79 @@ function Create({
         }
       });
   }
+  function keepFirst(first: Staged) {
+    reset();
+    choose('reference');
+    setPair([first]);
+    setSource(undefined);
+    panel.current?.scrollIntoView?.({ block: 'start' });
+  }
+  function cancelPair() {
+    setError('');
+    if (!source) setSource(pair[0]?.picture);
+    setPair([]);
+  }
+  function stage(part: Staged) {
+    if (!pair.length) return keepFirst(part);
+    if (pair[0].picture.preview === part.picture.preview) {
+      setError('Det är samma bild. Välj en annan bild eller beskär en annan del av originalet.');
+      return;
+    }
+    reset();
+    setPair([pair[0], part]);
+    panel.current?.scrollIntoView?.({ block: 'start' });
+  }
   function read(file?: File) {
     if (!file) return;
     if (!imageMode) choose('reference');
-    setSource(undefined);
-    run('Läser din bild…', async (signal) => {
-      const data = await upload(file);
-      if (!signal.aborted) setSource(data);
-    });
+    loadFile(file);
   }
+  function loadFile(file: File, prompt?: string) {
+    run(
+      'Läser din bild…',
+      async (signal) => {
+        const data = await upload(file);
+        if (!signal.aborted) {
+          setPicture(undefined);
+          setTranslation('');
+          setOptions([]);
+          if (prompt !== undefined) setDescription(prompt.slice(0, 600));
+          setSource(data);
+          setPair((old) => (old.length === 2 ? old.slice(0, 1) : old));
+        }
+      },
+      true,
+    );
+  }
+  const handleMenu = useEffectEvent(() => {
+    if (!menuRequest || menuRequest.mode === 'inspiration') return;
+    const { mode: next, prompt, file } = menuRequest;
+    if (next !== mode || (!file && prompt !== undefined)) reset();
+    if (file || prompt !== undefined) proposal.current?.parentElement?.scrollIntoView?.({ block: 'start' });
+    setMode(next);
+    if (prompt !== undefined) {
+      if (next === 'text') {
+        setWord(prompt.slice(0, 64));
+        if (prompt.length > 64)
+          setError('Texten är längre än 64 tecken. Kontrollera och korta den innan du skapar förslaget.');
+      }
+      if (next === 'motif') setIdea(prompt.slice(0, 600));
+      if (next === 'image') {
+        if (!file) {
+          setDescription(prompt.slice(0, 600));
+          setSource(undefined);
+          setPair((old) => (old.length === 2 ? old.slice(0, 1) : old));
+        }
+      }
+    }
+    if (file && (next === 'image' || next === 'reference')) loadFile(file, next === 'image' ? prompt : undefined);
+  });
+  const requested = menuRequest?.mode;
+  useEffect(() => {
+    if (!requested || requested === 'inspiration') return;
+    const frame = requestAnimationFrame(() => handleMenu());
+    return () => cancelAnimationFrame(frame);
+  }, [requested, menuRequest?.version]);
   function change(value: string) {
     reset();
     if (imageMode) setDescription(value);
@@ -217,8 +294,18 @@ function Create({
     setStrength(30);
     setRender('line');
     setDescription(
-      'Preserve the exact pose, proportions, expression and distinctive details of the reference. Simplify the background to plain white, separate fine marks and use clean bold black outlines.'
+      'Preserve the exact pose, proportions, expression and distinctive details of the reference. Simplify the background to plain white, separate fine marks and use clean bold black outlines.',
     );
+  }
+  function restore(v: Variant) {
+    reset();
+    setPicture(v.art);
+    setSource(v.source);
+    setDescription(v.description);
+    setTranslation(v.translation);
+    setStrength(v.strength);
+    setRender(v.render);
+    setTranslate(v.translate);
   }
   function generateResult() {
     if (direct) {
@@ -229,17 +316,29 @@ function Create({
       run('Draw Things ritar på din dator…', async (signal) => {
         let prompt = description.trim();
         const settings = imageSettings(prompt);
+        let translation = '';
         if (translate && status?.text) {
           setBusy('Ollama översätter beskrivningen…');
           const response = await localCall('text', signal, { prompt, imageOnly: true, recipe: base });
           signal.throwIfAborted();
           if (!response.imagePrompt?.trim()) throw Error('Kunde inte översätta. Prova utan översättning.');
           prompt = response.imagePrompt;
+          translation = prompt;
           setTranslation(prompt);
           setBusy('Draw Things ritar på din dator…');
         }
-        const art = await generate(signal, prompt, render, strength, source);
-        if (!signal.aborted) setPicture({ ...art, settings });
+        for (let i = 0; i < count; i++) {
+          if (count > 1) setBusy('Draw Things ritar variant ' + (i + 1) + ' av ' + count + '…');
+          const art = {
+            ...(await generate(signal, prompt, render, strength, source)),
+            settings,
+            id: crypto.randomUUID(),
+          };
+          signal.throwIfAborted();
+          const variant: Variant = { art, description, translation, render, strength, source, translate };
+          setHistory((old) => [variant, ...old].slice(0, 6));
+          if (i === count - 1) setPicture(art);
+        }
       });
       return;
     }
@@ -268,9 +367,11 @@ function Create({
         ? idea.trim()
         : word.trim();
   const action = imageMode
-    ? source
-      ? 'Skapa ny AI-bild från min bild'
-      : 'Skapa AI-bild och strassförslag'
+    ? count > 1
+      ? 'Skapa tre AI-bilder'
+      : source
+        ? 'Skapa ny AI-bild från min bild'
+        : 'Skapa AI-bild och strassförslag'
     : direct
       ? 'Gör om min bild till strass'
       : motif
@@ -333,7 +434,7 @@ function Create({
                           v
                         )
                           .trim()
-                          .slice(0, 600)
+                          .slice(0, 600),
                   )
                 }
               >
@@ -369,6 +470,7 @@ function Create({
           <input
             type="text"
             value={word}
+            dir="auto"
             maxLength={64}
             placeholder="Habibi"
             onChange={(e) => {
@@ -463,6 +565,15 @@ function Create({
             </small>
           </button>
         )}
+        {source && direct && !busy && (
+          <Perspective
+            picture={source}
+            onPick={(p) => {
+              reset();
+              setSource(p);
+            }}
+          />
+        )}
         {source?.pattern && direct && !hasResult && (
           <small role="status">
             Hittade {source.pattern.points.length.toLocaleString('sv-SE')} prickar. Du får en sten per prick och
@@ -488,6 +599,7 @@ function Create({
               </button>
             )}
             {direct && <small>AI ritar en ny variant. Detaljer kan ändras. Originalet finns kvar.</small>}
+            <SavePicture picture={source} />
           </div>
         )}
         {imageMode && (
@@ -533,7 +645,9 @@ function Create({
                 className={c.chip}
                 onClick={() =>
                   change(
-                    source ? 'Bold outlines and small stars around the subject' : 'A balloon dog with angel wings'
+                    source
+                      ? 'Bold outlines and small stars around the subject'
+                      : 'A balloon dog with angel wings',
                   )
                 }
               >
@@ -584,14 +698,38 @@ function Create({
             ) : (
               <small>Engelska beskrivningar ger oftast bäst resultat.</small>
             )}
+            {status?.image && (
+              <div className={c.cols} role="group" aria-label="Antal nya AI-bilder">
+                {[1, 3].map((n) => (
+                  <button
+                    className={c.chip}
+                    type="button"
+                    key={n}
+                    aria-pressed={count === n}
+                    onClick={() => {
+                      reset();
+                      setCount(n);
+                    }}
+                  >
+                    {n === 1 ? 'En bild' : 'Tre varianter'}
+                  </button>
+                ))}
+              </div>
+            )}
             {!status ? (
               <small>Kontrollerar lokal AI…</small>
             ) : status.image ? (
-              <small>Draw Things är redo. En bild kan ta några minuter.</small>
+              <small>
+                Draw Things är redo.{' '}
+                {count > 1
+                  ? 'Bilderna skapas en i taget. Du kan avbryta och behålla färdiga förslag.'
+                  : 'En bild kan ta några minuter.'}
+              </small>
             ) : (
               <div className={c.stack}>
                 <small>
-                  Draw Things är inte tillgängligt. Öppna den lokala studion med bildmodellen eller välj Egen bild.
+                  Draw Things är inte tillgängligt. Öppna den lokala studion med bildmodellen eller välj Egen
+                  bild.
                 </small>
                 {retry}
               </div>
@@ -602,7 +740,9 @@ function Create({
     );
   return (
     <div
+      ref={panel}
       className={c.panel}
+      style={{ scrollMarginTop: 68 }}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes('Files')) e.preventDefault();
       }}
@@ -643,88 +783,182 @@ function Create({
           );
         })}
       </div>
-      {body}
-      {busy ? (
-        <div className={c.stack}>
-          <div role="status" className={c.status}>
-            <LoaderCircle size={16} />
-            {busy}
-          </div>
-          <button className={c.secondary} type="button" onClick={reset}>
-            Avbryt
-          </button>
-        </div>
-      ) : !hasResult && !direct ? (
-        <button
-          type="button"
-          className={imageMode ? c.primary + ' ' + c.sticky : c.primary}
-          onClick={generateResult}
-          disabled={!canStart}
-        >
-          {imageMode ? <Sparkles size={16} /> : <ArrowRight size={16} />}
-          {action}
-        </button>
+      {(direct || imageMode) && pair.length === 2 && !busy && !error ? (
+        <PairDesigner pair={pair} {...actions} cancel={cancelPair} keep={keepFirst} />
       ) : (
-        imageMode && (
-          <button className={c.secondary} type="button" onClick={generateResult}>
-            <RefreshCw size={15} />
-            Rita en ny variant
-          </button>
-        )
+        <>
+          {(direct || imageMode) && !!pair.length && (
+            <div className={c.stack}>
+              <div className={c.row}>
+                <strong>Välj bild 2</strong>
+                <button type="button" className={c.link} onClick={cancelPair}>
+                  Avbryt bildpar
+                </button>
+              </div>
+              <div className={c.source}>
+                <Image unoptimized src={pair[0].picture.preview} width={52} height={52} alt="Bild 1" />
+                <small style={{ flex: 1 }}>
+                  Bild 1 · {pair[0].item.name}
+                  <br />
+                  {pair[0].item.dots?.length.toLocaleString('sv-SE')} stenar
+                </small>
+              </div>
+              <small>
+                Välj en annan bild, öppna en bild från Inspiration eller skapa en ny i Fri AI-bild. Gör om den
+                till strass för att se båda tillsammans.
+              </small>
+            </div>
+          )}
+          <PromptHelp
+            mode={mode}
+            source={!!source}
+            select={(next, prompt) => {
+              choose(next);
+              if (prompt !== undefined) {
+                reset();
+                if (next === 'text') setWord(prompt);
+                if (next === 'motif') setIdea(prompt);
+                if (next === 'image') setDescription(prompt);
+              }
+            }}
+          />
+          {body}
+          {busy ? (
+            <div className={c.stack}>
+              <div role="status" className={c.status}>
+                <LoaderCircle size={16} />
+                {busy}
+              </div>
+              <button className={c.secondary} type="button" onClick={cancel}>
+                Avbryt
+              </button>
+            </div>
+          ) : !hasResult && !direct ? (
+            <button
+              type="button"
+              className={imageMode ? c.primary + ' ' + c.sticky : c.primary}
+              onClick={generateResult}
+              disabled={!canStart}
+            >
+              {imageMode ? <Sparkles size={16} /> : <ArrowRight size={16} />}
+              {action}
+            </button>
+          ) : (
+            imageMode && (
+              <button className={c.secondary} type="button" onClick={generateResult}>
+                <RefreshCw size={15} />
+                {count === 1 ? 'Rita en ny variant' : 'Rita tre nya varianter'}
+              </button>
+            )
+          )}
+          <div ref={proposal} inert={!!busy} className={c.stack} style={{ scrollMarginTop: 68 }}>
+            {imageMode && !!history.length && (
+              <ImageHistory
+                history={history}
+                picture={picture}
+                busy={!!busy}
+                restore={restore}
+                clear={() => setHistory([])}
+              />
+            )}
+            {error && (
+              <div role="alert" className={c.alert}>
+                {error}
+                {error === imageHint && idea.length <= 64 && (
+                  <button
+                    type="button"
+                    className={c.secondary}
+                    onClick={() => {
+                      setWord(idea);
+                      choose('text');
+                    }}
+                  >
+                    Använd som exakt text
+                    <ArrowRight size={14} />
+                  </button>
+                )}
+                {error === imageHint && (
+                  <button
+                    type="button"
+                    className={c.secondary}
+                    onClick={() => {
+                      setDescription(idea);
+                      choose('image');
+                    }}
+                  >
+                    Öppna idén i Fri AI-bild
+                    <ArrowRight size={14} />
+                  </button>
+                )}
+              </div>
+            )}
+            {hasResult && (
+              <div role="status" className={c.status}>
+                <Check size={16} />
+                Förslag klart · granska före placering
+              </div>
+            )}
+            {translation && <small>Översättning · {translation}</small>}
+            {picture && imageMode && <SavePicture picture={picture} prompt={description} />}
+            {picture && (
+              <Conversion
+                key={picture.id}
+                picture={picture}
+                generated={imageMode}
+                source={source}
+                {...actions}
+                onStage={(item, reflow) => stage({ picture, item, reflow })}
+                pairing={!!pair.length}
+              />
+            )}
+            {!!options.length && <Proposals options={options} {...actions} />}
+          </div>
+        </>
       )}
-      <div ref={proposal} className={c.stack}>
-        {error && (
-          <div role="alert" className={c.alert}>
-            {error}
-            {error === imageHint && idea.length <= 64 && (
-              <button
-                type="button"
-                className={c.secondary}
-                onClick={() => {
-                  setWord(idea);
-                  choose('text');
-                }}
-              >
-                Använd som exakt text
-                <ArrowRight size={14} />
-              </button>
-            )}
-            {error === imageHint && (
-              <button
-                type="button"
-                className={c.secondary}
-                onClick={() => {
-                  setDescription(idea);
-                  choose('image');
-                }}
-              >
-                Öppna idén i Fri AI-bild
-                <ArrowRight size={14} />
-              </button>
-            )}
-          </div>
-        )}
-        {hasResult && (
-          <div role="status" className={c.status}>
-            <Check size={16} />
-            Förslag klart · granska före placering
-          </div>
-        )}
-        {translation && <small>Översättning · {translation}</small>}
-        {picture && <Conversion picture={picture} generated={imageMode} source={source} {...actions} />}
-        {!!options.length && <Proposals options={options} {...actions} />}
-      </div>
     </div>
   );
 }
 
-export default function IdeasPanel({ mode, ...props }: Props) {
+function Browse({
+  reuse,
+  menuRequest,
+  ...actions
+}: Actions & { reuse: (input: Omit<IdeaRequest, 'version'>) => void; menuRequest?: IdeaRequest }) {
+  const [tab, setTab] = useState(menuRequest ? 'board' : 'motifs');
+  return (
+    <div className={c.panel}>
+      <div className={c.cols} role="group" aria-label="Bibliotek">
+        <button type="button" className={c.chip} aria-pressed={tab === 'motifs'} onClick={() => setTab('motifs')}>
+          Motiv
+        </button>
+        <button type="button" className={c.chip} aria-pressed={tab === 'board'} onClick={() => setTab('board')}>
+          Inspiration
+        </button>
+      </div>
+      {tab === 'board' ? <Inspiration reuse={reuse} request={menuRequest} /> : <Library {...actions} />}
+    </div>
+  );
+}
+export default function IdeasPanel({ mode, menuRequest, ...props }: Props) {
+  const [saved, setSaved] = useState<{ request: IdeaRequest; at?: number }>();
+  const libraryRequest = menuRequest?.mode === 'inspiration' ? menuRequest : undefined;
+  const request = saved && saved.at === menuRequest?.version ? saved.request : menuRequest;
+  function reuse(input: Omit<IdeaRequest, 'version'>) {
+    if (input.mode === 'inspiration') return;
+    setSaved((old) => ({
+      request: { ...input, version: (old?.request.version ?? 0) - 1 },
+      at: menuRequest?.version,
+    }));
+    props.onModeChange?.(input.mode);
+  }
   return (
     <>
       <div hidden={mode === 'library'}>
-        <Create {...props} />
+        <Create {...props} menuRequest={request} />
       </div>
-      {mode === 'library' && <Library {...props} />}
+      {mode === 'library' && (
+        <Browse key={libraryRequest?.version} reuse={reuse} menuRequest={libraryRequest} {...props} />
+      )}
     </>
   );
 }

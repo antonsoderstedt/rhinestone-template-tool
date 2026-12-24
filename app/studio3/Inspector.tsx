@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
@@ -10,6 +10,7 @@ import {
   Eye,
   EyeOff,
   FlipHorizontal2,
+  Gem,
   Layers,
   Lock,
   LockOpen,
@@ -17,14 +18,17 @@ import {
   Type,
   X,
 } from 'lucide-react';
+import { placementStats } from '@/src/lib/rhinestone-engine/studio3';
 import { cleanRecipe, decor, styles, wings, fills as recipeFills, signs } from '../../studio2/atelierRecipes';
 import {
   alter,
+  arabicFont,
   clamp,
   crystal,
   fills,
   fonts,
   holes,
+  isArabic,
   nice,
   resize,
   swatches,
@@ -33,7 +37,7 @@ import {
   type Project,
 } from './project';
 import { ground } from './preview/ground';
-import { path, type Scene } from './scene';
+import { describePoints, outlineVinyl, path, type Entry, type Scene } from './scene';
 import { useJob } from './jobs';
 import { makeText } from './lettering';
 import c from './Studio.module.css';
@@ -162,11 +166,16 @@ export function TextForm({
 }) {
   const begin = useJob(project);
   const [word, setWord] = useState(initial?.text ?? '');
-  const [font, setFont] = useState(initial?.font ?? 'archivo-black');
+  const [font, setFont] = useState(initial?.font && initial.font !== arabicFont ? initial.font : 'archivo-black');
+  const arabic = isArabic(word);
   const [curve, setCurve] = useState(initial?.curve ?? 0);
   const [material, setMaterial] = useState(initial?.material ?? 'vinyl');
   const [pending, setPending] = useState(false),
     [error, setError] = useState('');
+  const changeWord = (next: string) => {
+    setWord(next);
+    setError('');
+  };
   return (
     <form
       className={c.stack}
@@ -190,21 +199,38 @@ export function TextForm({
         Din text
         <input
           type="text"
+          dir="auto"
           placeholder="Skriv ett namn eller ett ord"
           value={word}
-          onChange={(e) => setWord(e.target.value)}
+          onChange={(e) => changeWord(e.target.value)}
           maxLength={64}
         />
       </label>
       <div className={c.row}>
-        <button type="button" className={c.link} onClick={() => setWord('Habibi')}>
+        <button type="button" className={c.link} onClick={() => changeWord('Habibi')}>
           Prova Habibi
         </button>
-        <button className={c.link} type="button" onClick={() => setWord(word.toUpperCase())}>
-          Versaler
-        </button>
+        {!word && (
+          <button className={c.link} type="button" onClick={() => changeWord('حبيبي')}>
+            Prova{' '}
+            <bdi lang="ar" dir="rtl">
+              حبيبي
+            </bdi>
+          </button>
+        )}
+        {word && !arabic && (
+          <button className={c.link} type="button" onClick={() => changeWord(word.toUpperCase())}>
+            Versaler
+          </button>
+        )}
       </div>
-      <Options value={font} values={fonts} label="Typsnitt" onChange={setFont} />
+      {arabic ? (
+        <small>
+          Tajawal Bold · arabiska från höger till vänster. Använd ett eget lager för siffror och svensk text.
+        </small>
+      ) : (
+        <Options value={font} values={fonts} label="Typsnitt" onChange={setFont} />
+      )}
       <label className={c.input}>
         Båge · {curve}°
         <input type="range" min={-60} max={60} value={curve} onChange={(e) => setCurve(+e.target.value)} />
@@ -240,6 +266,91 @@ type Props = {
   remove: () => void;
   review: () => void;
 };
+
+function LayerQuality({ entry, scene }: { entry: Entry; scene: Scene }) {
+  const [open, setOpen] = useState(false);
+  const measurements = useMemo(() => {
+    if (!open) return null;
+    const issues = entry.dots.reduce((n, d) => n + Number(scene.bad.has(d.id)), 0);
+    return { ...placementStats(entry.dots), issues, rows: describePoints(entry.dots) };
+  }, [open, entry.dots, scene.bad]);
+  return (
+    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>
+        <span>Mått och kvalitet</span>
+        <small>
+          {nice(entry.dots.length)} {entry.dots.length === 1 ? 'sten' : 'stenar'}
+        </small>
+        <ChevronDown size={15} />
+      </summary>
+      {measurements && (
+        <div className={c.stackSm}>
+          {measurements.issues > 0 && (
+            <p className={c.warn}>{nice(measurements.issues)} st kräver kontroll på plagget.</p>
+          )}
+          <div className={c.between}>
+            <small>Minsta avstånd mellan hål</small>
+            <b>{measurements.minimumGap === null ? '–' : nice(measurements.minimumGap, 3) + ' mm'}</b>
+          </div>
+          <div className={c.between}>
+            <small>Skärlängd för hål</small>
+            <b>{nice(measurements.cutLength)} mm</b>
+          </div>
+          {measurements.rows.slice(0, 8).map(({ ss, color, count }) => (
+            <div key={ss + color} className={c.between}>
+              <span className={c.row}>
+                <Gem size={15} fill={color} />
+                <small>
+                  {ss} · {color}
+                </small>
+              </span>
+              <b>{nice(count)} st</b>
+            </div>
+          ))}
+          {measurements.rows.length > 8 && <small>Och {measurements.rows.length - 8} fler kombinationer.</small>}
+          <small>
+            Gäller detta lager{entry.layer.pair ? ' med båda spegelkopiorna' : ''}. Skärlängden räknar bara hålens
+            omkrets. Negativt avstånd betyder överlapp.
+          </small>
+        </div>
+      )}
+    </details>
+  );
+}
+
+const stoneOptions = { SS6: 'SS6', SS10: 'SS10', SS16: 'SS16' };
+function VinylContour({ p, id, change }: Pick<Props, 'p' | 'id' | 'change'>) {
+  const [size, setSize] = useState('SS6');
+  const [clearance, setClearance] = useState(1);
+  const [error, setError] = useState('');
+  function insert() {
+    try {
+      const result = outlineVinyl(p, id, size, clearance);
+      change(result.project, result.id);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Kunde inte skapa konturen.');
+    }
+  }
+  return (
+    <div className={c.stackSm}>
+      <div className={c.cols}>
+        <Options label="Kontursten" values={stoneOptions} value={size} onChange={setSize} />
+        <NumberBox label="Avstånd (mm)" value={clearance} min={0.6} max={25} onChange={setClearance} />
+      </div>
+      <button type="button" className={c.secondary} onClick={insert}>
+        <Gem size={15} />
+        Lägg till strasskontur
+      </button>
+      <small>Stenarna får ett eget lager med minst {nice(clearance, 2)} mm till vinylen.</small>
+      {error && (
+        <p role="alert" className={c.warn}>
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export default function Inspector({ p, scene, id, select, change, close, copy, remove, review }: Props) {
   const layers = p.layers.filter((l) => l.side === p.garment.side);
   const l = layers.find((l) => l.id === id),
@@ -381,6 +492,7 @@ export default function Inspector({ p, scene, id, select, change, close, copy, r
               </button>
             </div>
           </div>
+          {e && e.dots.length > 0 && <LayerQuality entry={e} scene={scene} />}
           {l.locked ? (
             <button className={c.secondary} onClick={() => patch({ locked: false })}>
               <Lock size={15} />
@@ -494,6 +606,7 @@ export default function Inspector({ p, scene, id, select, change, close, copy, r
                   </button>
                 </div>
               )}
+              {l.material === 'vinyl' && !l.hidden && <VinylContour p={p} id={l.id} change={change} />}
               {l.recipe && (
                 <>
                   <div className={c.cols}>
@@ -534,12 +647,7 @@ export default function Inspector({ p, scene, id, select, change, close, copy, r
               {l.material === 'stone' && !l.dots && (
                 <>
                   <div className={c.cols}>
-                    <Options
-                      label="Sten"
-                      values={{ SS6: 'SS6', SS10: 'SS10', SS16: 'SS16' }}
-                      value={l.ss}
-                      onChange={(ss) => patch({ ss })}
-                    />
+                    <Options label="Sten" values={stoneOptions} value={l.ss} onChange={(ss) => patch({ ss })} />
                     {l.recipe ? (
                       <Options
                         label="Fyllning"
@@ -556,6 +664,30 @@ export default function Inspector({ p, scene, id, select, change, close, copy, r
                       />
                     )}
                   </div>
+                  {l.style === 'infill' && (
+                    <small>
+                      SS6 fyller luckorna mellan {l.ss === 'SS6' ? 'SS10' : l.ss}. Accentfärgen används för{' '}
+                      {l.ss === 'SS6' ? 'SS10' : 'SS6'}.
+                    </small>
+                  )}
+                  {['rings', 'spiral', 'fadeRadial'].includes(l.style) && (
+                    <div className={c.stackSm}>
+                      <small>
+                        {l.style === 'rings'
+                          ? 'Jämna ringar från mitten. Byt fördelning för att vrida stenarna.'
+                          : l.style === 'spiral'
+                            ? 'En spiral inifrån och ut. Byt fördelning för att vrida starten.'
+                            : 'Tätast i mitten och glesare mot kanterna.'}
+                      </small>
+                      <button
+                        type="button"
+                        className={c.secondary}
+                        onClick={() => patch({ seed: (l.seed % 999999) + 1 })}
+                      >
+                        Ny fördelning
+                      </button>
+                    </div>
+                  )}
                   <NumberBox
                     label={'Extra mellanrum (mm) · hål ' + nice(holes[l.ss], 2) + ' mm'}
                     value={l.extra}
@@ -571,9 +703,12 @@ export default function Inspector({ p, scene, id, select, change, close, copy, r
                 }
                 label={l.dots ? 'Färga alla stenar' : l.material === 'vinyl' ? 'Vinylfärg' : 'Stenfärg'}
               />
-              {(l.recipe || l.style === 'pave' || l.style === 'mixed') && (
-                <Palette label="Accent" value={l.accent} set={(accent) => patch({ accent })} />
-              )}
+              {l.material === 'stone' &&
+                !l.dots &&
+                !(l.kind === 'fabric' && l.style === 'pave') &&
+                (l.recipe || ['pave', 'mixed', 'infill'].includes(l.style)) && (
+                  <Palette label="Accent" value={l.accent} set={(accent) => patch({ accent })} />
+                )}
               {l.material === 'stone' && (
                 <NumberBox
                   label={'Max stenar' + (l.pair ? ' per sida' : '')}

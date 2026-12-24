@@ -1,10 +1,22 @@
 'use client';
 import { useEffect, useRef, useState, type PointerEvent as Pointer, type WheelEvent } from 'react';
-import { Crosshair, Hand, Maximize, Minus, MousePointer2, Plus, Ruler, Scan, Shirt, ZoomIn } from 'lucide-react';
+import {
+  Crosshair,
+  Hand,
+  Maximize,
+  Minus,
+  MousePointer2,
+  Plus,
+  Ruler,
+  Scan,
+  Shirt,
+  ZoomIn,
+} from 'lucide-react';
 import { brush } from '@/src/lib/rhinestone-engine/studio3';
 import {
   add,
   alter,
+  arabicFont,
   centered,
   clamp,
   gap,
@@ -34,7 +46,7 @@ export type Pen = {
 };
 type View = Point & { scale: number };
 type Gesture = {
-  type: 'move' | 'rotate' | 'size' | 'draw' | 'pan';
+  type: 'move' | 'rotate' | 'size' | 'draw' | 'pan' | 'lasso';
   start: Point;
   layer?: Layer;
   reverse?: boolean;
@@ -44,6 +56,7 @@ type Gesture = {
 };
 type Props = {
   project: Project;
+  frame?: Point & { w: number; h: number };
   scene: Scene;
   selected: string;
   select: (id: string) => void;
@@ -53,6 +66,10 @@ type Props = {
   zone?: string;
   notice: (s: string) => void;
   inspect: () => void;
+  ask?: (id?: string) => void;
+  lasso?: (points: Point[]) => void;
+  region?: Point[];
+  preview?: 'original' | 'proposal';
 };
 function find(entry: Entry, p: Point, z: number) {
   for (const mirror of entry.layer.pair ? [false, true] : [false]) {
@@ -104,7 +121,10 @@ function removeTrace(scene: Scene, p: Project, pen: Pen, trace: Point[]) {
     for (const d of e.dots)
       if (trace.some((pt) => Math.hypot(pt.x - d.x, pt.y - d.y) <= pen.radius + d.d / 2)) skip.add(d.source);
     if (!skip.size) continue;
-    changes.set(e.layer.id, skip.size === e.local.length ? null : toStoneLayer(e, skip));
+    changes.set(
+      e.layer.id,
+      skip.size === e.local.length && e.layer.font !== arabicFont ? null : toStoneLayer(e, skip)
+    );
     removed += skip.size * (e.layer.pair ? 2 : 1);
   }
   return {
@@ -115,6 +135,7 @@ function removeTrace(scene: Scene, p: Project, pen: Pen, trace: Point[]) {
 
 export default function Canvas({
   project: p,
+  frame,
   scene,
   selected,
   select,
@@ -124,6 +145,10 @@ export default function Canvas({
   zone,
   notice,
   inspect,
+  ask,
+  lasso,
+  region,
+  preview,
 }: Props) {
   const area = useRef<SVGSVGElement>(null),
     material = useRef<HTMLCanvasElement>(null);
@@ -143,13 +168,24 @@ export default function Canvas({
   const full = { x: face.x, y: face.y, scale: fullScale };
   const pocket =
     p.garment.model === 'jeans' && p.garment.side === 'back' && p.layers.some((l) => l.pair && l.y < 240);
-  const v = camera ?? (pocket ? { x: 0, y: 234, scale: Math.min((w - 58) / face.w, (h - 118) / 420) } : full);
+  const artwork =
+    frame && frame.w > 0 && frame.h > 0
+      ? {
+          x: frame.x,
+          y: frame.y,
+          scale: Math.max(fullScale, Math.min((w - 110) / frame.w, (h - 192) / frame.h, fullScale * 12)),
+        }
+      : undefined;
+  const v =
+    camera ??
+    artwork ??
+    (pocket ? { x: 0, y: 234, scale: Math.min((w - 58) / face.w, (h - 118) / 420) } : full);
   const z = v.scale,
     dx = w / 2 - v.x * z,
     dy = h / 2 - v.y * z;
   const entry = scene.entries.find((e) => e.layer.id === selected);
   const active = drag ?? entry?.layer;
-  const showBox = entry && active && !pen && active.kind !== 'fabric';
+  const showBox = entry && active && !pen && !lasso && !region && !preview && active.kind !== 'fabric';
   useEffect(() => {
     const el = area.current;
     if (!el) return;
@@ -196,7 +232,8 @@ export default function Canvas({
           drag?.id === e.layer.id
             ? { ...d, ...matrixPoint(l, { x: source.x * scale, y: source.y * scale }, i >= e.local.length) }
             : d;
-        if (s.x * z + dx < -12 || s.x * z + dx > w + 12 || s.y * z + dy < -12 || s.y * z + dy > h + 12) return;
+        if (s.x * z + dx < -12 || s.x * z + dx > w + 12 || s.y * z + dy < -12 || s.y * z + dy > h + 12)
+          return;
         sparkle(ctx, s, z, i);
         if (!drag && scene.bad.has(d.id)) {
           ctx.strokeStyle = '#ff3059';
@@ -256,18 +293,20 @@ export default function Canvas({
             .map((item) => find(item, start, z))
             .find(Boolean);
     const type =
-      move || e.button === 1
-        ? 'pan'
-        : pen
-          ? 'draw'
-          : handle === 'rotate'
-            ? 'rotate'
-            : handle === 'size'
-              ? 'size'
-              : found && !found.layer.locked
-                ? 'move'
-                : 'pan';
-    if (!pen && !move && e.button !== 1) select(found?.layer.id ?? '');
+      lasso && e.button === 0
+        ? 'lasso'
+        : move || e.button === 1 || preview || region
+          ? 'pan'
+          : pen
+            ? 'draw'
+            : handle === 'rotate'
+              ? 'rotate'
+              : handle === 'size'
+                ? 'size'
+                : found && !found.layer.locked
+                  ? 'move'
+                  : 'pan';
+    if (!lasso && !region && !preview && !pen && !move && e.button !== 1) select(found?.layer.id ?? '');
     area.current!.setPointerCapture(e.pointerId);
     gesture.current = {
       type,
@@ -278,7 +317,7 @@ export default function Canvas({
       pointer: e.pointerId,
       trace: [start],
     };
-    if (type === 'draw') setTrace([start]);
+    if (type === 'draw' || type === 'lasso') setTrace([start]);
   }
   function update(e: Pointer<SVGSVGElement>) {
     const g = gesture.current;
@@ -295,10 +334,11 @@ export default function Canvas({
       });
       return;
     }
-    if (g.type === 'draw') {
+    if (g.type === 'draw' || g.type === 'lasso') {
       const last = g.trace.at(-1)!,
         distance = Math.hypot(q.x - last.x, q.y - last.y);
       if (distance < 0.32 || g.trace.length >= 12000) return;
+      if (g.type === 'lasso' && (distance * z < 1.4 || g.trace.length >= 512)) return;
       const n = pen?.erase ? Math.ceil(distance / pen.radius) : 1;
       for (let j = 1; j <= n; j++)
         g.trace.push({ x: last.x + ((q.x - last.x) * j) / n, y: last.y + ((q.y - last.y) * j) / n });
@@ -338,13 +378,25 @@ export default function Canvas({
     setTrace([]);
     setSnap('');
     if (e.type === 'pointercancel') return;
+    if (g.type === 'lasso') {
+      if (g.trace.length > 2) lasso?.(g.trace);
+      else notice('Håll ned och rita runt stenarna på det valda lagret.');
+      return;
+    }
+    if (preview || lasso || region) return;
     if (drag) {
       change(alter(p, drag.id, drag));
       return;
     }
     if (g.type !== 'draw' || !pen) return;
     if (pen.erase) {
-      const answer = removeTrace(scene, p, pen, g.trace);
+      let answer;
+      try {
+        answer = removeTrace(scene, p, pen, g.trace);
+      } catch (error) {
+        notice(error instanceof Error ? error.message : 'Det gick inte att sudda. Alla lager är kvar.');
+        return;
+      }
       if (answer.removed) change(answer.p);
       notice(
         answer.removed
@@ -403,7 +455,10 @@ export default function Canvas({
       const value = (start + i) * tick,
         coord = offset + value * z;
       return (
-        <g key={i} transform={vertical ? 'translate(0 ' + coord + ') rotate(-90)' : 'translate(' + coord + ' 0)'}>
+        <g
+          key={i}
+          transform={vertical ? 'translate(0 ' + coord + ') rotate(-90)' : 'translate(' + coord + ' 0)'}
+        >
           <path d={vertical ? 'M0 14V21' : 'M0 13V20'} stroke="#a6a5b4" />
           <text x="4" y="13" fontSize="10" fill="#68687a">
             {value}
@@ -450,14 +505,38 @@ export default function Canvas({
         onPointerUp={end}
         onPointerCancel={end}
         onWheel={wheel}
+        onContextMenu={(e) => {
+          if (!ask || pen || lasso || preview || region) return;
+          e.preventDefault();
+          const point = coords(e);
+          const hit = [...scene.entries]
+            .reverse()
+            .find((r) => r.layer.kind !== 'fabric' && find(r, point, z));
+          ask(hit?.layer.id);
+        }}
         onDoubleClick={() => {
-          if (active) {
+          if (active && !preview && !lasso && !region) {
             focus();
             inspect();
           }
         }}
-        style={{ touchAction: 'none', cursor: move ? 'grab' : pen ? 'crosshair' : 'default' }}
+        style={{
+          touchAction: 'none',
+          cursor: lasso ? 'crosshair' : move || preview || region ? 'grab' : pen ? 'crosshair' : 'default',
+        }}
       >
+        {(lasso || region) && (
+          <polygon
+            pointerEvents="none"
+            points={(lasso ? trace : (region ?? []))
+              .map((q) => dx + q.x * z + ',' + (dy + q.y * z))
+              .join(' ')}
+            fill="rgba(131,112,252,.18)"
+            stroke="#8564ff"
+            strokeWidth="2.5"
+            strokeDasharray="6 3"
+          />
+        )}
         {showBox && (
           <g transform={`translate(${dx + active.x * z} ${dy + active.y * z}) rotate(${active.rotation})`}>
             <rect
@@ -545,6 +624,11 @@ export default function Canvas({
             </button>
           ))}
         </div>
+        {(lasso || preview) && (
+          <span className={c.editBadge}>
+            {lasso ? 'Ringa in stenar' : preview === 'proposal' ? 'Förslag' : 'Original'}
+          </span>
+        )}
         <div className={c.floating}>
           <button
             title="Visa plagg"

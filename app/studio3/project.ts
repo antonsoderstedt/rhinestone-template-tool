@@ -22,9 +22,13 @@ export const fills = {
   grid: 'Rutnät',
   diagonal: 'Diagonalt',
   pave: 'Blandade storlekar',
+  infill: 'Luckfyllning · två storlekar',
+  rings: 'Koncentriska ringar',
+  spiral: 'Spiral',
   scatter: 'Strössel',
   fadeDown: 'Tona nedåt',
   fadeUp: 'Tona uppåt',
+  fadeRadial: 'Tona från mitten',
 };
 export const brushes = {
   smooth: 'Mjuk linje',
@@ -45,6 +49,9 @@ export const fonts = {
   'righteous-varsity': 'Righteous',
   'fredoka-one': 'Fredoka',
 };
+export const arabicFont = 'tajawal-bold';
+export const isArabic = (text: string) => /\p{Script_Extensions=Arabic}/u.test(text);
+export const isArabicName = (text: string) => text.length <= 64 && !!text.trim() && !/[^ء-غف-ي ]/u.test(text);
 export const shapes = {
   heart: 'Hjärta',
   star: 'Stjärna',
@@ -310,13 +317,21 @@ export function parseProject(raw: string): Project {
     check(typeof l.style === 'string' && (Object.hasOwn(fills, l.style) || Object.hasOwn(brushes, l.style)));
     if (l.kind === 'recipe') check(l.recipe && JSON.stringify(cleanRecipe(l.recipe)) === JSON.stringify(l.recipe));
     if (l.kind === 'dots') check(Array.isArray(l.dots) && l.dots.length > 0);
+    if (
+      l.font === arabicFont ||
+      ((l.kind === 'dots' || l.kind === 'text') && typeof l.text === 'string' && isArabic(l.text))
+    ) {
+      check(l.font === arabicFont && ((l.kind === 'text' && !l.dots) || l.kind === 'dots'));
+      check(typeof l.text === 'string' && isArabicName(l.text));
+      check(Array.isArray(l.rings) && l.rings.length && l.rings.every((r) => Array.isArray(r) && r.length >= 3));
+    }
     if (['text', 'stroke', 'shape'].includes(l.kind)) check(l.rings?.length);
     if (l.kind === 'text')
       check(
         typeof l.text === 'string' &&
           l.text.length <= 64 &&
           l.font &&
-          Object.hasOwn(fonts, l.font) &&
+          (l.font === arabicFont || Object.hasOwn(fonts, l.font)) &&
           num(l.curve ?? 0, -70, 70)
       );
     if (l.material === 'vinyl') check(l.kind === 'shape' || l.kind === 'text');

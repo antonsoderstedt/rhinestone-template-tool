@@ -107,7 +107,12 @@ export function placements(options: BrushOptions) {
   const primary = { ss, d };
   const presets = profile.holePresets ?? [];
   const smaller = presets.filter((p) => p.holeDiameterMm < d && p.stoneSize !== ss).at(-1);
-  const alternate = smaller ?? presets.find((p) => p.stoneSize !== ss);
+  // Keep legacy brush and pavé pairings. Interstitial fill uses a standard
+  // preset from the three sizes offered by Studio 3, including for SS6.
+  const alternate =
+    options.style === 'infill'
+      ? presets.find((p) => p.stoneSize === (ss === 'SS6' ? 'SS10' : 'SS6'))
+      : (smaller ?? presets.find((p) => p.stoneSize !== ss));
   const secondary =
     options.secondary ?? (alternate ? { ss: alternate.stoneSize, d: alternate.holeDiameterMm } : primary);
   checkSize(secondary);
@@ -123,5 +128,6 @@ export function placements(options: BrushOptions) {
       dots.push(p);
     }
   }
-  return { dots, place, primary, secondary, margin, gap, seed, maxCount };
+  const available = (p: Dot) => valid(p) && !index.overlaps(p);
+  return { dots, place, available, primary, secondary, margin, gap, seed, maxCount };
 }

@@ -1,3 +1,4 @@
 export { brush } from './brush';
-export { fill } from './fill';
+export { fill, vinylEnvelope } from './fill';
+export { placementStats, segmentDistance } from './quality';
 export { collisions, type BrushOptions, type Dot, type Point } from './spacing';

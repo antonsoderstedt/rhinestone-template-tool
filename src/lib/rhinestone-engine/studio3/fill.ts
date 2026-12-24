@@ -1,7 +1,9 @@
 import { seededRandom } from '../allOver/allOverShapes';
 import { contourClearance, silhouetteFill, treatments } from '../allOver/silhouetteFill';
 import { normalizeClosedPolylines, offsetClosedLoops } from '../fill/compositeShape';
+import { getDefaultMaterialProfile } from '../profiles/materialProfiles';
 import { samples } from './brush';
+import { crystalFill } from './crystal';
 import { placements, reserve, type BrushOptions, type Dot, type Point } from './spacing';
 
 type Rings = readonly (readonly Point[])[];
@@ -25,7 +27,7 @@ function bounds(rings: Rings) {
   const w = right - left,
     h = bottom - top;
   if (Math.max(w, h) > 1600) throw new RangeError('Kontrollera motivets mått.');
-  return { w, h };
+  return { left, top, w, h };
 }
 
 /** Offset the original on every pass so rounding cannot accumulate. Recheck
@@ -65,6 +67,9 @@ export function fill(input: Rings, options: BrushOptions): Dot[] {
   const settings = placements(options);
   const { primary, secondary, dots, place, margin, gap, seed, maxCount } = settings;
   if (!input.length) return [];
+  if (['rings', 'spiral', 'infill', 'fadeRadial'].includes(options.style)) {
+    return crystalFill(input, bounds(input), options.style, settings);
+  }
   if (['contour', 'outline', 'double', 'flow'].includes(options.style)) {
     contours(input, options.style, settings);
     return dots;
@@ -90,4 +95,20 @@ export function fill(input: Rings, options: BrushOptions): Dot[] {
   const random = seededRandom(seed);
   for (const p of pts) place(p, pave && random() < 0.34 ? secondary : primary);
   return dots;
+}
+
+/** An independent contour layer is filled from its inside edge. Expand the vinyl
+ * by a full diameter plus both offset passes' 0.25 mm arc tolerances. */
+export function vinylEnvelope(rings: Rings, diameter: number, clearance: number): Point[][] {
+  const minimum = getDefaultMaterialProfile().minimumEdgeSpacingMm;
+  if (!(diameter >= 1.5 && diameter <= 30)) throw new RangeError('Kontrollera håldiametern.');
+  if (!Number.isFinite(clearance) || clearance < minimum || clearance > 25)
+    throw new RangeError('Kontrollera mellanrummet till vinylen.');
+  if (!rings.length) throw new RangeError('Vinylmotivet saknar konturer.');
+  bounds(rings);
+  const loops = normalizeClosedPolylines(rings.map((r) => ({ points: [...r], closed: true })));
+  const expanded = offsetClosedLoops(loops, diameter + clearance + 0.55).map((loop) => loop.points);
+  if (!expanded.length) throw new RangeError('Det går inte att lägga en kontur runt vinylen.');
+  bounds(expanded);
+  return expanded;
 }

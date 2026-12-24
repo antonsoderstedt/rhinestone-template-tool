@@ -5,6 +5,7 @@ import {
 } from '../../studio2/atelierDimensions.mjs';
 import { requestedInstructions } from '../../studio2/atelierInstructions.mjs';
 import { ModelError } from './errors.mjs';
+import { suggestions, instruction } from '../../app/studio3/crystal/intents.mjs';
 // Local inference only. Installation and downloads live in setup-text.mjs.
 import { spawn } from 'node:child_process';
 import { join, resolve } from 'node:path';
@@ -365,4 +366,71 @@ export async function interpret({ prompt, recipe = {}, profile = '', imageOnly =
     recipe: { ...current, ...patch, ...fixed, ...(imageOnly ? { pair: false } : {}) },
     imagePrompt,
   };
+}
+
+// Keep the vocabulary in the user's language. The model chooses a single
+// action and receives only the typed request, never an image or the project.
+const crystalInstructions = `Välj den åtgärd i Rhinestone Studio som bäst uppfyller användarens önskemål. Förstå svenska och engelska. Svara med ett JSON-objekt {"intent":"kod"}. Koderna betyder följande.
+airy = Glesa ut. För många stenar, mer luft, för tät, rörig, plottrig eller trång.
+dense = Tät fyllning. Mer glitter, fyll tomrum, fler stenar.
+rings = Koncentriska ringar eller radiella cirklar.
+spiral = Fyll i spiral.
+outline = Enbart ytterkanten.
+double = Dubbla konturer.
+flowing = Låt raderna följa formen.
+mixed = Blanda små och stora stenar.
+fade = Tona ut från topp till botten.
+halo = Tona från centrum.
+bigger = Öka motivets storlek.
+smaller = Minska motivets storlek.
+mirror = En likadan till på motsatta sidan, två matchande fickor.
+sharp = Fler detaljer i motivet.
+clean = Ta bort enstaka stenar som ligger ensamma.
+plain = Ta bort dekorationer.
+compare = Jämför flera förslag eller varianter.
+dots = Gör mall av ett befintligt foto eller en bild som användaren har.
+newImage = Skapa ny bild från en idé eller fri beskrivning.
+text = Skapa text, namn eller initialer.
+preview = Se färdigt resultat på plagget, foto eller 3D.
+produce = Räkna stenar, pris, kostnad, material, skärning eller export.
+help = Oklart, orelaterat, frågor som inte gäller design eller om ingen kod passar.`;
+
+export async function crystalIntent({ prompt }, signal) {
+  if (!(await checkText(signal))) throw new ModelError(offline, 'unavailable');
+  const reply = await local('chat', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    signal: AbortSignal.any([signal, AbortSignal.timeout(45000)]),
+    body: JSON.stringify({
+      model,
+      stream: false,
+      think: false,
+      keep_alive: '45s',
+      format: {
+        type: 'object',
+        required: ['intent'],
+        additionalProperties: false,
+        properties: { intent: { type: 'string', enum: Object.keys(suggestions) } },
+      },
+      options: { temperature: 0, num_predict: 48, num_ctx: 2048 },
+      messages: [
+        { role: 'system', content: crystalInstructions },
+        { role: 'user', content: prompt },
+      ],
+    }),
+  });
+  if (
+    reply?.done !== true ||
+    reply.model !== model ||
+    typeof reply.message?.content !== 'string' ||
+    reply.message.content.length > 256
+  )
+    throw new ModelError(malformed);
+  try {
+    const { intent } = JSON.parse(reply.message.content);
+    if (instruction(intent)) return { intent };
+  } catch {
+    /* Normalise a malformed model response. */
+  }
+  throw new ModelError(malformed);
 }

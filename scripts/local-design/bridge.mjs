@@ -19,7 +19,15 @@ function validReference(input) {
   );
 }
 
-export function createLocalBridge({ port, imageRoot, textStatus, imageStatus, interpret, generateImage }) {
+export function createLocalBridge({
+  port,
+  imageRoot,
+  textStatus,
+  imageStatus,
+  interpret,
+  generateImage,
+  crystalIntent = /** @type {typeof import('./text.mjs').crystalIntent | undefined} */ (undefined),
+}) {
   let active;
   return async function localBridge(req, res) {
     const reply = (status, data) => {
@@ -50,7 +58,8 @@ export function createLocalBridge({ port, imageRoot, textStatus, imageStatus, in
       return reply(200, { text: await ready(textStatus), image: await ready(() => imageStatus(imageRoot)) });
     }
     const image = req.url === '/_atelier/image';
-    if (!image && req.url !== '/_atelier/text') return error(404, 'Okänt kommando.', 'not_found');
+    const crystal = req.url === '/_atelier/crystal' && port === 3033 && typeof crystalIntent === 'function';
+    if (!image && !crystal && req.url !== '/_atelier/text') return error(404, 'Okänt kommando.', 'not_found');
     if (
       req.method !== 'POST' ||
       origin !== 'http://' + host ||
@@ -98,6 +107,8 @@ export function createLocalBridge({ port, imageRoot, textStatus, imageStatus, in
     ) {
       return error(400, 'Skriv en kort beskrivning på högst 600 tecken.');
     }
+    if (crystal && !['shape', 'stroke', 'recipe', 'text', 'fabric', 'dots', 'none'].includes(input.kind))
+      return error(400, 'Välj ett lager eller beskriv din idé.');
     if (res.destroyed) return;
     if (active) return error(409, 'En annan generering pågår på datorn. Försök igen om en stund.', 'busy');
     const controller = new AbortController();
@@ -123,10 +134,12 @@ export function createLocalBridge({ port, imageRoot, textStatus, imageStatus, in
               controller.signal
             ),
           }
-        : await interpret(
-            { prompt, recipe, profile, imageOnly: input.imageOnly === true },
-            controller.signal
-          );
+        : crystal
+          ? await crystalIntent({ prompt }, controller.signal)
+          : await interpret(
+              { prompt, recipe, profile, imageOnly: input.imageOnly === true },
+              controller.signal
+            );
       controller.signal.throwIfAborted();
       return reply(200, data);
     } catch (reason) {

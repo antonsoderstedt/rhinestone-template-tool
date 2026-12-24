@@ -1,3 +1,4 @@
+import type { Reflow } from './composition';
 import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import type { Available } from './recommend';
@@ -5,17 +6,24 @@ import { Expand, Minus, Plus, Replace, X } from 'lucide-react';
 import { drawRecipe, type IdeaItem, type Recipe } from './ideas';
 import c from './ideas.module.css';
 
+export type IdeaMode = 'image' | 'reference' | 'text' | 'motif';
+export type IdeaRequest = { mode: IdeaMode | 'inspiration'; version: number; file?: File; prompt?: string };
+export type Readiness = { text: boolean; image: boolean } | null;
 export type Props = {
   mode: 'ideas' | 'library';
-  onModeChange?: (mode: 'image' | 'reference' | 'text' | 'motif') => void;
-  menuRequest?: { mode: 'image' | 'reference' | 'text' | 'motif'; version: number };
+  onModeChange?: (mode: IdeaMode) => void;
+  onStatus?: (status: Readiness) => void;
+  menuRequest?: IdeaRequest;
   available?: Available;
-  initialMode?: 'image' | 'reference' | 'text' | 'motif';
+  initialMode?: IdeaMode;
   selected?: string;
   selectedRecipe?: Recipe;
   onApply: (items: IdeaItem[], action: 'add' | 'replace') => void;
 };
-export type Actions = Pick<Props, 'onApply' | 'selected' | 'available'>;
+export type Actions = Pick<Props, 'onApply' | 'selected' | 'available'> & {
+  pairing?: boolean;
+  onStage?: (item: IdeaItem, reflow?: Reflow) => void;
+};
 
 export function Preview({
   item,
@@ -49,8 +57,11 @@ export function Preview({
         ? (item.displayDiameter * scale) / 2
         : Math.max(small ? 1.5 : 1, p.d * scale * 0.43);
       const color = parseInt(p.color.slice(1), 16);
-      ctx.fillStyle =
-        (color >> 16) * 0.21 + ((color >> 8) & 255) * 0.72 + (color & 255) * 0.07 < 80 ? '#c7bedf' : p.color;
+      ctx.fillStyle = item.showColors
+        ? p.color
+        : (color >> 16) * 0.21 + ((color >> 8) & 255) * 0.72 + (color & 255) * 0.07 < 80
+          ? '#c7bedf'
+          : p.color;
       ctx.beginPath();
       ctx.arc(x, y, r, 0, 2 * Math.PI);
       if (pair) {
@@ -63,7 +74,9 @@ export function Preview({
   return (
     <canvas
       ref={ref}
-      style={item.displayDiameter ? { background: '#000' } : undefined}
+      style={
+        item.displayDiameter ? { background: '#000' } : item.showColors ? { background: '#d6d9e3' } : undefined
+      }
       className={small ? c.thumb : c.preview}
       width={large ? 2200 : small ? 320 : 800}
       height={large ? 2200 : small ? 218 : 600}
@@ -213,13 +226,31 @@ export function Result({ item, original }: { item: IdeaItem; original?: string }
     </section>
   );
 }
-export function Apply({ items, onApply, selected }: Actions & { items: IdeaItem[] }) {
+export function Apply({
+  items,
+  onApply,
+  selected,
+  onStage,
+  pairing,
+  reflow,
+}: Actions & { items: IdeaItem[]; reflow?: Reflow }) {
+  if (onStage && pairing)
+    return (
+      <button type="button" className={c.primary} onClick={() => onStage(items[0], reflow)}>
+        Granska bildparet
+      </button>
+    );
   return (
     <div className={c.stack}>
       <button type="button" className={c.primary} onClick={() => onApply(items, 'add')}>
         <Plus size={16} />
         {items.length > 1 ? 'Lägg till ' + items.length + ' lager' : 'Lägg till på plagget'}
       </button>
+      {onStage && (
+        <button className={c.secondary} type="button" onClick={() => onStage(items[0], reflow)}>
+          Kombinera med en annan bild
+        </button>
+      )}
       {selected && (
         <button type="button" className={c.secondary} onClick={() => onApply(items, 'replace')}>
           <Replace size={15} />

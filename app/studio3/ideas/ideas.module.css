@@ -413,3 +413,134 @@
 .panel .sticky:disabled {
   position: static;
 }
+.panel .board {
+  columns: 2;
+  column-gap: 10px;
+}
+.board .card {
+  display: inline-block;
+  vertical-align: top;
+  width: 100%;
+  break-inside: avoid;
+  margin-bottom: 12px;
+}
+.board img,
+.boardPreview,
+.sample {
+  display: block;
+  background: #f5f5f9;
+  width: 100%;
+  height: auto;
+  max-height: 220px;
+  object-fit: contain;
+  border-radius: 9px;
+}
+.sample {
+  aspect-ratio: 1;
+  border-radius: 6px;
+}
+.panel .example {
+  display: flex;
+  width: 100%;
+  background: #fff;
+  color: var(--ai);
+  justify-content: space-between;
+  align-items: start;
+  padding: 10px;
+  text-align: left;
+  border-color: var(--line);
+}
+.panel .guide {
+  display: grid;
+  gap: 7px;
+}
+.panel .example:hover {
+  border-color: var(--ai);
+}
+.panel .example strong {
+  color: #242538;
+}
+.panel .example small:last-child:not(:first-of-type) {
+  color: var(--ai);
+  margin-top: 4px;
+}
+.swatch {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.swatch i {
+  width: 15px;
+  height: 15px;
+  display: inline-block;
+  border-radius: 50%;
+  border: 1px solid #18192d33;
+}
+.variant small {
+  font-size: 10px;
+}
+
+.panel .straighten[open] {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  width: min(94vw, 720px);
+  max-width: 94vw;
+  max-height: 94dvh;
+  margin: auto;
+  padding: 18px;
+  border: 0;
+  border-radius: 15px;
+  color: inherit;
+  background: white;
+  overflow: auto;
+}
+.straighten::backdrop {
+  background: #111127a8;
+}
+.workArea {
+  display: grid;
+  place-items: center;
+  padding: 22px;
+  background: #edecf5;
+  border-radius: 10px;
+}
+.fourPoints {
+  position: relative;
+  user-select: none;
+}
+.fourPoints > img,
+.fourPoints > svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.panel .corner {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  color: white;
+  background: var(--ai);
+  border: 2px solid white;
+  box-shadow: 0 1px 4px #15163170;
+  cursor: grab;
+  touch-action: none;
+  padding: 0;
+  font-size: 11px;
+}
+.panel .corner:active {
+  cursor: grabbing;
+}
+.compareCopy {
+  width: 100%;
+  height: 44dvh;
+  object-fit: contain;
+  border-radius: 8px;
+  background: #efeff5;
+}

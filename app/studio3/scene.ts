@@ -1,15 +1,20 @@
-import { brush, fill, collisions } from '@/src/lib/rhinestone-engine/studio3';
+import { brush, fill, collisions, segmentDistance, vinylEnvelope } from '@/src/lib/rhinestone-engine/studio3';
 import { vinylConflicts } from '@/src/lib/rhinestone-engine/studio3/vinyl';
 import { thinStones } from '@/src/lib/rhinestone-engine/project/studioGeometry';
 import { pointInPolygon } from '@/src/lib/rhinestone-engine/fill/polygonFill';
+import { normalizeClosedPolylines } from '@/src/lib/rhinestone-engine/fill/compositeShape';
 import { contains, type Face } from '../../studio2/wardrobe';
 import { buildMotif } from '../../studio2/atelierBuilder';
 import {
+  add,
+  arabicFont,
   bounds,
   centered,
   holes,
   gap,
+  layerBase,
   matrixPoint,
+  parseProject,
   type Layer,
   type Point,
   type Project,
@@ -64,6 +69,10 @@ export function renderLayer(l: Layer, face?: Face, obstacles: Stone[] = []) {
       d = l.dots.reduce((v, p) => Math.max(v, p.d), 0);
     const scale = b.w > d ? Math.max(0.001, (l.width - d) / (b.w - d)) : 1;
     local = l.dots.map((p) => ({ ...p, x: p.x * scale, y: p.y * scale }));
+    // After a safe edit Arabic contours are a coverage mask in the dots' own
+    // coordinate frame. Apply the same scale, without recentering the mask.
+    if (l.font === arabicFont && l.rings)
+      rings = l.rings.map((r) => r.map(({ x, y }) => ({ x: x * scale, y: y * scale })));
     if (local.length > l.limit) local = thinStones(local, l.limit).map((i) => local[i]);
     const size = dotBounds(local);
     width = size.w;
@@ -74,7 +83,12 @@ export function renderLayer(l: Layer, face?: Face, obstacles: Stone[] = []) {
     local = fill(
       face.rings.map((r) => r.map(([x, y]) => ({ x, y }))),
       { ...conf, margin: 4, obstacles }
-    ).map((p) => ({ ...p, x: p.x - l.x, y: p.y - l.y, color: l.color }));
+    ).map((p) => ({
+      ...p,
+      x: p.x - l.x,
+      y: p.y - l.y,
+      color: l.style === 'infill' && p.ss !== l.ss ? l.accent : l.color,
+    }));
   } else if (l.rings) {
     const source = centered(l.rings, l.width);
     rings = source.rings;
@@ -92,10 +106,33 @@ export function renderLayer(l: Layer, face?: Face, obstacles: Stone[] = []) {
   return { local, width, height, rings };
 }
 export type Entry = ReturnType<typeof renderLayer> & { layer: Layer; dots: Placed[]; vinyl: Foil[] };
+
+// Arabic dots distinguish letters. Cutting a word that lost a whole component
+// could silently change a name. Check the rendered layer, including its budget.
+function checkArabic(entry: Entry, kept = entry.local) {
+  if (entry.layer.font !== arabicFont || entry.layer.material !== 'stone') return;
+  const loops = normalizeClosedPolylines(entry.rings.map((points) => ({ points, closed: true })));
+  if (!loops.length || loops.length !== entry.rings.length)
+    throw Error('De arabiska konturerna saknas. Ångra eller skapa texten på nytt.');
+  for (const { bounds: b, points, isHole } of loops) {
+    if (isHole) continue;
+    const covered = kept.some(
+      (p) => p.x >= b.minX && p.x <= b.maxX && p.y >= b.minY && p.y <= b.maxY && pointInPolygon(p, points)
+    );
+    if (!covered)
+      throw Error(
+        kept === entry.local
+          ? 'Prickar eller delar av arabiska bokstäver saknas. Öka bredden, välj mindre stenar eller använd vinyl.'
+          : 'Det skulle ta bort prickar eller delar av arabiska bokstäver. Behåll fler stenar eller flytta lagren isär.'
+      );
+  }
+}
 export function toStoneLayer(entry: Entry, remove = new Set<number>()): Layer {
   const l = entry.layer,
     dots = entry.local.filter((_, i) => !remove.has(i)),
     b = dotBounds(dots);
+  checkArabic(entry, dots);
+  const protect = l.font === arabicFont;
   const centre = matrixPoint(l, b);
   return {
     ...l,
@@ -104,9 +141,9 @@ export function toStoneLayer(entry: Entry, remove = new Set<number>()): Layer {
     material: 'stone',
     dots: dots.map((p) => ({ ...p, x: p.x - b.x, y: p.y - b.y })),
     width: b.w,
-    rings: undefined,
+    rings: protect ? entry.rings.map((r) => r.map(({ x, y }) => ({ x: x - b.x, y: y - b.y }))) : undefined,
     recipe: undefined,
-    text: undefined,
+    text: protect ? l.text : undefined,
     limit: Math.max(1, dots.length),
     extra: 0,
   };
@@ -126,16 +163,13 @@ function place(l: Layer, face: Face, obstacles: Stone[]): Entry {
   }
   return { layer: l, ...geometry, dots, vinyl };
 }
-function segmentDistance(p: Point, a: Point, b: Point) {
-  const dx = b.x - a.x,
-    dy = b.y - a.y;
-  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
-  return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
-}
 function vinylCheck(v: Foil) {
+  return vinylClearance(v, gap);
+}
+function vinylClearance(v: Foil, clearance: number) {
   const b = bounds(v.rings.flat());
   return (p: Stone) => {
-    const dist = p.d / 2 + gap;
+    const dist = p.d / 2 + clearance;
     if (Math.abs(p.x - b.x) > b.w / 2 + dist || Math.abs(p.y - b.y) > b.h / 2 + dist) return false;
     let inside = false;
     for (const r of v.rings) {
@@ -179,6 +213,7 @@ export function assemble(p: Project) {
       dots = dots.concat(entry.dots);
       vinyl.push(...entry.vinyl);
       entries.push(entry);
+      checkArabic(entry);
       if (!entry.dots.length && !entry.vinyl.length)
         throw Error('Inga stenar får plats. Prova ett större motiv eller mindre stenar.');
     } catch (e) {
@@ -224,6 +259,51 @@ export function assemble(p: Project) {
   return { entries, dots, vinyl, errors: [...new Set(errors)], issueIds, bad, face };
 }
 export type Scene = ReturnType<typeof assemble>;
+
+// The generated shape is independent. Offset in local coordinates and apply the
+// original transform once, including any shift of the outline's bounding box.
+export function outlineVinyl(p: Project, id: string, ss = 'SS6', clearance = 1) {
+  const source = p.layers.find((l) => l.id === id);
+  if (!source || source.material !== 'vinyl' || source.side !== p.garment.side || source.hidden)
+    throw Error('Välj ett synligt vinyllager på den här sidan.');
+  if (source.locked) throw Error('Lås upp vinyllagret först.');
+  if (!['SS6', 'SS10', 'SS16'].includes(ss)) throw Error('Välj SS6, SS10 eller SS16.');
+  if (p.layers.length >= 160) throw Error('Projektet har redan 160 lager.');
+  // An automatic garment fill adapts to each new obstacle on the same side.
+  if (p.layers.some((l) => l.kind === 'fabric' && l.side === source.side && l.locked && !l.hidden))
+    throw Error('Heltäckningen är låst. Lås upp den så att den kan ge plats åt konturen.');
+
+  const b = centered(vinylEnvelope(renderLayer(source).rings, holes[ss], clearance));
+  if (b.width > 1200 || b.width < 5) throw Error('Konturen behöver vara 5–1 200 mm bred.');
+  const outline = layerBase('shape', ('Strasskontur · ' + source.name).slice(0, 295), {
+    ...matrixPoint(source, b),
+    side: source.side,
+    pair: source.pair,
+    flip: source.flip,
+    rotation: source.rotation,
+    width: b.width,
+    rings: b.rings,
+    style: 'contour',
+    ss,
+    limit: 40000,
+  });
+  const project = add(p, [outline]);
+  const added = project.layers[project.layers.length - 1];
+  try {
+    parseProject(JSON.stringify(project));
+  } catch {
+    throw Error('Konturen ryms inte i projektfilen. Förenkla motivet.');
+  }
+  const scene = assemble(project);
+  const entry = scene.entries.find((e) => e.layer.id === added.id);
+  if (!entry?.dots.length || scene.issueIds.has(added.id) || scene.issueIds.has(id))
+    throw Error(scene.errors[0] || 'Prova en mindre sten eller en större form.');
+  const pieces = scene.vinyl.filter((v) => v.owner === source.id);
+  if (!pieces.length || pieces.some((v) => entry.dots.some(vinylClearance(v, clearance))))
+    throw Error('Stenarna kommer för nära vinylen. Prova mindre stenar eller mer mellanrum.');
+  return { project, id: added.id, count: entry.dots.length };
+}
+
 export function describePoints(dots: Stone[]) {
   const rows = new Map<string, { ss: string; color: string; count: number }>();
   for (const d of dots) {
@@ -251,7 +331,10 @@ export function reduceConflicts(project: Project) {
           return true;
     return false;
   }
-  for (const entry of [...scene.entries].sort((a, b) => Number(b.layer.locked) - Number(a.layer.locked))) {
+  // Preserve protected text before removable decoration. If a lock still
+  // conflicts with a required letter dot, reject the repair atomically.
+  const priority = ({ layer }: Entry) => (layer.locked ? 2 : layer.font === arabicFont ? 1 : 0);
+  for (const entry of [...scene.entries].sort((a, b) => priority(b) - priority(a))) {
     const l = entry.layer,
       remove = new Set<number>();
     const bySource = new Map<number, Stone[]>();
@@ -271,7 +354,11 @@ export function reduceConflicts(project: Project) {
         bins.set(key(d), bucket);
       }
     }
-    if (remove.size) edits.set(l.id, remove.size === entry.local.length ? null : toStoneLayer(entry, remove));
+    if (remove.size)
+      edits.set(
+        l.id,
+        remove.size === entry.local.length && l.font !== arabicFont ? null : toStoneLayer(entry, remove)
+      );
   }
   return { ...project, layers: project.layers.flatMap((l) => (edits.has(l.id) ? (edits.get(l.id) ?? []) : l)) };
 }

@@ -41,7 +41,9 @@ export type IdeaItem = {
   text?: string;
   placement?: 'pair' | 'left' | 'right' | 'center' | 'edges';
   review?: { omitted: number; total: number };
+  pairLayout?: 'row' | 'stack';
   displayDiameter?: number;
+  showColors?: boolean;
   ss?: string;
   dots?: Dot[];
   width?: number;
@@ -336,8 +338,9 @@ export function rasterItem(
   invert = false,
   contour: boolean | 'detail' = false,
   budget = imageLimits.budget,
+  colors: 1 | 3 = 1,
 ) {
-  const item = convert(image, name, width, ss, threshold, invert, contour);
+  const item = convert(image, name, width, ss, threshold, invert, contour, colors);
   const dots = item.dots!;
   if (dots.length <= budget) return item;
   return fromPoints(
@@ -356,6 +359,7 @@ function convert(
   threshold: number,
   invert: boolean,
   contour: boolean | 'detail',
+  colors: 1 | 3,
 ) {
   if (!Number.isFinite(width) || width < 40 || width > imageLimits.width)
     throw Error('Välj en bildbredd mellan 40 och 1 200 mm.');
@@ -411,17 +415,27 @@ function convert(
     threshold,
     detail: 160,
     invert,
-    colorCount: 1,
+    colorCount: colors,
     maxStones: 40000,
   });
   return fromPoints(
     name,
-    template.stones.map((s) => [s.center.x, s.center.y, null, ss, hole]),
+    template.stones.map((s) => [
+      s.center.x,
+      s.center.y,
+      colors > 1 && typeof s.metadata?.fill === 'string' ? s.metadata.fill : null,
+      ss,
+      hole,
+    ]),
   );
 }
 export const onMac = () =>
   typeof location !== 'undefined' && ['localhost', '127.0.0.1'].includes(location.hostname);
-export async function localCall(endpoint: 'status' | 'text' | 'image', signal: AbortSignal, data?: object) {
+export async function localCall(
+  endpoint: 'status' | 'text' | 'image' | 'crystal',
+  signal: AbortSignal,
+  data?: object,
+) {
   if (!onMac()) throw Error('Starta den lokala studion för AI.');
   const response = await fetch('/_atelier/' + endpoint, {
     signal,
@@ -436,5 +450,11 @@ export async function localCall(endpoint: 'status' | 'text' | 'image', signal: A
   if (response.status === 409) throw Error('Datorn skapar redan ett förslag. Vänta en stund och prova igen.');
   if (response.status === 504) throw Error('Det tog för lång tid. Försök igen.');
   if (!response.ok) throw Error('Den lokala modellen svarade inte. Prova igen.');
-  return (await response.json()) as { text?: boolean; image?: unknown; recipe?: Recipe; imagePrompt?: string };
+  return (await response.json()) as {
+    text?: boolean;
+    image?: unknown;
+    recipe?: Recipe;
+    imagePrompt?: string;
+    intent?: string;
+  };
 }

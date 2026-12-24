@@ -1461,3 +1461,18 @@ For Studio 3 vinyl, check visible, transformed pieces on each side and each colo
 For tonal images, see [Studio 3 portrait conversion](STUDIO3_PORTRAIT.md).
 
 For existing stone patterns, see [Studio 3 dot pattern import](STUDIO3_DOT_PATTERN.md).
+
+### Studio 3 radial fills, interstitial stones and vinyl outlines (ADR 0164)
+
+Use the centre of the contour bounds as the field origin. The base pitch P includes one hole diameter, the requested or material bridge (whichever is larger) and the 0.002 mm reserve. Use each hole's own radius when testing the edge margin and all internal cutouts. Reject occupied positions before counting candidates. Commit every selected candidate through the same spatial collision index as the other Studio 3 fills.
+
+- `rings` places a centre and concentric rows. When the centre is usable, find the nearest segment on any boundary and subtract margin, radius and reserve. Divide this distance across the largest number of complete radial steps of length at least P. Continue through any remaining corners, clipping against the original contours. At radius r use floor(π / asin(P / (2r))) evenly spaced candidates. Alternate half-step angular offsets. A 60 mm circle from Studio 3's 144-point round shape, SS6 at 2.54 mm, 0.508 mm gap and zero margin gives 292 holes with the default budget. Nine rows contain 6, 13, 19, 26, 32, 39, 45, 52 and 59 holes, plus the centre.
+- `spiral` follows a single Archimedean spiral whose radius increases by 1.45 P per turn. After the centre and first candidate, advance the angle by 2 asin(P / (2r)). Both circular fills use a seeded initial angle.
+- `fadeRadial` uses staggered rows and seeded retention. Scale distance independently by half the width and half the height. For normalized radius u capped at 1, retain a candidate with probability 0.035 + 0.965 (1 − u)^1.6.
+- `infill` pairs SS6 with SS10 or SS16. Use a square lattice of large holes. Its pitch must fit the large-to-large bridge and at least √2 times the required large-to-small centre distance. Fit the smaller holes in the square centres and at primary positions where only the smaller hole can clear existing work or a boundary. Colour the selected size with the base colour and the other size with the accent.
+
+For a tight stone budget increase pitch across the complete field, recalculate up to twice after clipping and sample across the candidate list if still over budget. Existing pavé and directional fills retain their established layouts.
+
+An independent vinyl outline starts from the unrotated, scaled contours of the selected shape or lettering. Offset all loops outward by the hole diameter plus the requested minimum clearance (material minimum through 25 mm) plus 0.55 mm for two offset tolerances. Apply ordinary inset contour sampling to this envelope. Preserve source transforms and mirror pairs. Check each resulting hole against the original transformed vinyl, garment and existing artwork before accepting the new layer. Keep the original unchanged. Narrow counters may close at this offset.
+
+For visible-layer measurements compute the least centre distance minus the two radii, including mirrored copies. One hole alone has no pairwise clearance. Report total circumference in mm as π times the sum of diameters. This estimate excludes machine travel, registration and vinyl cuts. Keep production preflight and physical calibration independent.

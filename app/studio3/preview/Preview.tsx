@@ -11,7 +11,10 @@ const unavailable = '3D kunde inte visas. Du kan fortsätta i den plana vyn.';
 const noImage = 'Förhandsvisningen kunde inte laddas. Kontrollera plaggfotot.';
 type Active = { source: Materials; renderer: Renderer; space: boolean };
 
-export default function Preview({ garment, dots, vinyl, name }: Print & { name: string }) {
+export default function Preview({ garment, dots, vinyl, name, selectSide }: Print & {
+  name: string;
+  selectSide?: (side: Print['garment']['side']) => void;
+}) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [active, setActive] = useState<Active>();
   const [view, setView] = useState(initialView);
@@ -143,7 +146,20 @@ export default function Preview({ garment, dots, vinyl, name }: Print & { name: 
         <button type="button" aria-pressed={!space} onClick={() => show3D(false)}><Camera size={16}/>Foto</button>
         <button type="button" aria-pressed={space} onClick={() => show3D(true)} disabled={!current}><Box size={16}/>3D</button>
       </div>
-      <span className={styles.name}>{label}</span>
+      {selectSide && <div className={styles.segment} role="group" aria-label="Plaggsida">
+        {(['front', 'back'] as const).map(side =>
+          <button key={side} type="button" aria-pressed={side === garment.side} onClick={() => {
+            if (side === garment.side) return;
+            setNotice('');
+            update({ zoom: 1, panX: 0, panY: 0 });
+            selectSide(side);
+          }}>{side === 'front' ? 'Fram' : 'Bak'}</button>
+        )}
+      </div>}
+      <span className={styles.name}>{models[garment.model][0]} · {garment.size} · {
+        dots.length || vinyl.length ? dots.length.toLocaleString('sv-SE') + ' stenar · ' + vinyl.length + ' vinyldelar' :
+        'Inga synliga motiv'
+      }</span>
       <button type="button" className={styles.save} disabled={!ready || saving || notice === noImage} onClick={save}>
         <Download size={16}/>{saving ? 'Sparar…' : 'Spara PNG'}
       </button>
@@ -196,8 +212,9 @@ export default function Preview({ garment, dots, vinyl, name }: Print & { name: 
       <label>Styrka<input type="range" min="0" max="100" value={Math.round(view.power * 100)} onChange={(e) => update({ power: +e.target.value / 100 })}/><output>{Math.round(view.power * 100)} %</output></label>
     </div>
     <div className={styles.hint}>
-      <span>{instructions} {illustrated && !space ? 'Illustrerad modell. ' : ''}PNG visar en uppskattning för vald sida.</span>
+      <span>{instructions} {illustrated && !space ? 'Illustrerad modell. ' : ''}{garment.photo && 'Samma egna foto används som bakgrund på båda sidor. '}PNG visar en uppskattning för vald sida.</span>
       <span role="status">
+        {ready && !dots.length && !vinyl.length && 'Inga synliga motiv på den här sidan. '}
         {ready && notice}
         {ready && active.renderer.missing > 0 && (active.renderer.missing === 1 ? ' En sten syns inte i vyn.' : ' ' + active.renderer.missing + ' stenar syns inte i vyn.')}
         {ready && source.outside > 0 && ' Kontrollera stenar utanför plagget.'}
