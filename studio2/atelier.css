@@ -836,9 +836,18 @@ dialog.atelier [hidden] {
 .atelier [data-tab='text'] .at-inks {
   margin: 0;
 }
-.atelier [data-at='generate'] {
-  justify-content: center;
-  min-height: 39px;
+.atelier .at-sheet {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 4px;
+}
+.at-sheet #atSheetEstimate {
+  font-variant-numeric: tabular-nums;
+  text-wrap: balance;
+}
+.at-sheet .at-quick button {
+  min-height: 34px;
 }
 @media (max-width: 470px) {
   .atelier #atTabList svg,
@@ -855,5 +864,82 @@ dialog.atelier [hidden] {
   .atelier #atWordHint {
     inset: 5%;
     font-size: 13px;
+  }
+}
+
+/* Keep the first step available directly in the empty text preview. */
+.atelier #atWordStart {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  display: grid;
+  align-content: safe center;
+  justify-items: center;
+  gap: 16px;
+  padding: 8px 16px;
+  text-align: center;
+  font-size: 16px;
+  line-height: 1.4;
+}
+#atWordStart > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+#atWordStart button {
+  min-height: 38px;
+}
+#atWordStart .at-below {
+  display: none;
+}
+#atWork:not(.at-flat) #atWordStart button:focus-visible {
+  outline-color: white;
+  outline-offset: 3px;
+}
+.atelier [data-at='form-image'] {
+  justify-content: center;
+  margin-top: 10px;
+  color: var(--accent);
+  font-weight: 600;
+  border-color: #ccc4fa;
+}
+#atActions {
+  max-width: 100%;
+}
+#atActions [data-at='generate'],
+#atActions [data-at^='convert'] {
+  justify-content: center;
+  min-height: 40px;
+}
+@media (max-width: 880px) {
+  #atWordStart .at-to-right {
+    display: none;
+  }
+  #atWordStart .at-below {
+    display: inline;
+  }
+}
+@media (max-width: 620px) {
+  .atelier #atWordStart {
+    gap: 10px;
+    font-size: 14px;
+    padding: 4px 10px;
+  }
+  #atWordStart button {
+    font-size: 12px;
+    padding-inline: 10px;
+  }
+  .atelier #atActions:has([data-at='convert-ref']) {
+    width: 100%;
+  }
+  #atActions [data-at='convert-ref'] {
+    width: 100%;
+  }
+}
+@media (max-width: 390px) {
+  #atActions:has([data-at='convert-ref']) button:not(.primary) svg,
+  #atWordStart button svg {
+    display: none;
   }
 }

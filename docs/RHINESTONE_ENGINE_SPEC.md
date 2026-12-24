@@ -1445,3 +1445,19 @@ For legacy outlines check neighbours across all paths and protect endpoints and 
 Translate every outline and cutout to the selected zone centre in mm. Use the same even-odd crossing and nearest segment test as the all-over field. Keep the hole radius, the larger of the configured edge margin and required seam allowance, and 0.002 mm rounding space inside the fabric. Use 10 mm as the initial edge margin on wardrobe models. Calibrated photos start at the measured seam allowance. A blank canvas retains its rectangular bounds.
 
 Reject candidates near existing holes using both radii, the requested gap and a 0.002 mm reserve. Require at least the material profile's edge clearance. Rank only valid candidates in each of the three seeded gradients, then cap their counts across the entire design. Work in mm for preview, commit and SVG reconstruction. Changing preview display size must preserve the generated point lists.
+
+### Studio 3 brushes, contours and trial sheets (ADR 0158)
+
+Use local SVG coordinates in mm with positive y down. A dot stores its centre, SS code and actual hole diameter. For each generated pair require centre distance of at least the sum of the radii plus the larger of the requested edge gap and the material minimum, plus 0.002 mm for rounding. Apply the same condition to existing obstacles. The diagnostic `collisions` uses the supplied edge gap directly and reports every offending input index once.
+
+Smooth a gesture with bounded quadratic corners, preserve the ends of open paths and sample by cumulative distance. Include the seam of a closed path exactly once. Refit a curve with a slightly lower count if more than a tenth of the direct chords are too short. Check all remaining nonlocal collisions. Double strokes use two independently sampled offset tracks. Raw strokes, straight lines, alternating sizes, seeded scatter and progressive spacing share the same placement checks.
+
+Offset all closed rings together from the original geometry. Test candidates again against the original contour, margin and cutouts. Use one, two or successive insets for contour, double or flow. Share limited counts across loops. Grid, staggered hexagonal, diagonal, scatter and directional fades use the whole-garment generator. Pavé distributes seeded smaller accents over a lattice sized for the larger hole. Limit each generated layer to 40,000 holes.
+
+For export keep the transformed centres and exact diameters. Check all layers together, partition by mat and then by SS and colour, and verify each trial SVG plus their reconstructed assembly. Reject the whole result on any failure. A saved project cannot supply proof of calibration.
+
+For Studio 3 vinyl, check visible, transformed pieces on each side and each colour sheet independently. Test both copies of a mirrored pair, including two copies of one layer. Intersect compound contours at 0.0001 mm precision with even-odd fill so a second piece can fit in the clear space of a letter. Also reject collinear cuts sharing a positive length, even when their filled regions are disjoint. A single point of contact is allowed. Mark every affected layer and block the whole trial export until corrected. This check preserves the editable contours and the existing stone clearance checks.
+
+For tonal images, see [Studio 3 portrait conversion](STUDIO3_PORTRAIT.md).
+
+For existing stone patterns, see [Studio 3 dot pattern import](STUDIO3_DOT_PATTERN.md).

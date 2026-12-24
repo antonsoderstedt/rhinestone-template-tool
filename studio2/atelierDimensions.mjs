@@ -51,7 +51,7 @@ export function artworkDescription(text) {
 }
 
 // Explicit limits take precedence over relative changes and model suggestions.
-export function dimensions(prompt, current) {
+export function dimensionChanges(prompt, current) {
   const size = prompt.match(/\bss\s*-?\s*(\d+)\b/i);
   const text = prompt
     .toLowerCase()
@@ -67,18 +67,32 @@ export function dimensions(prompt, current) {
   const count = text.match(
     /(?<![\w.])(-?\d+(?:\.\d+)?)\s*(?:stenar|stones?|strass|st(?=\s*(?:[,;.!?]|$))|ss)\b/
   );
-  let { width, budget, ss } = { ...current, ...relativeChanges(text, current) };
-  if (length) width = Number(length[1]) * (length[2].startsWith('c') ? 10 : 1);
-  if (limit) budget = Number(limit[1]) - (limit[0].startsWith('under') ? 1 : 0);
-  else if (count) budget = Number(count[1]);
-  if (size) ss = 'SS' + size[1];
-  validateDimensions({ width, budget, ss, pair: current.pair });
+  const changes = relativeChanges(text, current);
+  if (length) changes.width = Number(length[1]) * (length[2].startsWith('c') ? 10 : 1);
+  if (limit) changes.budget = Number(limit[1]) - (limit[0].startsWith('under') ? 1 : 0);
+  else if (count) changes.budget = Number(count[1]);
+  if (size) changes.ss = 'SS' + size[1];
+  return changes;
+}
+
+export const imageLimits = { width: 1200, budget: 40000 };
+
+export function dimensions(prompt, current, imageOnly = false) {
+  const { width, budget, ss } = { ...current, ...dimensionChanges(prompt, current) };
+  validateDimensions({ width, budget, ss, pair: current.pair }, imageOnly);
   return { width: Math.floor(width + 1e-8), budget: Math.floor(budget + 1e-8), ss };
 }
 
-export function validateDimensions({ width, budget, ss, pair }) {
+export function validateDimensions({ width, budget, ss, pair }, imageOnly = false) {
   if (!['SS6', 'SS10', 'SS16'].includes(ss))
     throw new AtelierInputError('Välj stenstorlek SS6, SS10 eller SS16.');
+  if (imageOnly === true) {
+    if (!Number.isFinite(width) || width < 40 || width > imageLimits.width)
+      throw new AtelierInputError('Välj en bildbredd mellan 40 och 1 200 mm.');
+    if (!Number.isFinite(budget) || budget < 40 || budget > imageLimits.budget)
+      throw new AtelierInputError('Välj en stenbudget mellan 40 och 40 000.');
+    return;
+  }
   const min = pair ? 86 : 40;
   if (!Number.isFinite(width) || width < min || width > 220)
     throw new AtelierInputError(

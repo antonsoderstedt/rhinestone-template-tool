@@ -32,7 +32,7 @@ function validated(raw: unknown): Piece {
     (picture && !validImage(p.image))
   )
     return invalid();
-  const recipe = cleanRecipe(p.recipe);
+  const recipe = cleanRecipe(p.recipe, picture);
   if (Object.entries(recipe).some(([k, v]) => p.recipe[k as keyof typeof recipe] !== v)) return invalid();
   const text = p.type === 'profile' || p.type === 'image' ? (p.text ?? '') : '';
   if (typeof text !== 'string' || text.length > (p.type === 'profile' ? 150 : 600)) return invalid();

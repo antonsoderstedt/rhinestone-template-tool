@@ -1,0 +1,341 @@
+import { cleanRecipe, kinds } from '../../studio2/atelierRecipes';
+import { models, measured, sizeFor, silhouette } from '../../studio2/wardrobe';
+import { getDefaultMaterialProfile } from '../../studio2/cutEngine';
+import type { Garment } from './preview/ground';
+
+export type Point = { x: number; y: number };
+export type Stone = Point & { ss: string; d: number; color: string };
+export type Recipe = ReturnType<typeof cleanRecipe>;
+export const profile = getDefaultMaterialProfile();
+export const gap = profile.minimumEdgeSpacingMm;
+export const holes: Record<string, number> = Object.fromEntries(
+  (profile.holePresets ?? []).map((p) => [p.stoneSize, p.holeDiameterMm])
+);
+export const crystal = '#ecf3ff';
+export const rose = '#ff9ed4';
+export const swatches = [crystal, rose, '#ce143f', '#9361ef', '#69b6ff', '#93ead8', '#f8ce77', '#262438'];
+export const fills = {
+  contour: 'Kontur',
+  double: 'Dubbel kontur',
+  flow: 'Följ formen',
+  hex: 'Tät fyllning',
+  grid: 'Rutnät',
+  diagonal: 'Diagonalt',
+  pave: 'Blandade storlekar',
+  scatter: 'Strössel',
+  fadeDown: 'Tona nedåt',
+  fadeUp: 'Tona uppåt',
+};
+export const brushes = {
+  smooth: 'Mjuk linje',
+  line: 'Rak linje',
+  double: 'Dubbelrad',
+  scatter: 'Glitter',
+  fade: 'Avtoning',
+  mixed: 'Växlande storlek',
+  raw: 'Frihand',
+};
+export const fonts = {
+  'archivo-black': 'Archivo Black',
+  'black-ops-varsity': 'Black Ops',
+  'lilita-bubble': 'Lilita One',
+  'bitter-slab': 'Bitter',
+  'bebas-neue': 'Bebas Neue',
+  'anton-condensed': 'Anton',
+  'righteous-varsity': 'Righteous',
+  'fredoka-one': 'Fredoka',
+};
+export const shapes = {
+  heart: 'Hjärta',
+  star: 'Stjärna',
+  spark: 'Glitter',
+  round: 'Cirkel',
+  moon: 'Måne',
+  flower: 'Blomma',
+  bolt: 'Blixt',
+  diamond: 'Diamant',
+  square: 'Kvadrat',
+};
+type LayerKind = 'recipe' | 'dots' | 'shape' | 'text' | 'stroke' | 'fabric';
+export type Layer = Point & {
+  id: string;
+  name: string;
+  kind: LayerKind;
+  side: Garment['side'];
+  material: 'vinyl' | 'stone';
+  width: number;
+  rotation: number;
+  pair: boolean;
+  flip: boolean;
+  locked: boolean;
+  hidden: boolean;
+  color: string;
+  accent: string;
+  ss: string;
+  extra: number;
+  style: string;
+  limit: number;
+  seed: number;
+  recipe?: Recipe;
+  dots?: Stone[];
+  rings?: Point[][];
+  text?: string;
+  font?: string;
+  curve?: number;
+  exclusions?: Point[];
+};
+export type Project = { format: 'studio3.1'; name: string; garment: Garment; layers: Layer[] };
+export const nice = (n: number, precision = 1) => n.toLocaleString('sv-SE', { maximumFractionDigits: precision });
+export const clamp = (value: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, value));
+export const projectName = (s: string) => s.trim().slice(0, 72) || 'Utan titel';
+export function layerBase(kind: LayerKind, name: string, extra: Partial<Layer> = {}): Layer {
+  return {
+    kind,
+    id: '',
+    name,
+    side: 'back',
+    material: 'stone',
+    x: 0,
+    y: 0,
+    width: 95,
+    rotation: 0,
+    pair: false,
+    flip: false,
+    locked: false,
+    hidden: false,
+    color: crystal,
+    accent: rose,
+    ss: 'SS6',
+    extra: 0,
+    style: 'contour',
+    limit: 5000,
+    seed: 7,
+    ...extra,
+  };
+}
+export function motif(input: Partial<Recipe>, patch: Partial<Layer> = {}) {
+  const recipe = cleanRecipe({ ss: 'SS6', decoration: 'none', width: 96, budget: 400, ...input });
+  return layerBase('recipe', kinds[recipe.kind], {
+    recipe,
+    width: recipe.width,
+    ss: recipe.ss,
+    limit: recipe.budget,
+    seed: recipe.seed,
+    ...patch,
+  });
+}
+export function createProject(): Project {
+  return {
+    format: 'studio3.1',
+    name: 'Midnight Denim',
+    garment: { model: 'jeans', size: 'M', side: 'back', tone: models.jeans[4] },
+    layers: [
+      motif(
+        { kind: 'butterfly', wing: 'sharp', style: 'y2k', detail: 3 },
+        { id: 'l1', name: 'Fjäril', x: -105.45, y: 183, pair: true }
+      ),
+      ...[0, 1, 2].map((i) =>
+        layerBase('shape', 'Stjärna ' + (i + 1), {
+          id: 'l' + (i + 2),
+          rings: centered([shape('spark')], 32 - i * 6).rings,
+          width: 32 - i * 6,
+          x: [-144, -113, -145][i],
+          y: 285 + i * 49,
+          pair: true,
+          rotation: i === 1 ? 15 : 0,
+          color: i === 1 ? rose : crystal,
+          style: 'hex',
+        })
+      ),
+    ],
+  };
+}
+export function matrixPoint(l: Layer, p: Point, mirror = false): Point {
+  const a = (l.rotation * Math.PI) / 180,
+    c = Math.cos(a),
+    s = Math.sin(a),
+    x = l.flip ? -p.x : p.x;
+  return { x: (l.x + x * c - p.y * s) * (mirror ? -1 : 1), y: l.y + x * s + p.y * c };
+}
+export function bounds(points: readonly Point[]) {
+  let a = Infinity,
+    b = Infinity,
+    c = -Infinity,
+    d = -Infinity;
+  for (const p of points) {
+    a = Math.min(a, p.x);
+    b = Math.min(b, p.y);
+    c = Math.max(c, p.x);
+    d = Math.max(d, p.y);
+  }
+  return points.length ? { x: (a + c) / 2, y: (b + d) / 2, w: c - a, h: d - b } : { x: 0, y: 0, w: 0, h: 0 };
+}
+export function centered(rings: Point[][], target?: number) {
+  const b = bounds(rings.flat()),
+    ratio = target ? target / (b.w || b.h || 1) : 1;
+  return {
+    ...b,
+    width: b.w * ratio,
+    height: b.h * ratio,
+    rings: rings.map((r) => r.map((p) => ({ x: (p.x - b.x) * ratio, y: (p.y - b.y) * ratio }))),
+  };
+}
+export function shape(type: keyof typeof shapes): Point[] {
+  if (type === 'bolt')
+    return [
+      [0, -10],
+      [-7, 2],
+      [-1, 2],
+      [-4, 11],
+      [8, -3],
+      [2, -3],
+      [6, -10],
+    ].map(([x, y]) => ({ x, y }));
+  if (type === 'square')
+    return [
+      { x: -1, y: -1 },
+      { x: 1, y: -1 },
+      { x: 1, y: 1 },
+      { x: -1, y: 1 },
+    ];
+  if (type === 'moon')
+    return Array.from({ length: 82 }, (_, i) => {
+      const a = i < 41 ? Math.PI * (0.32 + (1.36 * i) / 40) : Math.PI * (1.5 - (i - 41) / 40);
+      return i < 41
+        ? { x: Math.cos(a), y: Math.sin(a) }
+        : { x: Math.cos(0.32 * Math.PI) + 0.76 * Math.cos(a), y: Math.sin(0.32 * Math.PI) * Math.sin(a) };
+    });
+  const n = type === 'star' ? 10 : type === 'diamond' ? 4 : 144;
+  return Array.from({ length: n }, (_, i) => {
+    const a = (2 * Math.PI * i) / n,
+      s = Math.sin(a),
+      c = Math.cos(a);
+    if (type === 'heart')
+      return { x: 16 * s ** 3, y: -13 * c + 5 * Math.cos(2 * a) + 2 * Math.cos(3 * a) + Math.cos(4 * a) };
+    if (type === 'spark') return { x: s ** 3, y: -(c ** 3) };
+    const r = type === 'flower' ? 0.75 + 0.25 * Math.cos(a * 6) : type === 'star' && i % 2 ? 0.44 : 1;
+    return { x: r * s, y: -r * c };
+  });
+}
+export function resize(l: Layer, w: number) {
+  const width = clamp(w, l.recipe ? (l.recipe.pair ? 86 : 40) : 5, l.recipe ? 220 : 1200);
+  return { ...l, width: l.recipe ? Math.round(width) : width };
+}
+export function add(p: Project, items: Layer[]): Project {
+  const ids = new Set(p.layers.map((l) => l.id));
+  let i = 1;
+  const fresh = items.map((l) => {
+    while (ids.has('l' + i)) i++;
+    const id = 'l' + i++;
+    return { ...l, id };
+  });
+  return { ...p, layers: [...p.layers, ...fresh] };
+}
+export function alter(p: Project, id: string, edit: Partial<Layer>): Project {
+  const l = p.layers.find((item) => item.id === id);
+  if (!l || (l.locked && Object.keys(edit).some((k) => k !== 'locked' && k !== 'hidden'))) return p;
+  return { ...p, layers: p.layers.map((item) => (item !== l ? item : { ...l, ...edit, id })) };
+}
+export function moveToModel(p: Project, garment: Garment): Project {
+  const layers = p.layers.map((l) => {
+    const a = silhouette(p.garment.model, p.garment.size, l.side, p.garment.measurement)!;
+    const b = silhouette(garment.model, garment.size, l.side, garment.measurement)!;
+    if (l.kind === 'fabric') return { ...l, x: b.x, y: b.y, width: b.w };
+    if (l.locked || a === b) return l;
+    return { ...l, x: b.x + ((l.x - a.x) * b.w) / a.w, y: b.y + ((l.y - a.y) * b.h) / a.h };
+  });
+  return { ...p, garment, layers };
+}
+
+type History = { past: Project[]; present: Project; next: Project[] };
+export const historyOf = (present: Project): History => ({ past: [], present, next: [] });
+export const commit = (h: History, present: Project): History =>
+  present === h.present ? h : { past: [...h.past.slice(-49), h.present], present, next: [] };
+export const past = (h: History): History =>
+  !h.past.length
+    ? h
+    : { past: h.past.slice(0, -1), present: h.past[h.past.length - 1], next: [h.present, ...h.next] };
+export const next = (h: History): History =>
+  !h.next.length ? h : { past: [...h.past, h.present], present: h.next[0], next: h.next.slice(1) };
+
+// The file is data only. No links, SVG fragments, styles or model responses are executed.
+export function parseProject(raw: string): Project {
+  function check(ok: unknown): asserts ok {
+    if (!ok) throw Error('Ogiltig projektfil. Välj en sparad Studio 3-fil.');
+  }
+  const num = (v: number, min = -3000, max = 3000) => Number.isFinite(v) && v >= min && v <= max;
+  const xy = (v: Point) => v && num(v.x) && num(v.y);
+  const color = (v: string) => typeof v === 'string' && /^#[a-f0-9]{6}$/i.test(v);
+  const side = (s: string) => s === 'front' || s === 'back';
+  check(raw.length < 25_000_000);
+  const p: Project = JSON.parse(raw);
+  check(
+    p?.format === 'studio3.1' &&
+      typeof p.name === 'string' &&
+      p.name.length <= 72 &&
+      Array.isArray(p.layers) &&
+      p.layers.length <= 160
+  );
+  const g = p.garment;
+  check(
+    g && side(g.side) && color(g.tone) && Object.hasOwn(models, g.model) && sizeFor(g.model, g.size) === g.size
+  );
+  check(!g.measurement || measured(g.measurement));
+  check(
+    !g.photo ||
+      (typeof g.photo === 'string' && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(g.photo))
+  );
+  const ids = new Set<string>();
+  let count = 0;
+  for (const l of p.layers) {
+    check(l && typeof l.id === 'string' && /^l[0-9]{1,8}$/.test(l.id) && !ids.has(l.id));
+    ids.add(l.id);
+    check(
+      typeof l.name === 'string' &&
+        l.name.length < 300 &&
+        ['recipe', 'text', 'shape', 'stroke', 'dots', 'fabric'].includes(l.kind)
+    );
+    check(
+      xy(l) &&
+        side(l.side) &&
+        num(l.width, 0.01, 5000) &&
+        num(l.rotation, -360, 360) &&
+        num(l.extra, 0, 50) &&
+        num(l.seed, 1, 999999) &&
+        num(l.limit, 1, 40000) &&
+        ['stone', 'vinyl'].includes(l.material)
+    );
+    check([l.locked, l.hidden, l.pair, l.flip].every((v) => typeof v === 'boolean'));
+    check(Object.hasOwn(holes, l.ss) && color(l.color) && color(l.accent));
+    check(typeof l.style === 'string' && (Object.hasOwn(fills, l.style) || Object.hasOwn(brushes, l.style)));
+    if (l.kind === 'recipe') check(l.recipe && JSON.stringify(cleanRecipe(l.recipe)) === JSON.stringify(l.recipe));
+    if (l.kind === 'dots') check(Array.isArray(l.dots) && l.dots.length > 0);
+    if (['text', 'stroke', 'shape'].includes(l.kind)) check(l.rings?.length);
+    if (l.kind === 'text')
+      check(
+        typeof l.text === 'string' &&
+          l.text.length <= 64 &&
+          l.font &&
+          Object.hasOwn(fonts, l.font) &&
+          num(l.curve ?? 0, -70, 70)
+      );
+    if (l.material === 'vinyl') check(l.kind === 'shape' || l.kind === 'text');
+    if (l.rings) {
+      check(Array.isArray(l.rings) && l.rings.length <= 2048);
+      for (const r of l.rings) {
+        check(Array.isArray(r) && r.length && r.every(xy));
+        count += r.length;
+      }
+    }
+    if (l.exclusions) check(Array.isArray(l.exclusions) && l.exclusions.length <= 40000 && l.exclusions.every(xy));
+    if (l.dots) {
+      check(
+        Array.isArray(l.dots) &&
+          l.dots.every((d) => xy(d) && num(d.d, 0.5, 12) && color(d.color) && Object.hasOwn(holes, d.ss))
+      );
+      count += l.dots.length;
+    }
+    check(count <= 160000);
+  }
+  return p;
+}

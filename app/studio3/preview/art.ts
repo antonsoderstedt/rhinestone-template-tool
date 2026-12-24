@@ -1,0 +1,49 @@
+import { illustration, models, path, photographic } from '../../../studio2/wardrobe';
+import { ground, type Garment } from './ground';
+
+export type Pictures = Readonly<Record<string, string>>;
+const raster = /^data:image\/(?:png|webp|jpeg);base64,[a-z0-9+/]+=*$/i;
+
+export function pictureKey(g: Garment) {
+  if (!photographic(g.model) || g.photo) return '';
+  const [, kind, , , , , , style] = models[g.model];
+  return kind === 'jeans' ? style : kind + '-' + g.side;
+}
+
+// Shared by the SVG editor and the optical renderers. Neither the model name nor
+// an external URL may enter this markup. IDs are unique across thumbnail grids.
+export function artwork(g: Garment, key: string, pictures: Pictures = {}) {
+  const { w, h, face } = ground(g);
+  const uid = 's3f' + key.replace(/[^a-zA-Z0-9_-]/g, '');
+  const [, kind, , , color, , , style] = models[g.model];
+  const back = g.side === 'back', jeans = kind === 'jeans', hood = kind === 'hoodie', flare = style === 'flare';
+  const tone = /^#[a-f\d]{6}$/i.test(g.tone) ? g.tone : color;
+  if (g.photo && raster.test(g.photo)) {
+    return `<image href="${g.photo}" x="${face.x - face.w / 2}" y="${face.y - face.h / 2}" width="${face.w}" height="${face.h}" preserveAspectRatio="none"/>`;
+  }
+  if (!photographic(g.model)) return illustration(style, back, w, h, tone, uid);
+  const src = pictures[pictureKey(g)];
+  if (!src || !raster.test(src)) return `<path fill="${tone}" d="${path(face)}" fill-rule="evenodd"/>`;
+  const offset = jeans ? (flare ? (back ? 928 : 330) : back ? 937 : 320) / 1254 : (hood ? 326 : 320) / 627;
+  const top = jeans ? (flare ? 29 : 17) / 1254 : (hood ? 25 : 22) / 627;
+  const tint = !jeans || tone.toLowerCase() !== color.toLowerCase();
+  const base = jeans ? (flare ? 0.195 : 0.34) : 0.72;
+  const matrix = [1, 3, 5].map((start) => {
+    const channel = parseInt(tone.slice(start, start + 2), 16) / 255;
+    const gain = 0.59 + channel * 0.58 + (jeans ? 0.11 : 0);
+    return [0.299 * gain, 0.587 * gain, 0.114 * gain, 0, channel - base * gain].join(' ');
+  }).join(' ');
+  const filter = tint ? `<filter id="${uid}" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="${matrix} 0 0 0 1 0"/></filter>` : '';
+  const image = `<image id="${uid}img" href="${src}" x="${-w * offset}" y="${-top * h}" width="${w}" height="${h}" preserveAspectRatio="none" ${tint ? 'filter="url(#' + uid + ')"' : ''}/>`;
+  const ref = `<use href="#${uid}img"/>`;
+  function crop(x: number, y: number, width: number, height: number, shift = 0) {
+    return `<svg x="${x}" y="${y}" width="${width}" height="${height}" viewBox="${x} ${y + shift} ${width} ${height}" overflow="hidden">${ref}</svg>`;
+  }
+  // Keep only one face of the denim sheet. For the short tee bring its finished
+  // hem up to the torso. The hoodie sheet has a stray sliver below the cuffs.
+  let body = ref;
+  if (jeans) body = crop(-0.246 * w, -0.03 * h, 0.49 * w, 1.03 * h);
+  if (style === 'baby') body = crop(-0.55 * w, -0.04 * h, 1.1 * w, 0.69 * h) + crop(-0.55 * w, 0.65 * h, 1.1 * w, 0.1 * h, 0.245 * h);
+  if (hood && !back) body = crop(-0.55 * w, -0.05 * h, 1.1 * w, 1.01 * h);
+  return `<defs>${filter}${image}</defs>${body}`;
+}

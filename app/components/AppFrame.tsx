@@ -22,6 +22,11 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
   const t = useT();
   const studioRoute = isStudioRoute(pathname);
   const bare = isBareRoute(pathname);
+  if (/^\/studio3\/?$/.test(pathname)) return <>
+    <LanguageSync />
+    <SkipLink label="Till arbetsytan" />
+    {children}
+  </>;
 
   return (
     <div className={studioRoute ? 'flex h-dvh min-h-dvh flex-col overflow-hidden' : 'flex min-h-full flex-col'}>

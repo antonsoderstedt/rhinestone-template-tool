@@ -26,6 +26,7 @@
     "studio2:catalog": "tsx scripts/prepare-studio2-catalog.ts",
     "studio2:assets": "node scripts/prepare-studio2-assets.mjs",
     "studio2:build": "node scripts/build-studio2.mjs",
+    "studio3:local": "NEXT_TELEMETRY_DISABLED=1 NODE_ENV=production node scripts/local-design/start.mjs --studio3",
     "design:local": "NEXT_TELEMETRY_DISABLED=1 NODE_ENV=production node scripts/local-design/start.mjs",
     "predev": "npm run studio2:build",
     "prebuild": "npm run studio2:build"

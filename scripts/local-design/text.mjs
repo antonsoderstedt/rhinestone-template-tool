@@ -11,7 +11,8 @@ import { join, resolve } from 'node:path';
 
 export const QWEN_DIGEST = '359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7';
 const model = 'qwen3:4b';
-const host = '127.0.0.1:11574';
+// A prototype owns its own process even if the 2.0 app is open.
+const host = process.argv.includes('--studio3') ? '127.0.0.1:11575' : '127.0.0.1:11574';
 const offline = 'Den lokala textmodellen är inte redo. Starta om den lokala studion.';
 const malformed = 'Textmodellen gav ett ofullständigt förslag. Prova en kortare beskrivning.';
 let owned;
@@ -288,10 +289,14 @@ export async function interpret({ prompt, recipe = {}, profile = '', imageOnly =
   )
     throw new AtelierInputError('Kontrollera beskrivningen och stilprofilen.');
   signal?.throwIfAborted();
-  validateDimensions({ ...defaults, ...recipe, pair: recipe.pair === true });
+  validateDimensions({ ...defaults, ...recipe, pair: recipe.pair === true }, imageOnly === true);
   if (['width', 'budget'].some((key) => Object.hasOwn(recipe, key) && !Number.isInteger(recipe[key])))
     throw new AtelierInputError('Ange bredd och stenbudget som heltal.');
   const current = { ...defaults, ...cleanRecipe(recipe) };
+  if (imageOnly === true) {
+    current.width = recipe.width ?? current.width;
+    current.budget = recipe.budget ?? current.budget;
+  }
   if (typeof recipe.pair === 'boolean') current.pair = recipe.pair;
   const fixed = requestedInstructions(prompt, current, imageOnly);
   const context = { ...current, ...fixed };

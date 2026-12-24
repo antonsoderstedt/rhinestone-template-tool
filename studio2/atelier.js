@@ -73,7 +73,7 @@ function drawAtelier(c, recipe, design, flat = false) {
   }
 }
 
-function openAtelier(start = false, entry = null) {
+function openAtelier(start = false, entry = null, requested = null) {
   const A = atelierModel;
   const selected = !entry && sel.length === 1 && one()?.atelier && !one().hidden ? one() : null;
   const old =
@@ -82,14 +82,23 @@ function openAtelier(start = false, entry = null) {
       : null;
   const blank = start && !head4.rev && !head4.dirty && !hist.length;
   const defaults = A.cleanRecipe(null);
-  const requested = start && new URLSearchParams(window.parent.location.search).get('mode');
-  const initial = ['image', 'saved', 'text'].includes(requested) ? requested : 'form';
+  const sheet = createStudioPlanner().defaults(doc);
+  const sizeImage = (ratio, ss, width) => A.imageSheet(ratio, sheet, hole20(ss).d + gap20, width);
+  const imageBase = () => {
+    const ss = 'SS6';
+    const { width, budget } = sizeImage(1, ss);
+    return { ...defaults, ss, width, budget, pair: false };
+  };
+  const initial = requested || 'form';
   const localGroup = 'Favoriter';
   const state = (atelierDraft ??= {
     recipe: defaults,
     prompt: '',
     artPrompt: '',
-    artRecipe: initial === 'image' ? { ...defaults, pair: false } : null,
+    artRecipe: initial === 'image' ? imageBase() : null,
+    imageRatio: 1,
+    refRatio: 1,
+    imageLocks: {},
     history: [],
     render: 'free',
     strength: 55,
@@ -121,6 +130,9 @@ function openAtelier(start = false, entry = null) {
     tab: initial,
     flat: false,
   });
+  // A link selects an initial panel. Returning from conversion or the rail
+  // resumes the current draft, regardless of the URL that launched it.
+  if (requested) state.tab = requested;
   const identity = selected ? JSON.stringify([selected.id, A.cleanRecipe(selected.atelier)]) : null;
   if (selected && identity !== state.editing) {
     state.recipe = A.cleanRecipe(selected.atelier);
@@ -179,7 +191,7 @@ function openAtelier(start = false, entry = null) {
       .join('');
   dialog(
     'Motivateljén',
-    `<div class="at-tabs"><div id="atTabList">${display(state.tab)}</div>
+    `<div class="at-tabs"><div id="atTabList" role="group" aria-label="Välj hur du vill skapa">${display(state.tab)}</div>
       <span class="at-machine" id="atMachine"></span></div>
       <div id="atBody"></div>
       <div class="at-foot"><span id="atStatus" role="status" aria-live="polite"></span><div id="atActions"></div></div>`,
@@ -418,7 +430,14 @@ function openAtelier(start = false, entry = null) {
       `<label>${label}<select data-word="${key}">${options(list, String(w[key]))}</select></label>`;
     root.innerHTML = `<div class="at-main"><div class="at-work" id="atWork">
       <div class="at-picture"><canvas role="img" aria-label="Förhandsvisning av strasstext" id="atWordArt"></canvas>
-        <div id="atWordHint"></div></div>
+        <div id="atWordHint"></div>
+        <div id="atWordStart" hidden>
+          <strong>Skriv ditt ord <span class="at-to-right">till höger</span><span class="at-below">nedanför</span> så visas det automatiskt.</strong>
+          <div>
+            ${action('word-habibi', 'Type', 'Prova Habibi', 'primary')}
+            ${action('word-image', 'Image', 'Skapa en AI-bild', 'at-glass')}
+          </div>
+        </div></div>
       <div class="at-top"><strong id="atName"></strong>${action('view', 'ScanEye', 'Visa hål', 'at-glass')}</div>
       <div id="atCount"></div>
       </div>
@@ -428,10 +447,10 @@ function openAtelier(start = false, entry = null) {
           .join('')}
       </div></div>
       <div class="at-settings">
-        <small>Skriv exakt vad det ska stå. Du kan ändra texten igen på canvasen. Fungerar helt utan AI.</small>
+        <small id="atWordHelp">Texten formas medan du skriver. Välj Lägg på canvas för att fortsätta redigera den. Ingen AI behövs.</small>
         ${w.illustration ? `<div class="at-row"><small>Här formar du texten. Skapa ”${e(w.illustration)}” separat i AI-bild. Din text finns kvar i Strasstext.</small>
           ${action('illustrate','Image','Till AI-bild','outline')}</div>` : ''}
-        <label>Din text<input id="atWord" data-word="text" type="text" value="${e(w.text)}" maxlength="80" placeholder="Habibi" autocomplete="off"></label>
+        <label>Din text<input id="atWord" data-word="text" type="text" value="${e(w.text)}" maxlength="80" placeholder="Skriv ditt ord här…" aria-describedby="atWordHelp" autocomplete="off"></label>
         <div class="at-row">${action('word-example', 'Dices', 'Prova ett ord', 'at-text')}
           ${action('caps', 'Type', 'Versaler', 'at-text')}</div>
         ${choose('font', 'Strassalfabet', faces)}
@@ -463,6 +482,7 @@ function openAtelier(start = false, entry = null) {
     add.disabled = min.disabled = true;
     const field = $('[data-word="width"]');
     const hint = $('#atWordHint');
+    $('#atWordStart').hidden = true;
     $('#atLayout').hidden = !w.subject;
     $('#atName').textContent = (w.subject ? A.kinds[w.subject] + ' + ' : '') + stoneFonts[w.font].name;
     add.querySelector('span').textContent = w.subject ? 'Lägg till två lager' : 'Lägg på canvas';
@@ -481,8 +501,9 @@ function openAtelier(start = false, entry = null) {
         throw Error('Ange högst 18 000 stenar eller lämna gränsen tom.');
       const plan = wordPlan();
       if (!plan.min) {
-        hint.textContent = 'Här visas din text i strass';
-        return status('Välj ett alfabet och skriv ett ord.');
+        hint.textContent = '';
+        $('#atWordStart').hidden = false;
+        return status('Skriv ditt ord eller välj Prova Habibi.');
       }
       field.placeholder = 'Auto · ' + decimal4(plan.auto);
       min.disabled = false;
@@ -572,6 +593,7 @@ function openAtelier(start = false, entry = null) {
       <small id="atRoute"></small>
       <div>${action('example', 'Dices', 'Prova ett exempel', 'at-text')}
       ${action('interpret', 'Sparkles', 'Tolka idén', 'at-tint')}</div>
+      ${action('form-image', 'Image', 'Skapa fri AI-bild', 'outline full')}
       </section>`;
   }
   function showRoute() {
@@ -592,7 +614,7 @@ function openAtelier(start = false, entry = null) {
       ],
       '': [
         'Tolka idén',
-        'Välj bland 12 former eller skriv en idé. Använd Strasstext för ord och AI-bild för fria motiv.',
+        'Nya varianter utgår från den valda formen. I AI-bild kan du skapa ett helt eget motiv.',
       ],
     };
     const request = choice === 'text' && A.typeRequest(text);
@@ -657,7 +679,7 @@ function openAtelier(start = false, entry = null) {
         <div class="at-top"><strong id="atName"></strong>${action('view', 'ScanEye', 'Visa hål', 'at-glass')}</div>
         <div id="atCount"></div>
       </div>
-      <div class="at-variants"><div class="at-row"><div class="at-switch">${action('prev', 'ChevronLeft', '', 'at-text', 'aria-label="Föregående variant"')}<strong id="atIndex" aria-live="polite"></strong>${action('next', 'ChevronRight', '', 'at-text', 'aria-label="Nästa variant"')}</div>${action('more', 'RefreshCw', 'Nya varianter', 'at-text')}</div>
+      <div class="at-variants"><div class="at-row"><div class="at-switch">${action('prev', 'ChevronLeft', '', 'at-text', 'aria-label="Föregående variant"')}<strong id="atIndex" aria-live="polite"></strong>${action('next', 'ChevronRight', '', 'at-text', 'aria-label="Nästa variant"')}</div>${action('more', 'RefreshCw', 'Variera vald form', 'at-text')}</div>
         <div id="atThumbs"></div></div>
         <div id="atPending" hidden>
           <canvas id="atProposed" role="img" aria-label="Föreslagen strasstext"></canvas>
@@ -780,22 +802,24 @@ function openAtelier(start = false, entry = null) {
   function freePicture(prompt, fromWord = null) {
     let invalid = '';
     const preset = {};
+    state.imageLocks = {};
+    state.artRecipe = imageBase();
     if (state.tab === 'form' || (state.tab === 'text' && prompt)) {
       // Expose dimensions immediately, also on a Mac without a language model.
       try {
-        state.artRecipe = A.applyIdea({ ...state.recipe, pair: false }, {}, prompt, true);
+        state.artRecipe = A.applyIdea(state.artRecipe, {}, prompt, true);
         if (fromWord) {
           const unsupported = [];
           if (Object.hasOwn(A.sizes, fromWord.ss)) preset.ss = fromWord.ss;
           else unsupported.push(fromWord.ss);
           if (fromWord.width) {
             const width = Number(fromWord.width);
-            if (Number.isInteger(width) && width >= 40 && width <= 220) preset.width = width;
+            if (Number.isInteger(width) && width >= 40 && width <= A.imageLimits.width) preset.width = width;
             else unsupported.push(fromWord.width + ' mm');
           }
           if (fromWord.budget) {
             const budget = Number(fromWord.budget);
-            if (Number.isInteger(budget) && budget >= 40 && budget <= 1500) preset.budget = budget;
+            if (Number.isInteger(budget) && budget >= 40 && budget <= A.imageLimits.budget) preset.budget = budget;
             else unsupported.push(fromWord.budget + ' stenar');
           }
           state.artRecipe = { ...state.artRecipe, ...preset };
@@ -810,8 +834,9 @@ function openAtelier(start = false, entry = null) {
     state.strength = 55;
     state.artText = '';
     state.artPrompt = prompt;
-    state.artParsed = '';
+    state.artParsed = invalid ? '' : prompt;
     state.artOverrides = preset;
+    if (!invalid) rememberImageChoices(prompt);
     state.translation = null;
     state.render = 'free';
     state.fixedSeed = state.useStyle = false;
@@ -835,16 +860,57 @@ function openAtelier(start = false, entry = null) {
       'A single open rose with two curved thorny leaves and a long satin ribbon tied in a bow, bold tattoo flash on white',
     ],
   ];
+  function rememberImageChoices(prompt) {
+    const changes = A.dimensionChanges(prompt, state.artRecipe);
+    for (const key of ['width', 'budget']) {
+      if (Object.hasOwn(changes, key) || Object.hasOwn(state.artOverrides, key)) state.imageLocks[key] = true;
+    }
+  }
+  async function imageRatio(source) {
+    // The reference is padded to a square for the model. Measure the same
+    // cropped area the importer uses to recover the subject's proportions.
+    const image = await decode(source);
+    const ratio = window.studioImageMask4(image)?.ratio;
+    return Number.isFinite(ratio) && ratio > 0 ? ratio : 1;
+  }
+  function fitPicture(r, ratio) {
+    const layout = sizeImage(ratio, r.ss, state.imageLocks.width ? r.width : undefined);
+    return { ...r, width: layout.width, budget: state.imageLocks.budget ? r.budget : layout.budget };
+  }
+  function currentImageRatio() {
+    return state.generated ? state.imageRatio : state.ref ? state.refRatio : 1;
+  }
+  function originalSettings() {
+    // An AI variation and its source may have very different proportions.
+    // Preserve manual choices for both, but fit each automatic size separately.
+    return state.generated ? fitPicture(state.artRecipe, state.refRatio) : state.artRecipe;
+  }
+  function imageEstimate() {
+    const r = state.artRecipe;
+    const describe = (ratio, recipe) => {
+      const { width, height, sheets } = sizeImage(ratio, recipe.ss, recipe.width);
+      if (height < 1 || height > A.imageLimits.width)
+        return 'Höjden måste vara mellan 1 och 1 200 mm. Ändra bredden eller beskär bilden.';
+      return width + ' × ' + decimal4(Math.round(height * 10) / 10) + ' mm · ca ' + sheets +
+        ' ark · ' + recipe.ss + ' · max ' + fmt(recipe.budget) + ' stenar';
+    };
+    const ratio = currentImageRatio();
+    const { width, fit, detail } = sizeImage(ratio, r.ss, r.width);
+    $('#atSheetEstimate').textContent = describe(ratio, r);
+    if (state.ref) {
+      const source = state.generated ? 'Originalet · ' + describe(state.refRatio, originalSettings()) + '. ' : '';
+      $('#atRefHelp').textContent = source + 'Gör en mall direkt utan AI. Bildbeskrivning och stil gäller den nya AI-bilden.';
+    }
+    for (const [key, target] of [['fit-image', fit], ['detail-image', detail]]) {
+      const button = $('[data-at="' + key + '"]');
+      button.disabled = target < 40;
+      button.setAttribute('aria-pressed', String(width === target));
+    }
+  }
   function imageHint() {
     const exact = !!A.typeRequest(state.artPrompt);
     $('#atExact').hidden = !exact;
-    $('[data-at="generate"] span').textContent = state.artPrompt.trim()
-      ? state.generated
-        ? 'Rita ny variant'
-        : 'Rita med Draw Things'
-      : state.ref
-        ? 'Rita en variant av referensen'
-        : 'Rita exemplet Ballonghund';
+    $('[data-at="generate"] span').textContent = state.ref || state.generated ? 'Skapa ny AI-bild' : 'Skapa AI-bild';
     $('#atRenderHint').textContent = {
       free: 'Inga stiltillägg. Beskriv själv motiv, färg, bakgrund och känsla. Tydlig kontrast gör det enklare att lägga stenar.',
       stencil: 'En svart silhuett på vitt. Passar fyllda motiv och tydliga former.',
@@ -855,10 +921,9 @@ function openAtelier(start = false, entry = null) {
   }
   function imageTab() {
     if (!state.artRecipe) {
-      state.artRecipe = { ...state.recipe, pair: false };
+      state.artRecipe = imageBase();
       state.artPrompt = state.prompt.trim();
     }
-    const r = state.artRecipe;
     const picture = state.generated || state.ref;
     root.innerHTML = `<div class="at-main"><div class="at-source">
       ${
@@ -870,9 +935,16 @@ function openAtelier(start = false, entry = null) {
          ${action('browse', 'Upload', 'Välj referens', 'at-text')}</div>`
       }</div>
       <div class="at-drafts">
+        <div class="at-sheet" role="group" aria-label="Bildstorlek och uppskattat antal skärark">
+          <div class="at-quick">
+            ${action('fit-image', 'Ruler', 'Ett ark', 'at-plain')}
+            ${action('detail-image', 'Sparkles', 'Mer detalj · 1,5×', 'at-plain')}
+          </div>
+          <small id="atSheetEstimate" aria-live="polite"></small>
+        </div>
       ${
         picture
-          ? `<div class="at-row"><strong id="atImageSize">${state.generated ? 'Bildförslag · ' + r.width + ' mm · ' + r.ss : 'Referens'}</strong>
+          ? `<div class="at-row"><strong id="atImageSize">${state.generated ? 'AI-bild' : 'Originalbild'}</strong>
       ${state.generated ? action('save-image', 'Heart', 'Spara bild', 'at-plain') + action('reuse', 'RefreshCw', 'Använd som referens', 'at-plain') : ''}</div>`
           : ''
       }
@@ -890,7 +962,8 @@ function openAtelier(start = false, entry = null) {
       </div>
       <div class="at-settings">
         <div class="at-row"><label for="atArtIdea">Bildbeskrivning</label>${action('free', 'PenLine', 'Börja fritt', 'at-text')}</div>
-        <textarea rows="3" id="atArtIdea" maxlength="600" placeholder="En ballonghund med en stor rosett">${e(state.artPrompt)}</textarea>
+        <textarea rows="3" id="atArtIdea" maxlength="600" placeholder="${state.ref ? 'Beskriv en ny variant (valfritt)' : 'Lämna tomt för exemplet Ballonghund'}">${e(state.artPrompt)}</textarea>
+        ${state.ref ? '<small id="atRefHelp"></small>' : ''}
         <div class="at-row">
           ${action('from-form', 'WandSparkles', 'Från formen', 'at-text')}
           ${
@@ -916,7 +989,6 @@ function openAtelier(start = false, entry = null) {
         <small id="atRenderHint"></small>
         ${styleLine()}
         ${state.imageSeed === null ? '' : `<label class="at-check"><input id="atLockSeed" type="checkbox" ${state.fixedSeed ? 'checked' : ''}>Behåll slumpfrö ${state.imageSeed}</label>`}
-        ${action('generate', 'WandSparkles', state.generated ? 'Rita ny variant' : 'Rita med Draw Things', state.generated ? 'at-tint' : 'primary', 'data-needs="image"')}
         <section class="at-reference">
           <div class="at-row"><b>Referensbild</b>${action('browse', 'ImagePlus', state.ref ? 'Byt' : 'Välj bild', 'at-plain')}</div>
           ${
@@ -924,25 +996,30 @@ function openAtelier(start = false, entry = null) {
               ? `<div class="at-row">${artImg(state.ref, 'Referens för nästa bild')}
           ${action('save-ref', 'Heart', 'Spara', 'at-text')}${action('remove-ref', 'X', 'Ta bort', 'at-text')}</div>
           <label>Förändring av referens<select id="atStrength">${options({ 30: 'Liten', 55: 'Balanserad', 80: 'Stor' }, String(state.strength))}</select></label>
-          ${action('convert-ref', 'ArrowRight', 'Gör referensen till strass utan AI', 'at-plain')}`
+          `
               : '<small>Valfritt · PNG, JPG eller WebP upp till 12 MB.</small>'
           }
           <input type="file" id="atFile" hidden accept="image/png,image/jpeg,image/webp">
         </section>
         <div class="at-physical">
-          ${number('width', 'Bredd (mm)', 40, 220)}
+          ${number('width', 'Bredd (mm)', 40, A.imageLimits.width)}
           ${input('ss', 'Stenstorlek', A.sizes)}
-          ${number('budget', 'Max stenar', 40, 1500)}
+          ${number('budget', 'Max stenar', 40, A.imageLimits.budget)}
         </div>
         <small>SDXL körs på datorn. När du lägger till motivet följer bilden med i projektfilen och eventuell projektsynk.</small>
       </div>`;
+    // The footer stays in the dialog grid while either panel scrolls. Keep
+    // the direct, offline conversion separate from model-dependent actions.
+    actions.innerHTML =
+      action('generate', 'WandSparkles', 'Skapa AI-bild', picture ? 'at-tint' : 'primary ts-button', 'data-needs="image"') +
+      (state.generated ? action('convert', 'ArrowRight', 'AI-bild till strass', state.ref ? 'outline' : 'primary ts-button') : '') +
+      (state.ref ? action('convert-ref', 'ArrowRight', 'Skapa strassmall av originalet', 'primary ts-button', 'aria-describedby="atRefHelp"') : '');
     imageHint();
+    imageEstimate();
     syncModelButtons();
-    actions.innerHTML = state.generated
-      ? action('convert', 'ArrowRight', 'Gör till strass', 'primary ts-button')
-      : '';
     status(
-      state.generated ? 'Du kan spara bilden innan du gör fler förslag.' : 'Första bilden kan ta en stund.'
+      state.ref ? 'Originalet kan bli en strassmall direkt utan AI.' :
+      state.generated ? 'Du kan spara bilden innan du gör fler förslag.' : 'Draw Things ritar på din Mac. Första bilden kan ta en stund.'
     );
   }
   function editImageSetting(key, value) {
@@ -950,8 +1027,13 @@ function openAtelier(start = false, entry = null) {
     // Override only the field that was edited. Other measurements in a new
     // description still need parsing, even when skipping the translation step.
     state.artOverrides[key] = value;
+    if (key !== 'ss') state.imageLocks[key] = true;
+    if (!state.imageLocks.budget) {
+      state.artRecipe.budget = sizeImage(currentImageRatio(), state.artRecipe.ss, state.artRecipe.width).budget;
+      $('[data-option="budget"]').value = String(state.artRecipe.budget);
+    }
     const { width, ss, budget } = state.artRecipe;
-    if (state.generated) $('#atImageSize').textContent = 'Bildförslag · ' + width + ' mm · ' + ss;
+    imageEstimate();
     status(width + ' mm · ' + ss + ' · högst ' + fmt(budget) + ' stenar.');
   }
   async function convertImage(reference = false) {
@@ -965,16 +1047,16 @@ function openAtelier(start = false, entry = null) {
       const file = new File([blob], reference ? 'Ateljé · Referens.png' : 'Ateljé · AI-bild.png', {
         type: 'image/png',
       });
-      const { width, ss, budget } = state.artRecipe;
+      const { width, ss, budget } = reference ? originalSettings() : state.artRecipe;
       await loadImage(file, {
         width,
         ss,
         budget,
-        outline: state.render === 'line' || /kontur|outline|line art|linjeteckning|linjetecknat/i.test(state.artPrompt + ' ' + state.artText),
+        outline: !reference && (state.render === 'line' || /kontur|outline|line art|linjeteckning|linjetecknat/i.test(state.artPrompt + ' ' + state.artText)),
         isCurrent,
         onReady: () => session.abort(),
         onApply: inStudio,
-        onCancel: () => openAtelier(start),
+        onCancel: () => openAtelier(start, null, 'image'),
       });
     } finally {
       converting = false;
@@ -1101,7 +1183,7 @@ function openAtelier(start = false, entry = null) {
               ...piece(
                 ref ? 'reference' : 'image',
                 ref ? 'Min referens' : state.artText.slice(0, 46) || 'AI-bild',
-                state.artRecipe
+                ref ? originalSettings() : state.artRecipe
               ),
               image: ref ? state.ref : state.generated,
               text: ref ? '' : state.artText,
@@ -1166,13 +1248,14 @@ function openAtelier(start = false, entry = null) {
   }
   function syncModelButtons() {
     for (const b of $$('[data-needs]')) b.disabled = reading || !available[b.dataset.needs];
+    for (const b of $$('[data-at="convert-ref"], [data-at="convert"]')) b.disabled = reading || converting;
   }
   function showAvailability() {
     showRoute();
     const flags = [available.text ? 'Ollama' : '', available.image ? 'Draw Things' : ''].filter(Boolean);
     const remote = loaded && !flags.length && (!localAtelier || window.parent.location.port !== '3031');
     $('#atMachine').innerHTML = remote
-      ? '<a href="http://localhost:3031/rhinestone?tool=atelier" target="_blank" rel="noopener noreferrer">' +
+      ? '<a href="http://localhost:3031/rhinestone?tool=atelier&amp;mode=' + state.tab + '" target="_blank" rel="noopener noreferrer">' +
         I('ExternalLink') +
         'Öppna lokala studion</a>'
       : I('HardDrive') +
@@ -1191,7 +1274,7 @@ function openAtelier(start = false, entry = null) {
       !active &&
       !statusLine.classList.contains('at-error') &&
       loaded &&
-      ['form', 'image'].includes(state.tab) &&
+      (state.tab === 'form' || (state.tab === 'image' && !state.ref && !state.generated)) &&
       !available[state.tab === 'form' ? 'text' : 'image']
     ) {
       status(
@@ -1294,17 +1377,24 @@ function openAtelier(start = false, entry = null) {
       retryNeeded = false;
       if (image) {
         if (!A.validImage(result.image)) throw Error('Modellen gav ingen bild. Prova igen.');
+        const ratio = await imageRatio(result.image);
+        if (!live() || ctrl.signal.aborted) return;
+        rememberImageChoices(prompt);
+        state.imageRatio = ratio;
         state.generated = result.image;
         state.imageSeed = data.seed;
         state.artText = prompt;
-        state.artRecipe = proposed;
+        state.artRecipe = fitPicture(proposed, ratio);
         // Bounded in-memory comparisons only. Persistent images still require
         // an explicit save and remain opt-in for collection transfer.
         state.history.unshift({
           image: result.image,
           prompt,
-          recipe: proposed,
+          recipe: state.artRecipe,
           reference: state.ref,
+          imageRatio: ratio,
+          refRatio: state.refRatio,
+          locks: { ...state.imageLocks },
           seed: data.seed,
           render: data.render,
           strength: data.strength,
@@ -1320,6 +1410,7 @@ function openAtelier(start = false, entry = null) {
           overrides: state.artOverrides,
           parsed: state.artParsed,
         };
+        rememberImageChoices(prompt);
         state.artRecipe = interpret(result.recipe);
         state.artOverrides = {};
         state.artPrompt = state.artParsed = result.imagePrompt;
@@ -1359,7 +1450,7 @@ function openAtelier(start = false, entry = null) {
         root.inert = $('#atTabList').inert = false;
         active = null;
         showAvailability();
-        root.querySelector('[data-at="' + key + '"]')?.focus({ preventScroll: true });
+        $dialog.querySelector('[data-at="' + key + '"]')?.focus({ preventScroll: true });
       }
     }
   }
@@ -1403,6 +1494,29 @@ function openAtelier(start = false, entry = null) {
       return $('#atIdea').focus();
     }
     if (key === 'word-add') return addWord();
+    if (key === 'form-image' || key === 'word-image') {
+      // Keep an existing reference, prompt, translation or AI result intact.
+      if (!state.artPrompt && !state.ref && !state.generated) {
+        state.artPrompt = key === 'form-image' ? state.prompt.trim() : '';
+        state.artRecipe ??= imageBase();
+        state.render = 'free';
+      }
+      switchTab('image');
+      return $('#atArtIdea').focus();
+    }
+    if (key === 'fit-image' || key === 'detail-image') {
+      const ratio = currentImageRatio();
+      const layout = sizeImage(ratio, state.artRecipe.ss);
+      const width = key === 'fit-image' ? layout.fit : layout.detail;
+      if (width < 40) return status('Beskär bilden för att få plats på arket.', true);
+      state.imageLocks.width = true;
+      state.artRecipe = fitPicture({ ...state.artRecipe, width }, ratio);
+      state.artOverrides.width = width;
+      $('[data-option="width"]').value = String(width);
+      $('[data-option="budget"]').value = String(state.artRecipe.budget);
+      imageEstimate();
+      return status('Antalet ark är ungefärligt. Kontrollera uppdelningen i Produktion.');
+    }
     if (key === 'free') return freePicture('');
     if (key.startsWith('idea-')) {
       state.artPrompt = imageIdeas[+key.slice(5)][1];
@@ -1417,6 +1531,9 @@ function openAtelier(start = false, entry = null) {
       state.generated = item.image;
       state.artPrompt = state.artText = state.artParsed = item.prompt;
       state.artRecipe = item.recipe;
+      state.imageLocks = { ...item.locks };
+      state.imageRatio = item.imageRatio;
+      state.refRatio = item.refRatio;
       state.ref = item.reference;
       state.imageSeed = item.seed;
       state.render = item.render;
@@ -1441,6 +1558,13 @@ function openAtelier(start = false, entry = null) {
       if (key === 'view') state.flat = !state.flat;
       if (key === 'caps') w.text = w.text.toUpperCase();
       if (key === 'illustrate' && w.illustration) return freePicture(w.illustration,w);
+      if (key === 'word-habibi') {
+        w.text = 'Habibi';
+        $('#atWord').value = w.text;
+        refreshWord();
+        $('#atWord').focus({ preventScroll: true });
+        return $('#atWord').select();
+      }
       if (key === 'word-example') {
         const words = ['Habibi', 'Love ♥', 'Åsa', '1999'];
         w.text = words[(words.indexOf(w.text) + 1) % words.length];
@@ -1522,10 +1646,12 @@ function openAtelier(start = false, entry = null) {
     if (key === 'browse') return $('#atFile').click();
     if (key === 'remove-ref') {
       state.ref = null;
+      state.artRecipe = fitPicture(state.artRecipe, currentImageRatio());
       return switchTab('image');
     }
     if (key === 'from-form') {
       state.artRecipe = { ...r, pair: false };
+      state.imageLocks = { width: true, budget: true };
       state.translation = null;
       state.artOverrides = {};
       state.artPrompt = state.artParsed =
@@ -1548,7 +1674,13 @@ function openAtelier(start = false, entry = null) {
         setRecipe(picked.recipe);
         switchTab('form');
       } else {
+        const ticket = ++referenceTicket;
+        const ratio = await imageRatio(picked.image);
+        if (!live() || ticket !== referenceTicket) return;
         state.artRecipe = { ...picked.recipe };
+        state.imageLocks = { width: true, budget: true };
+        if (picked.type === 'reference') state.refRatio = ratio;
+        else state.imageRatio = ratio;
         state.imageSeed = state.translation = null;
         state.fixedSeed = false;
         state.artOverrides = {};
@@ -1600,10 +1732,30 @@ function openAtelier(start = false, entry = null) {
       if (source)
         file = new File([await (await fetch(source)).blob()], 'referens.png', { type: 'image/png' });
       const image = await referenceAtelier(file);
+      const ratio = await imageRatio(image);
       if (!live() || ticket !== referenceTicket || state.tab !== 'image' || active) return;
+      // Show the newly chosen original immediately. Prior generated results
+      // remain in history and the user's existing description stays editable.
+      const prompt = state.artPrompt.trim();
+      let recipe = state.artRecipe;
+      let invalid = '';
+      if (prompt && prompt !== state.artParsed) {
+        try {
+          recipe = { ...A.applyIdea(recipe, {}, prompt, true), ...state.artOverrides };
+          rememberImageChoices(prompt);
+          state.artParsed = prompt;
+        } catch (error) {
+          // A previous AI description cannot prevent using a new original.
+          invalid = error.message;
+        }
+      }
+      state.refRatio = ratio;
+      state.artRecipe = fitPicture(recipe, ratio);
       state.ref = image;
+      state.generated = null;
       switchTab('image');
-      status('Referensen används nästa gång du ritar en bild.');
+      if (invalid) return status('Måtten i beskrivningen ignorerades. ' + invalid, true);
+      status('Skapa en strassmall av originalet utan AI. Texten används bara för en ny AI-bild.');
     } catch {
       if (live() && ticket === referenceTicket) {
         $('#atFile').value = '';
@@ -1628,7 +1780,7 @@ function openAtelier(start = false, entry = null) {
     } catch (err) {
       status(err.message || 'Kunde inte uppdatera förslaget.', true);
     } finally {
-      if (b.isConnected && !b.dataset.needs) b.disabled = false;
+      if (b.isConnected && (b.dataset.at === 'do-series' || b.dataset.at.startsWith('save'))) b.disabled = false;
     }
   });
   bind(root, 'input', (ev) => {
@@ -1736,6 +1888,10 @@ function openAtelier(start = false, entry = null) {
     if ((ev.metaKey || ev.ctrlKey) && ev.target.id === 'atIdea') {
       ev.preventDefault();
       $('[data-at="interpret"]').click();
+    }
+    if ((ev.metaKey || ev.ctrlKey) && ev.target.id === 'atArtIdea') {
+      ev.preventDefault();
+      $('[data-at="generate"]')?.click();
     }
     if (ev.target.id === 'atWord') {
       ev.preventDefault();

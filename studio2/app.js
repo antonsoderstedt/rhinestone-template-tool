@@ -427,7 +427,7 @@ function fitAll() {
 const rail = {
   select: ['MousePointer2', 'Markera'],
   library: ['LibraryBig', 'Bibliotek'],
-  atelier: ['WandSparkles', 'Ateljé'],
+  atelier: ['WandSparkles', 'AI & motiv'],
   text: ['Type', 'Text'],
   shape: ['Shapes', 'Former'],
   pattern: ['Grid2X2', 'Mönster'],
@@ -1212,7 +1212,7 @@ function newProject(d) {
 function help() {
   dialog(
     'Rhinestone Studio 2.0 · snabbguide',
-    '<section class="help"><p>Design, Plagg och Strassvy visar samma sida av ditt projekt. Växla mellan fram och bak i Plagg. Varje sida har egna lager.</p><h3>Motivateljén</h3><p>Välj Ateljé i menyn. Skapa tio varianter med reglagen eller beskriv en idé för din lokala AI. Under AI-bild kan du börja med en referens. Favoriter, serier och din stil sparas i Samlingar i den här webbläsaren.</p><h3>Smarta verktyg</h3><p>Öppna Verktyg i överkanten eller tryck ⌘K. Prova att byta nos på fjällräven, mäta en ficka på foto eller söka med en bild. Med Stenbudget jämför du tre toningar på plagget. I Strassvy kan du dra ljuset över motivet. Kontrollvy visar hålen i svart.</p><p>Beskriv en söm tolkar svenska fraser. Markera sömmens start, mitt och slut och peka ut nitarna innan du godkänner. Du kan alltid ångra med ⌘Z.</p><h3>Rita längs en ficka</h3><ol><li>Öppna exemplet nedan. Dra i de tre lila punkterna eller ändra böjningen.</li><li>Välj Nitskydd och måla över ytor som ska vara fria. Välj Uppdatera.</li><li>Välj Kopiera till andra fickan. Länka paret om ändringar ska följa med.</li></ol>' +
+    '<section class="help"><p>Design, Plagg och Strassvy visar samma sida av ditt projekt. Växla mellan fram och bak i Plagg. Varje sida har egna lager.</p><h3>Motivateljén</h3><p>Välj AI &amp; motiv i menyn. Former ger tio varianter av din valda form. I Strasstext visas ordet medan du skriver. I AI-bild kan du skapa fritt eller göra en strassmall av en egen bild utan AI. Favoriter, serier och din stil sparas i Samlingar i den här webbläsaren.</p><h3>Smarta verktyg</h3><p>Öppna Verktyg i överkanten eller tryck ⌘K. Prova att byta nos på fjällräven, mäta en ficka på foto eller söka med en bild. Med Stenbudget jämför du tre toningar på plagget. I Strassvy kan du dra ljuset över motivet. Kontrollvy visar hålen i svart.</p><p>Beskriv en söm tolkar svenska fraser. Markera sömmens start, mitt och slut och peka ut nitarna innan du godkänner. Du kan alltid ångra med ⌘Z.</p><h3>Rita längs en ficka</h3><ol><li>Öppna exemplet nedan. Dra i de tre lila punkterna eller ändra böjningen.</li><li>Välj Nitskydd och måla över ytor som ska vara fria. Välj Uppdatera.</li><li>Välj Kopiera till andra fickan. Länka paret om ändringar ska följa med.</li></ol>' +
       button('heartDemo4', 'Heart', 'Öppna Heartline som nytt projekt', undefined, 'outline full') +
       '<h3>Prova på plagget</h3><p>I Foto &amp; 3D kan du byta plagg och placering utan att flytta lager. Välj Närbild för att se enskilda stenar. Dra för att flytta ljuset i Foto eller vrida plagget i 3D. Håll Skift och dra för att panorera. Starta rörelse visar hur ett fritt hängande plagg rör sig. Eget foto mäter du under Verktyg. Spara PNG ger en bild av vyn. Skärmallen finns under Produktion.</p>' +
       '<h3>Skapa med Designhjälp</h3><p>Välj Verktyg överst eller tryck ⌘ K. Prova att markera en detalj, mäta ett foto, jämföra toningar eller beskriva hur du vill rita.</p><h3>Prova innan du väljer</h3><p>Flytta med pilarna i biblioteket. P provar motivet på plagget och F sparar en favorit. Under Text kan du jämföra samma ord i flera stilar. För att upprepa ett motiv väljer du Granska upprepning i Egenskaper.</p><h3>Förbered en skärmall</h3><p>Kontrollera plaggmåtten. Granska material och ark under Produktion. Provskär och kontrollera håldiametrarna på ditt material innan du godkänner profilen. Spara alltid en projektfil via projektnamnet.</p><h3>Genvägar</h3>' +
@@ -2302,7 +2302,18 @@ async function boot() {
     if (resized && !view.manual && mode !== 'garment' && visible().length) fitAll();
     paint();
   }).observe(stage);
-  if (tool === 'atelier' && !$dialog.open && !seamOpen4()) return openAtelier(true);
+  function openAtelierRoute(params) {
+    if (params.has('project') || params.get('tool') !== 'atelier' || seamOpen4()) return;
+    const mode = params.get('mode');
+    const tab = ['text', 'image', 'saved'].includes(mode) ? mode : 'form';
+    if (!$dialog.open || $dialog.classList.contains('home20')) return openAtelier(true, null, tab);
+    // Reuse the dialog's guarded actions so a running job or another modal
+    // (including recovery and conversion) cannot be replaced by a URL change.
+    if ($dialog.classList.contains('atelier') && $('#atBody')?.dataset.tab !== tab)
+      $('#atTabList [data-at="tab-' + tab + '"]')?.click();
+  }
+  window.addEventListener('studio-atelier-route', () => openAtelierRoute(new URLSearchParams(window.parent.location.search)));
+  if (tool === 'atelier' && !$dialog.open && !seamOpen4()) return openAtelierRoute(query);
   if (tool === 'wardrobe' && !$dialog.open && !seamOpen4()) return wearPicker(true);
   if (tool === 'projects' && !$dialog.open && !seamOpen4()) return recent4();
   if (tool === 'fitting' && !$dialog.open && !seamOpen4()) return openFitting();

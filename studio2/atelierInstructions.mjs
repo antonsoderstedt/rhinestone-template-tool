@@ -135,7 +135,7 @@ export function requestedInstructions(prompt, current, imageOnly = false) {
   if (imageOnly) {
     const words = prompt.toLowerCase().match(/[\p{L}]+/gu) || [];
     const kind = words.map((w) => match(subjects, w)).find(Boolean);
-    return { ...(kind && { kind }), pair: false, ...dimensions(prompt, { ...current, pair: false }) };
+    return { ...(kind && { kind }), pair: false, ...dimensions(prompt, { ...current, pair: false }, true) };
   }
   const request = prompt
     .toLowerCase()

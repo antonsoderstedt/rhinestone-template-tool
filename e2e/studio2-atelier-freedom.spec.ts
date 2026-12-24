@@ -133,8 +133,12 @@ test('deep links open a blank drawing or lettering tool, including on narrow scr
   await page.goto(entry + '&mode=image');
   await expect(f.locator('#atArtIdea')).toHaveValue('');
   await expect(f.locator('#atRender')).toHaveValue('free');
+  await expect(f.getByRole('button', { name: 'Skapa AI-bild' })).toBeInViewport({ ratio: 0.95 });
   await page.goto(entry + '&mode=text');
   await expect(f.locator('#atWord')).toHaveValue('');
+  await expect(f.getByRole('button', { name: 'Skapa en AI-bild' })).toBeInViewport({ ratio: 0.95 });
+  await f.getByRole('button', { name: 'Prova Habibi' }).click();
+  await expect(f.locator('#atWord')).toHaveValue('Habibi');
   await f.locator('#atWord').fill('ÅÄÖ 2026');
   await expect(at(page, 'word-add')).toBeEnabled();
   await expect(at(page, 'tab-saved')).toBeInViewport({ ratio: 0.9 });
@@ -146,7 +150,22 @@ test('deep links open a blank drawing or lettering tool, including on narrow scr
   await expect(f.locator('#atWord')).toHaveValue('ÅÄÖ 2026');
 });
 
+test('in-place atelier navigation preserves the current draft', async ({ page }) => {
+  await page.route('**/_atelier/*', (route) => route.fulfill({ json: { text: false, image: false } }));
+  await page.goto(entry);
+  const f = ui(page);
+  await f.locator('#atIdea').fill('En ros med blad');
+  await page.evaluate(() => history.pushState(null, '', '?tool=atelier&mode=image'));
+  await expect(f.locator('#atArtIdea')).toBeVisible();
+  await page.evaluate(() => history.pushState(null, '', '?tool=atelier&mode=text'));
+  await f.getByRole('button', { name: 'Skapa en AI-bild' }).click();
+  await expect(f.locator('#atArtIdea')).toBeVisible();
+  await at(page, 'tab-form').click();
+  await expect(f.locator('#atIdea')).toHaveValue('En ros med blad');
+});
+
 test('a reference can go straight to the stone editor without installing a model', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 780 });
   const sent: string[] = [];
   await page.route('**/_atelier/*', (route) => {
     if (route.request().method() === 'POST') sent.push(route.request().url());
@@ -165,6 +184,11 @@ test('a reference can go straight to the stone editor without installing a model
     .locator('#atFile')
     .setInputFiles({ name: 'mark.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
   await expect(at(page, 'generate')).toBeDisabled();
+  await expect(f.getByRole('button', { name: 'Skapa strassmall av originalet' })).toBeInViewport({ ratio: 0.95 });
+  await expect(f.getByRole('button', { name: 'Skapa ny AI-bild' })).toBeInViewport({ ratio: 0.95 });
+  await expect(f.locator('#atSheetEstimate')).toContainText('ca 1 ark');
+  await at(page, 'detail-image').click();
+  await expect(f.locator('#atSheetEstimate')).toContainText('ca 2 ark');
   await f.locator('[data-option=width]').fill('90');
   await at(page, 'convert-ref').click();
   await expect(f.locator('#imWidth4')).toHaveValue('90');

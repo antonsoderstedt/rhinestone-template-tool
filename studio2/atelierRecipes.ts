@@ -1,4 +1,6 @@
+import { imageLimits } from './atelierDimensions.mjs';
 import { requestedInstructions } from './atelierInstructions.mjs';
+export { imageLimits, dimensionChanges } from './atelierDimensions.mjs';
 export { typeRequest, ideaMode } from './atelierInstructions.mjs';
 export { atelierFaces } from './atelierAlphabet';
 // Stored JSON, model output and loaded project metadata are all untrusted.
@@ -64,9 +66,9 @@ function pick<T extends object>(table: T, value: unknown, fallback: keyof T): ke
 function bounded(x: unknown, min: number, max: number, fallback: number) {
   return typeof x === 'number' && Number.isFinite(x) ? Math.max(min, Math.min(max, Math.round(x))) : fallback;
 }
-export function cleanRecipe(input: unknown) {
+export function cleanRecipe(input: unknown, imageOnly = false) {
   const r = input && typeof input === 'object' ? (input as Record<string, unknown>) : {};
-  const pair = r.pair === true;
+  const pair = !imageOnly && r.pair === true;
   return {
     kind: pick(kinds, r.kind, 'butterfly'),
     style: pick(styles, r.style, 'y2k'),
@@ -78,13 +80,41 @@ export function cleanRecipe(input: unknown) {
     ss: pick(sizes, r.ss, 'SS10'),
     detail: bounded(r.detail, 1, 3, 2),
     repeat: bounded(r.repeat, 2, 5, 3),
-    width: bounded(r.width, pair ? 86 : 40, 220, 110),
-    budget: bounded(r.budget, 40, 1500, 300),
+    width: bounded(r.width, pair ? 86 : 40, imageOnly ? imageLimits.width : 220, 110),
+    budget: bounded(r.budget, 40, imageOnly ? imageLimits.budget : 1500, 300),
     seed: bounded(r.seed, 1, 999999, 7),
     pair,
   };
 }
 type Recipe = ReturnType<typeof cleanRecipe>;
+
+// Use the same padded mat as the production planner. The final mask and
+// pane cuts are calculated on import and in Production respectively.
+export function imageSheet(
+  ratio: number,
+  sheet: { pad: number; height: number },
+  pitch: number,
+  requestedWidth?: number,
+) {
+  if (![ratio, pitch].every(n => Number.isFinite(n) && n > 0) ||
+      ![290, 590].includes(sheet.height) || ![3, 5, 8, 10].includes(sheet.pad)) {
+    throw Error('Kontrollera bildens proportioner, stenar och skärark.');
+  }
+  const usableWidth = 290 - 2 * sheet.pad;
+  const usableHeight = sheet.height - 2 * sheet.pad;
+  const fit = Math.floor(Math.min(usableWidth, usableHeight / ratio));
+  const detail = Math.floor(Math.min(fit * 1.5, imageLimits.width / ratio, imageLimits.width));
+  const width = requestedWidth ?? Math.max(40, fit);
+  const height = width * ratio;
+  const columns = Math.ceil(width / usableWidth);
+  const rows = Math.ceil(height / usableHeight);
+  // Leave room for a solid hexagonal field. The actual mask usually uses
+  // fewer stones. A user-specified limit remains binding independently.
+  const capacity = Math.ceil(width / pitch) * Math.ceil(height / (pitch * Math.sqrt(3) / 2));
+  const budget = Math.min(imageLimits.budget, Math.max(100, 100 * Math.ceil(capacity / 100)));
+  return { width, height, fit, detail, budget, sheets: columns * rows };
+}
+
 export function variations(r: Recipe) {
   return Array.from({ length: 10 }, (_, i) => ({ ...r, seed: 1 + ((r.seed - 1 + i) % 999999) }));
 }
@@ -106,7 +136,7 @@ export function applyIdea(current: Recipe, reply: Partial<Recipe>, description: 
     pair: current.pair,
     ...fixed,
     ...(imageOnly ? { pair: false } : {}),
-  });
+  }, imageOnly);
 }
 export function descriptionFor(r: Recipe) {
   const subject = {

@@ -1,0 +1,231 @@
+import { useEffect, useRef, useState } from 'react';
+import Image from 'next/image';
+import type { Available } from './recommend';
+import { Expand, Minus, Plus, Replace, X } from 'lucide-react';
+import { drawRecipe, type IdeaItem, type Recipe } from './ideas';
+import c from './ideas.module.css';
+
+export type Props = {
+  mode: 'ideas' | 'library';
+  onModeChange?: (mode: 'image' | 'reference' | 'text' | 'motif') => void;
+  menuRequest?: { mode: 'image' | 'reference' | 'text' | 'motif'; version: number };
+  available?: Available;
+  initialMode?: 'image' | 'reference' | 'text' | 'motif';
+  selected?: string;
+  selectedRecipe?: Recipe;
+  onApply: (items: IdeaItem[], action: 'add' | 'replace') => void;
+};
+export type Actions = Pick<Props, 'onApply' | 'selected' | 'available'>;
+
+export function Preview({
+  item,
+  small = false,
+  large = false,
+}: {
+  item: IdeaItem;
+  small?: boolean;
+  large?: boolean;
+}) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const pair = item.placement === 'pair' || item.placement === 'edges';
+  useEffect(() => {
+    const canvas = ref.current,
+      ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return;
+    const { width: w, height: h, dots } = item.recipe ? drawRecipe(item.recipe) : item;
+    const W = canvas.width,
+      H = canvas.height;
+    ctx.clearRect(0, 0, W, H);
+    if (item.displayDiameter) {
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, W, H);
+    }
+    if (!w || !h || !dots?.length) return;
+    const scale = 0.88 * Math.min(W / (pair ? 2.2 * w : w), H / h);
+    for (const p of dots) {
+      const x = W / 2 + scale * (p.x - w * (pair ? 1.1 : 0.5)),
+        y = H / 2 + scale * (p.y - h / 2);
+      const r = item.displayDiameter
+        ? (item.displayDiameter * scale) / 2
+        : Math.max(small ? 1.5 : 1, p.d * scale * 0.43);
+      const color = parseInt(p.color.slice(1), 16);
+      ctx.fillStyle =
+        (color >> 16) * 0.21 + ((color >> 8) & 255) * 0.72 + (color & 255) * 0.07 < 80 ? '#c7bedf' : p.color;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, 2 * Math.PI);
+      if (pair) {
+        ctx.moveTo(W - x + r, y);
+        ctx.arc(W - x, y, r, 0, 2 * Math.PI);
+      }
+      ctx.fill();
+    }
+  }, [item, pair, small]);
+  return (
+    <canvas
+      ref={ref}
+      style={item.displayDiameter ? { background: '#000' } : undefined}
+      className={small ? c.thumb : c.preview}
+      width={large ? 2200 : small ? 320 : 800}
+      height={large ? 2200 : small ? 218 : 600}
+      role="img"
+      aria-hidden={small}
+      aria-label={'Strassförslag · ' + item.name}
+    />
+  );
+}
+
+const places = {
+  left: 'Vänster',
+  right: 'Höger',
+  pair: 'Spegelpar',
+  edges: 'Båda kanterna',
+  center: 'Centrerad',
+};
+function Inspect({ item, original }: { item: IdeaItem; original?: string }) {
+  const modal = useRef<HTMLDialogElement>(null);
+  const [open, setOpen] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [offset, move] = useState({ x: 0, y: 0 });
+  const [source, setSource] = useState(false);
+  const drag = useRef<{ x: number; y: number } | null>(null);
+  function magnify(value: number) {
+    setZoom(value);
+    move({ x: 0, y: 0 });
+  }
+  return (
+    <>
+      <button
+        type="button"
+        className={c.enlarge}
+        aria-label={'Visa större · ' + item.name}
+        onClick={() => {
+          magnify(1);
+          setSource(false);
+          setOpen(true);
+          modal.current?.showModal();
+        }}
+      >
+        <Preview item={item} />
+        <span>
+          <Expand size={14} />
+          Visa större
+        </span>
+      </button>
+      <dialog
+        onClose={() => setOpen(false)}
+        className={c.zoom}
+        ref={modal}
+        aria-label={'Granska ' + item.name}
+        onKeyDown={(e) => e.stopPropagation()}
+      >
+        <div className={c.row}>
+          {original ? (
+            <button type="button" className={c.chip} aria-pressed={source} onClick={() => setSource(!source)}>
+              {source ? 'Visa stenar' : 'Visa bild'}
+            </button>
+          ) : (
+            <strong>{item.name}</strong>
+          )}
+          <div className={c.row}>
+            <button
+              type="button"
+              aria-label="Zooma ut"
+              className={c.chip}
+              disabled={zoom === 1}
+              onClick={() => magnify(zoom - 1)}
+            >
+              <Minus size={14} />
+            </button>
+            <button type="button" aria-label="Återställ zoom" className={c.chip} onClick={() => magnify(1)}>
+              {zoom}×
+            </button>
+            <button
+              type="button"
+              aria-label="Zooma in"
+              className={c.chip}
+              disabled={zoom === 5}
+              onClick={() => magnify(zoom + 1)}
+            >
+              <Plus size={14} />
+            </button>
+            <button
+              type="button"
+              className={c.chip}
+              aria-label="Stäng granskning"
+              onClick={() => modal.current?.close()}
+            >
+              <X size={15} />
+            </button>
+          </div>
+        </div>
+        <div
+          className={c.zoomStage}
+          style={item.displayDiameter ? { background: '#000' } : undefined}
+          onPointerDown={(e) => {
+            if (zoom === 1) return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            drag.current = { x: e.clientX - offset.x, y: e.clientY - offset.y };
+          }}
+          onPointerMove={(e) => {
+            if (!drag.current || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
+            const limit = ((zoom - 1) * Math.min(e.currentTarget.clientHeight, e.currentTarget.clientWidth)) / 2;
+            const clamp = (v: number) => Math.min(limit, Math.max(-limit, v));
+            move({ x: clamp(e.clientX - drag.current.x), y: clamp(e.clientY - drag.current.y) });
+          }}
+          onLostPointerCapture={() => {
+            drag.current = null;
+          }}
+        >
+          <div style={{ transform: 'translate(' + offset.x + 'px,' + offset.y + 'px) scale(' + zoom + ')' }}>
+            {source && original ? (
+              <Image
+                unoptimized
+                draggable={false}
+                alt="Bild före konvertering"
+                src={original}
+                height={1024}
+                width={1024}
+              />
+            ) : (
+              open && <Preview item={item} large />
+            )}
+          </div>
+        </div>
+      </dialog>
+    </>
+  );
+}
+export function Result({ item, original }: { item: IdeaItem; original?: string }) {
+  const { width, height, dots } = item.recipe ? drawRecipe(item.recipe) : item;
+  const count = (dots?.length ?? 0) * (item.placement === 'pair' || item.placement === 'edges' ? 2 : 1);
+  return (
+    <section className={c.stack}>
+      <div className={c.row}>
+        <strong>{item.name}</strong>
+        {item.placement && <span>{places[item.placement]}</span>}
+      </div>
+      <Inspect item={item} original={original} />
+      <small>
+        {count.toLocaleString('sv-SE')} stenar {item.ss ?? item.recipe?.ss ?? ''} ·{' '}
+        {item.placement === 'pair' || item.placement === 'edges' ? 'per sida ' : ''}
+        {Math.round(width ?? 0)} × {Math.round(height ?? 0)} mm
+      </small>
+    </section>
+  );
+}
+export function Apply({ items, onApply, selected }: Actions & { items: IdeaItem[] }) {
+  return (
+    <div className={c.stack}>
+      <button type="button" className={c.primary} onClick={() => onApply(items, 'add')}>
+        <Plus size={16} />
+        {items.length > 1 ? 'Lägg till ' + items.length + ' lager' : 'Lägg till på plagget'}
+      </button>
+      {selected && (
+        <button type="button" className={c.secondary} onClick={() => onApply(items, 'replace')}>
+          <Replace size={15} />
+          Ersätt {selected}
+        </button>
+      )}
+    </div>
+  );
+}

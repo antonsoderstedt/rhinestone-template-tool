@@ -52,7 +52,7 @@ export async function collection(add: Piece[] = [], remove: string[] = [], resto
               ...p,
               saved: Number.isFinite(p.saved) ? p.saved : 0,
               text: typeof p.text === 'string' ? p.text.slice(0, p.type === 'profile' ? 150 : 600) : '',
-              recipe: cleanRecipe(p.recipe),
+              recipe: cleanRecipe(p.recipe, p.type === 'image' || p.type === 'reference'),
             }))
             .sort((a, b) => b.saved - a.saved)
         );
