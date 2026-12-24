@@ -213,13 +213,21 @@ function update() {
   save();
   render();
 }
+// The canvas history edits geometry. Hole approvals and inventory belong to
+// the active project and are edited independently in Production.
+function restoreCanvas4(saved) {
+  const production = doc.prod4;
+  [doc, sel] = JSON.parse(saved);
+  if (production === undefined) delete doc.prod4;
+  else doc.prod4 = production;
+}
 function undo(redo = false) {
   linkMemory4.clear();
   let a = redo ? future : hist,
     b = redo ? hist : future;
   if (!a.length) return;
   b.push(pack());
-  [doc, sel] = JSON.parse(a.pop());
+  restoreCanvas4(a.pop());
   if (mode === 'garment' && wearId(doc) === 'blank') {
     mode = 'design';
     fitAll();
@@ -1350,6 +1358,12 @@ function trigger(act, ev = {}) {
   switch (a) {
     case 'fitting':
       return feature5('fitting');
+    case 'searchIdea':
+      if (gallery) {
+        gallery = false;
+        render();
+      }
+      return openAtelier(false, { query: search.trim().slice(0, 600), id: k });
     case 'atelierStart':
       return openAtelier(true);
     case 'assistItem20':
@@ -2030,14 +2044,14 @@ function stopDrag(cancel = false) {
   clearTimeout(d.hold4);
   if (d.seam) return seamEnd4(d, cancel);
   if (cancel) {
-    [doc, sel] = JSON.parse(d.before);
+    restoreCanvas4(d.before);
     if (tool === 'edit' && one()) selectStone20(one(), d.selectedStone ?? -1);
     render();
     return;
   }
   if (d.toggle20 && !d.moved20) pick(d.toggle20, true);
   if (d.copy20 && !d.moved20) {
-    [doc, sel] = JSON.parse(d.before);
+    restoreCanvas4(d.before);
     render();
     return;
   }
@@ -2263,7 +2277,7 @@ async function boot() {
   await recoverProject4();
   const query = new URLSearchParams(window.parent.location.search);
   const tool = query.has('project') ? null : query.get('tool');
-  const requestedPanel = tool === 'text' ? 'text' : tool === 'svg' ? 'image' : '';
+  const requestedPanel = tool === 'text' ? 'text' : tool === 'svg' ? 'image' : tool === 'library' ? 'library' : '';
   if (!seamOpen4() && !$dialog.open) {
     if (requestedPanel) panel = requestedPanel;
     else if (small()) panel = '';

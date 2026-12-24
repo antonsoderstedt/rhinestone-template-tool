@@ -1127,3 +1127,15 @@ These must hold across all phases:
 - [x] 22. Check narrow-screen keyboard selection, accessible names, live status and camera controls.
 - [ ] Test variant selection, camera controls and warning announcements with macOS VoiceOver on the target device.
 - [ ] Confirm real garment measurements and perform the physical cut and transfer with the intended materials.
+
+## Multi-studio review and production workflow · ADRs 0150–0156
+
+- [x] F01–05. Switch, reload and reopen independent saved and unsaved models. Keep both versions after stale tab saves or vault replacement. Continue editing a conflict copy and verify the other version is unchanged.
+- [x] F06–08. Round-trip an HTV file with a long name. Reject an invalid backup item independently. Stop clipped paper output before generating files.
+- [x] F09–12. Check budgeted holes against garment margins on both faces. Verify stable preview, calibration through undo and redo, and colour retention during redistribution.
+- [x] F13–16. Read back the HTV PDF and SVG. Enforce locks and hidden paths, reopen a garment plan after backup, and match production warnings to the active studio.
+- [x] F17–21. Retain the requested subject, spelling, measurements and stone size. Check missing project links, selected font contrast, navigation and Swedish and English instructions.
+- [x] Save and reopen a combined assembly. Verify the separate sheets, mirroring, 180 mm vinyl span and 8 mm gap against the placement drawing. Refuse stale sources.
+- [x] Carry a complete idea into editable layers. Find matching recipes and files from the motif search. Compare both conversions of the same image. Apply, undo or save a garment variant.
+- [x] Run the installed local app with the private library, both local models and isolated browser storage. Check the exact version serving the workspace.
+- [ ] Measure on the actual garment and perform a physical test cut and transfer before accepting the production settings.

@@ -6,6 +6,7 @@ import { ArrowUpRight, Box, Clock3, Gem, Shirt, Search, SwatchBook } from 'lucid
 import { LocalStorageTemplateLibraryRepository } from '@/src/lib/rhinestone-engine/index';
 import { getDesignArchived, readWorkspaceVault } from '../lib/workspaceVault';
 import { buildRecentDesigns, type RecentDesign } from '../lib/recentDesigns';
+import { readLayouts } from '../combine/layoutStorage';
 import { readPlans } from '../garment/measuredPlans';
 import { readStudio2Local } from '../lib/studio2Local';
 import { useLanguage, useT } from '../lib/i18n';
@@ -14,6 +15,7 @@ import styles from '../workspace/workspace.module.css';
 const studios = {
   rhinestone: { name: 'Rhinestone', Icon: Gem },
   htv: { name: 'HTV', Icon: SwatchBook },
+  combine: { name:'Vinyl and stones', Icon: SwatchBook },
   garment: { name: 'Garment', Icon: Shirt },
   papercraft: { name: 'Papercraft', Icon: Box },
 };
@@ -41,7 +43,7 @@ export default function RecentDesigns() {
       setIssue(templates.status === 'rejected' || local.status === 'rejected' || local.value.unreadable);
       setDesigns(buildRecentDesigns({
         rhinestoneDesigns: saved, htvDesigns: vault.htvDesigns, papercraftDesigns: vault.papercraftDesigns, archivedKeys,
-        plans: readPlans(), studio2Designs: vault.studio2Designs, studio2Local: local.status === 'fulfilled' ? local.value.projects : [],
+        layouts: readLayouts(), plans: readPlans(), studio2Designs: vault.studio2Designs, studio2Local: local.status === 'fulfilled' ? local.value.projects : [],
       }, Infinity));
     }
     function refresh() {
@@ -87,7 +89,7 @@ export default function RecentDesigns() {
                 ) : <Icon size={28} strokeWidth={1.6} />}
               </span>
               <div><b title={design.name}>{design.name}</b>
-                <small>{design.studio === 'garment' ? t('Garment Studio') : name}</small>
+                <small>{design.studio === 'garment' ? t('Garment Studio') : design.studio === 'combine' ? t('Vinyl and stones') : name}</small>
                 <time dateTime={design.updatedAt}>{Number.isFinite(Date.parse(design.updatedAt)) && format.format(new Date(design.updatedAt))}</time>
               </div>
             </Link>

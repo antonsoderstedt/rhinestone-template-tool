@@ -8,6 +8,7 @@ import {
   type CoverContent,
   type PapercraftResult,
 } from '@/src/lib/papercraft-engine';
+import { checkPaper } from './papercraftPreflight';
 import { createZip } from '../lib/zip';
 import { trackExport } from '../lib/tracking/track';
 
@@ -22,9 +23,15 @@ export function exportBaseName(projectName: string): string {
   return cleaned.length > 0 ? cleaned : 'papercraft';
 }
 
+function checkedPages(run: PapercraftResult, pageNumbers = false) {
+  const drawings = renderPages(run.layout.pages, run.pattern.parts, { pageNumbers });
+  if (checkPaper(run, drawings)) throw new Error('Unsafe Papercraft layout');
+  return drawings;
+}
+
 /** The pages as a PDF, with a cover page first when `cover` is given. */
 export function buildPatternPdf(run: PapercraftResult, cover?: { content: CoverContent; size: { widthMm: number; heightMm: number } } | null): Uint8Array {
-  const pages = renderPages(run.layout.pages, run.pattern.parts, { pageNumbers: true });
+  const pages = checkedPages(run, true);
   if (!cover) return exportPdf(pages);
   // The cover, then the build order (when there is more than one part), then the pages.
   const order = cover.content.buildOrder ? renderBuildOrderPages({ ...cover.content.buildOrder, footer: cover.content.footer }, cover.size) : [];
@@ -33,7 +40,7 @@ export function buildPatternPdf(run: PapercraftResult, cover?: { content: CoverC
 
 /** One Cricut SVG per page (cut, score and draw layers), named `<base>-page-<n>.svg`. */
 export function buildCricutSvgs(run: PapercraftResult, base: string): { name: string; svg: string }[] {
-  const drawings = renderPages(run.layout.pages, run.pattern.parts);
+  const drawings = checkedPages(run);
   return drawings.map((d, i) => ({
     name: drawings.length === 1 ? `${base}-cricut.svg` : `${base}-cricut-page-${i + 1}.svg`,
     svg: exportPageSvg(d, 'cricut'),
@@ -42,7 +49,7 @@ export function buildCricutSvgs(run: PapercraftResult, base: string): { name: st
 
 /** One DXF per page (layers CUT, SCORE and NUMBERS), named `<base>-silhouette-page-<n>.dxf`. */
 export function buildSilhouetteDxfs(run: PapercraftResult, base: string): { name: string; dxf: string }[] {
-  const drawings = renderPages(run.layout.pages, run.pattern.parts);
+  const drawings = checkedPages(run);
   return drawings.map((d, i) => ({
     name: drawings.length === 1 ? `${base}-silhouette.dxf` : `${base}-silhouette-page-${i + 1}.dxf`,
     dxf: exportPageDxf(d),

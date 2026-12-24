@@ -285,12 +285,99 @@ function importPlan4(a, { w, h, kind, ss, match }, gap) {
   let ps = points(o);
   if (extra) ps = ps.concat(points(extra));
   if (!ps.length) return { error: 'Inga stenar får plats. Prova större mått, mindre stenar eller en annan tolkning.' };
-  if (kind !== 'holes' && cutClearance4(ps, gap20).conflicts)
-    return { error: 'Hålen sitter för tätt. Prova mindre stenar eller en annan tolkning.' };
+  if (ps.some(p => !Number.isFinite(p.x + p.y + p.d) || p.d <= 0))
+    return { error: 'Ogiltiga stenmått. Kontrollera bildens storlek.' };
+  try {
+    if (cutClearance4(ps, gap20).conflicts)
+      return { error: 'Hålen sitter för tätt. Prova mindre stenar eller en annan tolkning.' };
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    return { error: 'Förenkla motivet. Alla hål kunde inte kontrolleras.' };
+  }
   return { o, extra, ps };
 }
 
-function drawImport4(a) {
+// 2 × area / perimeter approximates a long stroke's width. It is only a hint,
+// never a reason to alter the selected mode, dimensions or hole clearance.
+function inkWidth4(mask) {
+  if (!mask.bounds) return 0;
+  const { width, height } = mask.src.canvas,
+    { data } = mask.src.getImageData(0, 0, width, height);
+  let area = 0, edges = 0;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const k = (y * width + x) * 4 + 3;
+      if (!data[k]) continue;
+      area++;
+      if (!x || !data[k - 4]) edges++;
+      if (x === width - 1 || !data[k + 4]) edges++;
+      if (!y || !data[k - width * 4]) edges++;
+      if (y === height - 1 || !data[k + width * 4]) edges++;
+    }
+  }
+  return edges ? (2 * area) / (edges * mask.bounds[2]) : 0;
+}
+
+function compareImport4(a, settings, gap, original) {
+  const { w, h, kind, ss } = settings;
+  const candidate = fill => kind === fill ? original : importPlan4(a, { ...settings, kind: fill }, gap);
+  const outline = candidate('outline'), hex = candidate('hex');
+  const thin = a.inkWidth > 0 && a.inkWidth * w < sizes[ss] + gap;
+  const within = plan => importAllowed4(plan, a.budget, false);
+  const best = within(outline) !== within(hex) ? (within(outline) ? 'outline' : 'hex')
+    : !outline.ps ? (hex.ps ? 'hex' : null)
+      : !hex.ps ? 'outline'
+        : !within(hex) ? (outline.ps.length < hex.ps.length ? 'outline' : 'hex')
+          : thin || a.lineArt ? 'outline' : 'hex';
+  return { w, h, ss, kind, outline, hex, thin, best };
+}
+
+function drawChoices4(a) {
+  const choices = a.choices;
+  $('#imChoices4').hidden = !choices;
+  if (!choices) return;
+  const { w, h, ss, best, thin, kind } = choices;
+  for (const name of ['source', 'outline', 'hex']) {
+    const canvas = $('#imChoices4 [data-image="' + name + '"]'),
+      ctx = canvas.getContext('2d'),
+      scale = Math.min((canvas.width - 30) / w, (canvas.height - 30) / h),
+      x = canvas.width / 2,
+      y = canvas.height / 2;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (name === 'source') {
+      ctx.fillStyle = '#babcd1';
+      ctx.fillRect(x - w * scale / 2, y - h * scale / 2, w * scale, h * scale);
+      ctx.drawImage(maskImages[a.id], ...a.crop, x - w * scale / 2, y - h * scale / 2, w * scale, h * scale);
+      $('#imSourceSize4').textContent = lengthLabel(w) + ' × ' + lengthLabel(h) + ' ' + measureUnit;
+      continue;
+    }
+    const plan = name === kind && a.preview ? a.preview : choices[name],
+      button = $('#imChoices4 [data-treatment="' + name + '"]'),
+      count = plan.ps?.length || 0;
+    button.disabled = !count;
+    button.title = plan.error || '';
+    button.setAttribute('aria-pressed', String(name === kind && !!count));
+    button.querySelector('small').textContent = count ? count + ' stenar' + (count > a.budget ? ' · Över max' : '') : 'Ryms inte';
+    for (const p of plan.ps || []) stone(ctx, x + p.x * scale, y + p.y * scale, p.d * scale / 2, p.color);
+  }
+  const label = best === 'outline' ? 'Kontur' : 'Fylld silhuett';
+  $('#imAdvice4').textContent = a.adjusted && a.preview === a.adjusted
+    ? 'Avståndet har anpassats till din gräns på ' + a.budget + ' stenar.'
+    : !best ? 'Prova större bredd eller mindre stenar.'
+      : choices[best].ps.length > a.budget ? 'Förslaget överskrider gränsen. Prova mindre bredd eller större stenar.'
+        : thin ? 'Tunna detaljer kan försvinna med ' + ss + '. Prova ' + label.toLowerCase() + ' eller öka bredden.'
+          : 'Förslag med ' + ss + (a.budget ? ' och högst ' + a.budget + ' stenar' : '') + ' · ' + label;
+  $('#imLarger4').disabled = Math.max(w, h) * 1.25 > 1200;
+}
+
+function importInputs4(a) {
+  const ss = $('#imSS4').value;
+  return JSON.stringify([$('#imKind4').value, inMM4($('#imWidth4').value), ss, hole20(ss).d, gap20,
+    $('#imMatch4').checked, $('#imConfirm4').checked, a.budget]);
+}
+
+function drawImport4(a, sliderOnly = false) {
+  if (!sliderOnly) drawChoices4(a);
   const { o, ps } = a.preview || {},
     im = maskImages[a.id],
     crop = a.crop || [0, 0, im.naturalWidth, im.naturalHeight],
@@ -344,9 +431,13 @@ function showImport4(a) {
       a.crop[2] >= maskImages[a.id].naturalWidth - 3 && a.crop[3] >= maskImages[a.id].naturalHeight - 3
       ? ' Motiv ända ut i kanten. Kontrollera att bakgrunden inte blir stenar.'
       : '');
-  const free = a.sheet.height - 2 * a.sheet.pad;
-  $('#imHeight4').hidden = cutBounds4(ps).h <= free + 1e-6;
-  $('#imHeight4').textContent = 'Höjden överstiger ' + unitValue4(free) + ' ' + measureUnit +
+  const box = cutBounds4(ps),
+    width = 290 - 2 * a.sheet.pad,
+    height = a.sheet.height - 2 * a.sheet.pad,
+    tooTall = box.h > height + 1e-6;
+  $('#imHeight4').hidden = !tooTall && box.w <= width + 1e-6;
+  $('#imHeight4').textContent = (tooTall ? 'Höjden överstiger ' : 'Bredden överstiger ') +
+    unitValue4(tooTall ? height : width) + ' ' + measureUnit +
     ' på ett skärark. Minska bredden eller granska uppdelningen i Produktion.';
   $('#imBudget4').hidden = !over && !adjusted;
   $('#imApproval4').hidden = !over;
@@ -369,12 +460,12 @@ function importUpdate4(ev) {
   const a = imported4;
   if (!a || !$('#importPreview4')) return;
   // Comparing the original and stones does not change the proposal or consent.
-  if (ev?.target.id === 'imSlide4') return drawImport4(a);
+  if (ev?.target.id === 'imSlide4') return drawImport4(a, true);
   if (ev?.target.id === 'imApprove4') {
     $('#imApply4').disabled = !importAllowed4(a.preview, a.budget, ev.target.checked);
     return;
   }
-  a.original = a.adjusted = a.preview = null;
+  a.original = a.adjusted = a.preview = a.choices = a.inputs = null;
   $('#imApply4').disabled = $('#imSlide4').disabled = true;
   $('#imApprove4').checked = false;
   $('#imBudget4').hidden = $('#imHeight4').hidden = true;
@@ -403,8 +494,11 @@ function importUpdate4(ev) {
       unitValue4(1) + ' och ' + unitValue4(1200) + ' ' + measureUnit + '.');
   const settings = { w, h, kind, ss, match: $('#imMatch4').checked },
     make = (gap) => importPlan4(a, settings, gap),
-    original = make(Math.max(0.88, hole20(ss).d - sizes[ss] + gap20 + 0.02));
+    gap = Math.max(0.88, hole20(ss).d - sizes[ss] + gap20 + 0.02),
+    original = make(gap);
+  if (!holes) a.choices = compareImport4(a, settings, gap, original);
   if (original.error) return error(original.error);
+  a.inputs = importInputs4(a);
   a.original = a.preview = original;
   a.adjusted = fitImport4(original, a.budget, make);
   showImport4(a);
@@ -413,6 +507,7 @@ function importUpdate4(ev) {
 function applyImport4() {
   const a = imported4;
   if (!a || !importAllowed4(a.preview, a.budget, $('#imApprove4').checked)) return;
+  if (a.inputs !== importInputs4(a)) return importUpdate4();
   const { o, ps, extra } = a.preview,
     { onApply } = a;
   if (a.budget) o.importBudget4 = { limit: a.budget, count: ps.length, approvedOverrun: ps.length > a.budget };
@@ -484,6 +579,7 @@ async function loadImage(file, initial = null) {
     maskImages[id] = mask;
     imported4 = {
       id, name: file.name, svg, mask: source, sheet: createStudioPlanner().defaults(doc),
+      inkWidth: inkWidth4(source), lineArt: initial?.outline,
       budget: initial?.budget, onApply: initial?.onApply,
     };
     $dialog.addEventListener('close', () => {
@@ -497,7 +593,7 @@ async function loadImage(file, initial = null) {
       unit = svg?.width || initial?.width;
     dialog(
       initial?.onApply ? 'Gör till strass' : 'Ladda upp · ' + file.name,
-      '<div class="filemenu im4"><label>Tolka som <select id="imKind4">' +
+      '<div class="filemenu im4"><div class="imSettings4"><label>Tolka som <select id="imKind4">' +
         (svg?.error ? '<option value="review">Granska SVG-filen</option>' : '') +
         (holes ? '<option value="holes">Färdig hålmall · ' + svg.holes.length + ' cirklar</option>' : '') +
         '<option value="hex">Fylld silhuett</option><option value="layers4">Kontur och fyllning · två lager</option><option value="outline">Kontur</option><option value="double">Dubbel kontur</option><option value="solid">Raka rader</option></select></label><div class="row"><label>Bredd (' +
@@ -511,16 +607,37 @@ async function loadImage(file, initial = null) {
         '><input type="checkbox" checked id="imMatch4"> Föreslå närmaste SS per cirkel</label>' +
         '<label id="imSource4" hidden><input type="checkbox" id="imConfirm4">' +
         (source.issue === 'faint' ? 'Använd den svaga silhuetten ändå' : 'Fyll hela bildytan med stenar') +
-        '</label><canvas id="importPreview4" width="720" height="392" aria-label="Original och stenar i samma skala" aria-describedby="imNotice4"></canvas>' +
-        '<label>Original &nbsp; / &nbsp; Stenar<input id="imSlide4" type="range" min="0" max="100" value="42"></label>' +
+        '</label></div>' +
+        '<div class="imVisual4"><div id="imChoices4" hidden>' +
+        '<div class="imCards4" role="group" aria-label="Jämför i samma skala">' +
+        '<div><canvas data-image="source" width="440" height="300" aria-hidden="true"></canvas>Original<small id="imSourceSize4"></small></div>' +
+        ['outline', 'hex'].map(k => '<button type="button" data-treatment="' + k +
+          '"><canvas data-image="' + k + '" width="440" height="300" aria-hidden="true"></canvas>' +
+          (k === 'outline' ? 'Kontur' : 'Fylld silhuett') + '<small></small></button>').join('') +
+        '</div><div class="imHint4"><small id="imAdvice4"></small><button type="button" id="imLarger4" class="outline">Bredd +25 %</button></div></div>' +
+        '<canvas id="importPreview4" width="920" height="460" aria-label="Original och stenar i samma skala" aria-describedby="imNotice4"></canvas>' +
+        '<label>Original &nbsp; / &nbsp; Stenar<input id="imSlide4" type="range" min="0" max="100" value="42"></label></div>' +
+        '<div class="imDecision4">' +
         '<small id="imNotice4" role="status"></small><small id="imHeight4" role="status" hidden></small>' +
         '<div id="imBudget4" hidden><small id="imProposal4" role="status"></small>' +
         '<button type="button" class="outline" aria-describedby="imProposal4" id="imFit4"></button>' +
         '<label id="imApproval4"><input type="checkbox" id="imApprove4"><span></span></label></div><div class="row">' +
         button('close', '', 'Avbryt') +
         button('import4', 'Plus', 'Lägg till', undefined, 'primary', 'id="imApply4" disabled') +
-        '</div></div>'
+        '</div></div></div>',
+      'importWindow4'
     );
+    $('#imChoices4').onclick = event => {
+      const target = event.target.closest('button');
+      if (!target || target.disabled || imported4?.id !== id || !imported4.choices) return;
+      if (target.id === 'imLarger4') $('#imWidth4').value = unitValue4(imported4.choices.w * 1.25);
+      else if (target.dataset.treatment) {
+        if ($('#imKind4').value === target.dataset.treatment) return;
+        $('#imKind4').value = target.dataset.treatment;
+      }
+      importUpdate4();
+    };
+    if (initial?.outline && !holes && !svg?.error) $('#imKind4').value = 'outline';
     $('.im4').oninput = importUpdate4;
     $('#imFit4').onclick = () => {
       const a = imported4;

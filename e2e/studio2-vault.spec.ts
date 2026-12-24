@@ -371,3 +371,56 @@ test('My Designs exports the local-only revision and retries the same revision a
   expect(json.studio2Designs[0].revision).toBe(2);
   expect(json.studio2Designs[0].snapshot).toEqual(file);
 });
+
+test('vault selection forks a divergent local version atomically, even under storage pressure', async ({ page }) => {
+  await open(page);
+  await nameProject(page, 'Lokalt original');
+  await expect.poll(() => names(page)).toEqual(['Lokalt original']);
+  const id = await page.evaluate(key => {
+    const vault = JSON.parse(localStorage.getItem(key)!);
+    const remote = vault.studio2Designs[0];
+    remote.snapshot.doc.name = 'Valvsversion';
+    remote.snapshot.doc.objects = [];
+    remote.revision++;
+    remote.revisionId = 'changed-on-another-device';
+    remote.updatedAt = new Date(Date.parse(remote.updatedAt) + 1).toISOString();
+    localStorage.setItem(key, JSON.stringify(vault));
+    return remote.designId;
+  }, vaultKey);
+  await page.goto(path + '?project=' + id);
+  const frame = editor(page);
+  const choose = frame.getByRole('button', { name: /Valv · Valvsversion/ });
+  await expect(choose).toBeVisible();
+  // Simulate a full disk after the insert is queued. The primary write must roll back too.
+  await choose.evaluate(() => {
+    const add = IDBObjectStore.prototype.add;
+    IDBObjectStore.prototype.add = function (...args) {
+      const req = add.apply(this, args);
+      if (this.name === 'projects') {
+        IDBObjectStore.prototype.add = add;
+        req.onsuccess = () => this.transaction.abort();
+      }
+      return req;
+    };
+  });
+  await choose.click();
+  await expect(frame.locator('#toast')).toContainText('Originalet ligger kvar');
+  await page.reload();
+  await expect(frame.getByRole('button', { name: /Lokalt · Lokalt original/ })).toBeVisible();
+  await choose.click();
+  await expect(fileButton(page)).toHaveText('Valvsversion');
+  for (const name of ['Ändring ett', 'Ändring två']) {
+    await nameProject(page, name);
+    await expect.poll(() => names(page)).toEqual([name]);
+    await frame.locator('[data-act=close]').click();
+  }
+  await page.reload();
+  await expect(fileButton(page)).toHaveText('Ändring två');
+  await fileButton(page).click();
+  await frame.locator('[data-act=recent4]').click();
+  await frame.locator('.projectCard4').filter({hasText:'Lokalt original · lokal kopia'}).click();
+  await expect(fileButton(page)).toHaveText('Lokalt original · lokal kopia');
+  await fileButton(page).click();
+  const [file] = await Promise.all([page.waitForEvent('download'), frame.locator('[data-act=save]').click()]);
+  expect(JSON.parse(await readDownload(file)).doc.objects.length).toBeGreaterThan(0);
+});

@@ -7,49 +7,27 @@
  * the rhinestone engine.
  */
 
-import { layoutTextToOpenTypePolylines, loadOutlineFont, type Polyline, type PolylinePoint } from '@/src/lib/rhinestone-engine/index';
-import { centerPolylines, polylinesToPathD } from './htvGeometry';
+import type { Polyline } from '@/src/lib/rhinestone-engine/index';
+import { layoutHtvTextLayer } from './htvTextLayout';
+import { hasVisibleArtwork, outlineBounds, polylinesToPathD, visibleVectorLines, type Bounds } from './htvGeometry';
 import { getHtvColor } from './htvMaterialCatalog';
 import type { HtvLayer } from './HtvState';
 
 interface ResolvedLayer {
   layer: HtvLayer;
   polylines: Polyline[];
+  bounds: Bounds;
 }
 
-async function resolveLayerGeometry(layer: HtvLayer): Promise<ResolvedLayer> {
-  if (layer.type === 'vector') {
-    const excluded = new Set(layer.excludedContours ?? []);
-    const polylines = excluded.size === 0 ? layer.polylines : layer.polylines.filter((_, i) => !excluded.has(i));
-    return { layer, polylines };
-  }
-  if (!layer.fontId || !layer.text.trim()) {
-    return { layer, polylines: [] };
-  }
-  const loaded = await loadOutlineFont(layer.fontId);
-  if (!loaded.font) {
-    return { layer, polylines: [] };
-  }
-  const raw = layoutTextToOpenTypePolylines({
-    text: layer.text,
-    font: loaded.font,
-    fontSizeMm: layer.fontSizeMm,
-    align: layer.align,
-    letterSpacingMm: layer.letterSpacingMm,
-  });
-  return { layer, polylines: centerPolylines(raw).polylines };
+async function resolveLayerGeometry(layer: HtvLayer) {
+  const polylines = layer.type === 'vector' ? visibleVectorLines(layer) : await layoutHtvTextLayer(layer);
+  if (!polylines) throw new Error('HTV text outlines are unavailable.');
+  return { layer, polylines, bounds: outlineBounds(layer, polylines) };
 }
 
-function transformPoint(point: PolylinePoint, layer: HtvLayer): PolylinePoint {
-  const scaled = { x: point.x * layer.scale * (layer.flipX ? -1 : 1), y: point.y * layer.scale * (layer.flipY ? -1 : 1) };
-  const theta = (layer.rotationDeg * Math.PI) / 180;
-  const cos = Math.cos(theta);
-  const sin = Math.sin(theta);
-  const rotated = {
-    x: scaled.x * cos - scaled.y * sin,
-    y: scaled.x * sin + scaled.y * cos,
-  };
-  return { x: rotated.x + layer.x, y: rotated.y + layer.y };
+async function resolveArtwork(layers: readonly HtvLayer[]) {
+  const resolved = await Promise.all(layers.filter(hasVisibleArtwork).map(resolveLayerGeometry));
+  return resolved.filter(item => item.polylines.length > 0);
 }
 
 export interface HtvExportResult {
@@ -125,6 +103,14 @@ export async function createHtvSvgExport(
   projectName: string,
   options: HtvExportOptions = {},
 ): Promise<HtvExportResult> {
+  const drawable = await resolveArtwork(layers);
+  const frame = options.frameLayers ? await resolveArtwork(options.frameLayers) : drawable;
+  return renderHtvExport(drawable, frame.length ? frame : drawable, projectName, options);
+}
+
+function renderHtvExport(
+  drawable: readonly ResolvedLayer[], frame: readonly ResolvedLayer[], projectName: string, options: HtvExportOptions,
+): HtvExportResult {
   const mirror = options.mirror ?? false;
   const weedBorder = options.weedBorder ?? false;
   const registrationMarks = options.registrationMarks ?? false;
@@ -132,34 +118,13 @@ export async function createHtvSvgExport(
     ? (options.marginMm as number)
     : DEFAULT_HTV_EXPORT_MARGIN_MM;
 
-  const resolved = await Promise.all(layers.filter((l) => l.visible).map(resolveLayerGeometry));
-  const drawable = resolved.filter((r) => r.polylines.length > 0);
-
   if (drawable.length === 0) {
     throw new Error('createHtvSvgExport: no visible layers have drawable geometry to export.');
   }
-
-  let frame = drawable;
-  if (options.frameLayers) {
-    const framed = (await Promise.all(options.frameLayers.filter((l) => l.visible).map(resolveLayerGeometry))).filter((r) => r.polylines.length > 0);
-    if (framed.length > 0) frame = framed;
-  }
-
-  let minX = Infinity;
-  let minY = Infinity;
-  let maxX = -Infinity;
-  let maxY = -Infinity;
-  for (const { layer, polylines } of frame) {
-    for (const polyline of polylines) {
-      for (const point of polyline.points) {
-        const world = transformPoint(point, layer);
-        minX = Math.min(minX, world.x);
-        minY = Math.min(minY, world.y);
-        maxX = Math.max(maxX, world.x);
-        maxY = Math.max(maxY, world.y);
-      }
-    }
-  }
+  const minX = Math.min(...frame.map(item => item.bounds.minX));
+  const minY = Math.min(...frame.map(item => item.bounds.minY));
+  const maxX = Math.max(...frame.map(item => item.bounds.maxX));
+  const maxY = Math.max(...frame.map(item => item.bounds.maxY));
 
   const bandMm = registrationMarks ? HTV_REGISTRATION_BAND_MM : 0;
   const designWidthMm = maxX - minX;
@@ -224,37 +189,56 @@ export interface HtvColourFile {
   svg: string;
 }
 
-/**
- * One file per vinyl colour, every file with the same frame so they line up when pressed on top of each other. The
- * colours come in the order they first appear (the layer stack, bottom first). Empty when there is only one colour.
- */
+function overlaps(a: Bounds, b: Bounds) {
+  return a.minX < b.maxX && a.maxX > b.minX && a.minY < b.maxY && a.maxY > b.minY;
+}
+
+/** Press bottom first. Bring a matching colour forward only past steps with disjoint footprints. */
 export async function createHtvColourFiles(
   layers: readonly HtvLayer[],
   projectName: string,
   options: HtvExportOptions = {},
 ): Promise<HtvColourFile[]> {
-  const visible = layers.filter((layer) => layer.visible);
-  const order: string[] = [];
-  for (const layer of visible) if (!order.includes(layer.colorId)) order.push(layer.colorId);
-  if (order.length < 2) return [];
-  const files: HtvColourFile[] = [];
-  for (const colorId of order) {
-    const own = visible.filter((layer) => layer.colorId === colorId);
-    const result = await createHtvSvgExport(own, projectName, { ...options, frameLayers: visible });
-    files.push({ colorId, colourName: getHtvColor(colorId).name, layerCount: result.layerCount, svg: result.svg });
+  const visible = layers.filter(hasVisibleArtwork);
+  if (new Set(visible.map(layer => layer.colorId)).size < 2) return [];
+  const frame = await resolveArtwork(visible);
+  const steps: { colorId: string; items: ResolvedLayer[] }[] = [];
+  for (const item of frame) {
+    const colorId = item.layer.colorId;
+    let destination;
+    for (let i = steps.length - 1; i >= 0; i--) {
+      const step = steps[i]!;
+      if (step.colorId === colorId) {
+        destination = step;
+        break;
+      }
+      if (step.items.some(lower => overlaps(item.bounds, lower.bounds))) break;
+    }
+    if (destination) destination.items.push(item);
+    else steps.push({ colorId, items: [item] });
   }
-  return files;
+  if (steps.length < 2) return [];
+  return steps.map(({ colorId, items }) => {
+    const result = renderHtvExport(items, frame, projectName, options);
+    return { colorId, colourName: getHtvColor(colorId).name, layerCount: result.layerCount, svg: result.svg };
+  });
 }
 
 /** The text file that goes in the zip: which file is which colour and in what order to press them. */
-export function buildColourFilesNote(projectName: string, files: readonly HtvColourFile[], fileNames: readonly string[]): string {
-  const lines = [
-    `${projectName} – one file per vinyl colour`,
+export function buildColourFilesNote(projectName: string, files: readonly HtvColourFile[], fileNames: readonly string[], sv = false): string {
+  const lines = sv ? [
+    `${projectName} – en fil per pressning`,
+    '',
+    'Alla filer har samma mått och placering. Passa ihop lagren före pressning.',
+    'Skär varje färg i egen vinyl. Pressa i ordningen nedan, första färgen närmast plagget.',
+    '',
+  ] : [
+    `${projectName} – one file per press step`,
     '',
     'Every file has the same size and the same position for the design, so the colours line up when pressed on top of each other.',
     'Cut each colour from its own vinyl. Press them in the order below (the first one goes on the garment first).',
     '',
   ];
-  files.forEach((file, i) => lines.push(`${i + 1}. ${file.colourName}: ${fileNames[i] ?? ''} (${file.layerCount} ${file.layerCount === 1 ? 'layer' : 'layers'})`));
+  files.forEach((file, i) => lines.push(`${i + 1}. ${file.colourName}: ${fileNames[i] ?? ''} (${file.layerCount} ${sv ? 'lager' : file.layerCount === 1 ? 'layer' : 'layers'})`));
   return `${lines.join('\n')}\n`;
 }

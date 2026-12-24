@@ -79,7 +79,9 @@ export function applyArcCurve(polylines: readonly Polyline[], curveAmount: numbe
 }
 
 function pointToStr(p: PolylinePoint): string {
-  return `${p.x.toFixed(3)},${p.y.toFixed(3)}`;
+  // These are local source coordinates. A millimetre tolerance is only
+  // meaningful after the layer transform (an import may scale by hundreds).
+  return `${p.x},${p.y}`;
 }
 
 export function polylineToPathD(polyline: Polyline): string {
@@ -109,12 +111,47 @@ export function approximateLayerBounds(layer: HtvLayer): { width: number; height
   return { width: layer.naturalWidthMm, height: layer.naturalHeightMm };
 }
 
+export type HtvMeasurement = { width: number; height: number; polylines?: Polyline[] };
+
+export function visibleVectorLines(layer: Extract<HtvLayer, { type: 'vector' }>): Polyline[] {
+  const hidden = new Set(layer.excludedContours);
+  return layer.polylines.filter((line, index) => !hidden.has(index) && line.points.length >= 2);
+}
+
+export function hasVisibleArtwork(layer: HtvLayer): boolean {
+  return layer.visible && (layer.type === 'vector' ? visibleVectorLines(layer).length > 0 : !!layer.text.trim());
+}
+
+/** Exact physical bounds for both the canvas and the SVG frame. Rotate points, never their bounding rectangle. */
+export function outlineBounds(layer: HtvLayer, lines: readonly Polyline[]): Bounds {
+  const theta = layer.rotationDeg * Math.PI / 180;
+  const cos = Math.cos(theta);
+  const sin = Math.sin(theta);
+  const sx = layer.scale * (layer.flipX ? -1 : 1);
+  const sy = layer.scale * (layer.flipY ? -1 : 1);
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const line of lines) {
+    for (const point of line.points) {
+      const x = layer.x + point.x * sx * cos - point.y * sy * sin;
+      const y = layer.y + point.x * sx * sin + point.y * sy * cos;
+      minX = Math.min(minX, x);
+      minY = Math.min(minY, y);
+      maxX = Math.max(maxX, x);
+      maxY = Math.max(maxY, y);
+    }
+  }
+  if (!Number.isFinite(minX)) return { minX: layer.x, minY: layer.y, maxX: layer.x, maxY: layer.y, width: 0, height: 0 };
+  return { minX, minY, maxX, maxY, width: maxX - minX, height: maxY - minY };
+}
+
 /**
  * Axis-aligned bounding box of a single layer after its rotation/scale/
  * position transform is applied — used to fit the whole design (all
  * layers) into a garment print area or placement zone.
  */
-export function transformedLayerBounds(layer: HtvLayer, measuredSize?: { width: number; height: number }): Bounds {
+export function transformedLayerBounds(layer: HtvLayer, measuredSize?: HtvMeasurement): Bounds {
+  const lines = layer.type === 'vector' ? visibleVectorLines(layer) : measuredSize?.polylines;
+  if (lines) return outlineBounds(layer, lines);
   const { width, height } = measuredSize ?? approximateLayerBounds(layer);
   const hw = (width / 2) * layer.scale;
   const hh = (height / 2) * layer.scale;
@@ -139,7 +176,7 @@ export function transformedLayerBounds(layer: HtvLayer, measuredSize?: { width: 
  */
 export function computeBoundsForLayers(
   layers: readonly HtvLayer[],
-  measuredSizes?: ReadonlyMap<string, { width: number; height: number }>,
+  measuredSizes?: ReadonlyMap<string, HtvMeasurement>,
 ): Bounds | null {
   if (layers.length === 0) return null;
   let minX = Infinity;
@@ -158,7 +195,7 @@ export function computeBoundsForLayers(
 
 export function computeDesignBounds(
   layers: readonly HtvLayer[],
-  measuredSizes?: ReadonlyMap<string, { width: number; height: number }>,
+  measuredSizes?: ReadonlyMap<string, HtvMeasurement>,
 ): Bounds | null {
-  return computeBoundsForLayers(layers.filter((l) => l.visible), measuredSizes);
+  return computeBoundsForLayers(layers.filter(hasVisibleArtwork), measuredSizes);
 }

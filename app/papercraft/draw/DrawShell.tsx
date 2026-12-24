@@ -37,6 +37,7 @@ import { useT } from '../../lib/i18n';
 import { useStudioTheme } from '../../lib/studioTheme';
 import { CheckField, LengthField, NumberField, Section, SelectField } from '../fields';
 import { createZip } from '../../lib/zip';
+import { drawingFits } from '../papercraftPreflight';
 import { downloadExportFile, exportBaseName } from '../papercraftExport';
 import DrawCanvas from './DrawCanvas';
 import DrawCatalogPanel from './DrawCatalogPanel';
@@ -137,20 +138,26 @@ export default function DrawShell() {
     return [...map.values()];
   }, [problems]);
 
+  const blocked = problems.find(p => p.code === 'outside-sheet' || p.code === 'nothing-to-cut');
   const base = exportBaseName(doc.name || 'pattern');
   const download = (kind: 'svg' | 'dxf' | 'pdf') => {
-    if (!doc.items.some((i) => i.kind === 'cut')) {
-      setMessage(t('There is nothing to cut yet: draw an outline.'));
+    if (blocked) {
+      setMessage(problemText(blocked));
+      return;
+    }
+    const pages = drawingsOf(doc, { crop: kind !== 'pdf' && crop });
+    if (pages.some(p => !drawingFits(p))) {
+      setMessage(t('Part of the drawing is outside the sheet.'));
       return;
     }
     setMessage(null);
     if (kind === 'pdf') {
       // One PDF with every page, each at the size of the sheet.
-      downloadExportFile({ fileName: `${base}.pdf`, mime: 'application/pdf', data: exportPdf(drawingsOf(doc)) });
+      downloadExportFile({ fileName: `${base}.pdf`, mime: 'application/pdf', data: exportPdf(pages) });
       return;
     }
     // The cutting machine takes one page at a time: one file for one page, a zip for several (empty pages are left out).
-    const drawings = drawingsOf(doc, { crop }).map((drawing, i) => ({ drawing, i })).filter(({ drawing }) => drawing.cut.length > 0 || drawing.folds.length > 0 || drawing.text.length > 0);
+    const drawings = pages.map((drawing, i) => ({ drawing, i })).filter(({ drawing }) => drawing.cut.length > 0 || drawing.folds.length > 0 || drawing.text.length > 0);
     const files = drawings.map(({ drawing, i }) => {
       const suffix = doc.pageCount === 1 ? '' : `-page-${i + 1}`;
       return kind === 'svg'
@@ -166,6 +173,7 @@ export default function DrawShell() {
       if (file.size > 5 * 1024 * 1024) throw new Error('big');
       const opened = parseDoc(JSON.parse(await file.text()));
       if (!opened) throw new Error('not ours');
+      if (doc.items.length && !window.confirm(t('Start a new drawing? The one you have now is lost unless you saved a file.'))) return;
       dispatch({ type: 'REPLACE', doc: opened });
       setMessage(null);
     } catch {
@@ -357,14 +365,14 @@ export default function DrawShell() {
             )}
           </Section>
 
-          <DrawCatalogPanel doc={doc} onOpen={(opened) => { dispatch({ type: 'REPLACE', doc: opened }); setMessage(null); }} />
+          <DrawCatalogPanel doc={doc} onOpen={(opened) => { if (doc.items.length && !window.confirm(t('Start a new drawing? The one you have now is lost unless you saved a file.'))) return; dispatch({ type: 'REPLACE', doc: opened }); setMessage(null); }} />
 
           <Section title={t('Save and download')}>
             <CheckField label={t('Make the file only as big as the drawing')} tip={t('For the cutting machine: the sheet is cut down to the drawing plus a small margin, so the machine does not think the whole mat is used.')} checked={crop} onChange={setCrop} />
             <div className="grid grid-cols-1 gap-1.5">
-              <button type="button" className={buttonClass} onClick={() => download('svg')}>{t('Cricut SVG')}</button>
-              <button type="button" className={buttonClass} onClick={() => download('dxf')}>{t('Silhouette DXF')}</button>
-              <button type="button" className={buttonClass} onClick={() => download('pdf')}>{t('PDF to print')}</button>
+              <button type="button" disabled={Boolean(blocked)} className={buttonClass} onClick={() => download('svg')}>{t('Cricut SVG')}</button>
+              <button type="button" disabled={Boolean(blocked)} className={buttonClass} onClick={() => download('dxf')}>{t('Silhouette DXF')}</button>
+              <button type="button" disabled={Boolean(blocked)} className={buttonClass} onClick={() => download('pdf')}>{t('PDF to print')}</button>
             </div>
             <div className="grid grid-cols-2 gap-1.5">
               <button type="button" className={buttonClass} onClick={() => downloadExportFile({ fileName: `${base}.drawing.json`, mime: 'application/json', data: JSON.stringify(serializeDoc(doc)) })}>{t('Save a file')}</button>

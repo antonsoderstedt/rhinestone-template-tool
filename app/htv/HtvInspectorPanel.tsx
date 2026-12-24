@@ -68,6 +68,7 @@ export default function HtvInspectorPanel({ state, dispatch, onCombineLayers, on
   const t = useT();
   const placementLayers = state.layers.filter((l) => l.placementId === state.garment.placementZone);
   const selectedLayers = placementLayers.filter((l) => state.selectedLayerIds.has(l.id));
+  const editable = selectedLayers.filter(layer => !layer.locked && layer.visible);
   const singleLayer = selectedLayers.length === 1 ? selectedLayers[0]! : null;
   const otherPlacementLayerCount = state.layers.filter((l) => l.placementId !== state.garment.placementZone).length;
 
@@ -88,98 +89,101 @@ export default function HtvInspectorPanel({ state, dispatch, onCombineLayers, on
               {selectedLayers.length === 1 ? singleLayer!.name : `${selectedLayers.length} layers selected`}
             </p>
 
-            {singleLayer?.type === 'text' && <TextLayerControls layer={singleLayer} dispatch={dispatch} />}
-            {singleLayer?.type === 'vector' && <ShapeLayerControls layer={singleLayer} dispatch={dispatch} />}
-            {singleLayer?.type === 'vector' && singleLayer.polylines.length > 1 && (
-              <ContourControls layer={singleLayer} dispatch={dispatch} />
-            )}
+            <fieldset disabled={!editable.length} className="min-w-0 space-y-4 disabled:opacity-60">
+              {singleLayer?.type === 'text' && <TextLayerControls layer={singleLayer} dispatch={dispatch} />}
+              {singleLayer?.type === 'vector' && <ShapeLayerControls layer={singleLayer} dispatch={dispatch} />}
+              {singleLayer?.type === 'vector' && singleLayer.polylines.length > 1 && (
+                <ContourControls layer={singleLayer} dispatch={dispatch} />
+              )}
 
-            <FormOpsControls selected={selectedLayers} onCombineLayers={onCombineLayers} onOffsetLayer={onOffsetLayer} />
+              <FormOpsControls selected={editable} onCombineLayers={onCombineLayers} onOffsetLayer={onOffsetLayer} />
 
-            <ArrangeControls selected={selectedLayers} dispatch={dispatch} />
+              <ArrangeControls selected={editable} dispatch={dispatch} />
 
-            <div className="grid grid-cols-2 gap-2">
-              <NumericInput
-                label="X"
-                unit="mm"
-                value={singleLayer ? Math.round(singleLayer.x * 10) / 10 : ''}
-                onChange={(v) => selectedLayers.forEach((l) => dispatch({ type: 'UPDATE_LAYER', id: l.id, updates: { x: typeof v === 'number' ? v : l.x } }))}
-              />
-              <NumericInput
-                label="Y"
-                unit="mm"
-                value={singleLayer ? Math.round(singleLayer.y * 10) / 10 : ''}
-                onChange={(v) => selectedLayers.forEach((l) => dispatch({ type: 'UPDATE_LAYER', id: l.id, updates: { y: typeof v === 'number' ? v : l.y } }))}
-              />
-              <NumericInput
-                label={t('Rotation')}
-                unit="°"
-                value={singleLayer ? singleLayer.rotationDeg : ''}
-                min={-180}
-                max={180}
-                onChange={(v) => {
-                  const value = typeof v === 'number' ? v : 0;
-                  dispatch({ type: 'UPDATE_LAYERS', ids: selectedLayers.map((l) => l.id), updates: { rotationDeg: value } });
-                }}
-              />
-              <NumericInput
-                label={t('Scale')}
-                unit="×"
-                value={singleLayer ? Math.round(singleLayer.scale * 100) / 100 : ''}
-                min={0.1}
-                max={10}
-                step={0.05}
-                onChange={(v) => {
-                  const value = typeof v === 'number' ? v : 1;
-                  dispatch({ type: 'UPDATE_LAYERS', ids: selectedLayers.map((l) => l.id), updates: { scale: value } });
-                }}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-ink-secondary">{t('HTV color')}</span>
-                {singleLayer && !hasVendorMatch(getHtvColor(singleLayer.colorId)) && (
-                  <span className="text-xs text-ink-muted" title={t("This swatch isn't mapped to a real vendor product yet — hex only.")}>
-                    generic swatch
-                  </span>
-                )}
+              <div className="grid grid-cols-2 gap-2">
+                <NumericInput
+                  label="X"
+                  unit="mm"
+                  value={singleLayer ? Math.round(singleLayer.x * 10) / 10 : ''}
+                  onChange={(v) => editable.forEach((l) => dispatch({ type: 'UPDATE_LAYER', id: l.id, updates: { x: typeof v === 'number' ? v : l.x } }))}
+                />
+                <NumericInput
+                  label="Y"
+                  unit="mm"
+                  value={singleLayer ? Math.round(singleLayer.y * 10) / 10 : ''}
+                  onChange={(v) => editable.forEach((l) => dispatch({ type: 'UPDATE_LAYER', id: l.id, updates: { y: typeof v === 'number' ? v : l.y } }))}
+                />
+                <NumericInput
+                  label={t('Rotation')}
+                  unit="°"
+                  value={singleLayer ? singleLayer.rotationDeg : ''}
+                  min={-180}
+                  max={180}
+                  onChange={(v) => {
+                    const value = typeof v === 'number' ? v : 0;
+                    dispatch({ type: 'UPDATE_LAYERS', ids: editable.map((l) => l.id), updates: { rotationDeg: value } });
+                  }}
+                />
+                <NumericInput
+                  label={t('Scale')}
+                  unit="×"
+                  value={singleLayer ? Math.round(singleLayer.scale * 100) / 100 : ''}
+                  min={0.1}
+                  max={10}
+                  step={0.05}
+                  onChange={(v) => {
+                    const value = typeof v === 'number' ? v : 1;
+                    dispatch({ type: 'UPDATE_LAYERS', ids: editable.map((l) => l.id), updates: { scale: value } });
+                  }}
+                />
               </div>
-              <div className="grid grid-cols-6 gap-1.5">
-                {HTV_COLORS.map((swatch) => (
-                  <button
-                    key={swatch.id}
-                    type="button"
-                    title={describeHtvColor(swatch)}
-                    aria-label={describeHtvColor(swatch)}
-                    onClick={() => dispatch({ type: 'UPDATE_LAYERS', ids: selectedLayers.map((l) => l.id), updates: { colorId: swatch.id } })}
-                    className={`relative aspect-square rounded-full border-2 transition ${singleLayer?.colorId === swatch.id ? 'border-accent-500' : 'border-border'}`}
-                    style={{ backgroundColor: swatch.hex }}
-                  >
-                    {hasVendorMatch(swatch) && (
-                      <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full border border-[var(--studio-border-strong)] bg-emerald-500" aria-hidden="true" />
-                    )}
-                  </button>
-                ))}
-              </div>
-            </div>
 
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                onClick={() => dispatch({ type: 'DUPLICATE_LAYERS', ids: selectedLayers.map((l) => l.id) })}
-                className="inline-flex items-center justify-center gap-2 rounded-lg border border-border bg-surface-sunken px-3 py-2 text-xs font-medium text-ink transition hover:bg-surface-raised"
-              >
-                <Copy className="h-3.5 w-3.5" />
-                {t('Duplicate')}
-              </button>
-              <button
-                onClick={() => dispatch({ type: 'DELETE_LAYERS', ids: selectedLayers.map((l) => l.id) })}
-                className="inline-flex items-center justify-center gap-2 rounded-lg border border-danger-500/20 bg-danger-50 px-3 py-2 text-xs font-medium text-danger-600 transition hover:bg-danger-500/15"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                {t('Delete')}
-              </button>
-            </div>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium text-ink-secondary">{t('HTV color')}</span>
+                  {singleLayer && !hasVendorMatch(getHtvColor(singleLayer.colorId)) && (
+                    <span className="text-xs text-ink-muted" title={t("This swatch isn't mapped to a real vendor product yet — hex only.")}>
+                      generic swatch
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-6 gap-1.5">
+                  {HTV_COLORS.map((swatch) => (
+                    <button
+                      key={swatch.id}
+                      type="button"
+                      title={describeHtvColor(swatch)}
+                      aria-label={describeHtvColor(swatch)}
+                      onClick={() => dispatch({ type: 'UPDATE_LAYERS', ids: editable.map((l) => l.id), updates: { colorId: swatch.id } })}
+                      className={`relative aspect-square rounded-full border-2 transition ${singleLayer?.colorId === swatch.id ? 'border-accent-500' : 'border-border'}`}
+                      style={{ backgroundColor: swatch.hex }}
+                    >
+                      {hasVendorMatch(swatch) && (
+                        <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full border border-[var(--studio-border-strong)] bg-emerald-500" aria-hidden="true" />
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  onClick={() => dispatch({ type: 'DUPLICATE_LAYERS', ids: editable.map((l) => l.id) })}
+                  className="inline-flex items-center justify-center gap-2 rounded-lg border border-border bg-surface-sunken px-3 py-2 text-xs font-medium text-ink transition hover:bg-surface-raised"
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                  {t('Duplicate')}
+                </button>
+                <button
+                  disabled={!editable.length}
+                  onClick={() => dispatch({ type: 'DELETE_LAYERS', ids: editable.map((l) => l.id) })}
+                  className="inline-flex items-center justify-center gap-2 rounded-lg border border-danger-500/20 bg-danger-50 px-3 py-2 text-xs font-medium text-danger-600 transition hover:bg-danger-500/15 disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  {t('Delete')}
+                </button>
+              </div>
+            </fieldset>
           </div>
         )}
       </PanelSection>
@@ -212,6 +216,7 @@ function TextLayerControls({ layer, dispatch }: { layer: Extract<HtvLayer, { typ
         <span className="text-xs font-medium uppercase tracking-[0.14em] text-[var(--studio-ink-subtle)]">{t('Text')}</span>
         <textarea
           value={layer.text}
+          maxLength={500}
           onChange={(e) => dispatch({ type: 'UPDATE_LAYER', id: layer.id, updates: { text: e.target.value } })}
           rows={2}
           className="rounded-md border border-[var(--studio-border)] bg-[var(--studio-surface)] px-2 py-2 text-sm text-[var(--studio-ink)] focus:outline-none focus:ring-2 focus:ring-violet-400"
@@ -234,13 +239,14 @@ function TextLayerControls({ layer, dispatch }: { layer: Extract<HtvLayer, { typ
             return (
               <button
                 key={font.fontId}
+                aria-pressed={selected}
                 type="button"
                 onClick={() => dispatch({ type: 'UPDATE_LAYER', id: layer.id, updates: { fontId: font.fontId } })}
-                className={`w-full rounded-lg border px-3 py-2 text-left transition ${selected ? 'border-violet-400/70 bg-violet-500/18 text-white' : 'border-[var(--studio-border)] bg-[var(--studio-well)] text-[var(--studio-ink-secondary)] hover:border-[var(--studio-border-strong)] hover:bg-[var(--studio-surface-hover)]'}`}
+                className={`w-full rounded-lg border px-3 py-2 text-left transition focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-violet-400 ${selected ? 'border-violet-400/70 bg-violet-500/18 text-[var(--studio-ink)]' : 'border-[var(--studio-border)] bg-[var(--studio-well)] text-[var(--studio-ink-secondary)] hover:border-[var(--studio-border-strong)] hover:bg-[var(--studio-surface-hover)]'}`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-sm font-medium">{font.displayName}</span>
-                  <span className="text-xs uppercase tracking-[0.12em] text-[var(--studio-ink-subtle)]">{font.category}</span>
+                  <span className="text-xs uppercase tracking-[0.12em] text-[var(--studio-ink)]">{font.category}</span>
                 </div>
                 <div className="mt-1 truncate text-base leading-tight" style={{ fontFamily: font.previewFontFamily }}>
                   {previewText}

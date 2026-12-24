@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { shapes } from '../src/lib/papercraft-engine';
-import { bootPapercraft } from '../app/papercraft/papercraftBoot';
-import { PAPERCRAFT_DRAFT_KEY, readPapercraftDraft, writePapercraftDraft } from '../app/papercraft/papercraftDraft';
+import { bootPapercraft, mayReplacePapercraft } from '../app/papercraft/papercraftBoot';
+import { addressedDraft, finishLocalModel, localModelIds, readLocalModel, PAPERCRAFT_DRAFT_KEY, readPapercraftDraft, writePapercraftDraft } from '../app/papercraft/papercraftDraft';
 import { buildPapercraftShareLink, readSharedPapercraft } from '../app/papercraft/papercraftShare';
 import { canSavePapercraft, deserializePapercraft, MAX_SAVED_FACES, MAX_SAVED_POSITION_NUMBERS, serializePapercraft, snapshotText } from '../app/papercraft/papercraftSnapshot';
 import { initialPapercraftState, papercraftReducer, type PapercraftState } from '../app/papercraft/papercraftState';
@@ -186,6 +186,128 @@ describe('opening the studio', () => {
     expect(bootPapercraft('', vault, { activeId: null, snapshotText: '{oops' }).from).toBe('new');
     expect(bootPapercraft('', vault, { activeId: null, snapshotText: '{"version":1}' }).from).toBe('new');
     expect(bootPapercraft('?foo=1', vault, null).state.projectName).toBe('Test cube');
+  });
+});
+
+describe('project-specific recovery and competing editors', () => {
+  const state = initialPapercraftState();
+  const current = { ...state, size: { ...state.size, mm: 60 } };
+  const entry = buildPapercraftDesignEntry(current);
+  const edited = { ...current, size: { ...current.size, mm: 240 } };
+  const draft = { activeId: entry.designId, snapshotText: snapshotText(edited), baseUpdatedAt: entry.updatedAt };
+  const vault = { papercraftDesigns: [entry] };
+  const link = '?designId=' + entry.designId;
+  beforeEach(() => {
+    vi.stubGlobal('localStorage', memoryStorage());
+    vi.stubGlobal('sessionStorage', memoryStorage());
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('recovers the unsaved size by direct link or on ordinary launch without writing on boot', () => {
+    expect(writePapercraftDraft(draft)).toBe(true);
+    for (const search of [link, '']) {
+      const boot = bootPapercraft(search, vault, readPapercraftDraft());
+      expect(boot.from).toBe('draft');
+      expect(boot.state.size.mm).toBe(240);
+      expect(boot.alternative?.size.mm).toBe(60);
+      expect(readPapercraftDraft()).toEqual(draft);
+    }
+    expect(writePapercraftDraft({ ...draft, activeId: 'other' })).toBe(true);
+    expect(readPapercraftDraft()?.activeId).toBe('other');
+    expect(readPapercraftDraft(entry.designId)).toEqual(draft);
+    expect(readPapercraftDraft('absent')).toBeNull();
+  });
+
+  it('keeps the competing draft as an alternative and never overwrites a later or deleted revision', () => {
+    const savedText = snapshotText(current);
+    const later = { ...entry, updatedAt: 'different' };
+    expect(bootPapercraft(link, { papercraftDesigns: [later] }, draft)).toMatchObject({
+      from: 'design', state: { size: { mm: 60 } }, alternative: { size: { mm: 240 } },
+    });
+    expect(mayReplacePapercraft(entry, entry.updatedAt, savedText)).toBe(true);
+    expect(mayReplacePapercraft(later, entry.updatedAt, savedText)).toBe(false);
+    expect(mayReplacePapercraft({ ...entry, snapshot: serializePapercraft(edited) }, entry.updatedAt, savedText)).toBe(false);
+    expect(mayReplacePapercraft(undefined, entry.updatedAt, savedText)).toBe(false);
+  });
+
+  it.each(['edit', 'save'])('keeps a draft from another revision on the first %s of the saved project', mode => {
+    expect(writePapercraftDraft(draft, null)).toBe(true);
+    const working = snapshotText(current);
+    const next = { ...draft, snapshotText: mode === 'save' ? '' : snapshotText(state), baseUpdatedAt: 'later' };
+    expect(writePapercraftDraft(next, draft, { editing: working, justSaved: mode === 'save' ? working : undefined })).toBe(true);
+    expect(readPapercraftDraft(entry.designId, true)).toEqual(next);
+    expect(localModelIds()).toHaveLength(1);
+    expect(readLocalModel(localModelIds()[0]!, true)?.snapshotText).toBe(draft.snapshotText);
+    expect(writePapercraftDraft({ ...next, snapshotText: working }, next, { editing: next.snapshotText })).toBe(true);
+    expect(localModelIds()).toHaveLength(1);
+  });
+
+  it('never replaces the unchosen working copy if parking it fails', () => {
+    expect(writePapercraftDraft(draft, null)).toBe(true);
+    const save = localStorage.setItem.bind(localStorage);
+    vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+      if (key.startsWith(PAPERCRAFT_DRAFT_KEY + ':new:')) throw new Error('Quota exceeded');
+      save(key, value);
+    });
+    const next = { ...draft, snapshotText: snapshotText(state) };
+    expect(writePapercraftDraft(next, draft, { editing: snapshotText(current) })).toBe(false);
+    expect(readPapercraftDraft(entry.designId, true)).toEqual(draft);
+    expect(readPapercraftDraft(entry.designId)).toEqual(next);
+    expect(localModelIds()).toHaveLength(0);
+  });
+
+  it('isolates later keystrokes from a stale tab even after reloading the session copy', () => {
+    expect(writePapercraftDraft(draft, null)).toBe(true);
+    const other = { ...draft, snapshotText: snapshotText(current) };
+    expect(writePapercraftDraft(other, null)).toBe(false);
+    expect(readPapercraftDraft()).toEqual(other);
+    expect(writePapercraftDraft({ ...other, snapshotText: snapshotText(state) }, readPapercraftDraft())).toBe(false);
+    expect(readPapercraftDraft(entry.designId, true)).toEqual(draft);
+  });
+
+  it('keeps each imported model reachable through unrelated saves, edits, and reloading each link', () => {
+    const model = (id: string, name: string) => ({ activeId: null, draftId: id, snapshotText: snapshotText({ ...fileState(), projectName: name }) });
+    const one = model('one', 'P-UNSAVED');
+    const two = model('two', 'two');
+    expect(writePapercraftDraft(one, null)).toBe(true);
+    expect(writePapercraftDraft(draft, null)).toBe(true);
+    const saved = { ...draft, snapshotText: '' };
+    expect(writePapercraftDraft(saved, draft)).toBe(true);
+    expect(writePapercraftDraft(two, null)).toBe(true);
+    expect(writePapercraftDraft(draft, saved)).toBe(true);
+    expect(localModelIds().sort()).toEqual(['one', 'two']);
+    expect(addressedDraft('')).toEqual(draft);
+    expect(addressedDraft(link)).toEqual(draft);
+    expect(addressedDraft('?draftId=missing')).toBeNull();
+    for (const local of [one, two]) {
+      const query = '?draftId=' + local.draftId;
+      expect(addressedDraft(query)).toEqual(local);
+      expect(bootPapercraft(query, vault, addressedDraft(query)).state.projectName).toBe(JSON.parse(local.snapshotText).projectName);
+    }
+    const newer = model('one', 'Another tab');
+    expect(writePapercraftDraft(newer, one)).toBe(true);
+    finishLocalModel(one);
+    expect(readLocalModel('one')).toEqual(newer);
+    finishLocalModel(two);
+    expect(localModelIds()).toEqual(['one']);
+  });
+
+  it('also lists old single-draft and :new copies without a migration write on opening', () => {
+    const original = { activeId: null, snapshotText: snapshotText(current) };
+    const older = { activeId: null, snapshotText: snapshotText(edited) };
+    localStorage.setItem(PAPERCRAFT_DRAFT_KEY, JSON.stringify(original));
+    localStorage.setItem(PAPERCRAFT_DRAFT_KEY + ':new', JSON.stringify(older));
+    expect(localModelIds().sort()).toEqual(['legacy', 'original']);
+    expect(localStorage.length).toBe(2);
+    expect(writePapercraftDraft(draft, null)).toBe(true);
+    expect(readLocalModel('original')).toMatchObject(original);
+    expect(readLocalModel('legacy')).toMatchObject(older);
+  });
+
+  it('retains legacy drafts on the first edit to a different project', () => {
+    localStorage.setItem(PAPERCRAFT_DRAFT_KEY, JSON.stringify(draft));
+    expect(writePapercraftDraft({ ...draft, activeId: 'other' })).toBe(true);
+    expect(readPapercraftDraft(entry.designId)).toEqual(draft);
   });
 });
 

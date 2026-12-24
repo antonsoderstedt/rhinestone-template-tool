@@ -21,6 +21,8 @@ export default function Workspace() {
     { id:'paper', icon:Box, title:t('Papercraft Studio'), copy:t('Build 3D models with folds and tabs.'), href:'/papercraft' },
   ] as const;
   const actions = [
+    {icon:SwatchBook, name:t('Vinyl and stones'), description:t('Combine on a garment'), href:'/combine'},
+    {icon:LibraryBig, name:t('Stone patterns'), description:t('Browse motifs'), href:'/rhinestone?tool=library'},
     {icon:Shirt, name:t('Choose a garment'), description:t('Position or cover'), href:'/rhinestone?tool=wardrobe'},
     {icon:Type, name:t('Stone lettering'), description:t('Spell it exactly'), href:'/rhinestone?tool=atelier&mode=text'},
     {icon:WandSparkles, name:t('Motif atelier'), description:t('Vary a shape'), href:'/rhinestone?tool=atelier&mode=form'},
@@ -36,7 +38,7 @@ export default function Workspace() {
         </Link>
         <nav aria-label={t('Start page')}>
           <Link prefetch={false} href="/designs"><FolderOpen/>{t('My Designs')}</Link>
-          <Link prefetch={false} href="/library"><LibraryBig/>{t('Library')}</Link>
+          <Link prefetch={false} href="/library"><LibraryBig/>{t('My uploads')}</Link>
           <Link prefetch={false} href="/fonts"><Type/>{t('Fonts')}</Link>
           <Link prefetch={false} href="/setup"><Ruler/>{t('Calibration')}</Link>
         </nav>

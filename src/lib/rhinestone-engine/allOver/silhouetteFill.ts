@@ -22,18 +22,49 @@ const materialGap = getDefaultMaterialProfile().minimumEdgeSpacingMm;
 const reserve = 0.002;
 const band = 10;
 const bandOf = (y: number) => Math.floor(y / band);
-type Segment = { x: number; y: number; dx: number; dy: number; length2: number; left: number; right: number };
-function indexBands<T>() {
-  const bands = new Map<number, T[]>();
-  return {
-    add(low: number, high: number, item: T) {
-      for (let b = bandOf(low); b <= bandOf(high); b++) {
-        const bucket = bands.get(b);
-        if (bucket) bucket.push(item);
-        else bands.set(b, [item]);
-      }
-    },
-    at(y: number) { return bands.get(bandOf(y)); },
+// Keep this pure, self-contained function serializable for Studio's budget worker.
+// Use the same even-odd parity and full segment distances for every ring.
+export function contourClearance(rings: readonly Ring[], inset: number) {
+  if (!Number.isFinite(inset) || inset < 0 || inset > 1600) throw new RangeError('Ogiltig kantmarginal.');
+  const bandOf = (y: number) => Math.floor(y / 10);
+  type Segment = { x: number; y: number; dx: number; dy: number; length2: number; left: number; right: number };
+  function indexBands<T>() {
+    const bands = new Map<number, T[]>();
+    return {
+      add(low: number, high: number, item: T) {
+        for (let b = bandOf(low); b <= bandOf(high); b++) {
+          const bucket = bands.get(b);
+          if (bucket) bucket.push(item);
+          else bands.set(b, [item]);
+        }
+      },
+      at(y: number) { return bands.get(bandOf(y)); },
+    };
+  }
+  const edgeBands = indexBands<Segment>();
+  for (const ring of rings) {
+    if (ring.length < 3 || ring.some(([x,y]) => !(Math.max(Math.abs(x), Math.abs(y)) <= 10000)))
+      throw new RangeError('Ogiltig plaggkontur.');
+    let a = ring[ring.length - 1]!;
+    for (const b of ring) {
+      const [x, y] = a, dx = b[0] - x, dy = b[1] - y, length2 = dx * dx + dy * dy;
+      if (length2) edgeBands.add(Math.min(y, b[1]) - inset, Math.max(y, b[1]) + inset, {
+        x, y, dx, dy, length2, left: Math.min(x, b[0]) - inset, right: Math.max(x, b[0]) + inset,
+      });
+      a = b;
+    }
+  }
+  return (x: number, y: number) => {
+    const edges = edgeBands.at(y);
+    if (!edges) return false;
+    let inside = false;
+    for (const a of edges) {
+      if ((a.y > y) !== (a.y + a.dy > y) && x < a.x + (y - a.y) * a.dx / a.dy) inside = !inside;
+      if (x < a.left || x > a.right) continue;
+      const t = Math.max(0, Math.min(1, ((x - a.x) * a.dx + (y - a.y) * a.dy) / a.length2));
+      if ((x - a.x - t * a.dx) ** 2 + (y - a.y - t * a.dy) ** 2 < inset ** 2) return false;
+    }
+    return inside;
   };
 }
 
@@ -60,17 +91,7 @@ export function silhouetteFill(input: SilhouetteFill) {
   const w = right - left, h = bottom - top;
   if (w <= 0 || h <= 0 || w > 1600 || h > 1600) throw new RangeError('Kontrollera plaggets mått.');
   const inset = diameter / 2 + margin + reserve;
-  const edgeBands = indexBands<Segment>();
-  for (const ring of rings) {
-    let a = ring[ring.length - 1]!;
-    for (const b of ring) {
-      const [x, y] = a, dx = b[0] - x, dy = b[1] - y, length2 = dx * dx + dy * dy;
-      if (length2) edgeBands.add(Math.min(y, b[1]) - inset, Math.max(y, b[1]) + inset, {
-        x, y, dx, dy, length2, left: Math.min(x, b[0]) - inset, right: Math.max(x, b[0]) + inset,
-      });
-      a = b;
-    }
-  }
+  const contains = contourClearance(rings, inset);
   // Existing work, including locked layers, reserves the actual calibrated hole
   // plus the required bridge. Bucket disks by the rows and columns they touch.
   const occupied = new Map<number, Map<number, Exclusion[]>>();
@@ -90,16 +111,7 @@ export function silhouetteFill(input: SilhouetteFill) {
     }
   }
   const accepts = (x: number, y: number) => {
-    const edges = edgeBands.at(y);
-    if (!edges) return false;
-    let inside = false;
-    for (const a of edges) {
-      if ((a.y > y) !== (a.y + a.dy > y) && x < a.x + (y - a.y) * a.dx / a.dy) inside = !inside;
-      if (x < a.left || x > a.right) continue;
-      const t = Math.max(0, Math.min(1, ((x - a.x) * a.dx + (y - a.y) * a.dy) / a.length2));
-      if ((x - a.x - t * a.dx) ** 2 + (y - a.y - t * a.dy) ** 2 < inset ** 2) return false;
-    }
-    if (!inside) return false;
+    if (!contains(x, y)) return false;
     const nearby = occupied.get(bandOf(y))?.get(bandOf(x));
     if (nearby) for (const disk of nearby) if ((x - disk.x) ** 2 + (y - disk.y) ** 2 < disk.d) return false;
     return true;

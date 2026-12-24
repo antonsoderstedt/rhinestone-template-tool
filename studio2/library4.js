@@ -205,10 +205,11 @@ const terms4 = [
   ['fjäril', 'fjärilar', 'butterfly', 'butterflies', 'butterfl', 'monarch'],
   ['blomma', 'blommor', 'blom', 'flower', 'flowers', 'daisy'],
   ['stjärna', 'stjärnor', 'stjärn', 'star', 'stars'],
-  ['ficka', 'bakficka', 'pocket', 'pockets'],
+  ['ficka', 'bakficka', 'fickor', 'jeansficka', 'byxficka', 'bakfickor', 'pocket', 'pockets'],
   ['vingar', 'vinge', 'wing', 'wings'],
   ['rosett', 'rosetter', 'bow', 'bows', 'ribbon'],
   ['mun', 'läppar', 'lips', 'mouth'],
+  ['ballonghund', 'ballongvalp', 'balloon dog', 'balloondog', 'balloon puppy'],
   ['hund', 'dog', 'puppy', 'valp'],
   ['flamma', 'eld', 'flame', 'flames', 'lågor'],
   ['dödskalle', 'skull', 'döskalle'],
@@ -217,7 +218,7 @@ const terms4 = [
   ['rutnät', 'grid'],
   ['animal', 'djur'],
   ['djävul', 'devil'],
-  ['alien', 'utomjording'],
+  ['alien', 'aliens', 'utomjording', 'utomjordingar'],
 ].map((group) => group.map(collectionFold));
 const alias4 = new Map(terms4.flatMap((g) => g.map((t) => [t, g])));
 function catalogMatches(id, tokens, allCollections = false) {
@@ -246,6 +247,53 @@ function catalogFilters() {
 let lastTile4 = '',
   lastFace4 = '';
 const catalogPageSize = 48;
+// Wait for a pause in typing before loading local artwork. Keep names and
+// search phrases on this device, even when opening the file manager.
+let ideaTimer4;
+function ideaResults4() {
+  const phrase = search.trim().slice(0, 600);
+  const needle = collectionFold(phrase);
+  if (!needle || replacing || panel !== 'library') return '';
+  const route = atelierModel.ideaMode(phrase, atelierModel.cleanRecipe(null));
+  const label = { text: 'Skapa redigerbar text', image: 'Skapa en ny bild', form: 'Skapa en justerbar form' }[route];
+  clearTimeout(ideaTimer4);
+  ideaTimer4 = setTimeout(async () => {
+    const files = $('#ideaFiles'), saved = $('#ideaSaved');
+    if (!files || !saved || search.trim().slice(0, 600) !== phrase) return;
+    try {
+      const vault = JSON.parse(localStorage.getItem('rhinestone-workspace-vault') || '{}');
+      for (const asset of vault.assets || []) {
+        if (!asset || asset.archived || !asset.fileName) continue;
+        if (!collectionFold([asset.name, asset.fileName, ...(asset.tags || [])].join(' ')).includes(needle)) continue;
+        const link = document.createElement('a');
+        link.href = '/library#' + new URLSearchParams({ find: asset.fileName });
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = 'Mina filer · ' + (asset.name || asset.fileName);
+        link.title = asset.fileName + ' · Öppna i ny flik';
+        files.append(link);
+        if (files.childElementCount === 3) break;
+      }
+    } catch {
+      files.textContent = 'Mina filer kunde inte läsas.';
+    }
+    try {
+      const list = await atelierCollection();
+      if (!saved.isConnected) return;
+      for (const piece of list) {
+        if (piece.type === 'profile' || !collectionFold(piece.album + ' ' + piece.name).includes(needle)) continue;
+        const title = piece.album + ' · ' + piece.name;
+        saved.insertAdjacentHTML('beforeend', button('searchIdea:' + piece.id, 'Heart', title, 'Öppna i Ateljén · ' + title));
+        if (saved.childElementCount === 3) break;
+      }
+    } catch {
+      if (saved.isConnected) saved.textContent = 'Samlingar kunde inte läsas.';
+    }
+  }, 230);
+  return '<div class="ideaResults">' +
+    button('searchIdea', 'Sparkles', label, label + ' i Ateljén') +
+    '<div id="ideaSaved" aria-live="polite"></div><div id="ideaFiles" aria-live="polite"></div></div>';
+}
 function cards() {
   const allIds = filtered(),
     q = collectionFilter,
@@ -432,13 +480,14 @@ function cards() {
     (catalogNotice && !shape ? '<p role="status">' + e(catalogNotice) + '</p>' : '') +
     galleryCollections() +
     summary +
+    ideaResults4() +
     toolbar +
     '<div class="cards" role="group" aria-label="Bläddra med pilar. Enter väljer. P provar på ' + surface + ', S öppnar samlingar och F växlar favorit.">' +
     tiles +
     '</div>' +
     (ids.length
       ? pager
-      : '<p>Inga träffar. ' +
+      : '<p>Inga mönster matchar. ' +
         (q.stock
           ? 'Kontrollera lagret i Produktion. '
           : q.source === 'own'

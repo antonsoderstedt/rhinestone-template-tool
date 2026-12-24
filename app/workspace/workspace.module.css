@@ -67,7 +67,7 @@
 .caption p { margin-top:7px; font-size:14px; color:var(--dim); line-height:1.43; text-wrap:pretty; }
 .shortcut,.recent { margin-top:clamp(24px,3.6vh,42px); }
 .shortcut h2,.heading h2 { font-size:21px; font-weight:640; line-height:1.35; letter-spacing:-.034em; }
-.shortcut nav { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:10px; margin-top:13px; }
+.shortcut nav { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin-top:13px; }
 .shortcut a { gap:10px; border:1px solid var(--line); border-radius:13px; background:white; padding:13px 10px; }
 .shortcut a:hover { border-color:#b9abea; color:var(--accent); }
 .shortcut a span { width:36px; height:36px; background:#f0edff; color:var(--accent); justify-content:center; border-radius:10px; flex-shrink:0; }

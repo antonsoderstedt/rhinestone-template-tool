@@ -13,13 +13,16 @@ function openAllOver() {
   const names = { hex: 'Bikaka', grid: 'Raka rader', diagonal: 'Diagonal', scatter: 'Spridda', fadeDown: 'Tät upptill', fadeUp: 'Tät nedtill' };
   const old = current().length === 1 && current()[0].field20 && !current()[0].locked && !current()[0].hidden ? current()[0] : null;
   const minEdge = Math.ceil((shape.minimum || 0) * 100) / 100;
-  const edited = old && (old.edits?.length || old.moves || old.stoneEdits20?.length || old.flip || old.a ||
+  const palette = old ? new Set(points(old).map(p => mapped20(p).toLowerCase())) : new Set();
+  const multiple = palette.size > 1;
+  const edited = old && (multiple || old.edits?.length || old.moves || old.stoneEdits20?.length || old.flip || old.a ||
     Math.abs(old.x + doc.dx - shape.x)>0.001 || Math.abs(old.y + doc.dy - shape.y)>0.001 ||
     Math.abs(old.w - shape.w)>0.001 || Math.abs(old.h - shape.h)>0.001);
   const oldIndex = old ? doc.objects.indexOf(old) : -1;
   const previous = old?.field20;
   const ss = old?.ss || 'SS10';
-  const swatch = old?.color || '#f4f3ff';
+  const swatch = old ? (palette.size === 1 ? [...palette][0] :
+    mapped20({ss, color:stoneColor(old)}).toLowerCase()) : '#f4f3ff';
   const decimal = (n) => Number(n.toFixed(2)).toLocaleString('sv-SE');
   const label = (id, name, min, max, value, step = 1) =>
     '<label>' + name + '<input required type="number" id="ao-' + id + '" value="' + e(value) + '" min="' + min + '" max="' + max + '" step="' + step + '"></label>';
@@ -40,6 +43,8 @@ function openAllOver() {
     '</div><label>Högst antal stenar <span>· valfritt</span><input id="ao-budget" type="number" min="1" max="40000" step="1" placeholder="Upp till 40 000" value="' + e((previous?.maxCount === 40000 ? '' : previous?.maxCount) ?? '') + '"></label>' +
     (doc.photo ? '<p>Fördelningen följer ytan du markerat på fotot. Minsta marginal är sömsmånen på ' + decimal(minEdge) + ' mm.</p>' :
       '<p>Mönstret följer plaggets ytterkant och lämnar plats för synliga stenar. Mät plagget och kontrollera sömmar och fickor före skärning.</p>') +
+    (multiple ? '<p>Det här lagret har flera färger. Den nya fördelningen får en färg.</p>' +
+      '<label class="ao-confirm"><input id="ao-keep" type="checkbox" checked>Behåll originalet som ett dolt lager</label>' : '') +
     (edited ? '<label class="ao-confirm"><input id="ao-confirm" type="checkbox">Ersätt även mina manuella ändringar i det här lagret</label>' : '') +
     '</div></div>' +
     '<div class="ao-foot"><div id="ao-result" role="status"></div><button id="ao-apply" class="primary" disabled>' +
@@ -114,7 +119,12 @@ function openAllOver() {
         (proposal.adjusted ? '. Glesare över hela ytan för att hålla antalet.' : '') +
         (holes.length ? ' Orange visar befintliga stenar.' : '') :
         'Inga stenar får plats. Minska kantmarginalen eller välj fler stenar.';
-      apply.disabled = !n || Boolean(edited && !option('confirm').checked);
+      const keep = multiple && option('keep').checked;
+      if (multiple) {
+        option('confirm').parentElement.hidden = keep;
+        if (keep) status.textContent += ' Originalets färger finns kvar i ett dolt lager.';
+      }
+      apply.disabled = !n || Boolean(edited && !keep && !option('confirm').checked);
       if (n && apply.disabled) status.textContent += ' Bekräfta först att dina manuella ändringar får ersättas.';
     } catch (error) {
       status.textContent = error.message;
@@ -147,8 +157,13 @@ function openAllOver() {
       return;
     }
     const {w,h,x,y,pts} = proposal;
+    const retainInk = old && !multiple && option('color').value === swatch &&
+      mapped20({ss:option('size').value, color:stoneColor(old)}).toLowerCase() === swatch;
+    const keep = multiple && option('keep').checked;
     const layer = base('stroke','Heltäckande · '+names[style],{
-      ss:option('size').value,w,h,x:x-doc.dx,y:y-doc.dy,color:option('color').value,gap:option('gap').valueAsNumber,
+      ss:option('size').value,w,h,x:x-doc.dx,y:y-doc.dy,gap:option('gap').valueAsNumber,
+      color:retainInk ? old.color : option('color').value,
+      ...(retainInk && old.inkMap ? {inkMap:structuredClone(old.inkMap)} : {}),
       field20:config(), exact4:true, pts:pts.map(p=>[+((p.x-x)/w).toFixed(9),+((p.y-y)/h).toFixed(9)]),
     });
     try {
@@ -166,6 +181,11 @@ function openAllOver() {
         layer.group=old.group;
         layer.attach=old.attach;
         doc.objects[oldIndex]=layer;
+        if (keep) {
+          const backup = { ...old, id:uid(), hidden:true, name:old.name + ' · original' };
+          for (const key of ['group','attach','link4','tiles4']) delete backup[key];
+          doc.objects.splice(oldIndex + 1, 0, backup);
+        }
       }
       else doc.objects.push(layer);
       sel=[layer.id];

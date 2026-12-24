@@ -34,6 +34,7 @@ import GarmentPhotoPanel from './GarmentPhotoPanel';
 import SheetPreview from './SheetPreview';
 import { AREA_STARTS, measurement, type AreaId, type PlanSettings } from './measuredPlans';
 import { countedGarment, countedRun, pressRotation, printArea } from './planGeometry';
+import { ProductionCheck } from '../components/ProductionCheck';
 import PlanShelf from './PlanShelf';
 import FabricView, { FABRICS } from './FabricView';
 import { labelAt, outlinePath, seamVerdict, stonesPath, viewBoxFor } from './garmentView';
@@ -390,6 +391,10 @@ export default function GarmentShell() {
               </p>
             ) : null}
 
+            <ProductionCheck state={!canCut ? 'blocked' : calibrated ? 'ready' : 'trial'}
+              detail={!canCut ? (sv ? 'Kontrollera måtten, skarvarna och antalet stenar.' : 'Check dimensions, seams and stone count.')
+                : [stoneSize, sheetW + ' × ' + sheetH + ' mm', mirrored ? t('This is the sheet turned over, for the other side.') : '',
+                  calibrated ? (sv ? 'Kalibrering kontrollerad.' : 'Calibration checked.') : t('No approved calibration yet, so the file is marked as uncalibrated. Calibrate your material before you cut.')].filter(Boolean).join(' · ')} />
             {file ? <SheetPreview sheet={file} turnAlternate={turned} /> : null}
 
             {sheet ? (
@@ -399,11 +404,10 @@ export default function GarmentShell() {
                   {t('One file for the sheet: you cut it once and press it {n} times. A cut line runs round the sheet so the flock has the exact size, and its edge is what you line up against the garment or the press before.', { n: layout?.pressCount ?? 0 })}
                   {mirrored ? ` ${t('This is the sheet turned over, for the other side.')}` : ''}
                 </p>
-                {!calibrated ? <p className="text-sm text-warning-700">{t('No approved calibration yet, so the file is marked as uncalibrated. Calibrate your material before you cut.')}</p> : null}
-                {!canCut && <p role="alert" className="text-sm text-warning-700">{sv ? 'Kontrollera mått, skarvar och antal stenar innan du laddar ner arket.' : 'Check dimensions, seams and stone count before downloading the sheet.'}</p>}
+
                 <div>
                   <button type="button" onClick={downloadSheet} disabled={!canCut} className="inline-flex disabled:opacity-50 items-center gap-2 rounded-full bg-accent-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-accent-700">
-                    <Download className="h-4 w-4" aria-hidden="true" />{t('Download the sheet (SVG)')}
+                    <Download className="h-4 w-4" aria-hidden="true" />{t('Download the sheet (SVG)')}{!calibrated && canCut ? (sv ? ' · Provfil' : ' · Test file') : ''}
                   </button>
                 </div>
               </WorkspaceSurface>

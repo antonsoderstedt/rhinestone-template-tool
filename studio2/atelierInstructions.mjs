@@ -58,22 +58,25 @@ const conflictDecor = 'Välj en dekoration i taget eller skriv ”utan dekoratio
 export function typeRequest(source) {
   const prompt = source.trim().normalize('NFC');
   if (/\b(?:utan|ingen|no|without)\s+(?:någon\s+)?(?:text|letters|bokstäver)\b/i.test(prompt)) return null;
-  const quoted = /["“”‘’«»']([^"“”‘’«»]+)["“”‘’«»']/.exec(prompt);
+
   const cue =
     /\b(?:text(?:en)?|skriv|ordet|namnet|det står|write|saying|word|reads)\b\s*(?:(?:där|som|med)\s+(?:det\s+)?(?:står|säger|texten|ordet)\s+)?(?:saying|reading|som lyder|ska vara)?\s*[:=]?\s*/i.exec(
       prompt
     );
+  const rest = cue ? prompt.slice(cue.index + cue[0].length) : prompt;
+  // Only paired delimiters at the start of the phrase count. A medial
+  // apostrophe is part of the user's spelling, even inside single quotes.
+  const quoted = /^(?:"([^"]+)"|[“”]([^”]+)”|«([^»]+)»|»([^«]+)«|[‘’'](.+)[’'](?=$|[\s.,;!?]))/u.exec(rest);
   if (!cue && !(quoted && quoted[0] === prompt)) return null;
-  const rest = cue ? prompt.slice(cue.index + cue[0].length) : '';
   const text = (
-    quoted?.[1] ??
+    quoted?.slice(1).find(Boolean) ??
     rest
-      .split(/[,;\n]|\s+(?:i|in|med|with|som|på|font|typsnitt|max|högst|ss\s*-?\d+|\d+\s*(?:mm|cm))\b/i)[0]
+      .split(/[,;\n]|\s+(?:i|in|med|with|som|på|under|ovanför|över|nedanför|below|above|font|typsnitt|max|högst|ss\s*-?\d+|\d+\s*(?:mm|cm))\b/i)[0]
       .replace(/[.]$/, '')
   ).trim();
   if (!text) return null;
   const context = quoted
-    ? prompt.replace(quoted[0], '')
+    ? prompt.slice(0, cue?.index ?? 0) + ' ' + rest.slice(quoted[0].length)
     : prompt.slice(0, cue.index) + ' ' + rest.slice(text.length);
   const lower = context.toLowerCase();
   const size = lower.match(/\bss\s*-?\s*(\d+)\b/);
@@ -83,8 +86,15 @@ export function typeRequest(source) {
     .find(Boolean);
   const width = lower.match(/\b(\d+(?:[.,]\d+)?)\s*(mm|cm)\b/);
   const budget = lower.match(/\b(\d+(?:[ \u00a0\u202f]\d{3})?)\s*(?:stenar|stones|ss\s*-?\d+)\b/);
+  const prefix = prompt.slice(0, cue?.index ?? 0).match(/^(.+?)\s+(?:med|with|och|and)\s*$/i);
+  const main = prefix ? prefix[1].toLowerCase().split(/\b(?:med|with|utan|without)\b/)[0] : lower;
+  const subject = (main.match(/[\p{L}]+/gu) ?? []).map(word => match(subjects, word)).find(Boolean);
   return {
     text,
+    subject,
+    illustration: !subject && prefix ? prefix[1].trim() : '',
+    position: /(?:^|\s)(?:över|ovanför|above)(?=$|[\s,;.])/iu.test(lower) ? 'above' : 'below',
+    context,
     bold: /\b(?:bold|fet(?:a|t|stil)?|tjock(?:a|t)?)\b/i.test(context),
     ss: size ? 'SS' + size[1] : undefined,
     width: width
@@ -103,9 +113,9 @@ export function ideaMode(prompt, current) {
   const base = lower.split(/\b(?:med|with|utan|without)\b/)[0];
   const words = base.match(/[\p{L}\d]+/gu) || [];
   const edit =
-    /^(?:gör den|gör det|ändra|ta bort|lägg till|byt|ersätt|mer|mindre|utan|med|färre|fler|minska|öka|sänk|höj|behåll|bredd|max|högst|ss\b|\d|[+-]\d)/i.test(
+    /^(?:gör den|gör det|ändra|ta bort|lägg till|byt|ersätt|mer|mindre|utan|med|färre|fler|minska|öka|sänk|höj|behåll|bredd|max|högst|ss\b|[+-]?\d+(?:[.,]\d+)?\s*(?:(?:cm|mm|stenar|stones)\b|%)|[+-]\d)/i.test(
       lower
-    ) || /vingar|spegelpar|dekor|variation|variant/.test(lower);
+    ) || /^(?:(?:gör|make|runda|spetsiga|asymmetriska|flammande|nya|ny|ett|en)\s+)?(?:vingar(?:na)?|wings|spegelpar|dekor(?:ation)?|variation(?:er)?|variant(?:er)?)\b/i.test(lower);
   if (
     !edit &&
     !words.some((w) => match(subjects, w) || Object.hasOwn(signs, w) || Object.values(signs).includes(w))

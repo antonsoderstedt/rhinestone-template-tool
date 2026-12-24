@@ -1,13 +1,13 @@
 'use client';
 
-import { useCallback, useDeferredValue, useEffect, useMemo, useReducer, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { Download, Pause, Play, SlidersHorizontal, Shapes } from 'lucide-react';
-import { buildPapercraftDesignEntry, readWorkspaceVault, writeWorkspaceVault } from '../lib/workspaceVault';
+import { buildPapercraftDesignEntry, makeWorkspaceId, readWorkspaceVault, writeWorkspaceVault } from '../lib/workspaceVault';
 import { fillHoles, flipFaces, longestSide, meshOfRecipe, moveBuildPart, reportSolid, resizeBuildPart, rotateBuildPart, simplifyMesh, turnBuildPart, type BuildPart } from '@/src/lib/papercraft-engine';
 import { useStudioTheme } from '../lib/studioTheme';
 import MobileStudioBar from '../components/MobileStudioBar';
-import { useLanguage, useT } from '../lib/i18n';
+import { LANGUAGE_STORAGE_KEY, translate, useLanguage, useT } from '../lib/i18n';
 import { createWorkspaceBackup } from '../lib/workspaceBackup';
 import { downloadJson } from '../lib/projectUtils';
 import DraftFailure from './DraftFailure';
@@ -22,11 +22,13 @@ import { computePapercraft, DEFAULT_SIMPLIFY_FACES, MAX_FACES } from './papercra
 import { buildCoverContent, coverPageSize } from './papercraftCover';
 import { exportBaseName, buildCricutDownload, buildPdfDownload, buildSilhouetteDownload, downloadExportFile } from './papercraftExport';
 import { ModelFileError, readModelFile } from './papercraftFiles';
-import { bootPapercraft } from './papercraftBoot';
-import { readPapercraftDraft, writePapercraftDraft } from './papercraftDraft';
+import PaperCheck from './PaperCheck';
+import { checkPaper } from './papercraftPreflight';
+import { bootPapercraft, mayReplacePapercraft } from './papercraftBoot';
+import { addressedDraft, finishLocalModel, readLocalModel, writePapercraftDraft, type PapercraftDraft } from './papercraftDraft';
 import { buildPapercraftShareLink, readSharedPapercraft } from './papercraftShare';
 import { canSavePapercraft, deserializePapercraft, snapshotText } from './papercraftSnapshot';
-import { initialPapercraftState, papercraftReducer, type PapercraftAction, type PapercraftState } from './papercraftState';
+import { papercraftReducer, type PapercraftAction, type PapercraftState } from './papercraftState';
 import { readPapercraftVersions, recordPapercraftVersion, type PapercraftVersion } from './papercraftVersions';
 
 // three.js is loaded when the 3D view is first opened.
@@ -34,29 +36,54 @@ const Model3D = dynamic(() => import('./Model3D'), { ssr: false });
 const PartsView3D = dynamic(() => import('./PartsView3D'), { ssr: false });
 const EditView3D = dynamic(() => import('./EditView3D'), { ssr: false });
 
+// The initial state is client-only. Read the locale before assigning a persistent project name.
+function initialLabel(label: string) {
+  try {
+    return translate(window.localStorage.getItem(LANGUAGE_STORAGE_KEY) === 'sv' ? 'sv' : 'en', label);
+  } catch {
+    return label;
+  }
+}
+
 const MAX_PROJECT_BYTES = 20 * 1024 * 1024;
+
+function modelAddress(designId: string | null, draftId?: string) {
+  const url = new URL(window.location.href);
+  url.searchParams.delete('designId');
+  url.searchParams.delete('draftId');
+  if (designId) url.searchParams.set('designId', designId);
+  else if (draftId) url.searchParams.set('draftId', draftId);
+  window.history.replaceState(window.history.state, '', url.pathname + url.search);
+}
 
 export default function PapercraftShell() {
   const t = useT();
   const sv = useLanguage() === 'sv';
-  const [pendingProject, setPendingProject] = useState<PapercraftState | null>(null);
+  const [pendingProject, setPendingProject] = useState<{ project: PapercraftState; local?: PapercraftDraft } | null>(null);
   const { theme, toggleTheme } = useStudioTheme();
-  // What the studio opens with: a saved design from the address, else the work in progress from the last visit, else the test cube.
-  const [boot] = useState(() => bootPapercraft(window.location.search, readWorkspaceVault(), readPapercraftDraft()));
+  const [{ boot, draft }] = useState(() => {
+    const draft = addressedDraft(window.location.search);
+    const boot = bootPapercraft(window.location.search, readWorkspaceVault(), draft);
+    if (boot.from === 'new' || boot.from === 'missing-design') boot.state.projectName = initialLabel(boot.state.projectName);
+    return { boot, draft };
+  });
   const [state, dispatch] = useReducer(papercraftReducer, boot.state);
   const [activeId, setActiveId] = useState<string | null>(boot.activeId);
-  const [savedText, setSavedText] = useState<string | null>(() => {
-    if (!boot.activeId) return null;
-    const entry = readWorkspaceVault().papercraftDesigns.find((d) => d.designId === boot.activeId);
-    return entry ? JSON.stringify(entry.snapshot) : null;
-  });
-  const [savedAt, setSavedAt] = useState<string | null>(() => readWorkspaceVault().papercraftDesigns.find((d) => d.designId === boot.activeId)?.updatedAt ?? null);
+  const [localId, setLocalId] = useState(draft?.draftId);
+  const [savedText, setSavedText] = useState<string | null>(() => boot.entry ? snapshotText(deserializePapercraft(boot.entry.snapshot)!) : null);
+  const [savedAt, setSavedAt] = useState<string | null>(boot.entry?.updatedAt ?? null);
+  const [alternative, setAlternative] = useState(boot.alternative);
+  const initialText = useMemo(() => snapshotText(boot.state), [boot.state]);
+  const previousText = useRef(initialText);
+  const expectedDraft = useRef(draft?.activeId === boot.activeId ? draft : null);
+  const importId = useRef(0);
+  const dialog = useRef<HTMLDialogElement>(null);
   const [versions, setVersions] = useState<PapercraftVersion[]>(() => (boot.activeId ? readPapercraftVersions(window.localStorage, boot.activeId) : []));
   const [mobilePanel, setMobilePanel] = useState<'none' | 'model' | 'settings'>('none');
   const [importError, setImportError] = useState<string | null>(null);
   const [simplifying, setSimplifying] = useState(false);
   // A saved design named in the address that is not there (deleted here or on another device) says so.
-  const [toast, setToast] = useState<string | null>(() => (boot.from === 'missing-design' ? t('That saved model was not found. It may have been deleted.') : null));
+  const [toast, setToast] = useState<string | null>(() => (boot.from === 'missing-design' ? initialLabel('That saved model was not found. It may have been deleted.') : null));
   const [playing, setPlaying] = useState(false);
   /** The part of a model built from parts that is selected in the Build view and in the Model panel. */
   const [buildPartAt, setBuildPart] = useState<number | null>(null);
@@ -81,6 +108,9 @@ export default function PapercraftShell() {
   const working = deferred !== input;
   const result = useMemo(() => computePapercraft(deferred), [deferred]);
   const run = result.ok ? result.run : null;
+  const issue = useMemo(() => run ? checkPaper(run) : null, [run]);
+  const busy = working || simplifying;
+  const canExport = Boolean(run && !busy && !issue);
   const report = useMemo(() => (run ? reportSolid(run.solid) : null), [run]);
   const edit = useModelEdit({ state, dispatch, solid: run?.solid ?? null, busy: working, active: view === 'edit', notify: setToast });
 
@@ -89,24 +119,6 @@ export default function PapercraftShell() {
     () => (run && state.cover ? { content: buildCoverContent(run, state.projectName, state.paper.preset, t, state.pattern.numberPartsBy === 'build'), size: coverPageSize(state.paper.preset) } : null),
     [run, state.cover, state.projectName, state.paper.preset, state.pattern.numberPartsBy, t],
   );
-
-  // Choosing another model or importing a file starts a new design (saving it does not overwrite the one that was open).
-  const dispatchModelChange: React.Dispatch<PapercraftAction> = useCallback((action) => {
-    dispatch(action);
-    if (action.type === 'USE_BUILT_IN' || action.type === 'USE_FILE' || action.type === 'LOAD_STATE') {
-      setPendingProject(null);
-      setBuildPart(null);
-      const url = new URL(window.location.href);
-      if (url.searchParams.has('designId')) {
-        url.searchParams.delete('designId');
-        window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
-      }
-      setActiveId(null);
-      setSavedText(null);
-      setSavedAt(null);
-      setVersions([]);
-    }
-  }, []);
 
   // The design as text: what is saved, compared, kept as a version and put in a link. (The view and the fold amount are not part of it.)
   const currentText = useMemo(
@@ -124,43 +136,128 @@ export default function PapercraftShell() {
     }
     downloadJson(`${exportBaseName(state.projectName)}.papercraft.json`, currentText);
   };
-  const openProject = useCallback((project: PapercraftState) => {
-    dispatchModelChange({ type: 'LOAD_STATE', state: project });
-    setMobilePanel('none');
-    setToast(sv ? 'Projektet öppnades som en fristående kopia.' : 'Opened the project as an independent copy.');
-  }, [sv, dispatchModelChange]);
-
   const [draftFailed, setDraftFailed] = useState(false);
-  // Commit before navigation. A cancelled debounce used to lose the last edit.
-  useEffect(() => {
-    const ok = writePapercraftDraft({ activeId, snapshotText: currentText });
-    queueMicrotask(() => setDraftFailed(!ok));
-  }, [activeId, currentText]);
+  const untouched = (boot.from === 'new' || boot.from === 'missing-design') && currentText === initialText && !activeId;
+  // A parser may finish after a user edit. Decide against the committed workspace at completion.
+  const latest = useRef({ state, currentText, dirty, untouched });
+  useLayoutEffect(() => {
+    latest.current = { state, currentText, dirty, untouched };
+  }, [state, currentText, dirty, untouched]);
 
-  const saveDesign = useCallback(() => {
+  const openProject = useCallback((project: PapercraftState, local?: PapercraftDraft) => {
+    importId.current++;
+    setPendingProject(null);
+    setAlternative(undefined);
+    setMobilePanel('none');
+    setBuildPart(null);
+    setPlaying(false);
+    const id = local?.draftId ?? makeWorkspaceId('model');
+    modelAddress(null, id);
+    setLocalId(id);
+    setActiveId(null);
+    setSavedText(null);
+    setSavedAt(null);
+    setVersions([]);
+    // Opening a new model explicitly is an edit, even if two files have the same content.
+    previousText.current = local ? snapshotText(project) : '';
+    expectedDraft.current = local ?? null;
+    dispatch({ type: 'LOAD_STATE', state: project });
+  }, []);
+
+  const recover = (id: string) => {
+    const local = readLocalModel(id);
+    if (local) {
+      try {
+        const project = deserializePapercraft(JSON.parse(local.snapshotText));
+        if (project) {
+          if (dirty && !untouched && currentText !== local.snapshotText) setPendingProject({ project, local });
+          else openProject(project, local);
+          return;
+        }
+      } catch { /* Leave the current workspace and stored model intact. */ }
+    }
+    setToast(sv ? 'Utkastet kunde inte öppnas.' : 'This draft could not be opened.');
+  };
+
+  const dispatchModelChange: React.Dispatch<PapercraftAction> = useCallback((action) => {
+    if (action.type !== 'USE_FILE' && action.type !== 'USE_BUILT_IN' && action.type !== 'USE_RECIPE' && action.type !== 'LOAD_STATE') {
+      dispatch(action);
+      return;
+    }
+    const current = latest.current;
+    const next = papercraftReducer(current.state, action);
+    if (next === current.state) return;
+    if (action.type === 'USE_BUILT_IN') next.projectName = t(next.projectName);
+    if (current.dirty && !current.untouched && current.currentText !== snapshotText(next)) setPendingProject({ project: next });
+    else openProject(next);
+  }, [t, openProject]);
+
+  useEffect(() => {
+    if (pendingProject && !dialog.current?.open) dialog.current?.showModal();
+  }, [pendingProject]);
+
+  // Opening, previewing, zooming or reloading never overwrites a working copy.
+  useEffect(() => {
+    const editing = previousText.current;
+    if (editing === currentText) return;
+    previousText.current = currentText;
+    const draftId = activeId ? undefined : localId ?? makeWorkspaceId('model');
+    if (draftId && !localId) {
+      modelAddress(null, draftId);
+      queueMicrotask(() => setLocalId(draftId));
+    }
+    const next = { activeId, snapshotText: currentText, ...(draftId ? { draftId } : {}), ...(savedAt ? { baseUpdatedAt: savedAt } : {}) };
+    const ok = canSave && writePapercraftDraft(next, expectedDraft.current, { editing });
+    if (ok) expectedDraft.current = next;
+    queueMicrotask(() => {
+      setAlternative(undefined);
+      setDraftFailed(!ok);
+    });
+  }, [activeId, localId, currentText, savedAt, canSave]);
+
+  const saveDesign = useCallback(async () => {
     if (!canSavePapercraft(state)) {
       setToast(t('This model is too big to save in the browser. Keep the model file.'));
       return;
     }
-    const vault = readWorkspaceVault();
-    const existing = activeId ? vault.papercraftDesigns.find((d) => d.designId === activeId) ?? null : null;
-    // The version that is about to be replaced is kept, so a save can be undone.
-    if (existing) recordPapercraftVersion(window.localStorage, existing.designId, { savedAt: existing.updatedAt, name: existing.name, snapshotText: JSON.stringify(existing.snapshot) });
-    const entry = buildPapercraftDesignEntry(state, existing);
-    const ok = writeWorkspaceVault({
-      ...vault,
-      papercraftDesigns: existing ? vault.papercraftDesigns.map((d) => (d.designId === entry.designId ? entry : d)) : [entry, ...vault.papercraftDesigns],
-    }, vault);
-    if (!ok) {
-      setToast(t('Could not save: the browser has no room left. Delete a saved design or a file in the Library, then try again.'));
-      return;
-    }
-    setActiveId(entry.designId);
-    setSavedText(JSON.stringify(entry.snapshot));
-    setSavedAt(entry.updatedAt);
-    setVersions(readPapercraftVersions(window.localStorage, entry.designId));
-    setToast(t('Saved to My Designs.'));
-  }, [state, activeId, t]);
+    const save = () => {
+      if (latest.current.currentText !== currentText) return;
+      const vault = readWorkspaceVault();
+      const entryAtSave = vault.papercraftDesigns.find((d) => d.designId === activeId);
+      const existing = mayReplacePapercraft(entryAtSave, savedAt, savedText) ? entryAtSave : undefined;
+      const conflict = Boolean(activeId && !existing);
+      const project = conflict ? { ...state, projectName: state.projectName + (sv ? ' (kopia)' : ' (copy)') } : state;
+      const entry = buildPapercraftDesignEntry(project, existing);
+      const ok = writeWorkspaceVault({
+        ...vault,
+        papercraftDesigns: existing ? vault.papercraftDesigns.map((d) => (d.designId === entry.designId ? entry : d)) : [entry, ...vault.papercraftDesigns],
+      }, vault);
+      if (!ok) {
+        setToast(sv ? 'Kunde inte spara. Ladda ner en kopia och kontrollera lagringsutrymmet.' : 'Save failed. Download a copy and check available storage.');
+        return;
+      }
+      if (existing) recordPapercraftVersion(window.localStorage, existing.designId, { savedAt: existing.updatedAt, name: existing.name, snapshotText: JSON.stringify(existing.snapshot) });
+      const text = snapshotText(project);
+      previousText.current = text;
+      const next = { activeId: entry.designId, snapshotText: '', baseUpdatedAt: entry.updatedAt };
+      // A separate tab may already own a newer draft. Never claim that draft on save.
+      const synced = writePapercraftDraft(next, existing ? expectedDraft.current : null, { editing: currentText, justSaved: text });
+      if (synced && localId && !activeId) finishLocalModel({ activeId: null, draftId: localId, snapshotText: text });
+      setLocalId(undefined);
+      expectedDraft.current = synced ? next : null;
+      setAlternative(undefined);
+      setDraftFailed(false);
+      if (conflict) dispatch({ type: 'SET_NAME', name: project.projectName });
+      setActiveId(entry.designId);
+      setSavedText(text);
+      setSavedAt(entry.updatedAt);
+      setVersions(readPapercraftVersions(window.localStorage, entry.designId));
+      modelAddress(entry.designId);
+      setToast(conflict ? (sv ? 'Originalet har ändrats eller tagits bort. Dina ändringar sparades som en ny kopia.' : 'The original changed or was deleted. Saved your edits as a new copy.') : t('Saved to My Designs.'));
+    };
+    if (navigator.locks) await navigator.locks.request('papercraft-save', save);
+    else save();
+  }, [state, currentText, activeId, localId, savedAt, savedText, sv, t]);
 
   const shareLink = useCallback(async () => {
     const result = await buildPapercraftShareLink(state, window.location.origin);
@@ -189,13 +286,17 @@ export default function PapercraftShell() {
         setToast(t('That version could not be opened.'));
         return;
       }
+      if (dirty) {
+        dispatchModelChange({ type: 'LOAD_STATE', state: restored });
+        return;
+      }
       // What is open now is kept as a version too, so nothing is lost by looking back.
       if (activeId) recordPapercraftVersion(window.localStorage, activeId, { savedAt: new Date().toISOString(), name: state.projectName, snapshotText: currentText });
       dispatch({ type: 'LOAD_STATE', state: restored });
       if (activeId) setVersions(readPapercraftVersions(window.localStorage, activeId));
       setToast(t('Opened the earlier version. Press Save to keep it.'));
     },
-    [activeId, currentText, state.projectName, t],
+    [activeId, currentText, dirty, dispatchModelChange, state.projectName, t],
   );
 
   // A link someone shared (`#share=...`): their model opens as a new, unsaved one.
@@ -205,17 +306,12 @@ export default function PapercraftShell() {
     readSharedPapercraft(window.location.hash)
       .then((shared) => {
         if (cancelled || !shared) return;
-        dispatch({ type: 'LOAD_STATE', state: shared });
-        setActiveId(null);
-        setSavedText(null);
-        setSavedAt(null);
-        setVersions([]);
-        setToast(t('Opened the model from the link. Save it to keep it.'));
+        dispatchModelChange({ type: 'LOAD_STATE', state: shared });
       })
-      .catch((error: unknown) => {
-        if (!cancelled) setToast(error instanceof Error ? error.message : t('That link could not be opened.'));
+      .catch(() => {
+        if (!cancelled) setToast(t('That link could not be opened.'));
       })
-      .finally(() => window.history.replaceState(null, '', window.location.pathname + window.location.search));
+      .finally(() => { if (!cancelled) window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search); });
     return () => {
       cancelled = true;
     };
@@ -224,8 +320,8 @@ export default function PapercraftShell() {
   }, []);
 
   const importFile = useCallback(async (file: File) => {
+    const request = ++importId.current;
     setImportError(null);
-    setPendingProject(null);
     if (file.name.toLowerCase().endsWith('.json')) {
       let project: PapercraftState | null = null;
       if (file.size <= MAX_PROJECT_BYTES) {
@@ -235,24 +331,25 @@ export default function PapercraftShell() {
           project = null;
         }
       }
+      if (request !== importId.current) return;
       if (!project) {
         const error = sv ? 'Välj en giltig .papercraft.json-fil på högst 20 MB.' : 'Choose a valid .papercraft.json file up to 20 MB.';
         setImportError(error);
         setToast(error);
-      } else if (dirty && currentText !== snapshotText(initialPapercraftState()) && currentText !== snapshotText(project)) {
-        setPendingProject(project);
       } else {
-        openProject(project);
+        dispatchModelChange({ type: 'LOAD_STATE', state: project });
       }
       return;
     }
     try {
       const { fileName, mesh } = await readModelFile(file);
+      if (request !== importId.current) return;
       if (mesh.faces.length > MAX_FACES) {
         // Too heavy to unfold: simplify it first (the page gets a moment to say so).
         setSimplifying(true);
         await new Promise((resolve) => setTimeout(resolve, 30));
         try {
+          if (request !== importId.current) return;
           const simplified = simplifyMesh(mesh, { targetFaces: DEFAULT_SIMPLIFY_FACES });
           dispatchModelChange({ type: 'USE_FILE', fileName, mesh: simplified.mesh, original: mesh });
           setToast(t('The model had {from} faces. It was simplified to {to} so it can be unfolded; change the detail under Model.', { from: mesh.faces.length, to: simplified.outputFaces }));
@@ -262,8 +359,8 @@ export default function PapercraftShell() {
       } else {
         dispatchModelChange({ type: 'USE_FILE', fileName, mesh });
       }
-      setMobilePanel('none');
     } catch (error) {
+      if (request !== importId.current) return;
       if (error instanceof ModelFileError) {
         setImportError(
           error.code === 'too-big'
@@ -278,7 +375,7 @@ export default function PapercraftShell() {
         setImportError(t('The file could not be read. Is it a broken or an empty model?'));
       }
     }
-  }, [t, dispatchModelChange, dirty, currentText, openProject, sv]);
+  }, [t, dispatchModelChange, sv]);
 
   useEffect(() => {
     if (!toast) return undefined;
@@ -306,24 +403,24 @@ export default function PapercraftShell() {
   }, [playing]);
 
   const exportPdf = useCallback(() => {
-    if (!run) return;
+    if (!run || !canExport) return;
     downloadExportFile(buildPdfDownload(run, state.projectName, cover));
     setToast(t('PDF made: print it at 100 % scale.'));
-  }, [run, state.projectName, cover, t]);
+  }, [run, state.projectName, cover, canExport, t]);
 
   const exportCricut = useCallback(() => {
-    if (!run) return;
+    if (!run || !canExport) return;
     const file = buildCricutDownload(run, state.projectName);
     downloadExportFile(file);
     setToast(t('Cricut SVG made: {name}', { name: file.fileName }));
-  }, [run, state.projectName, t]);
+  }, [run, state.projectName, canExport, t]);
 
   const exportSilhouette = useCallback(() => {
-    if (!run) return;
+    if (!run || !canExport) return;
     const file = buildSilhouetteDownload(run, state.projectName);
     downloadExportFile(file);
     setToast(t('Silhouette DXF made: {name}', { name: file.fileName }));
-  }, [run, state.projectName, t]);
+  }, [run, state.projectName, canExport, t]);
 
   const simplifyModel = useCallback(async (targetFaces: number) => {
     if (state.source.kind !== 'file') return;
@@ -333,6 +430,7 @@ export default function PapercraftShell() {
     await new Promise((resolve) => setTimeout(resolve, 30));
     try {
       const result = simplifyMesh(from, { targetFaces });
+      if (latest.current.state.source !== state.source) return;
       dispatch({ type: 'SIMPLIFY_MESH', mesh: result.mesh });
       setToast(
         result.reached
@@ -380,17 +478,36 @@ export default function PapercraftShell() {
       {draftFailed && <DraftFailure download={canSave ? () => downloadJson('papercraft.backup.json', JSON.stringify(createWorkspaceBackup({
         createdAt: new Date().toISOString(), rhinestoneDesigns: [], htvDesigns: [], papercraftDesigns: [buildPapercraftDesignEntry(state)],
       }))) : undefined} />}
-      {pendingProject && <div role="alert" className="flex flex-wrap items-center justify-center gap-3 border-b border-[var(--studio-border)] bg-[var(--studio-surface)] px-4 py-3 text-sm">
-        <span className="max-w-full break-words">{sv ? 'Du har osparade ändringar. Öppna i stället' : 'You have unsaved edits. Open instead'} “{pendingProject.projectName}”?</span>
-        {canSave && <button type="button" onClick={downloadProject} className="font-medium underline">{sv ? 'Ladda ner nuvarande' : 'Download current project'}</button>}
-        <button type="button" onClick={() => setPendingProject(null)} className="rounded-lg border border-[var(--studio-border)] px-3 py-1.5">{sv ? 'Avbryt' : 'Cancel'}</button>
-        <button type="button" onClick={() => openProject(pendingProject)} className="rounded-lg bg-[#5538c7] px-3 py-1.5 font-medium text-white">{sv ? 'Öppna som kopia' : 'Open as copy'}</button>
+      {alternative && <div role="status" className="flex flex-wrap items-center justify-center gap-3 bg-[var(--studio-surface)] px-4 py-2 text-sm">
+        <span>{boot.from === 'draft'
+          ? (sv ? 'Ditt lokala utkast är öppet. Den sparade versionen finns kvar.' : 'Your local draft is open. The saved version is still available.')
+          : (sv ? 'Det sparade projektet har ändrats. Det finns även ett lokalt utkast.' : 'The saved project changed. A local draft is also available.')}</span>
+        <button type="button" className="underline" onClick={() => {
+          if (boot.from === 'draft') {
+            previousText.current = snapshotText(alternative);
+            dispatch({ type: 'LOAD_STATE', state: alternative });
+            setAlternative(undefined);
+          } else openProject(alternative);
+        }}>{boot.from === 'draft' ? (sv ? 'Öppna sparad version' : 'Open saved version') : (sv ? 'Öppna utkast som kopia' : 'Open draft as copy')}</button>
+        <button type="button" className="font-semibold underline" onClick={() => setAlternative(undefined)}>{sv ? 'Fortsätt' : 'Continue'}</button>
       </div>}
+      {pendingProject && <dialog ref={dialog} aria-labelledby="paper-change-title" onCancel={() => setPendingProject(null)}
+        className="m-auto w-[min(92vw,32rem)] rounded-2xl border border-[var(--studio-border)] bg-[var(--studio-surface)] p-6 text-[var(--studio-ink)] shadow-xl backdrop:bg-black/45">
+        <h2 id="paper-change-title" className="text-lg font-semibold">{sv ? 'Du har osparade ändringar' : 'You have unsaved changes'}</h2>
+        <p className="my-3 break-words text-sm">{sv ? `Öppna ”${pendingProject.project.projectName}” i stället för ”${state.projectName}”? Ladda ner en kopia först om du vill behålla dina ändringar.` : `Open “${pendingProject.project.projectName}” instead of “${state.projectName}”? Download a copy first to keep your edits.`}</p>
+        <div className="flex flex-wrap justify-end gap-2 text-sm">
+          <button type="button" onClick={() => setPendingProject(null)} className="rounded-lg border border-[var(--studio-border)] px-3 py-2">{sv ? 'Avbryt' : 'Cancel'}</button>
+          {canSave && <button type="button" onClick={downloadProject} className="rounded-lg border border-[var(--studio-border)] px-3 py-2">{sv ? 'Ladda ner nuvarande' : 'Download current project'}</button>}
+          <button type="button" onClick={() => openProject(pendingProject.project, pendingProject.local)} className="rounded-lg bg-[#5538c7] px-3 py-2 font-medium text-white">{pendingProject.local ? (sv ? 'Öppna utkast' : 'Open draft') : (sv ? 'Öppna som kopia' : 'Open as copy')}</button>
+        </div>
+      </dialog>}
       <PapercraftTopbar
+        localId={localId}
+        onRecover={recover}
         projectName={state.projectName}
         view={view}
         canBuild={buildParts !== null}
-        canExport={Boolean(run)}
+        canExport={canExport}
         canSave={canSave}
         dirty={dirty}
         onSave={saveDesign}
@@ -402,6 +519,7 @@ export default function PapercraftShell() {
         onToggleTheme={toggleTheme}
       />
 
+      <PaperCheck state={state} run={run} issue={issue} busy={busy} dispatch={dispatch} notify={setToast} />
       <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
         <div className={`order-2 min-h-0 w-full shrink-0 overflow-hidden border-t border-[var(--studio-border)] max-lg:h-[44dvh] ${mobilePanel !== 'model' ? 'max-lg:hidden' : ''} lg:order-none lg:h-full lg:w-[272px] lg:border-t-0`}>
           <ModelPanel state={state} dispatch={dispatchModelChange} report={report} solid={run?.solid ?? null} importError={importError} onSaveProject={canSave ? downloadProject : undefined} onImportFile={importFile} onLoadState={(loaded) => dispatchModelChange({ type: 'LOAD_STATE', state: loaded })} selectedPart={buildPart} onSelectPart={setBuildPart} onFillHoles={closeHoles} onFlipFaces={turnInsideOut} simplifying={simplifying} onSimplify={simplifyModel} onRestoreOriginal={restoreOriginal} />
@@ -495,12 +613,12 @@ export default function PapercraftShell() {
         </main>
 
         <div className={`order-3 min-h-0 w-full shrink-0 overflow-hidden border-t border-[var(--studio-border)] max-lg:h-[44dvh] ${mobilePanel !== 'settings' ? 'max-lg:hidden' : ''} lg:order-none lg:h-full lg:w-[288px] lg:border-t-0`}>
-          <SettingsPanel state={state} dispatch={dispatch} run={run} save={{ activeId, dirty, savedAt, versions, canSave }} onSave={saveDesign} onShare={shareLink} onRestoreVersion={restoreVersion} onExportPdf={exportPdf} onExportCricut={exportCricut} onExportSilhouette={exportSilhouette} />
+          <SettingsPanel canExport={canExport} state={state} dispatch={dispatch} run={run} save={{ activeId, dirty, savedAt, versions, canSave }} onSave={saveDesign} onShare={shareLink} onRestoreVersion={restoreVersion} onExportPdf={exportPdf} onExportCricut={exportCricut} onExportSilhouette={exportSilhouette} />
         </div>
       </div>
 
       {toast && (
-        <div role="status" aria-live="polite" className="fixed bottom-4 max-lg:bottom-24 left-1/2 z-40 -translate-x-1/2 rounded-md bg-success-600 px-4 py-2 text-sm font-medium text-ink-inverse shadow-lg">
+        <div role="status" aria-live="polite" className="fixed bottom-4 max-lg:bottom-24 left-1/2 z-40 -translate-x-1/2 rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white shadow-lg">
           {toast}
         </div>
       )}
@@ -509,7 +627,7 @@ export default function PapercraftShell() {
           items={[
             { id: 'model', label: t('Model'), icon: Shapes, active: mobilePanel === 'model', onSelect: () => setMobilePanel((c) => (c === 'model' ? 'none' : 'model')) },
             { id: 'settings', label: t('Settings'), icon: SlidersHorizontal, active: mobilePanel === 'settings', onSelect: () => setMobilePanel((c) => (c === 'settings' ? 'none' : 'settings')) },
-            { id: 'export', label: t('PDF'), icon: Download, primary: true, disabled: !run, onSelect: exportPdf },
+            { id: 'export', label: t('PDF'), icon: Download, primary: true, disabled: !canExport, onSelect: exportPdf },
           ]}
       />
     </div>

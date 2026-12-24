@@ -101,7 +101,10 @@ function switchSide4(k) {
   if (doc.side !== k) change(() => toggleSide4(k));
 }
 function rebase4(d) {
-  change(() => {
+  change(() => rebaseInChange4(d));
+}
+// Also used inside a single undoable fitting-room placement.
+function rebaseInChange4(d) {
     if (wearId(doc) === 'blank') {
       // The first garment positions the canvas as a whole. Keep all layer
       // coordinates and the original work area, even on the back of a shirt.
@@ -174,7 +177,6 @@ function rebase4(d) {
     resetView();
     focusPocket = false;
     linkMemory4.clear();
-  });
 }
 function signature4(t) {
   const { id, group, attach, zone, hidden, locked, link4, ...rest } = t;

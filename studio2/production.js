@@ -88,8 +88,13 @@ const prod4 = (() => {
       if (shape) {
         area.silhouette = true;
         area.measured = wardrobe.measured(doc.measure4?.[wearMeasurePath(doc)]);
-        area.misses = holes.filter((p) =>
-          !wearContains(shape, p.x + doc.dx, p.y + doc.dy, p.d / 2 + margin)).length;
+        const outside = holes.filter((p) =>
+          !wearContains(shape, p.x + doc.dx, p.y + doc.dy, p.d / 2 + margin));
+        area.misses = outside.length;
+        if (area.misses) {
+          const ids = new Set(outside.map(p => p.id));
+          s.budgetIssue = objects.find(o => o.budget5 && !o.locked && ids.has(o.id));
+        }
       }
       if (model === 'blank') area.misses = 0;
       measured.push(area);
@@ -135,6 +140,7 @@ const prod4 = (() => {
         : s.zones.map((z) => (z.misses ? issue(zoneText(z)) : '<p>' + e(zoneText(z)) + '</p>')).join('');
     return (
       details +
+      (s.budgetIssue ? action('fitBudget', 'Anpassa toningen automatiskt', 'Grid3X3', 'outline full') : '') +
       (s.zoneKey
         ? action(
             'acceptZone',
@@ -364,6 +370,8 @@ const prod4 = (() => {
       ? 'Ark ' + (index + 1) + ' av ' + pages.length + ' · ' + n(page.stones.length) + ' hål'
       : 'Ingen arkplan';
     const stageTitle = a.showMap ? 'Placering på plagget' : pageTitle;
+    const status = s.errors.length || !pages.length ? 'Stopp' :
+      !s.approved ? 'Provfil' : s.files ? 'Klar för export' : 'Kontrollera SVG';
     let ui =
       '<div class="p4body"><div class="p4left">' +
       '<div class="p4pick">' +
@@ -430,7 +438,8 @@ const prod4 = (() => {
       '<div class="p4content">' +
       (a.tab === 'profile' ? profileUI(s) : a.tab === 'stock' ? materialUI(s) : overview(s)) +
       '</div>' +
-      '<div class="p4bottom"><p role="status" id="p4notice">' +
+      '<div class="p4bottom"><div role="status" aria-live="polite"><strong>Produktionskontroll · ' +
+      status + '</strong><p id="p4notice">' +
       (s.files
         ? (s.approved ? 'SVG med godkända mått' : 'Provfil · kontrollera passning fysiskt') +
           ' · ' +
@@ -439,12 +448,12 @@ const prod4 = (() => {
         : s.errors.length
           ? 'Export stoppad. Se Översikt.'
           : 'Simulerad arkplan · ' + (s.approved ? 'mått godkända av dig' : 'provskärning krävs')) +
-      '</p>' +
+      '</p></div>' +
       (s.files
         ? '<div class="p4actions">' +
           action('zip', 'Alla ark · ZIP', 'Download', 'outline') +
           action('one', (s.approved ? 'SVG' : 'Prov-SVG') + ' · ark ' + (index + 1), 'Download', 'primary') +
-          '</div>'
+          '</div>' + action('combine', 'Kombinera med HTV', 'Layers', 'outline full')
         : action(
             'verify',
             'Skapa och kontrollera SVG',
@@ -535,6 +544,51 @@ const prod4 = (() => {
     }
   }
 
+  function* placementParts(s) {
+    const box = s.box;
+    for (const [i, page] of s.pages.entries()) {
+      const units = s.packed ? [...new Set(page.stones.map((p) => p.group))] : [null];
+      for (const g of units) {
+        const first = g === null ? page.stones[0] : page.stones.find((p) => p.group === g),
+          b = g === null ? page : s.groups[g].box,
+          label = g === null ? 'Ark ' + (i + 1) : s.groups[g].label,
+          x = b.x - box.x,
+          y = b.y - box.y,
+          sourceX = b.x + first.dx - page.x + s.cfg.pad,
+          sourceY = b.y + first.dy - page.y + s.cfg.pad;
+        yield {i, g, label, x, y, sourceX, sourceY, b};
+      }
+    }
+  }
+
+  function placementText(s, english = false) {
+    const format = (value) => english ? String(Number(value.toFixed(3))) : n(value,3);
+    const lines = english ? [
+      'Rhinestones · ' + (doc.side === 'front' ? 'Front' : 'Back') + (onlySelection ? ' · selection' : '') + (s.approved ? '' : ' · TEST'),
+      s.pages.length + ' sheet(s) · ' + s.pts.length + ' holes · ' + format(s.box.w) + ' × ' + format(s.box.h) + ' mm',
+      'All dimensions in mm. X right, Y down. Keep all sheets facing the same direction.',
+      'Measure from the top left of the sheet to the top left of the part, using the outer edges of the holes.',
+      'Position this corner relative to the top left of the complete stone design, again using the outer edges.',
+      s.packed ? 'Cut the transfer tape between groups. Place each group separately.' :
+        'If sheets overlap, trim the tape between the holes as needed.',
+      'Sheet | Part | Sheet X / Y | Design X / Y | Width × height',
+    ] : [
+      'Strass · ' + side() + (onlySelection ? ' · markering' : '') + (s.approved ? '' : ' · PROV'),
+      s.pages.length + ' ark · ' + n(s.pts.length) + ' hål · ' + n(s.box.w,3) + ' × ' + n(s.box.h,3) + ' mm',
+      'Alla mått i mm. X åt höger, Y nedåt. Behåll samma riktning på alla ark.',
+      'Mät från SVG-arkets övre vänstra hörn till delens övre vänstra hörn, räknat från hålens ytterkanter.',
+      'Placera det hörnet på angivna motivmått från hela strassmotivets övre vänstra hörn, också räknat från hålens ytterkanter.',
+      s.packed ? 'Klipp isär transfertejpen mellan grupperna och placera varje grupp för sig.' :
+        'Trimma vid behov tejpen mellan hålen där arkgränserna överlappar.',
+      'Ark | Del | Ark X / Y | Motiv X / Y | Bredd × höjd',
+    ];
+    for (const {i, label, x, y, sourceX, sourceY, b} of placementParts(s))
+      lines.push([i + 1, english ? label.replace(/^Ark /,'Sheet ') : label, format(sourceX) + ' / ' + format(sourceY), format(x) + ' / ' + format(y),
+        format(b.w) + ' × ' + format(b.h)].join(' | '));
+    if (s.zoneKey === active.acceptedZone && s.zoneKey) lines.push(english ? 'Intentional overhang approved on export.' : 'Avsiktligt överhäng godkänt vid export.');
+    return lines.join('\n');
+  }
+
   function guide(s) {
     const packed = s.packed,
       box = s.box,
@@ -556,69 +610,61 @@ const prod4 = (() => {
         p.color +
         '"/>';
     let rows = '';
-    for (const [i, page] of s.pages.entries()) {
-      const units = packed ? [...new Set(page.stones.map((p) => p.group))] : [null];
-      for (const g of units) {
-        const first = g === null ? page.stones[0] : page.stones.find((p) => p.group === g),
-          b = g === null ? page : s.groups[g].box,
-          label = g === null ? 'Ark ' + (i + 1) : s.groups[g].label,
-          x = b.x - box.x,
-          y = b.y - box.y,
-          number = g === null ? i + 1 : g + 1,
-          r = scale * 1.35;
+    for (const {i, g, label, x, y, sourceX, sourceY, b} of placementParts(s)) {
+      const number = g === null ? i + 1 : g + 1,
+        r = scale * 1.35;
+      diagram +=
+        '<g stroke="#c3b4ff" fill="none" stroke-width="' +
+        scale * 0.15 +
+        '"><rect x="' +
+        x +
+        '" y="' +
+        y +
+        '" width="' +
+        b.w +
+        '" height="' +
+        b.h +
+        '" stroke-dasharray="' +
+        scale * 0.6 +
+        '"/>';
+      for (const [cx, cy] of [
+        [x, y],
+        [x + b.w, y],
+        [x, y + b.h],
+        [x + b.w, y + b.h],
+      ])
         diagram +=
-          '<g stroke="#c3b4ff" fill="none" stroke-width="' +
-          scale * 0.15 +
-          '"><rect x="' +
-          x +
-          '" y="' +
-          y +
-          '" width="' +
-          b.w +
-          '" height="' +
-          b.h +
-          '" stroke-dasharray="' +
-          scale * 0.6 +
-          '"/>';
-        for (const [cx, cy] of [
-          [x, y],
-          [x + b.w, y],
-          [x, y + b.h],
-          [x + b.w, y + b.h],
-        ])
-          diagram +=
-            '<path d="M' + (cx - r) + ' ' + cy + 'h' + 2 * r + ' M' + cx + ' ' + (cy - r) + 'v' + 2 * r + '"/>';
-        diagram +=
-          '</g><text x="' +
-          (x + scale * 0.65) +
-          '" y="' +
-          (y - scale * 0.8) +
-          '" font-size="' +
-          scale * 3 +
-          '" fill="white" stroke="#1d233a" stroke-width="' +
-          scale +
-          ' " paint-order="stroke">' +
-          number +
-          '</text>';
-        rows +=
-          '<tr><td>' +
-          e(label) +
-          '</td><td>' +
-          (i + 1) +
-          '</td><td>' +
-          n(b.x + first.dx - page.x + s.cfg.pad, 3) +
-          ' / ' +
-          n(b.y + first.dy - page.y + s.cfg.pad, 3) +
-          '</td><td>' +
-          n(b.x - s.reference.x, 3) +
-          ' / ' +
-          n(b.y - s.reference.y, 3) +
-          '</td><td>' +
-          n(b.w, 3) +
-          ' × ' +
-          n(b.h, 3) +
-          '</td></tr>';
-      }
+          '<path d="M' + (cx - r) + ' ' + cy + 'h' + 2 * r + ' M' + cx + ' ' + (cy - r) + 'v' + 2 * r + '"/>';
+      diagram +=
+        '</g><text x="' +
+        (x + scale * 0.65) +
+        '" y="' +
+        (y - scale * 0.8) +
+        '" font-size="' +
+        scale * 3 +
+        '" fill="white" stroke="#1d233a" stroke-width="' +
+        scale +
+        ' " paint-order="stroke">' +
+        number +
+        '</text>';
+      rows +=
+        '<tr><td>' +
+        e(label) +
+        '</td><td>' +
+        (i + 1) +
+        '</td><td>' +
+        n(sourceX, 3) +
+        ' / ' +
+        n(sourceY, 3) +
+        '</td><td>' +
+        n(b.x - s.reference.x, 3) +
+        ' / ' +
+        n(b.y - s.reference.y, 3) +
+        '</td><td>' +
+        n(b.w, 3) +
+        ' × ' +
+        n(b.h, 3) +
+        '</td></tr>';
     }
     diagram += '</svg>';
     return (
@@ -880,12 +926,34 @@ const prod4 = (() => {
       $('#p4notice').textContent = 'Provbiten kunde inte verifieras.';
     }
   }
+  async function combine(a, s, files) {
+    const head = head4;
+    const activePlan = () => active === a && a.state === s && head === head4 && $dialog.open;
+    try {
+      await pending4;
+      if (!activePlan()) return;
+      if (!head.rev || head.dirty || head.conflict || !head.token)
+        return toast('Spara först ett eget projekt. Du kan fortfarande hämta SVG här.');
+      await writeCombinedStones({
+        id:head.id, token:head.token, name:doc.name, side:doc.side, approved:s.approved, selection:onlySelection,
+        guide:placementText(s), guideEn:placementText(s,true),
+        ...(!doc.photo && wearId(doc) !== 'blank' ? {
+          model:wearId(doc), size:wardrobe.sizeFor(wearId(doc), doc.garmentSize), zone:zoneKey4(doc),
+        } : {}),
+        machineToken:machineToken20, updatedAt:Date.now(), dx:doc.dx, dy:doc.dy, w:doc.w, h:doc.h, files,
+        points:s.pts.map(({x,y,d,ss,color,id}) => ({x,y,d,ss,color,id})),
+      });
+      if (activePlan()) window.parent.location.assign(studioRoot + '/combine?stone=' + encodeURIComponent(head.id));
+    } catch {
+      if (activePlan()) toast('Kunde inte spara för kombination. Kontrollera projektet och ledigt utrymme. Du kan hämta SVG här.');
+    }
+  }
   function execute(key) {
     const a = active,
       s = a.state,
       [act, part] = key.split(':');
     if (a.busy) return;
-    if (['verify', 'zip', 'one', 'guide'].includes(act) && readMeasurements20()) {
+    if (['verify', 'zip', 'one', 'guide', 'combine'].includes(act) && readMeasurements20()) {
       refresh(true);
       toast('Profilen har ändrats. Granska måtten och kontrollera arken igen.');
       return;
@@ -898,6 +966,11 @@ const prod4 = (() => {
         return renderDialog(true);
       case 'refresh':
         return refresh(true);
+      case 'fitBudget':
+        if (!s.budgetIssue) return;
+        sel = [s.budgetIssue.id];
+        active = null;
+        return window.openBudget5();
       case 'acceptZone':
         a.acceptedZone = a.acceptedZone === s.zoneKey ? null : s.zoneKey;
         return refresh();
@@ -958,11 +1031,13 @@ const prod4 = (() => {
         return download(guide(s), 'text/html;charset=utf-8', '-' + side() + '-placering.html');
       case 'png':
         return png(s.pts);
+      case 'combine':
       case 'zip':
       case 'one': {
         if (!s.files || s.errors.length) return;
         const name = side() + (onlySelection ? '-markerat' : '') + (s.approved ? '' : '-PROV');
         const file = (i) => name + '-ark-' + String(i + 1).padStart(2, '0') + '.svg';
+        if (act === 'combine') return combine(a, s, s.files.map((svg, i) => ({name:file(i), svg})));
         if (act === 'one') return download(s.files[index], 'image/svg+xml', '-' + file(index));
         const files = { 'Placering.html': E.strToU8(guide(s)) };
         s.files.forEach((v, i) => {

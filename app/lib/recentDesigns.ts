@@ -16,7 +16,7 @@ export const DEFAULT_RECENT_DESIGN_LIMIT = 4;
 export interface RecentDesign {
   /** Unique across both studios. */
   key: string;
-  studio: 'rhinestone' | 'htv' | 'papercraft' | 'garment';
+  studio: 'rhinestone' | 'htv' | 'papercraft' | 'garment' | 'combine';
   id: string;
   name: string;
   updatedAt: string;
@@ -35,6 +35,7 @@ export function buildRecentDesigns(
     rhinestoneDesigns: readonly TemplateLibraryEntry[];
     studio2Designs?: readonly Studio2Design[];
     studio2Local?: readonly Studio2Local[];
+    layouts?: readonly { id:string; name:string; updatedAt:string }[];
     plans?: readonly Pick<SavedPlan, 'id' | 'name' | 'updatedAt' | 'stoneSize'>[];
     htvDesigns: readonly HtvDesignEntry[];
     papercraftDesigns?: readonly PapercraftDesignEntry[];
@@ -110,7 +111,12 @@ export function buildRecentDesigns(
     name: plan.name, details: plan.stoneSize, placeholderText: plan.name, thumbnail: null,
     href: '/garment?plan=' + encodeURIComponent(plan.id),
   }));
-  return [...current.values(), ...rhinestone, ...htv, ...papercraft, ...plans]
+  const layouts = (input.layouts ?? []).map(row => ({
+    key: 'combine:' + row.id, studio: 'combine' as const, id: row.id, updatedAt: row.updatedAt,
+    name: row.name, details: 'HTV + SS', placeholderText: row.name, thumbnail: null,
+    href: '/combine?layout=' + encodeURIComponent(row.id),
+  }));
+  return [...current.values(), ...rhinestone, ...htv, ...papercraft, ...plans, ...layouts]
     // Newest first; the key breaks ties so the order never depends on how the lists were stored.
     .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt) || a.key.localeCompare(b.key))
     .slice(0, Math.max(0, limit));

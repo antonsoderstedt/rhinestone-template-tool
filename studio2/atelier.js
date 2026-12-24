@@ -73,9 +73,9 @@ function drawAtelier(c, recipe, design, flat = false) {
   }
 }
 
-function openAtelier(start = false) {
+function openAtelier(start = false, entry = null) {
   const A = atelierModel;
-  const selected = sel.length === 1 && one()?.atelier && !one().hidden ? one() : null;
+  const selected = !entry && sel.length === 1 && one()?.atelier && !one().hidden ? one() : null;
   const old =
     selected && !selected.locked && !selected.link4 && !selected.tiles4 && !selected.tileStep20
       ? selected
@@ -103,6 +103,7 @@ function openAtelier(start = false) {
       hue: 'silver',
       arc: 0,
       tracking: 3,
+      subject: '', position: 'below', spacing: 8,
       width: '',
       budget: '',
     },
@@ -129,6 +130,10 @@ function openAtelier(start = false) {
     state.previous = null;
   }
   state.editing = identity;
+  if (entry) {
+    state.tab = entry.id ? 'saved' : 'form';
+    if (!entry.id) state.prompt = entry.query;
+  }
   const title = (r) =>
     A.kinds[r.kind] +
     (r.kind === 'zodiac' ? ' · ' + A.signs[r.sign] : '') +
@@ -221,9 +226,8 @@ function openAtelier(start = false) {
       });
     }
   };
-  function commit(replace) {
-    const r = state.recipe,
-      design = designFor(r),
+  function shapeLayer(r) {
+    const design = designFor(r),
       w = design.width,
       h = design.height;
     const layer = base('stroke', title(r), {
@@ -241,6 +245,10 @@ function openAtelier(start = false) {
         p.accent ? A.hues[r.hue][1] : A.hues.silver[1],
       ]),
     });
+    return layer;
+  }
+  function commit(replace) {
+    const r = state.recipe, design = designFor(r), layer = shapeLayer(r);
     if (!design.stones.length || cutClearance4(points(layer), gap20).conflicts)
       return status('Kontrollera stenstorlek och bredd.', true);
     if (replace && old && current().includes(old)) {
@@ -283,7 +291,7 @@ function openAtelier(start = false) {
   // Create regular text layers, so editing, undo and calibrated export work
   // exactly as for words created with the main Text tool. Do not silently drop
   // crowded stones when the user requests a width below the measured minimum.
-  function wordPlan(w = state.word) {
+  function lettering(w) {
     const text = w.text.trim().normalize('NFC');
     if (!text) return {};
     if (text.length > 80) throw Error('Skriv högst 80 tecken åt gången.');
@@ -342,6 +350,66 @@ function openAtelier(start = false) {
       },
     };
   }
+  function wordPlan(w = state.word) {
+    const plan = lettering(w);
+    if (!w.subject || !plan.layer) return plan;
+    if (!Object.hasOwn(A.sizes, w.ss)) throw Error('Motiv med text stöder SS6, SS10 och SS16.');
+    const spare = w.budget === '' ? 450 : Number(w.budget) - plan.design.stones.length;
+    if (spare < 40) throw Error('Höj stenbudgeten. Motivet behöver minst 40 stenar utöver bokstäverna.');
+    const width = w.width === '' ? Math.max(90, plan.auto) : Number(w.width);
+    if (width < 40) throw Error('Välj minst 40 mm för en kombination.');
+    const context = w.context || '';
+    const parsed = A.applyIdea({ ...defaults, style: 'none', decoration: 'none', ss: w.ss },
+      {}, context.replace(/\b(?:max|högst|upp till)?\s*\d+(?:[.,]\d+)?\s*(?:mm|cm|stenar|stones)\b|\bss\s*-?\s*\d+/gi, ''));
+    const recipe = A.cleanRecipe({ ...parsed, kind: w.subject, hue: w.hue, ss: w.ss,
+      width: Math.min(220, width), budget: Math.min(1500, spare) });
+    const motif = shapeLayer(recipe);
+    const shapeBox = cutBounds4(points(motif));
+    const textBox = cutBounds4(points(plan.layer));
+    motif.x = -shapeBox.x - shapeBox.w / 2;
+    motif.y = -shapeBox.y;
+    plan.layer.x = -textBox.x - textBox.w / 2;
+    plan.layer.y = -textBox.y;
+    if (w.position === 'above') motif.y += textBox.h + Number(w.spacing);
+    else plan.layer.y += shapeBox.h + Number(w.spacing);
+    const layers = [motif, plan.layer];
+    const dots = layers.flatMap(points);
+    const box = cutBounds4(dots);
+    if (!shapeBox.w || cutClearance4(dots, gap20).conflicts || (w.budget !== '' && dots.length > Number(w.budget)))
+      throw Error('Kontrollera avstånd, stenbudget och bredd för de båda lagren.');
+    return { ...plan, layers, design: { width: box.w, height: box.h, hole: plan.design.hole,
+      stones: dots.map(p => ({ x: p.x - box.x, y: p.y - box.y, accent: mapped20(p) !== A.hues.silver[1] })) } };
+  }
+
+  function addComposition(layers) {
+    inStudio();
+    const box = cutBounds4(layers.flatMap(points));
+    const target = mode === 'garment' ? wearTarget(doc, box.w, box.h) : null;
+    const dx = (target ? target[1] - doc.dx : 0) - box.x - box.w / 2;
+    const dy = (target ? target[2] - doc.dy : 0) - box.y - box.h / 2;
+    const shift = atelierMove20(layers, dx, dy);
+    if (!shift) return status('Ingen ledig plats. Flytta lagren och försök igen.', true);
+    for (const layer of layers) {
+      layer.x += shift.dx;
+      layer.y += shift.dy;
+      layer.zone = zoneKey4(doc);
+    }
+    if (target && zoneOverflow4(layers)) return status('Båda lagren behöver rymmas i zonen. Välj mindre mått eller byt placering.', true);
+    $dialog.close();
+    change(() => {
+      doc.objects.push(...layers);
+      sel = layers.map(o => o.id);
+      tool = 'select';
+      panel = '';
+      if (!target) {
+        mode = 'design';
+        doc.w = Math.max(doc.w, Math.ceil(box.w + 20));
+        doc.h = Math.max(doc.h, Math.ceil(box.h + 20));
+        fitAll();
+      }
+    });
+    canvas.focus({ preventScroll: true });
+  }
   const availableFaces = () => Object.fromEntries(stoneOrder.map((id) => [id, stoneFonts[id].name]));
   function wordTab() {
     const w = state.word;
@@ -361,10 +429,17 @@ function openAtelier(start = false) {
       </div></div>
       <div class="at-settings">
         <small>Skriv exakt vad det ska stå. Du kan ändra texten igen på canvasen. Fungerar helt utan AI.</small>
+        ${w.illustration ? `<div class="at-row"><small>Här formar du texten. Skapa ”${e(w.illustration)}” separat i AI-bild. Din text finns kvar i Strasstext.</small>
+          ${action('illustrate','Image','Till AI-bild','outline')}</div>` : ''}
         <label>Din text<input id="atWord" data-word="text" type="text" value="${e(w.text)}" maxlength="80" placeholder="Habibi" autocomplete="off"></label>
         <div class="at-row">${action('word-example', 'Dices', 'Prova ett ord', 'at-text')}
           ${action('caps', 'Type', 'Versaler', 'at-text')}</div>
         ${choose('font', 'Strassalfabet', faces)}
+        ${choose('subject', 'Kombinera med motiv', { '': 'Ingen · bara text', ...A.kinds })}
+        <div class="at-grid" id="atLayout" ${w.subject ? '' : 'hidden'}>
+          ${choose('position', 'Textens läge', { below:'Under motivet', above:'Ovanför motivet' })}
+          ${choose('spacing', 'Mellanrum (mm)', { 4:'4', 8:'8', 12:'12', 20:'20', 30:'30' })}
+        </div>
         <div class="at-grid">
           ${choose('ss', 'Stenstorlek', Object.fromEntries(Object.keys(sizes).map((id) => [id, id])))}
           <label>Bredd (mm)<input type="number" min="5" max="1200" step="0.1" data-word="width" placeholder="Auto" value="${e(w.width)}"></label>
@@ -388,7 +463,9 @@ function openAtelier(start = false) {
     add.disabled = min.disabled = true;
     const field = $('[data-word="width"]');
     const hint = $('#atWordHint');
-    $('#atName').textContent = stoneFonts[w.font].name;
+    $('#atLayout').hidden = !w.subject;
+    $('#atName').textContent = (w.subject ? A.kinds[w.subject] + ' + ' : '') + stoneFonts[w.font].name;
+    add.querySelector('span').textContent = w.subject ? 'Lägg till två lager' : 'Lägg på canvas';
     $('#atWork').classList.toggle('at-flat', state.flat);
     $('[data-at="view"] span').textContent = state.flat ? 'Visa strass' : 'Visa hål';
     for (const b of $$('[data-at^="face-"]'))
@@ -419,7 +496,7 @@ function openAtelier(start = false) {
         `${fmt(d.stones.length)} stenar · ${w.ss} · ${decimal4(Math.round(d.width * 10) / 10)} × ${decimal4(Math.round(d.height * 10) / 10)} mm`;
       add.disabled = false;
       status(
-        'Redigerbart textlager · ' +
+        (w.subject ? 'Två redigerbara lager · ' : 'Redigerbart textlager · ') +
           (hole20(w.ss).ok ? 'Uppmätt hål ' : 'Standardhål ') +
           decimal4(d.hole) +
           ' mm'
@@ -430,7 +507,8 @@ function openAtelier(start = false) {
     }
   }
   function addWord() {
-    const { layer } = wordPlan();
+    const { layer, layers } = wordPlan();
+    if (layers) return addComposition(layers);
     if (!layer) return refreshWord();
     inStudio();
     if (mode === 'garment' && !visible().length) {
@@ -452,6 +530,7 @@ function openAtelier(start = false) {
     return {
       ...state.word,
       text: info.text,
+      subject: info.subject || '', illustration: info.illustration, context: info.context, position: info.position, spacing: 8,
       font: info.bold ? 'studio-bold' : 'studio-mix',
       hue: info.hue || 'silver',
       ss: info.ss || 'SS6',
@@ -516,7 +595,10 @@ function openAtelier(start = false) {
         'Välj bland 12 former eller skriv en idé. Använd Strasstext för ord och AI-bild för fria motiv.',
       ],
     };
-    const [label, hint] = routes[choice];
+    const request = choice === 'text' && A.typeRequest(text);
+    const [label, hint] = request?.subject
+      ? ['Skapa motiv och text', A.kinds[request.subject] + ' och ”' + request.text + '” blir två redigerbara lager.']
+      : routes[choice];
     $('#atRoute').textContent = hint;
     $('[data-at="interpret"] span').textContent = label;
     const draft = choice === 'text' || choice === 'image';
@@ -553,7 +635,15 @@ function openAtelier(start = false) {
     $('#atProposalNote').hidden = !!plan?.design;
     $('#atProposalNote strong').textContent = error || 'Rita ett eget motiv utan mall';
     $('#atProposalNote p').textContent = error ? '' : text;
-    status(plan?.design ? 'Förhandsvisning · Redigera ordet i Strasstext.' : hint);
+    const lookup = $('[data-at="motif-search"]');
+    const term = choice === 'image' && collectionFold(text).split(/[^a-z0-9]+/).find(t =>
+      alias4.has(t) && (alias4.get(t) || []).some(word => catalog.some(id => lib[id]?.index?.includes(word))));
+    lookup.hidden = !term;
+    if (term) {
+      lookup.dataset.term = term;
+      lookup.querySelector('span').textContent = 'Hitta ”' + term + '” i mönsterbiblioteket';
+    }
+    status(plan?.design && !request?.subject ? 'Förhandsvisning · Redigera ordet i Strasstext.' : hint);
   }
   function styleLine() {
     return profile
@@ -571,7 +661,8 @@ function openAtelier(start = false) {
         <div id="atThumbs"></div></div>
         <div id="atPending" hidden>
           <canvas id="atProposed" role="img" aria-label="Föreslagen strasstext"></canvas>
-          <div id="atProposalNote">${I('ImagePlus')}<strong></strong><p></p></div>
+          <div id="atProposalNote">${I('ImagePlus')}<strong></strong><p></p>
+            ${action('motif-search', 'Search', 'Sök i biblioteket', 'outline', 'hidden')}</div>
         </div></div>
       <div class="at-settings">
         ${promptControls()}
@@ -686,9 +777,33 @@ function openAtelier(start = false) {
     }
   }
 
-  function freePicture(prompt) {
-    if (state.tab === 'form') {
-      state.artRecipe = { ...state.recipe, pair: false };
+  function freePicture(prompt, fromWord = null) {
+    let invalid = '';
+    const preset = {};
+    if (state.tab === 'form' || (state.tab === 'text' && prompt)) {
+      // Expose dimensions immediately, also on a Mac without a language model.
+      try {
+        state.artRecipe = A.applyIdea({ ...state.recipe, pair: false }, {}, prompt, true);
+        if (fromWord) {
+          const unsupported = [];
+          if (Object.hasOwn(A.sizes, fromWord.ss)) preset.ss = fromWord.ss;
+          else unsupported.push(fromWord.ss);
+          if (fromWord.width) {
+            const width = Number(fromWord.width);
+            if (Number.isInteger(width) && width >= 40 && width <= 220) preset.width = width;
+            else unsupported.push(fromWord.width + ' mm');
+          }
+          if (fromWord.budget) {
+            const budget = Number(fromWord.budget);
+            if (Number.isInteger(budget) && budget >= 40 && budget <= 1500) preset.budget = budget;
+            else unsupported.push(fromWord.budget + ' stenar');
+          }
+          state.artRecipe = { ...state.artRecipe, ...preset };
+          if (unsupported.length) invalid = 'AI-bild stöder inte ' + unsupported.join(', ') + '.';
+        }
+      } catch (error) {
+        invalid = error.message;
+      }
       state.prompt = '';
     }
     state.ref = state.generated = state.imageSeed = null;
@@ -696,12 +811,13 @@ function openAtelier(start = false) {
     state.artText = '';
     state.artPrompt = prompt;
     state.artParsed = '';
-    state.artOverrides = {};
+    state.artOverrides = preset;
     state.translation = null;
     state.render = 'free';
     state.fixedSeed = state.useStyle = false;
     switchTab('image');
     $('#atArtIdea').focus();
+    if (invalid) return status(invalid + ' Beskrivningen finns kvar. Justera måtten innan du fortsätter.');
     if (state.history.length)
       status('De senaste förslagen finns kvar tills du laddar om. Spara dina favoriter i Samlingar.');
   }
@@ -854,6 +970,7 @@ function openAtelier(start = false) {
         width,
         ss,
         budget,
+        outline: state.render === 'line' || /kontur|outline|line art|linjeteckning|linjetecknat/i.test(state.artPrompt + ' ' + state.artText),
         isCurrent,
         onReady: () => session.abort(),
         onApply: inStudio,
@@ -1247,6 +1364,18 @@ function openAtelier(start = false) {
     }
   }
   async function act(key) {
+    if (key === 'motif-search') {
+      const term = $('[data-at="motif-search"]').dataset.term;
+      if (!term) return;
+      $dialog.close();
+      resetCollections();
+      favOnly = false;
+      cat = '';
+      search = term;
+      panel = 'library';
+      render();
+      return;
+    }
     if (key === 'cancel') return active?.abort();
     if (active || saving || converting) return;
     if (reading && !key.startsWith('tab-') && !['remove-ref', 'browse'].includes(key)) return;
@@ -1311,6 +1440,7 @@ function openAtelier(start = false) {
       const w = state.word;
       if (key === 'view') state.flat = !state.flat;
       if (key === 'caps') w.text = w.text.toUpperCase();
+      if (key === 'illustrate' && w.illustration) return freePicture(w.illustration,w);
       if (key === 'word-example') {
         const words = ['Habibi', 'Love ♥', 'Åsa', '1999'];
         w.text = words[(words.indexOf(w.text) + 1) % words.length];
@@ -1674,6 +1804,10 @@ function openAtelier(start = false) {
       ready = true;
       setEntries(list);
       if (!editedNote) styleText = profile?.text || '';
+      if (entry?.id && state.tab === 'saved') {
+        if (entries.some((piece) => piece.id === entry.id)) return act('open-' + entry.id);
+        status('Motivet finns inte längre i samlingen.', true);
+      }
       if (state.tab === 'saved') cards();
       else if (
         profile &&

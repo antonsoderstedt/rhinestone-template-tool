@@ -82,11 +82,13 @@ const join = (list, ext) =>
 
 const contents = [
   "import './engine.js';import {createStudioPlanner} from './planner';import {cutClearance4,cutBounds4,sheetPlan} from './check';import * as cutEngine4 from './cutEngine';import { studioClient } from '../app/editor/auto/client';",
+  "import { writeCombinedStones } from './combinedStones';",
   "import { readStudioLibrary } from './privateLibrary';",
   "import { createFabricPhoto } from './fabricPhoto';",
   "import { sleeveOffset } from './fabricZones';",
   "import * as wardrobe from './wardrobe';",
-  "import { silhouetteFill } from '../src/lib/rhinestone-engine/allOver/silhouetteFill';",
+  "import { solveBudget5 } from '../src/lib/rhinestone-engine/allOver/stoneBudget';",
+  "import { contourClearance, silhouetteFill } from '../src/lib/rhinestone-engine/allOver/silhouetteFill';",
   "import * as atelierTransfer from './atelierTransfer';",
   "import * as atelierModel from './atelierRecipes'; import { buildMotif as buildAtelierMotif } from './atelierBuilder'; import { collection as atelierCollection } from './atelierCollection';",
   'const icons=' + JSON.stringify(icons),

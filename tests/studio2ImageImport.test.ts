@@ -50,7 +50,7 @@ function editor(img = rectangle(60, 60)) {
     'globalThis.window = globalThis;\n' +
       code +
       `
-      ;({studioImageMask4, normalizePaper4, importPlan4, fitImport4, importSourceError4, importAllowed4, points,
+      ;({studioImageMask4, inkWidth4, compareImport4, normalizePaper4, importPlan4, fitImport4, importSourceError4, importAllowed4, points,
         importUpdate4, applyImport4, mount: (state, controls) => {
           Object.assign(globalThis, controls);
           imported4 = state;
@@ -156,6 +156,38 @@ describe('Studio image conversion', () => {
     expect(editor(rectangle(0, 0)).make().ps).toHaveLength(711);
   });
 
+  it('compares actual plans at the same size and favours a feasible stone count without changing the selection', () => {
+    const api = editor(rectangle(60, 30));
+    const original = api.make(0.88, 140);
+    const settings = { w: 140, h: 70, ss: 'SS10', kind: 'hex' };
+    const asset = { id: 'image', name: 'Test', inkWidth: api.inkWidth4(api.source), budget: 200 };
+    const choices = api.compareImport4(asset, settings, 0.88, original);
+    expect(choices.hex).toBe(original);
+    expect(choices.outline.o).toMatchObject({ w: 140, h: 70, ss: 'SS10', fill: 'outline' });
+    expect(choices.outline.ps).toHaveLength(api.make(0.88, 140, 'outline').ps.length);
+    expect(choices.hex.ps.length).toBeGreaterThan(asset.budget);
+    expect(choices.outline.ps.length).toBeLessThan(asset.budget);
+    expect(choices.best).toBe('outline');
+    expect(choices.kind).toBe('hex');
+    expect(api.compareImport4({ ...asset, budget: 2000 }, settings, 0.88, original).best).toBe('hex');
+    expect(api.compareImport4({ ...asset, budget: 2000, inkWidth: 0.01 }, settings, 0.88, original).best).toBe('outline');
+    const thin = editor(rectangle(60, 2));
+    expect(thin.inkWidth4(thin.source)).toBeLessThan(asset.inkWidth);
+    expect(api.compareImport4({ ...asset, budget: 2000, lineArt: true }, settings, 0.88, original).best).toBe('outline');
+  });
+
+  it('does not approve overlapping SVG circles even when a stone count overrun was accepted', () => {
+    const { importPlan4, importAllowed4 } = editor();
+    const plan = (dx: number) => importPlan4(
+      { name: 'Dots', svg: { holes: [[0, 0, '#ffffff', 0.0254], [dx, 0, '#ffffff', 0.0254]] } },
+      { w: 100, h: 50, kind: 'holes', ss: 'SS6', match: false },
+      0.88
+    );
+    expect(plan(0.01).error).toMatch(/för tätt/);
+    expect(importAllowed4(plan(0.01), 1, true)).toBe(false);
+    expect(importAllowed4(plan(0.1), 1, true)).toBe(true);
+  });
+
   it('requires explicit approval strictly above the limit, and rejects an empty proposal even with approval', () => {
     const { importAllowed4 } = editor();
     const plan = (count: number) => ({ ps: Array(count) });
@@ -204,6 +236,13 @@ describe('Studio image conversion', () => {
     api.importUpdate4({ target: approve });
     api.importUpdate4({ target: $('#imSlide4') });
     expect(apply.disabled).toBe(false);
+    // A late mode change without an input event cannot apply a stale, approved preview.
+    $('#imKind4').value = 'outline';
+    api.applyImport4();
+    expect(inserted).toHaveLength(0);
+    expect(approve.checked).toBe(false);
+    expect(apply.disabled).toBe(false);
+    $('#imKind4').value = 'hex';
     width.value = '170';
     api.importUpdate4({ target: width });
     expect(approve.checked).toBe(false);

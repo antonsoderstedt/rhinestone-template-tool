@@ -9,7 +9,7 @@ import { computePolylinesBounds, polylinesToPathD } from './htvGeometry';
 import { layoutHtvTextLayer, textLayoutKey } from './htvTextLayout';
 import { getHtvColor } from './htvMaterialCatalog';
 import { getPlacementZoneSizeMm } from './htvPlacementZones';
-import { readHtvDraft } from './useHtvDraft';
+import { listHtvDrafts } from './useHtvDraft';
 
 const styles = [
   { fontId: 'archivo-black', sv: 'Fet', en: 'Bold', curveAmount: 0, letterSpacingMm: 1.5 },
@@ -30,10 +30,10 @@ type Props = {
 /** The preview uses the same outlines as the final editable vinyl layer. Only the current measurement can be placed. */
 export default function HtvLettering({ garment, onPlace, onClose, onRestore }: Props) {
   const sv = useLanguage() === 'sv';
-  const [draft, setDraft] = useState<HtvState | null>(null);
+  const [drafts, setDrafts] = useState<ReturnType<typeof listHtvDrafts>>([]);
   const allowDraft = Boolean(onRestore);
   useEffect(() => {
-    if (allowDraft) queueMicrotask(() => setDraft(readHtvDraft()));
+    if (allowDraft) queueMicrotask(() => setDrafts(listHtvDrafts()));
   }, [allowDraft]);
   const [input, setInput] = useState('Habibi');
   const [style, setStyle] = useState(styles[0]!);
@@ -104,9 +104,22 @@ export default function HtvLettering({ garment, onPlace, onClose, onRestore }: P
           {sv ? 'Lägg till' : 'Place text'} {ready && valid && `· ${Math.round(ready.width * scale)} × ${Math.round(ready.height * scale)} mm`} <ArrowRight size={16} />
         </button>
         <p className="text-center text-xs text-[var(--studio-ink-muted)]">{ready && !valid ? (sv ? 'Öka bredden eller korta texten.' : 'Increase the width or shorten the text.') : (sv ? 'Du kan ändra text, färg och mått efteråt.' : 'Text, colour and size stay editable.')}</p>
-        {draft && onRestore && <button type="button" onClick={() => onRestore(draft)} className="flex w-full items-center justify-center gap-2 border-t border-[var(--studio-border)] pt-3 font-medium">
-          <History size={16} className="shrink-0" /><span className="truncate">{sv ? 'Öppna lokalt utkast' : 'Open local draft'} · {draft.projectName}</span>
-        </button>}
+        {drafts.length > 0 && onRestore && (
+          <div className="max-h-36 overflow-y-auto border-t border-[var(--studio-border)]">
+            {drafts.map(({ key, state, saved }) => (
+              <button type="button" key={key} onClick={() => onRestore(state)} className="flex w-full items-center gap-2 py-2 text-left hover:underline">
+                <History size={16} className="shrink-0" />
+                <span className="min-w-0">
+                  <span className="block truncate font-medium">{sv ? 'Öppna lokalt utkast' : 'Open local draft'} · {state.projectName}</span>
+                  <span className="block truncate text-xs text-[var(--studio-ink-secondary)]">
+                    {state.layers[0]?.name} · {state.layers.length} {sv ? 'lager' : state.layers.length === 1 ? 'layer' : 'layers'}
+                    {saved > 0 && ' · ' + new Date(saved).toLocaleString(sv ? 'sv-SE' : 'en-GB')}
+                  </span>
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
       </form>
     </div>
   );

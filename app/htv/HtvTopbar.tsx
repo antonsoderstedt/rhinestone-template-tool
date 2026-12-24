@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { useState } from 'react';
 import { ChevronDown, Download, FolderOpen, Menu, RotateCcw, RotateCw, Save, Settings2, Shirt } from 'lucide-react';
 import type { HtvAction } from './HtvState';
@@ -9,7 +8,7 @@ import StudioThemeToggle from '../components/StudioThemeToggle';
 import { KeyboardShortcutsButton } from '../components/KeyboardShortcuts';
 import StudioMenuSheet, { type StudioMenuSection } from '../components/StudioMenuSheet';
 
-import { useT } from '../lib/i18n';
+import { useT, useLanguage } from '../lib/i18n';
 function ToolbarSection({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div role="group" aria-label={label} className="flex items-center gap-1 border-l border-[var(--studio-border)] px-2 py-1 first:border-l-0">
@@ -56,26 +55,27 @@ export default function HtvTopbar({
   onToggleTheme,
 }: HtvTopbarProps) {
   const t = useT();
+  const sv = useLanguage() === 'sv';
   const [menuOpen, setMenuOpen] = useState(false);
   const menuSections: StudioMenuSection[] = [
     {
-      title: 'Project',
+      title: sv ? 'Projekt' : 'Project',
       items: [
-        { id: 'save', label: 'Save to My Designs', icon: Save, onSelect: onSaveDesign },
-        { id: 'preview', label: 'Garment preview', icon: Shirt, disabled: !canPreviewGarment, onSelect: onOpenGarmentPreview },
+        { id: 'save', label: sv ? 'Spara i Projekt' : 'Save to My Designs', icon: Save, onSelect: onSaveDesign },
+        { id: 'preview', label: sv ? 'Plaggförhandsvisning' : 'Garment preview', icon: Shirt, disabled: !canPreviewGarment, onSelect: onOpenGarmentPreview },
       ],
     },
     ...(recentDesigns.length > 0
       ? [{
-          title: 'Recent designs',
+          title: sv ? 'Senaste projekt' : 'Recent designs',
           items: recentDesigns.map((design) => ({ id: `recent-${design.id}`, label: design.name, icon: FolderOpen, onSelect: () => onOpenRecent(design.id) })),
         }]
       : []),
     {
-      title: 'View',
+      title: sv ? 'Vy' : 'View',
       items: (['canvas', 'garment', '3d'] as const).map((surface) => ({
         id: `surface-${surface}`,
-        label: surface === 'canvas' ? 'Canvas' : surface === 'garment' ? 'Garment' : '3D preview',
+        label: surface === 'canvas' ? t('Canvas') : surface === 'garment' ? t('Garment') : sv ? '3D-vy' : '3D preview',
         pressed: designSurface === surface,
         onSelect: () => onToggleDesignSurface(surface),
       })),
@@ -98,6 +98,7 @@ export default function HtvTopbar({
           <input
             type="text"
             value={projectName}
+            maxLength={120}
             onChange={(e) => dispatch({ type: 'SET_PROJECT_NAME', name: e.target.value })}
             aria-label={t('Project name')}
             className="h-11 min-w-0 flex-1 rounded-lg border border-[var(--studio-border)] bg-[var(--studio-well)] px-3 text-base font-semibold text-[var(--studio-ink)] focus-visible:ring-2 focus-visible:ring-violet-400"
@@ -128,6 +129,7 @@ export default function HtvTopbar({
           <input
             type="text"
             value={projectName}
+            maxLength={120}
             onChange={(e) => dispatch({ type: 'SET_PROJECT_NAME', name: e.target.value })}
             aria-label={t('Project name')}
             className="min-w-0 flex-1 rounded border border-transparent bg-transparent px-1 py-1 text-sm font-semibold text-[var(--studio-ink)] focus:bg-[var(--studio-surface)] focus-visible:ring-2 focus-visible:ring-violet-400"
@@ -171,7 +173,7 @@ export default function HtvTopbar({
                   {recentDesigns.map((design) => (
                     <button
                       key={design.id}
-                      onClick={() => { onOpenRecent(design.id); (document.activeElement as HTMLElement | null)?.blur(); }}
+                      onClick={(event) => { onOpenRecent(design.id); event.currentTarget.closest('details')?.removeAttribute('open'); }}
                       className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-[var(--studio-ink-secondary)] transition hover:bg-[var(--studio-hover-overlay)] hover:text-[var(--studio-ink)]"
                     >
                       <FolderOpen className="h-3.5 w-3.5 shrink-0 text-[var(--studio-ink-muted)]" />
@@ -186,7 +188,7 @@ export default function HtvTopbar({
             onClick={onOpenGarmentPreview}
             disabled={!canPreviewGarment}
             className="inline-flex items-center gap-2 rounded-md px-2 py-1.5 text-xs font-medium text-[var(--studio-ink-secondary)] transition hover:bg-[var(--studio-hover-overlay)] hover:text-[var(--studio-ink)] focus:outline-none focus:ring-2 focus:ring-violet-400 disabled:cursor-not-allowed disabled:opacity-30"
-            title={canPreviewGarment ? 'Preview this design on a t-shirt or hoodie' : 'Add a layer before previewing'}
+            title={sv ? canPreviewGarment ? 'Visa designen på plagget' : 'Lägg till ett lager först' : canPreviewGarment ? 'Preview this design on a t-shirt or hoodie' : 'Add a layer before previewing'}
           >
             <Shirt className="h-4 w-4" />
             {t('Preview')}
@@ -203,7 +205,7 @@ export default function HtvTopbar({
             onClick={onExport}
             disabled={!canExport}
             className="inline-flex items-center gap-2 rounded-md bg-violet-600 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-400 disabled:cursor-not-allowed disabled:bg-[var(--studio-hover-overlay)] disabled:text-[var(--studio-ink-subtle)]"
-            title={canExport ? 'Export the current design as a vector SVG cut file' : 'Add a layer before exporting'}
+            title={sv ? canExport ? 'Exportera skärfil som SVG' : 'Lägg till ett synligt lager först' : canExport ? 'Export the current design as a vector SVG cut file' : 'Add a layer before exporting'}
           >
             <Download className="h-4 w-4" />
             {t('Export')}
@@ -220,16 +222,10 @@ export default function HtvTopbar({
                 onClick={() => onToggleDesignSurface(surface)}
                 className={`rounded px-2.5 py-1 text-xs font-medium uppercase tracking-[0.12em] transition ${designSurface === surface ? 'bg-violet-500/35 text-white' : 'text-[var(--studio-ink-muted)] hover:bg-[var(--studio-hover-overlay)] hover:text-[var(--studio-ink)]'}`}
               >
-                {surface === 'garment' ? t('Garment') : surface}
+                {surface === 'garment' ? t('Garment') : surface === 'canvas' ? t('Canvas') : '3D'}
               </button>
             ))}
           </div>
-          <Link
-            href="/rhinestone"
-            className="hidden rounded-md border border-[var(--studio-border)] bg-[var(--studio-hover-overlay-soft)] px-2.5 py-1.5 text-xs font-medium text-[var(--studio-ink-muted)] transition hover:bg-[var(--studio-hover-overlay)] hover:text-[var(--studio-ink)] md:inline-flex"
-          >
-            {t('Rhinestone')}
-          </Link>
           <button
             onClick={onOpenGarmentPreview}
             className="inline-flex items-center justify-center gap-2 rounded-md border border-[var(--studio-border)] bg-[var(--studio-hover-overlay-soft)] px-2.5 py-1 text-xs font-medium text-[var(--studio-ink-secondary)] transition hover:bg-[var(--studio-hover-overlay)] hover:text-[var(--studio-ink)] focus:outline-none focus:ring-2 focus:ring-violet-400"

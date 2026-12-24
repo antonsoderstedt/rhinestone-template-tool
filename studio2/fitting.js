@@ -1,4 +1,4 @@
-// Read-only fitting room. All poses and placements live in this dialog only.
+// Poses live in the fitting room. Only a confirmed flat placement reaches the canvas.
 let fittingSession;
 async function fittingPhoto(d, garment, stones) {
   const [w, h, cx, cy] = garment.box;
@@ -83,6 +83,7 @@ function openFitting() {
       <label>Placering i förhandsvisningen<select id="frZone"></select></label>
       ${current().some((o) => !o.hidden) && current().length < visible().length ? '<label class="fr-check"><input id="frSelection" type="checkbox"> Visa bara markerat</label>' : ''}
       <small id="frDimensions"></small>
+      <small id="frTransfer"></small>
       <details id="frIssues" hidden><summary>Granska berörda stenar</summary><div></div></details>
       <section><h3>${I('Sun')} Studioljus</h3>
         ${range('angle', 'Vinkel', -180, 180, s.angle)}${range('power', 'Styrka', 0, 100, s.power * 100)}
@@ -102,7 +103,7 @@ function openFitting() {
       <small id="frKeyboard"></small>
       ${item('reset', 'RotateCcw', 'Återställ vy')}
     </div></div>
-    <div class="fr-footer"><span id="frReport" role="status" aria-atomic="true"></span>${item('save', 'Download', 'Spara PNG', 'class="primary ts-button" disabled')}</div>`,
+    <div class="fr-footer"><span id="frReport" role="status" aria-atomic="true"></span>${item('save', 'Download', 'Spara PNG', 'disabled')}${item('variant', 'Copy', 'Spara som variant', 'disabled aria-describedby="frTransfer"')}${item('apply', 'Check', 'Använd placeringen', 'class="primary ts-button" disabled aria-describedby="frTransfer"')}</div>`,
     'fitting-room'
   );
   const area = $('#frArea'),
@@ -114,6 +115,7 @@ function openFitting() {
   const slider = (key) => $dialog.querySelector('[data-fr="' + key + '"]');
   const on = (target, type, listener, opts = {}) =>
     target.addEventListener(type, listener, { ...opts, signal: session.signal });
+  let placement = null;
   let pending,
     scene,
     photo,
@@ -342,7 +344,111 @@ function openFitting() {
       zoneMiss || reverseZoneMiss ? 'Orange ringar visar skärhål utanför fri yta. Ringarna sparas inte i PNG.' : '',
     ].filter(Boolean).join('. ');
   }
+  // Transfer flat hole positions. Camera pan, cloth deformation and sleeve
+  // projection belong only to the preview and must not affect the cut.
+  function transferPlan(items) {
+    const chosen = items.filter(o => !o.hidden);
+    const unchanged = s.placement === 'original';
+    const note = $('#frTransfer');
+    const stop = message => { note.textContent = message; return null; };
+    if (unchanged && s.side === doc.side) return stop('Välj en annan placering eller modell för att flytta motivet.');
+    if (!chosen.length) return stop('Välj en sida med ett motiv eller låna från andra sidan.');
+    if (zoneMiss) return stop('Välj en större yta. Alla hål behöver rymmas i den valda zonen.');
+    const copyOnly = !original() && own === 'photo';
+    if (!unchanged && !s.borrowed && chosen.some(o => o.locked || o.link4 || o.field20))
+      return stop('Lås upp, lossa spegelpar eller anpassa All-over på arbetsytan först.');
+    if (!original() && both4(doc).some(o => o.locked || o.field20))
+      return stop('Lås upp lager och kontrollera All-over innan du byter modell.');
+    const flat = chosen.flatMap(points);
+    if (!flat.length) return stop('Inga stenar att placera.');
+    const center = extents(flat);
+    const zone = garment.zones[s.placement];
+    const tx = unchanged ? 0 : zone[1] - center.x;
+    const ty = unchanged ? 0 : zone[2] - center.y;
+    const source = own === 'blank' ? 'Tom arbetsyta' : own === 'photo' ? 'Eget plaggfoto' : list[own];
+    note.textContent = source + ' · ' + faceLabel(doc.side) + ' → ' + (s.borrowed ? 'Kopierar motivet' : s.selection ? 'Flyttar markerade lager' : 'Visar motivet') +
+      ' på ' + list[s.model] + ' · ' + faceLabel(s.side) + '. Måtten behålls.' +
+      (copyOnly ? ' Spara som variant så att fotot och mätpunkterna finns kvar i originalet.' :
+        original() ? '' : ' Modellen ändras på båda sidor.');
+    return { chosen, tx, ty, unchanged, copyOnly };
+  }
+
+  async function applyPlacement(variant) {
+    if (!placement || control(variant ? 'variant' : 'apply').disabled) return;
+    if (variant) {
+      const check = placement;
+      await pending4;
+      if (!live() || placement !== check) return;
+      if (!head4.rev || head4.dirty || head4.conflict) {
+        $('#frTransfer').textContent = 'Spara originalet eller lös projektkonflikten innan du skapar en variant.';
+        return;
+      }
+    }
+    const { chosen, tx, ty, unchanged } = placement;
+    const originals = chosen.map(o => ({ id: o.id, x: o.x, y: o.y }));
+    const before = doc, previousSelection = sel;
+    const restore = () => {
+      doc = before;
+      sel = previousSelection;
+      linkMemory4.clear();
+      resetView();
+    };
+    // Stage the change on a copy. A rejected move must leave history and
+    // storage untouched, including the reverse face.
+    let next, layers;
+    doc = structuredClone(before);
+    try {
+      if (!original()) rebaseInChange4({ ...wearModel(s.model), garmentSize: d.garmentSize, side: doc.side });
+      toggleSide4(s.side);
+      if (!unchanged) doc.zone = s.placement;
+      layers = s.borrowed ? duplicate(chosen, 0) : originals.map(({ id }) => doc.objects.find(o => o.id === id));
+      if (!unchanged) {
+        layers.forEach((o, i) => {
+          o.x = originals[i].x + tx - doc.dx;
+          o.y = originals[i].y + ty - doc.dy;
+          o.zone = s.placement;
+        });
+        if (doc.zone === 'free') wearFreeFace();
+      }
+      if (cutClearance4(visible().flatMap(points), gap20).conflicts ||
+          (!original() && cutClearance4((doc.otherSide?.objects || []).filter(o => !o.hidden).flatMap(points), gap20).conflicts))
+        throw Error('Stenar skulle överlappa. Välj en annan placering eller flytta övriga lager först.');
+      next = doc;
+    } catch (error) {
+      $('#frTransfer').textContent = error.message;
+      return;
+    } finally {
+      restore();
+    }
+    if (variant) {
+      placement = null;
+      next.name = ((before.name || 'Projekt').slice(0,46) + ' · ' + list[s.model]).slice(0,80);
+      startProject4(next);
+      mode = 'garment';
+      render();
+      await pending4;
+      if (head4.dirty || !head4.rev) return toast('Varianten är öppen. Hämta en projektfil för att behålla den.');
+      toast('Varianten är sparad. Originalet finns kvar i Projekt.');
+    } else {
+      $dialog.close();
+      change(() => {
+        doc = next;
+        doc.guide = true;
+        sel = layers.map(o => o.id);
+        mode = 'garment';
+        focusPocket = false;
+        panel = '';
+        fabric = '';
+        resetView();
+      });
+      toast('Placeringen är överförd. Ångra återställer hela ändringen.');
+    }
+    canvas.focus({ preventScroll: true });
+  }
   async function loadModel(keepDetail = false) {
+    placement = null;
+    control('variant').disabled = control('apply').disabled = true;
+    $('#frTransfer').textContent = '';
     pending?.abort();
     pending = new AbortController();
     const { signal } = pending;
@@ -499,6 +605,9 @@ function openFitting() {
       }
       if (!signal.aborted && live()) {
         describeIssues(sections);
+        placement = transferPlan(items);
+        control('variant').disabled = !placement;
+        control('apply').disabled = !placement || placement.copyOnly;
         control('play').disabled = !space;
         control('detail').disabled = !marks.length;
         control('full').disabled = false;
@@ -605,6 +714,7 @@ function openFitting() {
       return void loadModel();
     }
     if (/^pan[0-3]$/.test(action)) nudge(+action[3]);
+    if (action === 'apply' || action === 'variant') return applyPlacement(action === 'variant');
     if (action === 'save' && (scene || photo)) return save();
     if (action === 'play') {
       s.play = !s.play;

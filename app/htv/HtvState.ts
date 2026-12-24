@@ -73,6 +73,12 @@ export interface HtvHistoryEntry {
 }
 
 export const HTV_MAX_HISTORY_LENGTH = 100;
+export const HTV_NAME_LIMIT = 120;
+
+/** Keep generated names readable by the file parser, reserving space for the copy suffix. */
+export function htvName(name: string, suffix = ''): string {
+  return name.slice(0, HTV_NAME_LIMIT - suffix.length).replace(/[\uD800-\uDBFF]$/, '') + suffix;
+}
 
 function pushHtvHistory(past: readonly HtvHistoryEntry[], entry: HtvHistoryEntry): HtvHistoryEntry[] {
   const next = [...past, entry];
@@ -165,10 +171,14 @@ function snapshot(state: HtvState): HtvHistoryEntry {
   return { layers: state.layers, selectedLayerIds: new Set(state.selectedLayerIds) };
 }
 
+function canEdit(layer: HtvLayer, changes: Partial<HtvLayer>) {
+  return !layer.locked || Object.keys(changes).every(key => key === 'visible' || key === 'locked');
+}
+
 export function htvReducer(state: HtvState, action: HtvAction): HtvState {
   switch (action.type) {
     case 'SET_PROJECT_NAME':
-      return { ...state, projectName: action.name };
+      return { ...state, projectName: htvName(action.name) };
 
     case 'ADD_LAYERS': {
       if (action.layers.length === 0) return state;
@@ -183,7 +193,7 @@ export function htvReducer(state: HtvState, action: HtvAction): HtvState {
 
     case 'UPDATE_LAYER': {
       const index = state.layers.findIndex((l) => l.id === action.id);
-      if (index === -1) return state;
+      if (index === -1 || !canEdit(state.layers[index]!, action.updates)) return state;
       const historyEntry = snapshot(state);
       const layers = [...state.layers];
       layers[index] = { ...layers[index]!, ...action.updates } as HtvLayer;
@@ -192,7 +202,8 @@ export function htvReducer(state: HtvState, action: HtvAction): HtvState {
 
     case 'UPDATE_LAYERS': {
       if (action.ids.length === 0) return state;
-      const idSet = new Set(action.ids);
+      const idSet = new Set(state.layers.filter(layer => action.ids.includes(layer.id) && canEdit(layer, action.updates)).map(l => l.id));
+      if (!idSet.size) return state;
       const historyEntry = snapshot(state);
       const layers = state.layers.map((layer) =>
         idSet.has(layer.id) ? ({ ...layer, ...action.updates } as HtvLayer) : layer,
@@ -216,7 +227,10 @@ export function htvReducer(state: HtvState, action: HtvAction): HtvState {
 
     case 'DELETE_LAYERS': {
       if (action.ids.length === 0) return state;
-      const idSet = new Set(action.ids);
+      const idSet = new Set(state.layers.filter((layer) =>
+        action.ids.includes(layer.id) && !layer.locked && layer.visible && layer.placementId === state.garment.placementZone,
+      ).map(layer => layer.id));
+      if (!idSet.size) return state;
       const historyEntry = snapshot(state);
       const layers = state.layers.filter((layer) => !idSet.has(layer.id));
       const selectedLayerIds = new Set([...state.selectedLayerIds].filter((id) => !idSet.has(id)));
@@ -231,7 +245,7 @@ export function htvReducer(state: HtvState, action: HtvAction): HtvState {
       const duplicated = toDuplicate.map((layer, i) => ({
         ...layer,
         id: newIds[i]!,
-        name: `${layer.name} copy`,
+        name: htvName(layer.name, ' copy'),
         x: layer.x + 8,
         y: layer.y + 8,
       }));
@@ -259,6 +273,11 @@ export function htvReducer(state: HtvState, action: HtvAction): HtvState {
     case 'BATCH_UPDATE_LAYERS': {
       if (action.updates.length === 0) return state;
       const updatesById = new Map(action.updates.map((u) => [u.id, u.updates] as const));
+      for (const layer of state.layers) {
+        const patch = updatesById.get(layer.id);
+        if (patch && !canEdit(layer, patch)) updatesById.delete(layer.id);
+      }
+      if (!updatesById.size) return state;
       const historyEntry = snapshot(state);
       const layers = state.layers.map((layer) => {
         const updates = updatesById.get(layer.id);
@@ -284,7 +303,8 @@ export function htvReducer(state: HtvState, action: HtvAction): HtvState {
     case 'APPLY_COLOR_PALETTE': {
       if (action.colorIds.length === 0 || state.layers.length === 0) return state;
       const historyEntry = snapshot(state);
-      const placementLayers = state.layers.filter((layer) => layer.placementId === state.garment.placementZone);
+      const placementLayers = state.layers.filter((layer) => !layer.locked && layer.placementId === state.garment.placementZone);
+      if (!placementLayers.length) return state;
       const nextColorById = new Map(
         placementLayers.map((layer, index) => [layer.id, action.colorIds[index % action.colorIds.length]!] as const),
       );
@@ -351,7 +371,6 @@ export function createHtvTextLayer(overrides: Partial<HtvTextLayer> & Pick<HtvTe
   return {
     type: 'text',
     placementId: 'full-front',
-    name: 'Text',
     x: 0,
     y: 0,
     rotationDeg: 0,
@@ -369,6 +388,7 @@ export function createHtvTextLayer(overrides: Partial<HtvTextLayer> & Pick<HtvTe
     align: 'left',
     curveAmount: 0,
     ...overrides,
+    name: htvName(overrides.name ?? 'Text'),
   };
 }
 
@@ -376,7 +396,6 @@ export function createHtvVectorLayer(overrides: Partial<HtvVectorLayer> & Pick<H
   return {
     type: 'vector',
     placementId: 'full-front',
-    name: 'Shape',
     x: 0,
     y: 0,
     rotationDeg: 0,
@@ -389,6 +408,7 @@ export function createHtvVectorLayer(overrides: Partial<HtvVectorLayer> & Pick<H
     groupId: null,
     excludedContours: [],
     ...overrides,
+    name: htvName(overrides.name ?? 'Shape'),
   };
 }
 

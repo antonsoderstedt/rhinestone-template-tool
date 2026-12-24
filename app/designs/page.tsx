@@ -1,6 +1,9 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { readLayouts, type SavedLayout } from '../combine/layoutStorage';
+import { readPlans, type SavedPlan } from '../garment/measuredPlans';
 import { useRouter } from 'next/navigation';
 import { Archive, Box, FolderHeart, Gem, Pencil, Search, Star, SwatchBook, Trash2 } from 'lucide-react';
 import { LocalStorageTemplateLibraryRepository, type TemplateLibraryEntry } from '@/src/lib/rhinestone-engine/index';
@@ -43,7 +46,7 @@ import { readStudio2Local, studio2Versions, type Studio2Local } from '../lib/stu
 import { studio2Vault } from '../lib/studio2Vault';
 import type { Studio2Design } from '../lib/studio2Project';
 
-type StudioFilter = 'all' | 'rhinestone' | 'htv' | 'papercraft';
+type StudioFilter = 'combine' | 'garment' | 'all' | 'rhinestone' | 'htv' | 'papercraft';
 type SortMode = 'recent' | 'name' | 'favorites';
 
 interface RenameTarget {
@@ -79,7 +82,15 @@ export default function DesignsPage() {
   const studio2 = studio2Versions(vault.studio2Designs ?? [], local);
   const projects = new Set(studio2.map(({ entry }) => entry.designId)).size;
   const localOnly = studio2.some(item => !item.inBackup);
-  const savedCount = rhinestoneDesigns.length + projects + vault.htvDesigns.length + vault.papercraftDesigns.length;
+  const [layouts, setLayouts] = useState<SavedLayout[]>([]);
+  const combined = (studioFilter === 'all' || studioFilter === 'combine') && statusFilter !== 'archived'
+    ? layouts.filter(p => p.name.toLowerCase().includes(query.trim().toLowerCase()))
+      .sort((a,b) => sortMode === 'name' ? a.name.localeCompare(b.name) : Date.parse(b.updatedAt) - Date.parse(a.updatedAt)) : [];
+  const [plans, setPlans] = useState<SavedPlan[]>([]);
+  const visiblePlans = (studioFilter === 'all' || studioFilter === 'garment') && statusFilter !== 'archived'
+    ? plans.filter(plan => [plan.name, plan.stoneSize, plan.zoneId].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
+      .sort((a, b) => sortMode === 'name' ? a.name.localeCompare(b.name) : Date.parse(b.updatedAt) - Date.parse(a.updatedAt)) : [];
+  const savedCount = layouts.length + plans.length + rhinestoneDesigns.length + projects + vault.htvDesigns.length + vault.papercraftDesigns.length;
   const visibleStudio2 = (studioFilter === 'all' || studioFilter === 'rhinestone') && statusFilter !== 'archived'
     ? studio2.filter(({ entry }) => entry.snapshot.doc.name.toLowerCase().includes(query.trim().toLowerCase()))
       .sort(({ entry: a }, { entry: b }) => sortMode === 'name' ? a.snapshot.doc.name.localeCompare(b.snapshot.doc.name) : Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
@@ -93,7 +104,7 @@ export default function DesignsPage() {
     let generation = 0;
     const refresh = () => {
       const request = ++generation;
-      setVault(readWorkspaceVault());
+      setVault(readWorkspaceVault()); setPlans(readPlans()); setLayouts(readLayouts());
       setActiveProfileId(readActiveCalibrationProfileId());
       setNow(new Date());
       void readStudio2Local().then(result => {
@@ -129,7 +140,7 @@ export default function DesignsPage() {
           status === 'conflict' ? t('Another version exists. Open the project and save a separate copy.') :
             t('The workspace could not save this version. Download the project file and check available space.'));
       }
-      setVault(readWorkspaceVault());
+      setVault(readWorkspaceVault()); setPlans(readPlans()); setLayouts(readLayouts());
     } catch {
       setUnreadable(true);
     }
@@ -349,7 +360,7 @@ export default function DesignsPage() {
 
         <BackupPanel
           onRestored={() => {
-            setVault(readWorkspaceVault());
+            setVault(readWorkspaceVault()); setPlans(readPlans()); setLayouts(readLayouts());
             void new LocalStorageTemplateLibraryRepository().list().then((record) => setRhinestoneDesigns(record.userTemplates));
           }}
         />
@@ -368,6 +379,8 @@ export default function DesignsPage() {
             <select value={studioFilter} onChange={(event) => setStudioFilter(event.target.value as StudioFilter)} className={workspaceSelectClassName} aria-label={t('Filter by studio')}>
               <option value="all">{t('All studios')}</option>
               <option value="rhinestone">{t('Rhinestone')}</option>
+              <option value="combine">{t('Vinyl and stones')}</option>
+              <option value="garment">{t('Garment plans')}</option>
               <option value="htv">{t('HTV')}</option>
               <option value="papercraft">{t('Papercraft')}</option>
             </select>
@@ -385,6 +398,27 @@ export default function DesignsPage() {
         </WorkspaceSurface>
 
         {unreadable && <p role="alert">{t('Some local Studio 2 projects could not be read. Check My Projects in the editor before clearing storage.')}</p>}
+        {combined.length > 0 && <WorkspaceSurface className="p-5">
+          <h2 className="font-semibold text-ink">{t('Vinyl and stones')}</h2>
+          <div className="mt-3 max-h-80 divide-y divide-border overflow-auto">
+            {combined.map(v => <Link key={v.id} href={'/combine?layout=' + encodeURIComponent(v.id)}
+              className="flex flex-wrap items-center justify-between gap-3 px-2 py-3 hover:bg-surface">
+              <span className="min-w-0 break-words font-medium">{v.name}</span>
+              <span className="text-sm">{v.size} · {new Date(v.updatedAt).toLocaleString()} · {t('Open')}</span>
+            </Link>)}
+          </div>
+        </WorkspaceSurface>}
+        {visiblePlans.length > 0 && <WorkspaceSurface className="p-5">
+          <h2 className="font-semibold text-ink">{t('Garment plans')}</h2>
+          <p className="mt-1 text-sm text-ink-secondary">{t('Plans include measurements only. Open a plan to check calibration on this device.')}</p>
+          <div className="mt-3 max-h-80 divide-y divide-border overflow-auto">
+            {visiblePlans.map(plan => <Link key={plan.id} href={'/garment?plan=' + encodeURIComponent(plan.id)}
+              className="flex flex-wrap items-center justify-between gap-3 px-2 py-3 hover:bg-surface">
+              <span className="min-w-0 break-words font-medium">{plan.name}</span>
+              <span className="text-sm">{plan.ownW && plan.ownH ? plan.ownW + ' × ' + plan.ownH + ' mm · ' : ''}{plan.stoneSize} · {new Date(plan.updatedAt).toLocaleDateString()} · {t('Open')}</span>
+            </Link>)}
+          </div>
+        </WorkspaceSurface>}
         {visibleStudio2.length > 0 && (
           <WorkspaceSurface className="p-5">
             <h2 className="flex items-center gap-2 text-base font-semibold text-ink"><Gem className="h-4 w-4" /> Rhinestone Studio 2.0</h2>
@@ -548,7 +582,7 @@ export default function DesignsPage() {
           ))}
         </section>
 
-        {visibleDesigns.length === 0 && visibleStudio2.length === 0 && (
+        {visibleDesigns.length === 0 && visibleStudio2.length === 0 && visiblePlans.length === 0 && combined.length === 0 && (
           savedCount === 0 ? (
             <WorkspaceEmptyState
               title={t('No saved designs yet')}

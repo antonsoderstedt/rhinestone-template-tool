@@ -7,7 +7,7 @@
 
 import { getFitToMatScale } from '@/src/lib/rhinestone-engine/index';
 import type { HtvLayer } from './HtvState';
-import { computeDesignBounds } from './htvGeometry';
+import { computeDesignBounds, hasVisibleArtwork } from './htvGeometry';
 import { DEFAULT_HTV_EXPORT_MARGIN_MM } from './htvExport';
 
 /** A little under the limit so rounding never leaves it just over. */
@@ -27,7 +27,7 @@ export function planFitToPlacement(
   measuredTextSizes: ReadonlyMap<string, { width: number; height: number }> = new Map(),
   weedMarginMm: number = DEFAULT_HTV_EXPORT_MARGIN_MM,
 ): FitToPlacementPlan | null {
-  const visible = layers.filter((layer) => layer.visible);
+  const visible = layers.filter(hasVisibleArtwork);
   if (visible.length === 0 || visible.some((layer) => layer.locked)) return null;
   const bounds = computeDesignBounds(visible, measuredTextSizes);
   if (!bounds || bounds.width <= 0 || bounds.height <= 0) return null;

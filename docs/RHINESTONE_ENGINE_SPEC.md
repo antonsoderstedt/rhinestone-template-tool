@@ -1439,3 +1439,9 @@ Use millimetre rings and the even-odd rule on the selected face. A candidate dis
 Support a square grid, staggered hexagonal rows, diagonal rows, seeded scatter and two directions of fading. Check inputs before allocation. An all-over field is limited to 40,000 stones and 1,600 mm per dimension. Use bounded whole-surface pitch adjustment when the count exceeds the chosen budget. Keep the measured pitches and actual points for preview and the resulting layer. Recheck active calibration before committing.
 
 For legacy outlines check neighbours across all paths and protect endpoints and corners first. For outline with fill, keep the outline first and filter the combined set at the profile minimum centre distance. A spatial index must preserve the order of retained stones and include candidates on cell boundaries. Mixed-size checks use the individual hole diameters.
+
+### Stone budget on garment and photo contours (ADR 0152)
+
+Translate every outline and cutout to the selected zone centre in mm. Use the same even-odd crossing and nearest segment test as the all-over field. Keep the hole radius, the larger of the configured edge margin and required seam allowance, and 0.002 mm rounding space inside the fabric. Use 10 mm as the initial edge margin on wardrobe models. Calibrated photos start at the measured seam allowance. A blank canvas retains its rectangular bounds.
+
+Reject candidates near existing holes using both radii, the requested gap and a 0.002 mm reserve. Require at least the material profile's edge clearance. Rank only valid candidates in each of the three seeded gradients, then cap their counts across the entire design. Work in mm for preview, commit and SVG reconstruction. Changing preview display size must preserve the generated point lists.

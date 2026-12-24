@@ -236,7 +236,7 @@ export default function HtvCanvas({ state, dispatch, measuredSizes }: HtvCanvasP
   }, [fitToView]);
   // Fit new or remeasured shapes, never turn a drag, nudge, scale or rotation into an unexpected pan.
   const geometryKey = JSON.stringify(placementLayers.map((layer) => [layer.id, layer.visible,
-    layer.type === 'text' ? measuredSizes?.get(layer.id) : [layer.naturalWidthMm, layer.naturalHeightMm]]));
+    layer.type === 'text' ? [measuredSizes?.get(layer.id)?.width, measuredSizes?.get(layer.id)?.height] : [layer.naturalWidthMm, layer.naturalHeightMm]]));
   useEffect(() => {
     fitToViewRef.current();
   }, [geometryKey, state.garment.placementZone]);

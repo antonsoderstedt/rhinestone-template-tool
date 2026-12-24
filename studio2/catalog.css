@@ -433,3 +433,41 @@
     opacity: 1;
   }
 }
+
+.ideaResults {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin: 0 0 12px;
+  font-size: 12px;
+}
+.ideaResults > div {
+  display: contents;
+}
+.ideaResults :is(button, a) {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 7px 10px;
+  gap: 5px;
+  min-height: 32px;
+  border-radius: 8px;
+  background: #f4f5fa;
+  color: #373957;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.ideaResults > button, .ideaResults :is(button, a):hover {
+  background: var(--tint);
+  color: var(--accent);
+}
+.ideaResults svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}

@@ -11,7 +11,9 @@ const read = (file: string) => readFileSync('studio2/' + file + '.js', 'utf8');
 const app = read('app');
 const fitting = read('fitting');
 const art = read('art');
+const projects = read('projects4');
 const code = [
+  projects.slice(projects.indexOf('function both4('), projects.indexOf('function payload4(')),
   read('canvasGeometry'), read('wear'), read('photo5'),
   art.slice(art.indexOf('function points(o)'), art.indexOf('function dotText(o)')),
   app.slice(app.indexOf('const options ='), app.indexOf('function drawer()')),

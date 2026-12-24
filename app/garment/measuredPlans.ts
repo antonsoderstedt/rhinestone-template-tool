@@ -71,7 +71,16 @@ function isPlan(value: unknown): value is SavedPlan {
     && Object.entries(p.quantities).every(([size, n]) => sizes.includes(size) && quantity(n));
 }
 
-function load() {
+/** Project a plan onto the measurement schema. Never forward attached files or approvals. */
+export function portablePlan(value: unknown): SavedPlan | null {
+  if (!isPlan(value)) return null;
+  const { id, name, updatedAt, areaId, garmentId, size, zoneId, ownW, ownH, pattern, density, stoneSize,
+    sheetW, sheetH, offsetX, offsetY, seed, mirrored, turned, quantities, copies } = value;
+  return { id, name, updatedAt, areaId, garmentId, size, zoneId, ownW, ownH, pattern, density, stoneSize,
+    sheetW, sheetH, offsetX, offsetY, seed, mirrored, turned, quantities: { ...quantities }, copies };
+}
+
+export function loadPlansStrict() {
   const raw: unknown = JSON.parse(localStorage.getItem(PLAN_STORAGE_KEY) ?? '[]');
   if (!Array.isArray(raw) || !raw.every(isPlan)) throw new Error('Invalid local plan data');
   return raw as SavedPlan[];
@@ -79,7 +88,7 @@ function load() {
 
 export function readPlans(): SavedPlan[] {
   try {
-    return load();
+    return loadPlansStrict();
   } catch {
     return [];
   }
@@ -88,7 +97,7 @@ export function readPlans(): SavedPlan[] {
 /** Save a new plan or remove one explicitly chosen by ID. Leave malformed or newer data alone. */
 export function updatePlans(change: SavedPlan | string): SavedPlan[] | null {
   try {
-    const current = load();
+    const current = loadPlansStrict();
     if (typeof change !== 'string' && (!isPlan(change) || current.some((plan) => plan.id === change.id))) return null;
     const updated = typeof change === 'string' ? current.filter((plan) => plan.id !== change) : [change, ...current];
     return writeStorageItem(localStorage, PLAN_STORAGE_KEY, JSON.stringify(updated)) === 'ok' ? updated : null;

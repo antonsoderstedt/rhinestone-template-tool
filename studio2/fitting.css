@@ -129,11 +129,15 @@ dialog.fitting-room[open] {
 .fr-range > span {
   justify-content: space-between;
 }
+.fr-footer button { flex-shrink: 0; white-space: nowrap; }
+#frTransfer { font-weight: 600; color: #43318b; }
 .fr-footer {
+  flex-wrap: wrap;
   min-height: 62px;
   padding: 8px 18px;
   border-top: 1px solid var(--line);
 }
+#frReport { flex: 1 1 205px; }
 #frReport,
 .fr-panel small {
   color: #5d6479;

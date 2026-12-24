@@ -28,6 +28,7 @@ interface SettingsPanelProps {
   dispatch: React.Dispatch<PapercraftAction>;
   run: PapercraftResult | null;
   save: SaveInfo;
+  canExport: boolean;
   onSave: () => void;
   onShare: () => void;
   onRestoreVersion: (version: PapercraftVersion) => void;
@@ -36,7 +37,7 @@ interface SettingsPanelProps {
   onExportSilhouette: () => void;
 }
 
-export default function SettingsPanel({ state, dispatch, run, save, onSave, onShare, onRestoreVersion, onExportPdf, onExportCricut, onExportSilhouette }: SettingsPanelProps) {
+export default function SettingsPanel({ canExport, state, dispatch, run, save, onSave, onShare, onRestoreVersion, onExportPdf, onExportCricut, onExportSilhouette }: SettingsPanelProps) {
   const t = useT();
   const unit = useUnit();
   const presetOptions: { value: PaperPreset; label: string }[] = [
@@ -250,7 +251,7 @@ export default function SettingsPanel({ state, dispatch, run, save, onSave, onSh
           type="button"
           onClick={onExportPdf}
           title={t('Download a PDF to print at 100 % scale. Turn off any \'fit to page\' in the print dialog.')}
-          disabled={!run}
+          disabled={!canExport}
           className="flex w-full items-center gap-2 rounded-md bg-violet-600 px-3 py-2 text-sm font-medium text-white transition hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-40"
         >
           <FileText className="h-4 w-4" aria-hidden="true" />
@@ -260,7 +261,7 @@ export default function SettingsPanel({ state, dispatch, run, save, onSave, onSh
           type="button"
           onClick={onExportCricut}
           title={t('Download SVG files for Cricut Design Space: black is cut, red is score, blue is the numbers.')}
-          disabled={!run}
+          disabled={!canExport}
           className="flex w-full items-center gap-2 rounded-md border border-violet-400/50 bg-violet-500/15 px-3 py-2 text-sm font-medium text-[var(--studio-ink)] transition hover:bg-violet-500/25 disabled:cursor-not-allowed disabled:opacity-40"
         >
           <Scissors className="h-4 w-4" aria-hidden="true" />
@@ -270,7 +271,7 @@ export default function SettingsPanel({ state, dispatch, run, save, onSave, onSh
           type="button"
           onClick={onExportSilhouette}
           title={t('Download DXF files for Silhouette Studio: black is cut, red is score, blue is the numbers.')}
-          disabled={!run}
+          disabled={!canExport}
           className="flex w-full items-center gap-2 rounded-md border border-violet-400/50 bg-violet-500/15 px-3 py-2 text-sm font-medium text-[var(--studio-ink)] transition hover:bg-violet-500/25 disabled:cursor-not-allowed disabled:opacity-40"
         >
           <Scissors className="h-4 w-4" aria-hidden="true" />

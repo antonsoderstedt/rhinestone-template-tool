@@ -1,40 +1,43 @@
 import type { PapercraftDraft } from './papercraftDraft';
-import { deserializePapercraft } from './papercraftSnapshot';
+import { deserializePapercraft, snapshotText } from './papercraftSnapshot';
 import { initialPapercraftState, type PapercraftState } from './papercraftState';
-import type { WorkspaceVault } from '../lib/workspaceVault';
+import type { PapercraftDesignEntry, WorkspaceVault } from '../lib/workspaceVault';
 
 export interface PapercraftBoot {
   state: PapercraftState;
-  /** The saved design the studio opened with (it is that design, or a draft of it), if any. */
   activeId: string | null;
-  /** Why the studio opened as it did, for a message. */
   from: 'design' | 'draft' | 'new' | 'missing-design';
+  alternative?: PapercraftState;
+  entry?: PapercraftDesignEntry;
 }
 
-/**
- * What the studio opens with: the saved design named in the address (`?designId=`), else the work in progress from the last visit,
- * else the test cube. A draft that was a saved design is still that design only while the design exists.
- */
+function readState(text: string) {
+  try {
+    return deserializePapercraft(JSON.parse(text));
+  } catch {
+    return null;
+  }
+}
+
+/** A matching working copy opens first, unless the saved project has since changed. Keep the other choice available. */
 export function bootPapercraft(search: string, vault: Pick<WorkspaceVault, 'papercraftDesigns'>, draft: PapercraftDraft | null): PapercraftBoot {
   const wanted = new URLSearchParams(search).get('designId');
-  if (wanted) {
-    const entry = vault.papercraftDesigns.find((d) => d.designId === wanted);
-    const state = entry ? deserializePapercraft(entry.snapshot) : null;
-    if (entry && state) return { state, activeId: entry.designId, from: 'design' };
-    return { state: initialPapercraftState(), activeId: null, from: 'missing-design' };
+  const entry = vault.papercraftDesigns.find((d) => d.designId === (wanted || draft?.activeId));
+  const saved = entry && deserializePapercraft(entry.snapshot);
+  const edited = draft && (!wanted || draft.activeId === wanted) && readState(draft.snapshotText);
+  if (saved && entry) {
+    const base = { entry, activeId: entry.designId };
+    if (!edited || snapshotText(edited) === snapshotText(saved)) return { ...base, state: saved, from: 'design' };
+    if (draft.baseUpdatedAt && draft.baseUpdatedAt !== entry.updatedAt) return { ...base, state: saved, from: 'design', alternative: edited };
+    return { ...base, state: edited, from: 'draft', alternative: saved };
   }
-  if (draft) {
-    let parsed: unknown = null;
-    try {
-      parsed = JSON.parse(draft.snapshotText);
-    } catch {
-      parsed = null;
-    }
-    const state = deserializePapercraft(parsed);
-    if (state) {
-      const stillSaved = draft.activeId !== null && vault.papercraftDesigns.some((d) => d.designId === draft.activeId);
-      return { state, activeId: stillSaved ? draft.activeId : null, from: 'draft' };
-    }
-  }
-  return { state: initialPapercraftState(), activeId: null, from: 'new' };
+  if (edited) return { state: edited, activeId: null, from: 'draft' };
+  return { state: initialPapercraftState(), activeId: null, from: wanted ? 'missing-design' : 'new' };
+}
+
+/** A pre-edit revision is required even though the vault itself is read afresh for each write. */
+export function mayReplacePapercraft(entry: PapercraftDesignEntry | undefined, savedAt: string | null, savedText: string | null): boolean {
+  if (!entry || entry.updatedAt !== savedAt) return false;
+  const saved = deserializePapercraft(entry.snapshot);
+  return saved !== null && snapshotText(saved) === savedText;
 }

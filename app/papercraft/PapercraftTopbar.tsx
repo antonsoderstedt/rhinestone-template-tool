@@ -1,12 +1,16 @@
 'use client';
 
+import { useRef, useState } from 'react';
+import { localModelIds, readLocalModel } from './papercraftDraft';
 import { Box, FileText, Layers, Move3d, PenTool, Save, Scissors, Shapes } from 'lucide-react';
 import type { StudioTheme } from '../lib/studioTheme';
 import StudioThemeToggle from '../components/StudioThemeToggle';
-import { useT } from '../lib/i18n';
+import { useLanguage, useT } from '../lib/i18n';
 import type { PapercraftAction, PapercraftView } from './papercraftState';
 
 interface PapercraftTopbarProps {
+  localId?: string;
+  onRecover: (id: string) => void;
   projectName: string;
   view: PapercraftView;
   /** The model is built from parts: the Build view is offered. */
@@ -24,8 +28,21 @@ interface PapercraftTopbarProps {
   onToggleTheme: () => void;
 }
 
-export default function PapercraftTopbar({ projectName, view, canBuild, canExport, canSave, dirty, onSave, dispatch, onExportPdf, onExportCricut, onExportSilhouette, theme, onToggleTheme }: PapercraftTopbarProps) {
+export default function PapercraftTopbar({ localId, onRecover, projectName, view, canBuild, canExport, canSave, dirty, onSave, dispatch, onExportPdf, onExportCricut, onExportSilhouette, theme, onToggleTheme }: PapercraftTopbarProps) {
   const t = useT();
+  const sv = useLanguage() === 'sv';
+  const drafts = useRef<HTMLDialogElement>(null);
+  const [models, setModels] = useState<{ id: string; name: string; file: string }[]>([]);
+  const listModels = () => {
+    setModels(localModelIds().flatMap(id => {
+      try {
+        const snapshot = JSON.parse(readLocalModel(id)?.snapshotText || '');
+        if (typeof snapshot?.projectName !== 'string') return [];
+        return [{ id, name: snapshot.projectName || t('Untitled model'), file: String(snapshot.source?.fileName ?? '') }];
+      } catch { return []; }
+    }));
+    drafts.current?.showModal();
+  };
   const views: { id: PapercraftView; label: string; tip: string; icon: typeof Box }[] = [
     { id: 'model', label: t('3D model'), tip: t('See the finished model in 3D and fold it up.'), icon: Box },
     { id: 'pattern', label: t('Pattern'), tip: t('See the flat parts. Click an edge to change a fold into a cut, or the other way round.'), icon: Shapes },
@@ -68,6 +85,22 @@ export default function PapercraftTopbar({ projectName, view, canBuild, canExpor
         </div>
 
         <div className="ml-auto flex items-center gap-2">
+          <button type="button" aria-haspopup="dialog" onClick={listModels} className="rounded-md border border-[var(--studio-border)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--studio-surface-hover)]">{sv ? 'Utkast' : 'Drafts'}</button>
+          <dialog ref={drafts} aria-labelledby="local-models" className="m-auto max-h-[80dvh] w-[min(92vw,30rem)] overflow-auto rounded-2xl border border-[var(--studio-border)] bg-[var(--studio-surface)] p-5 text-[var(--studio-ink)] shadow-xl backdrop:bg-black/45">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <h2 id="local-models" className="font-semibold">{sv ? 'Lokala utkast' : 'Local drafts'}</h2>
+              <button type="button" onClick={() => drafts.current?.close()} className="p-2 text-sm underline">{sv ? 'Stäng' : 'Close'}</button>
+            </div>
+            {!models.length && <p className="text-sm">{sv ? 'Här visas nya modeller som du ännu inte sparat.' : 'New models appear here until you save them.'}</p>}
+            {models.map(model => <button type="button" key={model.id} disabled={model.id === localId} onClick={() => {
+              drafts.current?.close();
+              onRecover(model.id);
+            }} className="flex w-full flex-wrap items-baseline justify-between gap-2 break-all border-t border-[var(--studio-border)] px-2 py-3 text-left text-sm hover:bg-[var(--studio-surface-hover)] disabled:opacity-70">
+              <span className="font-medium">{model.name}</span>
+              {model.file && <span className="text-xs">{model.file}</span>}
+              {model.id === localId && <span className="text-xs">{sv ? 'Öppet' : 'Current'}</span>}
+            </button>)}
+          </dialog>
           <button
             type="button"
             onClick={onSave} title={t('Save this model in My Designs in this browser.')}
