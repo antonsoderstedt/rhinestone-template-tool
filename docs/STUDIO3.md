@@ -26,7 +26,29 @@ Vill du ha hjälp att hitta rätt verktyg? Prova ”Hur bevarar jag ögon?” oc
 
 **Visa förslag** eller Enter visar en möjlig ändring. Välj **Använd förslag** när du är nöjd. **Avbryt** tar bort förslaget. **Ångra** återställer en redan godkänd ändring. När en ändring behöver enskilda stenar står det i förslaget. Ett sådant lager har fasta stenlägen.
 
-Direktkommandona fungerar utan AI. För mer öppna frågor kan **Tolka med lokal AI** föreslå en åtgärd. Språkmodellen läser din fråga och föreslår ett av verktygets kommandon. Den ser inga bilder eller lager. Ringa själv in området om du vill ändra exempelvis ögonen i ett ansikte.
+Direktkommandona fungerar utan AI. För mer öppna frågor kan **Tolka med lokal AI** föreslå en åtgärd med hjälp av textmodellen. Vill du att Crystal ska se ditt plagg? Öppna **Granska min design** och välj **Analysera med lokal AI**.
+
+### Skapa med Crystal
+
+Se [verifiering och omtest](STUDIO3_CRYSTAL_AUDIT.md) för testresultat och begränsningar.
+
+Öppna [52 exempel som du kan kopiera](STUDIO3_CRYSTAL.html) lokalt i webbläsaren. Sök på exempelvis ögon eller byxben och välj **Kopiera**.
+
+| Vad vill du göra? | Börja så här | Vad behöver du kontrollera? |
+| --- | --- | --- |
+| Få en andra blick på designen | Välj plaggets sida. Skriv ”Titta på min design och förbättra det som ser konstigt ut”. Välj **Analysera med lokal AI**. | Crystal granskar en översiktsbild och väljer bland möjliga ändringar för upp till sex synliga, olåsta lager. Prova varje ändring eller jämför flera ihop. Modellen kan misstolka bilden. |
+| Framhäva ett par ögon | Markera ett lager med enskilda stenar och välj **Framhäv ögon**. Prova **Hitta med lokal AI** eller **Markera själv**. | Granska båda ringarna i **Närbild**. Dra dem eller använd piltangenterna. **Visa på plagget** ändrar färg inom ringarna. Hål, antal och lägen bevaras. Båda kopiorna följer med i ett länkat spegelpar. |
+| Göra ett Y2K-mönster på jeans | Välj långbyxor och **Båda byxbenen**. Prova **Y2K · Stjärnfall**. | Fem alternativ lägger till redigerbara lager på den valda sidan. Tidigare lager ligger kvar. |
+| Testa en ny hoodie | Välj en hoodie och **Hela hoodien**. Prova de fem förslagen. Växla mellan **Fram** och **Bak**. | Kontrollera **Vilka lager ersätts?**. När du godkänner ersätts synliga, olåsta lager på båda sidor. Dolda och låsta lager ligger kvar. |
+| Börja med en sparad pin | Välj **Stil från bild**, släpp en bildfil och skriv vad det nya motivet ska föreställa. Välj **Fortsätt till AI-bild** och sedan **Skapa AI-bild och strassförslag**. | Stilorden följer med. Kryssa för **Använd även bilden som stöd** om du vill skicka med bilden till den lokala bildmodellen. Välj **Gör strass av originalbilden** för att omvandla din förlaga direkt. |
+| Använda samma stil igen | Öppna **Min stil**. Välj källa eller skriv egna stilord, justera färgerna och klicka på **Kom ihåg för nya förslag**. | Stilord och upp till fem färger sparas i den här webbläsaren. Använd **Glöm Crystals stilminne** för att radera dem. Redan sparade projekt och Inspiration behålls. |
+| Göra flera ändringar samtidigt | Prova ”Gör den rosa, sedan flytta 5 mm upp och därefter rotera 10 grader”. | Du kan kombinera upp till sex redigeringssteg för ett helt lager. De granskas tillsammans. Ett enda **Ångra** återställer hela ändringen. |
+
+Plaggförslagen byggs av redigerbara former i studion. Välj **Låt lokal AI rekommendera en stil** om du vill ha hjälp att välja mellan dem. Direktkommandon, manuell ögonmarkering, plaggförslag och färganalys fungerar även när bildanalysen är avstängd.
+
+**Lokal bildanalys** betyder att Studio 3 hittar Qwen3-VL på datorn. Modellen får en förminskad bild när du startar analysen eller väljer en fil under **Stil från bild**. Crystal läser inga öppna flikar. **Fri AI-bild** använder Draw Things för att skapa nya bilder. Bildanalysen, texttolkningen och bildgenereringen är tre separata lokala funktioner.
+
+För en befintlig lokal utvecklingsinstallation med Ollama och textmodellen kan bildanalys läggas till en gång från projektroten med `node scripts/local-design/setup-text.mjs ../work/local-design/text --vision-only`. En ny installation av både text och bildanalys använder `--vision`. Modellerna kräver internet vid första nedladdningen. Starta sedan om Studio 3.
 
 ## Från bild till mall
 

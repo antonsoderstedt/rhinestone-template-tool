@@ -34,13 +34,13 @@ Börja med [guiden till Studio 3](STUDIO3.md). Här kan du följa varje användn
 | 28 | ha ett eget plaggfoto med rätt mått | Markera en egen ytterkontur och mät ytan. Kontrollera mått och foto separat per sida efter lagring. | Plagg, Studio |
 | 29 | prioritera ögon eller andra små detaljer | Hitta ögon och mun föreslår områden lokalt. Lägg till eller ta bort ringar och granska resultatet med vald stengräns. | Detaljer, Porträtt, Crystal |
 | 30 | glesa ut en del av motivet | Markera med lasso och ange procent. Stenar utanför regionen behåller sina positioner. | Crystal |
-| 31 | förbättra stilen medan jag arbetar | Klicka på den lila Crystal-figuren i canvasen och skriv vad som ska ändras. Jämför med originalet och godkänn själv. Flytta figuren vid behov. | Crystal |
+| 31 | förbättra stilen medan jag arbetar | Öppna den lila figuren och välj Granska min design. Prova lokala bildråd, ändringar i flera steg och frivilligt stilminne. Jämför med originalet och godkänn själv. | Crystal |
 | 32 | fylla en vald form med ett mönster | Jämför ringar, spiral, formföljande och tät fyllning. | Motor, Crystal |
 | 33 | spegla eller vända en design | Vändning och sammanlänkat spegelpar ska gå att särskilja. | Scen, Crystal |
 | 34 | byta dekor och skydda andra lager | Byt stjärnor mot hjärtan på ett motiv. Ett låst lager ska inte skrivas över. | Crystal |
 | 35 | göra en toning | Jämför uppåt, nedåt och från mitten. | Motor |
 | 36 | rensa bort ströstenar | Be Crystal rensa ströstenar. Granska antal och placering, godkänn och ångra. | Crystal |
-| 37 | få fem alternativ | Varje variation utgår från samma original. Granska en i taget på plagget. | Crystal |
+| 37 | få fem alternativ | Varje variation utgår från samma original. Jämför även fem förslag för båda byxbenen eller fem för en hel hoodie. Kontrollera fram och bak. | Crystal |
 | 38 | få en bättre storlek på en bild | Granska rekommenderad bredd, faktisk stenyta, stensteg och varning om motivet inte ryms. | Prickar, Porträtt, Detaljer |
 | 39 | jämföra SS6 och SS10 | Jämför antal och placering i samma motiv. Kontrollera fasta pricklägen extra noga. | Crystal |
 | 40 | hålla en stenbudget | Ange en valfri stengräns för en bild eller justera antalet i Crystal. Kontrollera hela åtgången inklusive spegelpar. | Crystal, Motor, Detaljer |
@@ -64,7 +64,7 @@ Testnamnen nedan utgår från `tests/` för enhetstester och `e2e/` för webblä
 - **Detaljer** omfattar `studio3ImageDetail*`, `studio3PortraitFocus*` och `imageDetail.spec.ts`. **Prickar och Porträtt** kontrolleras i `studio3DotPattern*`, `studio3IdeasDots*` och `studio3Portrait*`.
 - **Text** omfattar `studio3Lettering*`, `studio3Arabic*` och `lettering.spec.ts`.
 - **Motor** omfattar `studio3Engine*` och `studio3Placement*`. **Scen och Plagg** omfattar `studio3Project*`, `studio3Scene*`, `studio3Ground*`, `studio3Vinyl*` och `studio3Transfer.spec.ts`.
-- **Crystal** omfattar `studio3Crystal*`, `crystal.spec.ts` och `crystalCompanion.spec.ts`.
+- **Crystal** omfattar `studio3Crystal*`, `crystal.spec.ts`, `crystalCompanion.spec.ts` och `crystalDesign.spec.ts`.
 - **Produktion** omfattar `studio3Production*`, `productionPlus.spec.ts` och `studio3Transfer.spec.ts`. **Profil** omfattar även `studio3Profile*`.
 - **Studio** kontrolleras i `studio3.spec.ts` och `studio3Transfer.spec.ts`. **Lokal modell** avser separata kontroller i den privata Mac-versionen. De automatiserade testerna använder kontrollerade svar där ett visst modellresultat krävs.
 - **Provskärning** avser manuellt arbete med rätt flock, maskin och stenparti. Ett godkänt digitalt prov intygar bara det som har kontrollerats i programmet.

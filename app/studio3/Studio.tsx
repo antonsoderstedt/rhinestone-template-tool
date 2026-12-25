@@ -91,7 +91,9 @@ export default function Studio() {
   const [selected, select] = useState('l1');
   const [tool, setTool] = useState<Tool | null>('reference');
   const [request, menu] = useState<IdeaRequest>();
-  const [readiness, setReadiness] = useState<{ text: boolean; image: boolean } | null>(null);
+  const [readiness, setReadiness] = useState<{ text: boolean; image: boolean; vision?: boolean } | null>(
+    null
+  );
   const [draftChange, setDraftChange] = useState<DraftChange>();
   const candidate =
     tool === 'crystal' && draftChange?.source === p && draftChange.selected === selected
@@ -99,6 +101,16 @@ export default function Studio() {
       : undefined;
   const proposal = candidate?.proposal;
   const show = candidate?.original ? undefined : proposal;
+  const canvasProject = show?.p ?? p;
+  const otherFace =
+    proposal && candidate?.viewing !== canvasProject.garment.side ? candidate?.viewing : undefined;
+  const projected = useMemo(
+    () =>
+      otherFace
+        ? { ...canvasProject, garment: { ...canvasProject.garment, side: otherFace } }
+        : canvasProject,
+    [canvasProject, otherFace]
+  );
   const [thinking, setThinking] = useState(false);
   const [messages, setMessages] = useState<Record<string, string>>({});
   const messageKey = p.garment.side + '/' + selected;
@@ -133,6 +145,10 @@ export default function Studio() {
   const panel = useRef<HTMLElement>(null);
   const { zones } = useMemo(() => ground(p.garment), [p.garment]);
   const scene = useMemo(() => assemble(p), [p]);
+  const projectedScene = useMemo(
+    () => (otherFace ? assemble(projected) : (show?.scene ?? scene)),
+    [projected, scene, otherFace, show]
+  );
   const l = p.layers.find((item) => item.id === selected && item.side === p.garment.side);
   const active = l?.locked || l?.hidden ? undefined : l;
   const area = zones[zone] ?? zones.mid ?? Object.values(zones)[0];
@@ -313,7 +329,7 @@ export default function Studio() {
     } else choose('crystal');
     requestAnimationFrame(() => document.getElementById('crystal-message')?.focus({ preventScroll: true }));
   }
-  function openFromCrystal(dest: Destination, prompt?: string, file?: File) {
+  function openFromCrystal(dest: Destination, prompt?: string, file?: File, style?: IdeaRequest['style']) {
     if (dest === 'lettering') return choose('text');
     if (dest === 'preview' || dest === 'review') {
       if (proposal) {
@@ -330,7 +346,13 @@ export default function Studio() {
       draw(false);
       setDraftChange(undefined);
       minimize(false);
-      menu((r) => ({ mode: dest as IdeaRequest['mode'], version: (r?.version ?? 0) + 1, prompt, file }));
+      menu((r) => ({
+        mode: dest as IdeaRequest['mode'],
+        version: (r?.version ?? 0) + 1,
+        prompt,
+        file,
+        style,
+      }));
       if (panel.current) panel.current.scrollTop = 0;
     } else choose(dest as Tool);
   }
@@ -614,7 +636,8 @@ export default function Studio() {
                   setDraftChange(d);
                 }}
                 apply={(q) => {
-                  if (q === proposal && !q.blocked) change(q.p, q.id);
+                  if (q === proposal && !q.blocked && change(q.p, q.id) && candidate?.whole)
+                    setFrame(undefined);
                 }}
                 undo={() => travel(true)}
                 canUndo={history.past.length > 0}
@@ -681,7 +704,8 @@ export default function Studio() {
         </aside>
         <Canvas
           key={[session, p.garment.model, p.garment.side, p.garment.size].join()}
-          project={show?.p ?? p}
+          project={projected}
+          overview={candidate?.whole ? proposal?.p : undefined}
           frame={
             frame &&
             frame.garment.model === p.garment.model &&
@@ -690,8 +714,8 @@ export default function Studio() {
               ? frame.area
               : undefined
           }
-          scene={show?.scene ?? scene}
-          selected={show?.id ?? selected}
+          scene={projectedScene}
+          selected={otherFace ? '' : (show?.id ?? selected)}
           ask={ask}
           companion={
             <Companion
@@ -708,7 +732,7 @@ export default function Studio() {
           preview={proposal ? (show ? 'proposal' : 'original') : undefined}
           select={select}
           change={change}
-          side={side}
+          side={proposal && candidate ? (viewing) => setDraftChange({ ...candidate, viewing }) : side}
           pen={drawing ? pen : undefined}
           zone={zone}
           notice={tell}
@@ -727,9 +751,9 @@ export default function Studio() {
         <div className={c.inspector} data-show={drawer} inert={!!candidate}>
           <Inspector
             key={session}
-            p={p}
-            scene={scene}
-            id={selected}
+            p={candidate?.whole ? projected : p}
+            scene={candidate?.whole ? projectedScene : scene}
+            id={candidate?.whole ? (otherFace ? '' : (show?.id ?? selected)) : selected}
             select={select}
             change={change}
             close={() => showDrawer(false)}
@@ -751,16 +775,18 @@ export default function Studio() {
           <ChevronRight size={14} />
         </button>
         <span>
-          {p.garment.photos?.[p.garment.side] || p.garment.measurement ? 'Egna mått' : 'Uppskattade mått'} ·{' '}
-          {nice(scene.face.w, 0)} × {nice(scene.face.h, 0)} mm
+          {projected.garment.photos?.[projected.garment.side] || projected.garment.measurement
+            ? 'Egna mått'
+            : 'Uppskattade mått'}{' '}
+          · {nice(projectedScene.face.w, 0)} × {nice(projectedScene.face.h, 0)} mm
         </span>
         <div className={c.spacer} />
         <button className={c.layers} onClick={inspect}>
           <Layers size={15} />
           Lager
         </button>
-        <button data-error={!!scene.errors.length} onClick={review}>
-          {scene.errors.length ? (
+        <button data-error={!!projectedScene.errors.length} onClick={review}>
+          {projectedScene.errors.length ? (
             <>
               <AlertTriangle size={15} />
               Kontrollera placering
@@ -768,7 +794,7 @@ export default function Studio() {
           ) : (
             <>
               <Gem size={15} />
-              {nice(scene.dots.length)} stenar
+              {nice(projectedScene.dots.length)} stenar
             </>
           )}
           <ChevronRight size={14} />

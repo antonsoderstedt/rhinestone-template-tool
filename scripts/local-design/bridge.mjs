@@ -1,4 +1,5 @@
 import { failure } from './errors.mjs';
+import { visionInput } from './vision.mjs';
 
 // Deliberately separate from Next routes and the deployed Worker. Only the
 // local launcher mounts these commands, and never proxies arbitrary URLs.
@@ -27,6 +28,8 @@ export function createLocalBridge({
   interpret,
   generateImage,
   findLandmarks = /** @type {typeof import('./landmarks.mjs').findLandmarks | undefined} */ (undefined),
+  visionStatus = /** @type {typeof import('./text.mjs').visionStatus | undefined} */ (undefined),
+  crystalVision = /** @type {typeof import('./text.mjs').crystalVision | undefined} */ (undefined),
   crystalIntent = /** @type {typeof import('./text.mjs').crystalIntent | undefined} */ (undefined),
 }) {
   let active;
@@ -56,12 +59,17 @@ export function createLocalBridge({
           return false;
         }
       };
-      return reply(200, { text: await ready(textStatus), image: await ready(() => imageStatus(imageRoot)) });
+      return reply(200, {
+        text: await ready(textStatus),
+        image: await ready(() => imageStatus(imageRoot)),
+        ...(port === 3033 && visionStatus ? { vision: await ready(visionStatus) } : {}),
+      });
     }
     const image = req.url === '/_atelier/image';
     const crystal = req.url === '/_atelier/crystal' && port === 3033 && typeof crystalIntent === 'function';
     const face = req.url === '/_atelier/landmarks' && port === 3033 && typeof findLandmarks === 'function';
-    if (!image && !crystal && !face && req.url !== '/_atelier/text')
+    const vision = req.url === '/_atelier/vision' && port === 3033 && typeof crystalVision === 'function';
+    if (!vision && !image && !crystal && !face && req.url !== '/_atelier/text')
       return error(404, 'Okänt kommando.', 'not_found');
     if (
       req.method !== 'POST' ||
@@ -70,7 +78,7 @@ export function createLocalBridge({
     )
       return error(403, 'Öppna studion på den här datorn.', 'forbidden');
     const chunks = [];
-    const limit = image || face ? 1800000 : 16384;
+    const limit = image || face || vision ? 1800000 : 16384;
     if (Number(req.headers['content-length']) > limit) {
       req.resume();
       return error(413, 'Välj en mindre bild eller kortare text.');
@@ -90,7 +98,9 @@ export function createLocalBridge({
     if (!input || typeof input !== 'object' || Array.isArray(input)) return error(400, 'Ogiltigt förslag.');
     const { prompt, recipe = {}, profile = '', imagePrompt, reference, seed } = input;
     const valid = (value, max) => typeof value === 'string' && value.trim().length > 0 && value.length <= max;
-    if (face) {
+    const visionData = vision ? visionInput(input) : undefined;
+    if (vision && !visionData) return error(400, 'Kontrollera frågan och välj bilden igen.');
+    if (face || vision) {
       if (!reference || !validReference(reference)) return error(400, 'Välj en bild i studion.');
     } else if (image) {
       if (
@@ -125,6 +135,11 @@ export function createLocalBridge({
       image ? 240000 : 90000
     );
     try {
+      if (vision) {
+        const data = await crystalVision(visionData, controller.signal);
+        controller.signal.throwIfAborted();
+        return reply(200, data);
+      }
       if (face) {
         const areas = await findLandmarks(Buffer.from(reference.slice(22), 'base64'), controller.signal);
         controller.signal.throwIfAborted();

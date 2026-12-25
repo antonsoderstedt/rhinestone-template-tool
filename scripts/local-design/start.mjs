@@ -2,7 +2,14 @@ import { createServer } from 'node:http';
 import path from 'node:path';
 import next from 'next';
 import { createLocalBridge, localHost } from './bridge.mjs';
-import { startTextAtBoot, textStatus, interpret, crystalIntent } from './text.mjs';
+import {
+  startTextAtBoot,
+  textStatus,
+  interpret,
+  crystalIntent,
+  crystalVision,
+  visionStatus,
+} from './text.mjs';
 import { findLandmarks } from './landmarks.mjs';
 import { imageStatus, generateImage } from './image.mjs';
 
@@ -23,6 +30,8 @@ const bridge = createLocalBridge({
   interpret,
   generateImage,
   crystalIntent,
+  crystalVision,
+  visionStatus,
   findLandmarks,
 });
 let text;

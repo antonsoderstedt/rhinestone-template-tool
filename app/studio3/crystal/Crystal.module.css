@@ -9,6 +9,10 @@
 .box {
   padding-bottom: 16px;
 }
+.proposal,
+.box > div {
+  scroll-margin-top: 62px;
+}
 .box > * {
   min-width: 0;
 }

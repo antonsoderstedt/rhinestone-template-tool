@@ -8,8 +8,14 @@ import { drawRecipe, type IdeaItem, type Recipe } from './ideas';
 import c from './ideas.module.css';
 
 export type IdeaMode = 'image' | 'reference' | 'text' | 'motif';
-export type IdeaRequest = { mode: IdeaMode | 'inspiration'; version: number; file?: File; prompt?: string };
-export type Readiness = { text: boolean; image: boolean } | null;
+export type IdeaRequest = {
+  mode: IdeaMode | 'inspiration';
+  version: number;
+  file?: File;
+  prompt?: string;
+  style?: { words: string; strength?: 55 | 80; translate?: boolean };
+};
+export type Readiness = { text: boolean; image: boolean; vision?: boolean } | null;
 export type Props = {
   mode: 'ideas' | 'library';
   onModeChange?: (mode: IdeaMode) => void;

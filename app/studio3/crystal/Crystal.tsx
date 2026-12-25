@@ -16,6 +16,9 @@ import { nice, type Point, type Project } from '../project';
 import { localCall } from '../ideas/ideas';
 import { instruction } from './intents.mjs';
 import { findGuide } from './help';
+import type { IdeaRequest } from '../ideas/Preview';
+import { studioTask, explicitSteps, composeSteps, type Task } from './design';
+import DesignLab, { DesignTools } from './DesignLab';
 import { parseCommand, type Destination } from './commands';
 import { marked, propose, versions, type Context, type Proposal } from './propose';
 import { CrystalFigure } from './Companion';
@@ -27,10 +30,12 @@ export type DraftChange = {
   selected: string;
   proposal?: Proposal;
   original?: boolean;
+  viewing?: 'front' | 'back';
+  whole?: boolean;
   region?: Point[];
   tracing?: boolean;
 };
-type Status = { text: boolean; image: boolean } | null;
+type Status = { text: boolean; image: boolean; vision?: boolean } | null;
 type Props = Context & {
   text: string;
   write: (text: string) => void;
@@ -39,7 +44,7 @@ type Props = Context & {
   update: (d?: DraftChange) => void;
   apply: (q: Proposal) => void;
   status: Status;
-  navigate: (tool: Destination, prompt?: string, file?: File) => void;
+  navigate: (tool: Destination, prompt?: string, file?: File, style?: IdeaRequest['style']) => void;
   undo: () => void;
   canUndo: boolean;
 };
@@ -78,6 +83,10 @@ export default function Crystal({
   const layer = p.layers.find((l) => l.id === id && l.side === p.garment.side);
   const entry = scene.entries.find((e) => e.layer.id === id);
   const [message, say] = useState('');
+  const [lab, work] = useState<{ task: Task; prompt: string; project: Project }>();
+  const context = useMemo(() => ({ p, id, scene, zone }), [p, id, scene, zone]);
+  const currentLab = lab?.project === p ? lab : undefined;
+  const labTop = useRef<HTMLDivElement>(null);
   const [busy, loading] = useState(false);
   useEffect(() => {
     onThinking(busy);
@@ -113,6 +122,12 @@ export default function Crystal({
     offer('');
     guideTo(undefined);
     remember('');
+    work(undefined);
+  }
+  function openLab(next: { task: Task; prompt: string }) {
+    reset();
+    work({ ...next, project: p });
+    requestAnimationFrame(() => labTop.current?.scrollIntoView({ block: 'nearest' }));
   }
   function draw() {
     if (!valid) {
@@ -143,11 +158,37 @@ export default function Crystal({
     offer('');
     guideTo(undefined);
     try {
+      const design = studioTask(value);
+      if (design) {
+        if (q || area) {
+          say('Avsluta markeringen eller det aktuella förslaget först.');
+          return;
+        }
+        openLab({ task: design, prompt: value });
+        write('');
+        return;
+      }
       const route = findGuide(value);
       if (route) {
         show([]);
         guideTo(route);
         say(route.steps + (q ? ' Använd eller avbryt förslaget först.' : ''));
+        return;
+      }
+      const steps = explicitSteps(value);
+      if (steps) {
+        if (q || area) {
+          say('Avsluta markeringen eller det aktuella förslaget först.');
+          return;
+        }
+        const proposed = await composeSteps(context, steps);
+        if (task.signal.aborted) return;
+        update({ ...current, proposal: proposed });
+        show([]);
+        remember(steps.map((s) => s.label).join(' · '));
+        log(value);
+        write('');
+        requestAnimationFrame(() => anchor.current?.scrollIntoView({ block: 'nearest' }));
         return;
       }
       // Translation into one model action would discard literal measurements,
@@ -188,7 +229,7 @@ export default function Crystal({
           say('Använd eller avbryt förslaget först.');
           return;
         }
-        navigate(command.tool, command.prompt);
+        navigate(command.tool, command.tool === 'image' ? (command.prompt ?? '') : command.prompt);
         return;
       }
       if (command.kind === 'region') {
@@ -327,7 +368,7 @@ export default function Crystal({
           </button>
         </div>
       )}
-      {!q && !area && (
+      {!currentLab && !q && !area && (
         <p>{layer?.locked ? 'Lås upp lagret för att redigera eller be om ett nytt motiv.' : help}</p>
       )}
       {q && (
@@ -364,207 +405,242 @@ export default function Crystal({
           {draft.original && <p>Välj Förslag för att godkänna ändringen.</p>}
         </div>
       )}
-      <div className={c.form}>
-        <label htmlFor="crystal-message">
-          {q && !area ? 'Justera förslaget' : area ? 'Ändra markerade stenar' : 'Vad vill du göra?'}
-        </label>
-        <textarea
-          id="crystal-message"
-          ref={input}
-          maxLength={600}
-          value={text}
-          onChange={(e) => write(e.target.value)}
-          placeholder={area ? 'Gör dem guld…' : 'Flytta 5 mm upp och gör den rosa…'}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              void run(text);
-            } else if (e.key === 'Escape') {
-              e.preventDefault();
-              reset();
-              input.current?.blur();
-            }
-          }}
-        />
-        <div className={c.actions}>
-          <input
-            type="file"
-            hidden
-            ref={file}
-            accept="image/jpeg,image/png,image/webp"
-            aria-label="Välj fil till Crystal"
-            onChange={(e) => {
-              const pick = e.target.files?.[0];
-              e.target.value = '';
-              if (pick) navigate('reference', undefined, pick);
+      {currentLab ? (
+        <div ref={labTop}>
+          <DesignLab
+            ctx={context}
+            brief={currentLab}
+            pending={q}
+            vision={!!status?.vision}
+            onThinking={onThinking}
+            navigate={navigate}
+            onClose={reset}
+            onEdit={() => update()}
+            onPreview={(proposal, label) => {
+              update({
+                source: p,
+                selected: id,
+                proposal,
+                viewing: draft?.viewing,
+                whole: currentLab.task === 'legs' || currentLab.task === 'hoodie',
+              });
+              remember(label);
+              requestAnimationFrame(() => anchor.current?.scrollIntoView({ block: 'nearest' }));
             }}
           />
-          <button
-            className={c.link}
-            title="Gör en strassmall av din bild"
-            aria-label="Ladda upp egen bild"
-            disabled={!!q}
-            onClick={() => file.current?.click()}
-          >
-            <ImagePlus size={16} />
-            Egen bild
-          </button>
-          {busy ? (
+        </div>
+      ) : (
+        <>
+          <div className={c.form}>
+            <label htmlFor="crystal-message">
+              {q && !area ? 'Justera förslaget' : area ? 'Ändra markerade stenar' : 'Vad vill du göra?'}
+            </label>
+            <textarea
+              id="crystal-message"
+              ref={input}
+              maxLength={600}
+              value={text}
+              onChange={(e) => write(e.target.value)}
+              placeholder={area ? 'Gör dem guld…' : 'Flytta 5 mm upp och gör den rosa…'}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  void run(text);
+                } else if (e.key === 'Escape') {
+                  e.preventDefault();
+                  reset();
+                  input.current?.blur();
+                }
+              }}
+            />
+            <div className={c.actions}>
+              <input
+                type="file"
+                hidden
+                ref={file}
+                accept="image/jpeg,image/png,image/webp"
+                aria-label="Välj fil till Crystal"
+                onChange={(e) => {
+                  const pick = e.target.files?.[0];
+                  e.target.value = '';
+                  if (pick) navigate('reference', undefined, pick);
+                }}
+              />
+              <button
+                className={c.link}
+                title="Gör en strassmall av din bild"
+                aria-label="Ladda upp egen bild"
+                disabled={!!q}
+                onClick={() => file.current?.click()}
+              >
+                <ImagePlus size={16} />
+                Egen bild
+              </button>
+              {busy ? (
+                <button
+                  className={c.link}
+                  onClick={() => {
+                    controller.current?.abort();
+                    loading(false);
+                  }}
+                >
+                  <X size={14} />
+                  Avbryt
+                </button>
+              ) : (
+                <button className={c.submit} onClick={() => void run(text)} disabled={!text.trim()}>
+                  <ArrowUpRight size={16} />
+                  Visa förslag
+                </button>
+              )}
+            </div>
+          </div>
+          <div className={c.actions}>
             <button
               className={c.link}
-              onClick={() => {
-                controller.current?.abort();
-                loading(false);
-              }}
+              onClick={() => void run(text, true)}
+              title="Tolka fritext med Ollama på datorn"
+              disabled={busy || !status?.text || !text.trim()}
             >
-              <X size={14} />
-              Avbryt
+              <Sparkles size={15} />
+              {status?.text ? 'Tolka med lokal AI' : 'Direktkommandon'}
             </button>
+            {valid && !q && (
+              <button className={c.link} onClick={draw}>
+                <Lasso size={15} />
+                {area ? 'Ringa in igen' : 'Ringa in'}
+              </button>
+            )}
+          </div>
+          <div role="status" className={c.reply}>
+            {busy ? 'Tar fram förslaget…' : message}
+            {guide && !q && !busy && (
+              <button className={c.link} onClick={() => navigate(guide.tool)}>
+                {guide.button}
+                <ArrowUpRight size={15} />
+              </button>
+            )}
+            {!!free && !q && (
+              <button className={c.link} onClick={() => navigate('image', free)}>
+                Använd som bildidé <ArrowUpRight size={14} />
+              </button>
+            )}
+          </div>
+          {!q && !area && !busy && <DesignTools ctx={context} open={openLab} vision={!!status?.vision} />}
+          {choices.length > 1 ? (
+            <Variants
+              p={p}
+              id={id}
+              scene={scene}
+              labels={choices}
+              selected={q ? prompt : ''}
+              busy={busy}
+              pick={(label, original) => {
+                if (original) {
+                  update();
+                  say('Du tittar på originalet.');
+                  remember('');
+                } else void run(label, false, true);
+              }}
+            />
           ) : (
-            <button className={c.submit} onClick={() => void run(text)} disabled={!text.trim()}>
-              <ArrowUpRight size={16} />
-              Visa förslag
+            <div className={c.options}>
+              {(choices.length ? choices : options).map((s) => (
+                <button key={s} disabled={busy} onClick={() => void run(s, false, !!choices.length)}>
+                  {s}
+                </button>
+              ))}
+            </div>
+          )}
+          {!!choices.length && (
+            <button className={c.link} onClick={() => show([])}>
+              Fler tips
             </button>
           )}
-        </div>
-      </div>
-      <div className={c.actions}>
-        <button
-          className={c.link}
-          onClick={() => void run(text, true)}
-          title="Tolka fritext med Ollama på datorn"
-          disabled={busy || !status?.text || !text.trim()}
-        >
-          <Sparkles size={15} />
-          {status?.text ? 'Tolka med lokal AI' : 'Direktkommandon'}
-        </button>
-        {valid && !q && (
-          <button className={c.link} onClick={draw}>
-            <Lasso size={15} />
-            {area ? 'Ringa in igen' : 'Ringa in'}
-          </button>
-        )}
-      </div>
-      <div role="status" className={c.reply}>
-        {busy ? 'Tar fram förslaget…' : message}
-        {guide && !q && !busy && (
-          <button className={c.link} onClick={() => navigate(guide.tool)}>
-            {guide.button}
-            <ArrowUpRight size={15} />
-          </button>
-        )}
-        {!!free && !q && (
-          <button className={c.link} onClick={() => navigate('image', free)}>
-            Använd som bildidé <ArrowUpRight size={14} />
-          </button>
-        )}
-      </div>
-      {choices.length > 1 ? (
-        <Variants
-          p={p}
-          id={id}
-          scene={scene}
-          labels={choices}
-          selected={q ? prompt : ''}
-          busy={busy}
-          pick={(label, original) => {
-            if (original) {
-              update();
-              say('Du tittar på originalet.');
-              remember('');
-            } else void run(label, false, true);
-          }}
-        />
-      ) : (
-        <div className={c.options}>
-          {(choices.length ? choices : options).map((s) => (
-            <button key={s} disabled={busy} onClick={() => void run(s, false, !!choices.length)}>
-              {s}
-            </button>
-          ))}
-        </div>
+          {!q && (
+            <div className={c.actions}>
+              <button className={c.link} onClick={() => void run('Kontrollera motivet')}>
+                <Check size={15} />
+                Kontrollera motivet
+              </button>
+              <button className={c.link} onClick={undo} disabled={!canUndo}>
+                <Undo2 size={14} />
+                Ångra steg
+              </button>
+            </div>
+          )}
+          {!!scene.errors.length && !q && <p role="alert">{scene.errors[0]}</p>}
+          {!q && (
+            <div className={c.handoffs}>
+              <button onClick={() => navigate('image', text.trim())}>
+                <Sparkles size={17} />
+                <span>
+                  Skapa en ny AI-bild
+                  <small>
+                    Beskriv fritt{status?.image ? ' · lokal modell redo' : ' · kräver Draw Things'}
+                  </small>
+                </span>
+                <ArrowUpRight size={15} />
+              </button>
+              <button onClick={() => navigate('motif')}>
+                <Shapes size={17} />
+                <span>
+                  Former och text<small>Fasta motiv med redigerbara val</small>
+                </span>
+                <ArrowUpRight size={15} />
+              </button>
+              <button onClick={() => navigate('review')}>
+                <Check size={17} />
+                <span>
+                  Produktion<small>Båda sidor, material och kostnad</small>
+                </span>
+                <ArrowUpRight size={15} />
+              </button>
+            </div>
+          )}
+          <details className={c.tips}>
+            <summary>
+              <MessageCircle size={15} />
+              Exempel och senaste frågor
+              <ChevronDown size={15} />
+            </summary>
+            <p>
+              Enter skickar. Skriv mått i mm eller cm. Välj ett lager eller högerklicka på motivet. Frågor
+              finns kvar medan panelen är öppen.
+            </p>
+            {Array.from(
+              new Set([
+                ...history,
+                ...start,
+                'Flytta 5 mm upp',
+                'Rotera 15 grader',
+                'Jämför SS6 och SS10',
+                'Visa plagget i 3D',
+                'Öppna strasstext',
+                'Gör den rosa, sedan flytta 5 mm upp',
+                'Titta på min design och förbättra helheten',
+                'Gör ögonen mer uttrycksfulla',
+                'Kom ihåg min personliga designstil',
+              ])
+            ).map((s) => (
+              <button
+                className={c.link}
+                key={s}
+                onClick={() => {
+                  write(s);
+                  input.current?.focus();
+                }}
+              >
+                {s}
+              </button>
+            ))}
+            <p>
+              Direktkommandon fungerar offline. För friare önskemål kan den lokala textmodellen välja en
+              åtgärd. Den får frågan och lagertypen.
+            </p>
+          </details>
+        </>
       )}
-      {!!choices.length && (
-        <button className={c.link} onClick={() => show([])}>
-          Fler tips
-        </button>
-      )}
-      {!q && (
-        <div className={c.actions}>
-          <button className={c.link} onClick={() => void run('Kontrollera motivet')}>
-            <Check size={15} />
-            Kontrollera motivet
-          </button>
-          <button className={c.link} onClick={undo} disabled={!canUndo}>
-            <Undo2 size={14} />
-            Ångra steg
-          </button>
-        </div>
-      )}
-      {!!scene.errors.length && !q && <p role="alert">{scene.errors[0]}</p>}
-      {!q && (
-        <div className={c.handoffs}>
-          <button onClick={() => navigate('image', text.trim() || undefined)}>
-            <Sparkles size={17} />
-            <span>
-              Skapa en ny AI-bild
-              <small>Beskriv fritt{status?.image ? ' · lokal modell redo' : ' · kräver Draw Things'}</small>
-            </span>
-            <ArrowUpRight size={15} />
-          </button>
-          <button onClick={() => navigate('motif')}>
-            <Shapes size={17} />
-            <span>
-              Former och text<small>Fasta motiv med redigerbara val</small>
-            </span>
-            <ArrowUpRight size={15} />
-          </button>
-          <button onClick={() => navigate('review')}>
-            <Check size={17} />
-            <span>
-              Produktion<small>Båda sidor, material och kostnad</small>
-            </span>
-            <ArrowUpRight size={15} />
-          </button>
-        </div>
-      )}
-      <details className={c.tips}>
-        <summary>
-          <MessageCircle size={15} />
-          Exempel och senaste frågor
-          <ChevronDown size={15} />
-        </summary>
-        <p>
-          Enter skickar. Skriv mått i mm eller cm. Välj ett lager eller högerklicka på motivet. Frågor finns
-          kvar medan panelen är öppen.
-        </p>
-        {Array.from(
-          new Set([
-            ...history,
-            ...start,
-            'Flytta 5 mm upp',
-            'Rotera 15 grader',
-            'Jämför SS6 och SS10',
-            'Visa plagget i 3D',
-            'Öppna strasstext',
-          ])
-        ).map((s) => (
-          <button
-            className={c.link}
-            key={s}
-            onClick={() => {
-              write(s);
-              input.current?.focus();
-            }}
-          >
-            {s}
-          </button>
-        ))}
-        <p>
-          Direktkommandon fungerar offline. För friare önskemål kan den lokala textmodellen välja en åtgärd.
-          Den får frågan och lagertypen.
-        </p>
-      </details>
     </div>
   );
 }

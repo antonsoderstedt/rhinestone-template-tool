@@ -138,7 +138,15 @@ export function parseCommand(raw: string): Command {
     /^(lägg till|skapa|rita|gör en |gör ett |ny |nytt )/.test(s) &&
     (!/spegelpar|dekor|ny variant|strasskant|strasskontur/.test(s) || shapeNames.some(([r]) => r.test(s)))
   ) {
-    const shape = shapeNames.find(([r]) => r.test(s))?.[1];
+    const requested = shapeNames.filter(([r]) => r.test(s));
+    if (
+      (requested.length > 1 && !/dekor/.test(s)) ||
+      s.split(/\s+och\s+|,\s+(?=en |ett )/).filter((part) => requested.some(([r]) => r.test(part))).length > 1
+    )
+      throw Error(
+        'Välj en form per steg. Prova ”Lägg till en stjärna i guld, sedan lägg till en cirkel i lila”.'
+      );
+    const shape = requested[0]?.[1];
     if (!shape)
       return {
         kind: 'open',
@@ -197,6 +205,14 @@ export function parseCommand(raw: string): Command {
     if (/höjd|hög\b/.test(s)) throw Error('Ange bredden i mm. Höjden följer proportionerna.');
     e.width = mm(widths[0][1], widths[0][2]);
   }
+  if (
+    [/\d\s*(?:%|procent)/g, /\d\s*(?:°|grader)/g, /(?:max(?:imalt)?|högst|budget|tak)\s*\d/g].some(
+      (pattern) => (s.match(pattern)?.length ?? 0) > 1
+    )
+  )
+    throw Error(
+      'Flera mått av samma typ. Dela upp ändringarna med ”sedan” så kan jag prova varje steg i ordning.'
+    );
   const percent = s.match(/(-?\d+(?:[,.]\d+)?)\s*(?:%|procent)/);
   const amount = percent ? num(percent[1]) : undefined;
   const thin =

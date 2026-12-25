@@ -2,6 +2,7 @@ import { useState, useSyncExternalStore } from 'react';
 import Image from 'next/image';
 import { Check, Palette, Heart, X } from 'lucide-react';
 import type { Reference } from './board';
+import { tasteLimit, writeTaste, type Taste } from '../crystal/styleMemory';
 import {
   learnStyle,
   readStyleProfile,
@@ -22,7 +23,7 @@ function listen(change: () => void) {
 }
 const snapshot = () => JSON.stringify(readStyleProfile());
 const empty = () => 'null';
-function useSavedStyle(): StyleProfile | null {
+export function useSavedStyle(): StyleProfile | null {
   return JSON.parse(useSyncExternalStore(listen, snapshot, empty));
 }
 async function thumbnailPixels(thumb: string) {
@@ -146,8 +147,8 @@ function SelectStyle({ cards, close }: { cards: Reference[]; close: (message?: s
         <>
           <Details profile={profile} />
           <small>
-            Profilen sparar färger och mätvärden. Du väljer själv när de används i Fri AI-bild. Uppdatera profilen
-            när dina favoriter ändras.
+            Profilen sparar färger och mätvärden. Du väljer själv när de används i Fri AI-bild. Uppdatera
+            profilen när dina favoriter ändras.
           </small>
           <button
             className={c.primary}
@@ -230,34 +231,72 @@ export function StyleBoard({ cards }: { cards: Reference[] }) {
     </div>
   );
 }
-export function StyleChoice({ hint, pick }: { hint: string; pick: (words: string) => void }) {
+export function StyleChoice({
+  hint,
+  pick,
+  memory,
+  automatic,
+}: {
+  hint: string;
+  pick: (words: string) => void;
+  memory?: Taste;
+  automatic: boolean;
+}) {
   const profile = useSavedStyle();
-  if (hint)
+  const [error, setError] = useState('');
+  if (!hint && !profile && !memory)
     return (
-      <div className={c.themeBox}>
-        <label>
-          Stilord till AI-bilden
-          <textarea value={hint} rows={2} maxLength={180} onChange={(e) => pick(e.target.value)} />
-        </label>
-        <small>Stilorden läggs sist i bildbeskrivningen. Du kan ändra dem för just den här bilden.</small>
-        <button type="button" className={c.link} onClick={() => pick('')}>
-          Ta bort stilord
-        </button>
-      </div>
-    );
-  if (profile)
-    return (
-      <div className={c.themeBox}>
-        <Details profile={profile} />
-        <button type="button" className={c.link} onClick={() => pick(profile.words)}>
-          <Palette size={15} />
-          Använd min stil
-        </button>
-      </div>
+      <small>
+        Vill du använda färger och linjer från egna favoriter? Välj Bibliotek → Inspiration → Skapa
+        stilprofil.
+      </small>
     );
   return (
-    <small>
-      Vill du använda färger och linjer från egna favoriter? Välj Bibliotek → Inspiration → Skapa stilprofil.
-    </small>
+    <div className={c.themeBox}>
+      {automatic && <strong>Från Crystals stilminne</strong>}
+      {hint && (
+        <>
+          <label>
+            Stilord till AI-bilden
+            <textarea value={hint} rows={2} maxLength={tasteLimit} onChange={(e) => pick(e.target.value)} />
+          </label>
+          <small>Stilorden läggs sist i bildbeskrivningen. Du kan ändra dem för just den här bilden.</small>
+          <button type="button" className={c.link} onClick={() => pick('')}>
+            Ta bort stilord
+          </button>
+        </>
+      )}
+      {!hint && profile && (
+        <>
+          <Details profile={profile} />
+          <button type="button" className={c.link} onClick={() => pick(profile.words)}>
+            <Palette size={15} />
+            Använd min stil
+          </button>
+        </>
+      )}
+      {memory && (
+        <>
+          {!automatic && (
+            <small>Stilminnet används inte för den här bilden. Det finns kvar för nya förslag.</small>
+          )}
+          <button
+            type="button"
+            className={c.link}
+            onClick={() => {
+              try {
+                writeTaste(null);
+                if (automatic) pick('');
+              } catch (e) {
+                setError((e as Error).message);
+              }
+            }}
+          >
+            Glöm Crystals stilminne
+          </button>
+          {error && <small role="alert">{error}</small>}
+        </>
+      )}
+    </div>
   );
 }

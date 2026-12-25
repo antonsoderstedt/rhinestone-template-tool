@@ -17,6 +17,7 @@ import {
 import { kinds, sizes, styles, typeRequest } from '../../../studio2/atelierRecipes';
 import { makeText } from '../lettering';
 import { renderLayer } from '../scene';
+import { readTaste, sanitizeTaste, useTaste } from '../crystal/styleMemory';
 import {
   base,
   exact,
@@ -29,7 +30,7 @@ import {
   type ImageSettings,
 } from './ideas';
 import { generate, upload, type Picture } from './pictures';
-import { Apply, Preview, Result, type Actions, type Props, type IdeaRequest } from './Preview';
+import { Apply, Preview, Result, type Actions, type Props, type IdeaRequest, type Readiness } from './Preview';
 import Perspective from './Perspective';
 import PairDesigner, { type Staged } from './PairDesigner';
 import Conversion from './Conversion';
@@ -131,11 +132,11 @@ function Create({
   const [ss, setSs] = useState('SS6');
   const [description, setDescription] = useState('');
   const [strength, setStrength] = useState(55);
-  const [render, setRender] = useState('stencil');
+  const [preset, setRender] = useState('stencil');
   const [plain, setPlain] = useState(false);
   const [useAI, setUseAI] = useState(false);
   const [translate, setTranslate] = useState(true);
-  const [status, setStatus] = useState<{ text: boolean; image: boolean } | null>(null);
+  const [status, setStatus] = useState<Readiness>(null);
   const [probe, setProbe] = useState(0);
   const [pair, setPair] = useState<Staged[]>([]);
   const [replaceSlot, setReplaceSlot] = useState<1 | 2>(2);
@@ -147,7 +148,14 @@ function Create({
   const [mix, setMix] = useState<Fusion>();
   const [returnPair, setReturnPair] = useState<Staged[]>();
   const [pendingSecond, setPendingSecond] = useState<Picture>();
-  const [hint, setHint] = useState('');
+  // Undefined follows the local opt-in. An explicit empty string keeps a draft style-free.
+  const memory = useTaste();
+  const showStyleDraft = useRef(false);
+  const promptLabel = useRef<HTMLLabelElement>(null);
+  const [hintOverride, setHint] = useState<string>();
+  const automatic = !!memory && hintOverride === undefined;
+  const hint = hintOverride ?? memory?.words ?? '';
+  const render = hint ? 'free' : preset;
   const [pin, setPin] = useState<Variant>();
   const [count, setCount] = useState(1);
   const [history, setHistory] = useState<Variant[]>([]);
@@ -173,7 +181,12 @@ function Create({
     const ctrl = new AbortController();
     localCall('status', ctrl.signal)
       .then((answer) => {
-        if (!ctrl.signal.aborted) setStatus({ text: answer.text === true, image: answer.image === true });
+        if (!ctrl.signal.aborted)
+          setStatus({
+            text: answer.text === true,
+            image: answer.image === true,
+            ...(answer.vision === undefined ? {} : { vision: answer.vision === true }),
+          });
       })
       .catch(() => {
         if (!ctrl.signal.aborted) setStatus({ text: false, image: false });
@@ -184,6 +197,11 @@ function Create({
   useEffect(() => {
     if (hasResult || error) proposal.current?.scrollIntoView?.({ block: 'start' });
   }, [hasResult, error]);
+  useEffect(() => {
+    if (!showStyleDraft.current || !imageMode || !hint) return;
+    showStyleDraft.current = false;
+    promptLabel.current?.scrollIntoView?.({ block: 'start' });
+  }, [imageMode, hint, menuRequest?.version, description, source]);
   function cancel() {
     active.current?.abort();
     active.current = null;
@@ -331,7 +349,7 @@ function Create({
           if (description === repairPrompt) setDescription('');
           if (prompt !== undefined) {
             setDescription(prompt.slice(0, 600));
-            setHint('');
+            setHint(undefined);
           }
           setPair((old) => (old.length === 2 ? old.slice(0, 1) : old));
         }
@@ -341,7 +359,27 @@ function Create({
   }
   const handleMenu = useEffectEvent(() => {
     if (!menuRequest || menuRequest.mode === 'inspiration') return;
-    const { mode: next, prompt, file } = menuRequest;
+    const { mode: next, prompt, file, style } = menuRequest;
+    if (next === 'image' && style) {
+      // A reviewed Crystal reference starts its own draft, independent of any staged pair or pin.
+      setMode(next);
+      freshImage();
+      const prepare = (picture?: Picture) => {
+        setSource(picture);
+        setDescription(prompt?.slice(0, 600) ?? '');
+        showStyleDraft.current = true;
+        setHint(sanitizeTaste(style)?.words ?? '');
+        setTranslate(style.translate === true);
+        setStrength(style.strength === 80 ? 80 : 55);
+      };
+      if (file) {
+        run('Läser din bild…', async (signal) => {
+          const picture = await upload(file);
+          if (!signal.aborted) prepare(picture);
+        });
+      } else prepare();
+      return;
+    }
     if (next !== mode || (!file && prompt !== undefined)) reset();
     if (file || prompt !== undefined) proposal.current?.parentElement?.scrollIntoView?.({ block: 'start' });
     setMode(next);
@@ -357,7 +395,7 @@ function Create({
         if (!file) {
           closeBlend();
           setPendingSecond(undefined);
-          setHint('');
+          setHint(undefined);
           setDescription(prompt.slice(0, 600));
           setSource(undefined);
           setPair((old) => (old.length === 2 ? old.slice(0, 1) : old));
@@ -455,9 +493,14 @@ function Create({
         if (hint.trim()) prompt = prompt.replace(/[., ]+$/, '') + ', ' + hint.trim();
         if (prompt.length > 1000) throw Error('Korta bildbeskrivningen eller stilorden och försök igen.');
         for (let i = 0; i < count; i++) {
+          // Translation and each variant can outlive the current opt-in in another tab.
+          if (automatic && hint !== readTaste()?.words)
+            throw Error('Stilminnet har ändrats. Kontrollera stilorden och starta om bildgenereringen.');
           if (count > 1) setBusy('Draw Things ritar variant ' + (i + 1) + ' av ' + count + '…');
           const art = {
             ...(await generate(signal, prompt, render, strength, guide)),
+            // Keep style words out of project layer names and saved filenames.
+            ...(hint ? { name: ('AI · ' + description.trim()).slice(0, 120) } : {}),
             settings,
             id: crypto.randomUUID(),
           };
@@ -678,6 +721,20 @@ function Create({
             ? 'Gör prickar, konturer eller fyllda ytor till strass. Behåll bildens proportioner utan AI.'
             : 'Draw Things ritar en ny bild på din dator. Du får se både bilden och strassförslaget.'}
         </p>
+        {imageMode && memory && (automatic || !hint) && (
+          <label className={c.check}>
+            <input
+              type="checkbox"
+              checked={automatic}
+              onChange={(e) => {
+                reset();
+                setHint(e.target.checked ? undefined : '');
+                setRender('free');
+              }}
+            />
+            Använd Crystals stilminne för bilden
+          </label>
+        )}
         {imageMode && (source || description || hint) && !pair.length && (
           <button className={c.link} type="button" onClick={freshImage}>
             Börja om utan referens eller stil
@@ -848,7 +905,7 @@ function Create({
                     : 'Din bild vägleder AI:n. Den nya varianten kan få andra detaljer. Originalet finns kvar.'}
               </small>
             )}
-            <label>
+            <label ref={promptLabel}>
               {fusing ? 'Vad ska bilderna bli?' : source ? 'Vad vill du förändra?' : 'Vad ska AI:n rita?'}
               <textarea
                 rows={3}
@@ -912,6 +969,8 @@ function Create({
             </label>
             <StyleChoice
               hint={hint}
+              memory={memory}
+              automatic={automatic}
               pick={(words) => {
                 reset();
                 setHint(words);

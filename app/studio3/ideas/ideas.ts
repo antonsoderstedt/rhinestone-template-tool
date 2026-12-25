@@ -469,7 +469,7 @@ function convert(
 export const onMac = () =>
   typeof location !== 'undefined' && ['localhost', '127.0.0.1'].includes(location.hostname);
 export async function localCall(
-  endpoint: 'status' | 'text' | 'image' | 'crystal' | 'landmarks',
+  endpoint: 'status' | 'text' | 'image' | 'crystal' | 'landmarks' | 'vision',
   signal: AbortSignal,
   data?: object
 ) {
@@ -486,12 +486,21 @@ export async function localCall(
   });
   if (response.status === 409) throw Error('Datorn skapar redan ett förslag. Vänta en stund och prova igen.');
   if (response.status === 504) throw Error('Det tog för lång tid. Försök igen.');
+  if (!response.ok && endpoint === 'vision') {
+    if (response.status === 503)
+      throw Error('Bildanalysen är inte redo. Starta om Studio 3 eller fortsätt med de lokala verktygen.');
+    if (response.status === 502)
+      throw Error('Crystal fick inget komplett bildsvar. Prova igen med en kort fråga.');
+    throw Error('Det gick inte att läsa bilden. Välj en annan bild eller försök igen.');
+  }
   if (!response.ok) throw Error('Den lokala modellen svarade inte. Prova igen.');
   return (await response.json()) as {
     text?: boolean;
     image?: unknown;
     recipe?: Recipe;
     imagePrompt?: string;
+    vision?: boolean;
+    analysis?: unknown;
     intent?: string;
     areas?: unknown;
   };

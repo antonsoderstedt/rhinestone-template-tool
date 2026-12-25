@@ -1,0 +1,94 @@
+.panel,
+.words {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+}
+.panel {
+  padding: 12px;
+  background: #f8f7ff;
+  border: 1px solid #dfdbf6;
+  border-radius: 12px;
+  font-size: 12.5px;
+}
+.panel small {
+  font-size: 12px;
+}
+.row,
+.sources,
+.colors,
+.panel button {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.row {
+  justify-content: space-between;
+}
+.panel button {
+  justify-content: center;
+  min-height: 32px;
+  border-radius: 8px;
+  padding-inline: 7px;
+}
+.sources button,
+.swatch {
+  border: 1px solid #dbd7ed;
+  border-radius: 8px;
+  background: white;
+}
+.words {
+  font-weight: 600;
+}
+.words textarea {
+  background: white;
+  width: 100%;
+  resize: vertical;
+  line-height: 1.5;
+  font-size: 13px;
+  font-weight: 440;
+  padding: 8px;
+  border: 1px solid #c7c4dc;
+  border-radius: 8px;
+}
+.swatch {
+  display: flex;
+  padding-left: 3px;
+  align-items: center;
+}
+.swatch input {
+  cursor: pointer;
+  width: 26px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.panel .swatch button {
+  padding: 4px;
+}
+.link {
+  color: #4b37be;
+}
+.link:hover,
+.sources button:hover,
+.swatch button:hover {
+  background: var(--tint);
+}
+.sources button[aria-pressed='true'] {
+  background: var(--tint);
+  border-color: var(--accent);
+  color: #4b37be;
+}
+.save {
+  color: white;
+  background: var(--accent);
+}
+.save:hover:enabled {
+  background: #432dbf;
+}
+.panel [role='status'] {
+  color: #086867;
+  font-weight: 600;
+}

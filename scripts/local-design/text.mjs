@@ -5,6 +5,7 @@ import {
 } from '../../studio2/atelierDimensions.mjs';
 import { requestedInstructions } from '../../studio2/atelierInstructions.mjs';
 import { ModelError } from './errors.mjs';
+import { VISION_DIGEST, visionModel, analyse } from './vision.mjs';
 import { suggestions, instruction } from '../../app/studio3/crystal/intents.mjs';
 // Local inference only. Installation and downloads live in setup-text.mjs.
 import { spawn } from 'node:child_process';
@@ -38,7 +39,7 @@ async function local(path, init) {
   }
 }
 
-async function checkText(signal) {
+async function checkText(signal, vision = false) {
   const child = owned?.child;
   if (!owned?.bound || child.killed) return false;
   const timeout = AbortSignal.timeout(2200);
@@ -49,8 +50,22 @@ async function checkText(signal) {
     !child.killed &&
     status?.cloud?.disabled === true &&
     Array.isArray(tags?.models) &&
-    tags.models.some((m) => m?.name === model && m.digest === QWEN_DIGEST)
+    tags.models.some(
+      (m) =>
+        m?.name === (vision ? visionModel : model) &&
+        m.digest === (vision ? VISION_DIGEST : QWEN_DIGEST) &&
+        (!vision || m.capabilities?.includes('vision'))
+    )
   );
+}
+
+export async function visionStatus() {
+  return checkText(undefined, true).catch(() => false);
+}
+export async function crystalVision(input, signal) {
+  if (!(await checkText(signal, true)))
+    throw new ModelError('Bildanalysen är inte installerad eller redo på den här datorn.', 'unavailable');
+  return analyse(local, input, signal);
 }
 
 export async function textStatus() {
@@ -226,17 +241,35 @@ const translationFormat = {
 // The local translator confuses e.g. rosett with a flower. Include only
 // relevant senses so the glossary cannot steer unrelated image requests.
 function vocabulary(prompt) {
-  const words = new Set(prompt.replace(/["“”«»'].*?["“”«»']/gu, ' ').toLowerCase().match(/\p{L}+/gu));
+  const words = new Set(
+    prompt
+      .replace(/["“”«»'].*?["“”«»']/gu, ' ')
+      .toLowerCase()
+      .match(/\p{L}+/gu)
+  );
   const terms = [
-    ['rosett', 'ribbon bow'], ['rosetter', 'ribbon bows'], ['hårrosett', 'hair bow'],
-    ['ballonghund', 'balloon dog'], ['ballonghundar', 'balloon dogs'],
-    ['bakficka', 'back pocket'], ['bakfickor', 'back pockets'], ['byxben', 'trouser leg'],
-    ['strass', 'rhinestones'], ['döskalle', 'skull'], ['enhörning', 'unicorn'],
-    ['eldslågor', 'flames'], ['stjärntecken', 'zodiac sign'], ['fjäril', 'butterfly'],
-    ['fjärilar', 'butterflies'], ['hjärtan', 'hearts'], ['stjärnor', 'stars'],
+    ['rosett', 'ribbon bow'],
+    ['rosetter', 'ribbon bows'],
+    ['hårrosett', 'hair bow'],
+    ['ballonghund', 'balloon dog'],
+    ['ballonghundar', 'balloon dogs'],
+    ['bakficka', 'back pocket'],
+    ['bakfickor', 'back pockets'],
+    ['byxben', 'trouser leg'],
+    ['strass', 'rhinestones'],
+    ['döskalle', 'skull'],
+    ['enhörning', 'unicorn'],
+    ['eldslågor', 'flames'],
+    ['stjärntecken', 'zodiac sign'],
+    ['fjäril', 'butterfly'],
+    ['fjärilar', 'butterflies'],
+    ['hjärtan', 'hearts'],
+    ['stjärnor', 'stars'],
   ].filter(([word]) => words.has(word));
   if (!terms.length) return '';
-  return 'Use these translations in this request: ' + terms.map(pair => pair.join(' = ')).join(', ') + '.\n';
+  return (
+    'Use these translations in this request: ' + terms.map((pair) => pair.join(' = ')).join(', ') + '.\n'
+  );
 }
 
 const translationExamples = [

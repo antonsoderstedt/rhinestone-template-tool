@@ -71,6 +71,7 @@ type Props = {
   lasso?: (points: Point[]) => void;
   region?: Point[];
   preview?: 'original' | 'proposal';
+  overview?: Project;
 };
 function find(entry: Entry, p: Point, z: number, axis: number) {
   for (const mirror of entry.layer.pair ? [false, true] : [false]) {
@@ -151,12 +152,19 @@ export default function Canvas({
   lasso,
   region,
   preview,
+  overview,
 }: Props) {
   const area = useRef<SVGSVGElement>(null),
     material = useRef<HTMLCanvasElement>(null);
   const gesture = useRef<Gesture | null>(null);
   const [size, setSize] = useState({ w: 640, h: 760 });
-  const [camera, setCamera] = useState<View | null>(null);
+  // Compare a whole composition without losing the user's previous zoom.
+  const [normalView, setNormalView] = useState<View | null>(null);
+  const [comparison, setComparison] = useState<{ source: Project; view: View } | null>(null);
+  function setCamera(view: View | null) {
+    if (overview) setComparison(view ? { source: overview, view } : null);
+    else setNormalView(view);
+  }
   const [drag, setDrag] = useState<Layer | null>(null);
   const [trace, setTrace] = useState<Point[]>([]);
   const [move, setMove] = useState(false),
@@ -169,7 +177,10 @@ export default function Canvas({
   const fullScale = Math.max(0.04, Math.min((w - 64) / face.w, (h - 140) / face.h));
   const full = { x: face.x, y: face.y, scale: fullScale };
   const pocket =
-    p.garment.model === 'jeans' && p.garment.side === 'back' && p.layers.some((l) => l.pair && l.y < 240);
+    p.garment.model === 'jeans' &&
+    p.garment.side === 'back' &&
+    p.layers.some((l) => l.pair && l.y < 240) &&
+    !p.layers.some((l) => l.side === 'back' && !l.hidden && l.y > 430);
   const artwork =
     frame && frame.w > 0 && frame.h > 0
       ? {
@@ -178,10 +189,13 @@ export default function Canvas({
           scale: Math.max(fullScale, Math.min((w - 110) / frame.w, (h - 192) / frame.h, fullScale * 12)),
         }
       : undefined;
-  const v =
-    camera ??
-    artwork ??
-    (pocket ? { x: 0, y: 234, scale: Math.min((w - 58) / face.w, (h - 118) / 420) } : full);
+  const v = overview
+    ? comparison?.source === overview
+      ? comparison.view
+      : full
+    : (normalView ??
+      artwork ??
+      (pocket ? { x: 0, y: 234, scale: Math.min((w - 58) / face.w, (h - 118) / 420) } : full));
   const z = v.scale,
     dx = w / 2 - v.x * z,
     dy = h / 2 - v.y * z;
