@@ -25,13 +25,11 @@ import {
   getRecommendedHoleDiameter,
 } from '../../../src/lib/rhinestone-engine/profiles/materialProfiles';
 import { traceImageSilhouette } from '../../../src/lib/rhinestone-engine/imageTrace/imageTrace';
-import { portrait } from '../../../src/lib/rhinestone-engine/studio3/portrait';
+import { portrait, inFocus, type FocusArea } from '../../../src/lib/rhinestone-engine/studio3/portrait';
 import { placements } from '../../../src/lib/rhinestone-engine/studio3/spacing';
 import { samples } from '../../../src/lib/rhinestone-engine/studio3/brush';
-import {
-  createRasterArtworkTemplate,
-  type RasterArtworkImageData,
-} from '../../../src/lib/rhinestone-engine/image/rasterArtworkTemplate';
+import type { Artwork } from './artwork';
+import { createRasterArtworkTemplate } from '../../../src/lib/rhinestone-engine/image/rasterArtworkTemplate';
 
 export type Recipe = ReturnType<typeof cleanRecipe>;
 type Dot = { x: number; y: number; d: number; ss: string; color: string };
@@ -71,10 +69,16 @@ export function exact(value: string, width = 160, ss = 'SS6'): IdeaItem {
   const text = value.trim();
   if (!text) throw Error('Skriv ordet som ska stå på plagget.');
   if (text.length > 64) throw Error('Använd högst 64 tecken per textlager.');
-  if (!Number.isFinite(width) || width < 10 || width > 1200) throw Error('Välj en bredd mellan 10 och 1 200 mm.');
+  if (!Number.isFinite(width) || width < 10 || width > 1200)
+    throw Error('Välj en bredd mellan 10 och 1 200 mm.');
   return { name: text, text, width, ss };
 }
-export function plan(input: string, selected = '', reply: Partial<Recipe> = {}, initial?: Recipe): IdeaItem[] {
+export function plan(
+  input: string,
+  selected = '',
+  reply: Partial<Recipe> = {},
+  initial?: Recipe
+): IdeaItem[] {
   const prompt = input.trim();
   if (!prompt) return [];
   // Preserve spelling before tokenizing the motif or looking for layer separators.
@@ -88,7 +92,7 @@ export function plan(input: string, selected = '', reply: Partial<Recipe> = {}, 
   const subject = text?.context ?? prompt;
   const editing =
     /^(?:byt|ersätt|gör den|ändra|ta bort|lägg till|mer|mindre|utan|med|färre|fler|minska|öka|sänk|höj|behåll|bredd|max|högst|ss|[+-]?\d)/i.test(
-      subject.trim(),
+      subject.trim()
     );
   const where = placement(subject) ?? (editing && initial?.pair ? 'pair' : undefined);
   const word = text && { ...exact(text.text, text.width, text.ss), placement: where };
@@ -97,7 +101,8 @@ export function plan(input: string, selected = '', reply: Partial<Recipe> = {}, 
   const current = cleanRecipe({ ...base, ...(editing ? initial : {}), kind: kind ?? base.kind, pair: false });
   const layers = subject.split(/\s*(?:\+|\n|\boch\b|\bsamt\b)\s*/i);
   const parts =
-    layers.length > 1 && layers.every((s) => ideaMode(s, base) === 'form' && !/^\d+\s*(?:mm|cm|stenar)/i.test(s))
+    layers.length > 1 &&
+    layers.every((s) => ideaMode(s, base) === 'form' && !/^\d+\s*(?:mm|cm|stenar)/i.test(s))
       ? layers
       : [subject];
   if (parts.length > 8) throw Error('Använd högst åtta lager åt gången.');
@@ -139,7 +144,9 @@ export function variants(items: IdeaItem[]) {
   const seen = new Set<string>(),
     result: IdeaItem[][] = [];
   for (let i = 0; i < 10 && result.length < 3; i++) {
-    const option = items.map((item) => (item.recipe ? { ...item, recipe: variations(item.recipe)[i] } : item));
+    const option = items.map((item) =>
+      item.recipe ? { ...item, recipe: variations(item.recipe)[i] } : item
+    );
     const key = JSON.stringify(option.map((item) => (item.recipe ? drawRecipe(item.recipe).dots : [])));
     if (!seen.has(key)) {
       seen.add(key);
@@ -187,7 +194,7 @@ export const library: Entry[] = [
       source: 'Studio',
       tags: kind + ' ' + styles.y2k,
       create: () => motif({ ...base, kind }),
-    }),
+    })
   ),
   ...GARMENT_PRINTS.map(
     (design): Entry => ({
@@ -209,10 +216,10 @@ export const library: Entry[] = [
             typeof s.metadata?.stoneColour === 'string' ? s.metadata.stoneColour : null,
             s.stoneSize,
             s.holeDiameterMm,
-          ]),
+          ])
         );
       },
-    }),
+    })
   ),
 ];
 export function search(entries: Entry[], query: string) {
@@ -306,7 +313,7 @@ export function loadBundle(value: unknown): Entry[] {
         r.count <= 40000 &&
         Array.isArray(r.styles) &&
         typeof r.data === 'string' &&
-        r.data.length === 4 * Math.ceil((8 * r.count) / 3),
+        r.data.length === 4 * Math.ceil((8 * r.count) / 3)
     )
     .map((r) => ({
       id: 'bundle-' + r.id,
@@ -330,7 +337,7 @@ export function imageSettings(prompt: string): ImageSettings {
   };
 }
 export function rasterItem(
-  image: RasterArtworkImageData,
+  image: Artwork,
   name: string,
   width: number,
   ss: Recipe['ss'],
@@ -339,8 +346,9 @@ export function rasterItem(
   contour: boolean | 'detail' = false,
   budget = imageLimits.budget,
   colors: 1 | 3 = 1,
+  focus?: readonly FocusArea[]
 ) {
-  const item = convert(image, name, width, ss, threshold, invert, contour, colors);
+  const item = convert(image, name, width, ss, threshold, invert, contour, colors, budget, focus);
   const dots = item.dots!;
   if (dots.length <= budget) return item;
   return fromPoints(
@@ -348,11 +356,11 @@ export function rasterItem(
     thinStones(dots, budget).map((i) => {
       const p = dots[i];
       return [p.x, p.y, p.color, p.ss, p.d];
-    }),
+    })
   );
 }
 function convert(
-  image: RasterArtworkImageData,
+  image: Artwork,
   name: string,
   width: number,
   ss: Recipe['ss'],
@@ -360,13 +368,23 @@ function convert(
   invert: boolean,
   contour: boolean | 'detail',
   colors: 1 | 3,
+  budget: number,
+  focus?: readonly FocusArea[]
 ) {
   if (!Number.isFinite(width) || width < 40 || width > imageLimits.width)
     throw Error('Välj en bildbredd mellan 40 och 1 200 mm.');
   const hole = getRecommendedHoleDiameter(ss);
-  if ((image.heightPx * width) / image.widthPx > 1200) throw Error('Bilden blir för hög. Välj en mindre bredd.');
+  if ((image.heightPx * width) / image.widthPx > 1200)
+    throw Error('Bilden blir för hög. Välj en mindre bredd.');
+  const allowed = (x: number, y: number, span: number) => {
+    if (!image.alpha) return true;
+    const col = Math.max(0, Math.min(image.widthPx - 1, Math.floor((x * image.widthPx) / span)));
+    const row = Math.max(0, Math.min(image.heightPx - 1, Math.floor((y * image.widthPx) / span)));
+    return image.alpha[row * image.widthPx + col] > 0;
+  };
   if (contour === 'detail') {
-    const dots = portrait(image, {
+    let dots = portrait(image, {
+      focus,
       width,
       ss,
       d: hole,
@@ -374,11 +392,27 @@ function convert(
       threshold,
       invert,
     });
+    if (image.alpha) dots = dots.filter((dot) => allowed(dot.x, dot.y, width));
+    if (focus?.length && budget > 0 && Number.isInteger(budget) && dots.length > budget) {
+      // Allocate extra detail before recentring. Keep the rest of the face
+      // recognisable even when the user requests a small stone budget.
+      const height = (width * image.heightPx) / image.widthPx;
+      const near: typeof dots = [],
+        far: typeof dots = [];
+      for (const dot of dots) (inFocus(focus, dot.x / width, dot.y / height) ? near : far).push(dot);
+      const count = Math.min(
+        near.length,
+        Math.max(budget - far.length, Math.ceil((budget * 3 * near.length) / (dots.length + 2 * near.length)))
+      );
+      const take = (points: typeof dots, n: number) =>
+        !n ? [] : n >= points.length ? points : thinStones(points, n).map((i) => points[i]);
+      dots = [...take(near, count), ...take(far, budget - count)];
+    }
     if (dots.length > imageLimits.budget)
       throw Error('Fler än 40 000 stenar. Minska bredden eller välj större stenar.');
     return fromPoints(
       name,
-      dots.map((p) => [p.x, p.y, null, p.ss, p.d]),
+      dots.map((p) => [p.x, p.y, null, p.ss, p.d])
     );
   }
   if (contour) {
@@ -403,7 +437,7 @@ function convert(
     if (dots.length >= 40000) throw Error('Välj en mindre bredd eller större stenar.');
     return fromPoints(
       name,
-      dots.map((s) => [s.x, s.y, null, ss, hole]),
+      dots.map((s) => [s.x, s.y, null, ss, hole])
     );
   }
   const { template } = createRasterArtworkTemplate({
@@ -420,21 +454,24 @@ function convert(
   });
   return fromPoints(
     name,
-    template.stones.map((s) => [
-      s.center.x,
-      s.center.y,
-      colors > 1 && typeof s.metadata?.fill === 'string' ? s.metadata.fill : null,
-      ss,
-      hole,
-    ]),
+    // Neighbour averaging must never fill a cut-out at a candidate centre.
+    template.stones
+      .filter(({ center }) => allowed(center.x, center.y, width - hole))
+      .map((s) => [
+        s.center.x,
+        s.center.y,
+        colors > 1 && typeof s.metadata?.fill === 'string' ? s.metadata.fill : null,
+        ss,
+        hole,
+      ])
   );
 }
 export const onMac = () =>
   typeof location !== 'undefined' && ['localhost', '127.0.0.1'].includes(location.hostname);
 export async function localCall(
-  endpoint: 'status' | 'text' | 'image' | 'crystal',
+  endpoint: 'status' | 'text' | 'image' | 'crystal' | 'landmarks',
   signal: AbortSignal,
-  data?: object,
+  data?: object
 ) {
   if (!onMac()) throw Error('Starta den lokala studion för AI.');
   const response = await fetch('/_atelier/' + endpoint, {
@@ -456,5 +493,6 @@ export async function localCall(
     recipe?: Recipe;
     imagePrompt?: string;
     intent?: string;
+    areas?: unknown;
   };
 }

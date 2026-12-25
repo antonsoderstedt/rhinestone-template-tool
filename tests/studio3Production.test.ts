@@ -41,7 +41,10 @@ describe('Studio 3 production overview', () => {
       expect(svg).toContain('height="' + row.h + 'mm"');
       expect(svg.match(row.material === 'flock' ? /<circle\b/g : /<path\b/g)).toHaveLength(row.count);
     }
-    expect(plan.sheets.find(s => s.material === 'vinyl')).toMatchObject({ side: 'back', x: 15, y: 300, w: 57 });
+    const vinyl = plan.sheets.find(s => s.material === 'vinyl');
+    const {face} = assemble(p);
+    expect(vinyl).toMatchObject({ side: 'back', x: 15, w: 57 });
+    expect(vinyl!.y).toBeCloseTo(300 - (face.y - face.h/2), 5);
     const front = plan.sides[0].placements;
     expect(front).toHaveLength(2);
     expect(front[0].x).toBeCloseTo(-52);

@@ -1,5 +1,7 @@
 import { zipSync, strToU8 } from 'fflate';
 import { exportSheets } from '../../studio2/studio3Cut';
+import { garmentOrigin, type Face } from './preview/ground';
+import { protectedAreas, protects } from './preview/mask';
 import { models } from '../../studio2/wardrobe';
 import { assemble, describePoints, dotBounds, path, type Entry, type Scene } from './scene';
 import { bounds, nice, parseProject, profile, type Project } from './project';
@@ -69,7 +71,7 @@ function trialScene(p: Project, measured: Record<string, number>) {
   const layers = original.entries.map(({ layer, local }) => {
     if (layer.material === 'vinyl') return layer;
     const dots = local.map(dot => ({ ...dot, d: measured[dot.ss] ?? dot.d }));
-    return { ...layer, kind: 'dots' as const, dots, width: dotBounds(dots).w, limit: dots.length };
+    return { ...layer, kind: 'dots' as const, protection: undefined, dots, width: dotBounds(dots).w, limit: dots.length };
   });
   const scene = assemble({ ...p, layers });
   if (scene.dots.length !== original.dots.length || scene.dots.some((dot, i) => {
@@ -79,6 +81,12 @@ function trialScene(p: Project, measured: Record<string, number>) {
     return dot.owner !== other.owner || dot.source !== other.source || dot.x !== other.x || dot.y !== other.y ||
       dot.ss !== other.ss || dot.color !== other.color || dot.d !== (measured[other.ss] ?? other.d);
   })) throw Error('Provmåtten skulle ändra motivets placering. Välj projektets hålmått.');
+  for (const { layer } of original.entries) if (layer.protection) {
+    const mask = protectedAreas(p.garment, layer.protection);
+    const changed = scene.entries.find(entry => entry.layer.id === layer.id);
+    if (changed?.dots.some(d => protects(mask,d)))
+      throw Error('Provmåtten når en skyddad söm eller ficka. Öka marginalen eller välj projektets hålmått.');
+  }
   return scene;
 }
 
@@ -91,9 +99,19 @@ function placement({ layer, dots, vinyl }: Entry): Placement[] {
   }));
 }
 
+// The art and machine coordinates stay unchanged. Every measurement we hand
+// to the operator uses the same top-centre origin on that garment side.
+function physicalCoordinates(face: Face) {
+  const origin = garmentOrigin(face);
+  return <T extends { x: number; y: number }>(point: T) => ({
+    ...point, x: +(point.x - origin.x).toFixed(6), y: +(point.y - origin.y).toFixed(6),
+  });
+}
+
 function guides(p: Project, scene: Scene, plan: SidePlan, sheets: Sheet[]): FileEntry[] {
   const { face, dots, vinyl } = scene;
   const { side, placements } = plan;
+  const physical = physicalCoordinates(face);
   const prefix = faceLabel(side) + '/guide/';
   const box = [face.x - face.w / 2, face.y - face.h / 2, face.w, face.h];
   const fabric = path(face.rings.map(r => r.map(([x, y]) => ({ x, y }))));
@@ -108,8 +126,15 @@ function guides(p: Project, scene: Scene, plan: SidePlan, sheets: Sheet[]): File
   return [
     { name: prefix + 'placering-ej-skarfil.svg', data: guide },
     { name: prefix + 'placering-mm.json', data: JSON.stringify({
-      garment: models[p.garment.model][0], side, origin: 'x=0 mittlinje, y=0 bildens överkant, mm',
-      face, placements, sheets, dots, vinyl,
+      garment: models[p.garment.model][0], side, origin: 'x=0 plaggets mittlinje, y=0 plaggets överkant, mm åt höger och nedåt',
+      face: { ...physical(face), rings: face.rings.map(r => r.map(([x,y]) => {
+        const pt = physical({ x, y });
+        return [pt.x, pt.y];
+      })) },
+      placements, sheets, dots: dots.map(physical), vinyl: vinyl.map(v => {
+        const rings = v.rings.map(r => r.map(physical));
+        return { ...v, rings, path: path(rings) };
+      }),
     }) },
   ];
 }
@@ -155,11 +180,15 @@ function instructions(p: Project, plan: ProductionPlan, measured: Record<string,
     nice(b.x, 2) + ', Y ' + nice(b.y, 2) + ' mm';
   return [
     'Studio 3.0 · PROV', p.name, models[p.garment.model][0] + ' · ' + p.garment.size,
-    p.garment.measurement ? 'Egna mått. Kontrollera tryckytan.' : 'Uppskattade mått. Mät plagget före överföring.',
+    ...plan.sides.map(({side}) => {
+      const measure = p.garment.photos?.[side] ?? p.garment.measurement;
+      return faceLabel(side) + ' · ' + (measure ? 'Egna mått ' + nice(measure.w,2) + ' × ' + nice(measure.h,2) +
+        ' mm. Kontrollera tryckytan.' : 'Uppskattade mått. Mät plagget före överföring.');
+    }),
     'Bara synliga lager ingår. Kontrollera arkens storlek i mm efter import.',
     'Vinylen är redan spegelvänd. Stenmallarna är rättvända. Fäst varje ark som en enhet.',
     'Placering visar motivet som det ska bäras. Den filen är endast en guide.',
-    'X mäts från mittlinjen, negativt åt vänster i bilden. Y mäts nedåt från plaggvyns överkant.',
+    'X mäts från mittlinjen, negativt åt vänster i bilden. Y mäts nedåt från plaggets överkant.',
     'Prova först material, håldiameter och passning på din maskin.',
     ...Object.entries(measured).map(([ss, d]) => 'Valt provmått ' + ss + ' · ' + nice(d, 2) + ' mm'),
     '', 'Material för ett plagg',
@@ -192,7 +221,8 @@ export function productionPlan(project: Project, measured: Record<string, number
         row.issueIds = Array.from(scene.issueIds);
         row.stoneCount = scene.dots.length;
         row.vinylCount = scene.vinyl.length;
-        row.placements = scene.entries.flatMap(placement);
+        const physical = physicalCoordinates(scene.face);
+        row.placements = scene.entries.flatMap(placement).map(physical);
         for (const group of describePoints(scene.dots)) {
           const color = group.color.toLowerCase(), key = group.ss + color;
           const entry = stock.get(key);
@@ -201,8 +231,9 @@ export function productionPlan(project: Project, measured: Record<string, number
         }
         if (!row.errors.length) {
           const batch = sideSheets(scene, row);
-          plan.sheets.push(...batch.sheets);
-          plan.files.push(...batch.files, ...guides(p, scene, row, batch.sheets));
+          const sheets = batch.sheets.map(physical);
+          plan.sheets.push(...sheets);
+          plan.files.push(...batch.files, ...guides(p, scene, row, sheets));
         }
       } catch (error) {
         row.errors.push(errorMessage(error));

@@ -1,11 +1,11 @@
 import { illustration, models, path, photographic } from '../../../studio2/wardrobe';
-import { ground, type Garment } from './ground';
+import { cropOf, ground, photoFor, type Garment } from './ground';
 
 export type Pictures = Readonly<Record<string, string>>;
 const raster = /^data:image\/(?:png|webp|jpeg);base64,[a-z0-9+/]+=*$/i;
 
 export function pictureKey(g: Garment) {
-  if (!photographic(g.model) || g.photo) return '';
+  if (!photographic(g.model) || photoFor(g)) return '';
   const [, kind, , , , , , style] = models[g.model];
   return kind === 'jeans' ? style : kind + '-' + g.side;
 }
@@ -18,6 +18,14 @@ export function artwork(g: Garment, key: string, pictures: Pictures = {}) {
   const [, kind, , , color, , , style] = models[g.model];
   const back = g.side === 'back', jeans = kind === 'jeans', hood = kind === 'hoodie', flare = style === 'flare';
   const tone = /^#[a-f\d]{6}$/i.test(g.tone) ? g.tone : color;
+  const shot = g.photos?.[g.side];
+  if (shot && raster.test(shot.src)) {
+    const crop = cropOf(shot.points);
+    const width = face.w / crop.w, height = face.h / crop.h;
+    const x = face.x - face.w / 2 - crop.x * width, y = face.y - face.h / 2 - crop.y * height;
+    return `<defs><clipPath id="${uid}cut"><path d="${path(face)}" clip-rule="evenodd"/></clipPath></defs>` +
+      `<image href="${shot.src}" x="${x}" y="${y}" width="${width}" height="${height}" preserveAspectRatio="none" clip-path="url(#${uid}cut)"/>`;
+  }
   if (g.photo && raster.test(g.photo)) {
     return `<image href="${g.photo}" x="${face.x - face.w / 2}" y="${face.y - face.h / 2}" width="${face.w}" height="${face.h}" preserveAspectRatio="none"/>`;
   }

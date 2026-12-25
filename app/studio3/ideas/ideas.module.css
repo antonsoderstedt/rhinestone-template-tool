@@ -39,6 +39,7 @@
 }
 .panel button {
   cursor: pointer;
+  scroll-margin-block: 42px 64px;
   border: 1px solid transparent;
   border-radius: 9px;
   display: flex;
@@ -543,4 +544,64 @@
   object-fit: contain;
   border-radius: 8px;
   background: #efeff5;
+}
+
+.themeBox {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 11px;
+  background: #f7f7fc;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.themeBox .mix {
+  display: block;
+  width: 100%;
+  height: 174px;
+  border-radius: 9px;
+  object-fit: contain;
+  background: white;
+}
+.pickCards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  max-height: 240px;
+  overflow: auto;
+  padding: 3px;
+}
+.pickCards button {
+  position: relative;
+}
+.pickCards strong {
+  width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  font-size: 11px;
+}
+.pickCards span {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  border-radius: 50%;
+  color: white;
+  background: var(--ai);
+  padding: 2px;
+}
+.pickCards span svg {
+  display: block;
+}
+.themeBox .chip {
+  font-size: 11px;
+  padding: 6px 4px;
+}
+.panel .themeBox .link:only-child {
+  justify-content: start;
+}
+.themeBox .swatch i {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
 }

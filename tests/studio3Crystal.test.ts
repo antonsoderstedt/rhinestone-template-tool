@@ -154,6 +154,10 @@ describe('Crystal · svenska ändringar på canvas', () => {
       expect(d.y).toBeCloseTo(entry.dots[i].y, 6);
       if (!mask.has(d.source)) expect(d.color).toBe(entry.dots[i].color);
     }
+    const command = parseCommand('Ta bort markerade stenar');
+    if (command.kind !== 'edit') throw Error('Knappen för lasso måste fungera utan modell');
+    const deleted = await propose({ ...ctx, region }, command.edit);
+    expect(deleted.scene.entries[0].local).toHaveLength(entry.local.length - mask.size);
     const b = await propose({ ...ctx, region }, { keep: 0.7 });
     expect(b.scene.entries[0].local).toHaveLength(
       entry.local.length - mask.size + Math.round(0.7 * mask.size)

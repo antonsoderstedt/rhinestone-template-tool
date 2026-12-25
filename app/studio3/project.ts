@@ -1,7 +1,10 @@
 import { cleanRecipe, kinds } from '../../studio2/atelierRecipes';
-import { models, measured, sizeFor, silhouette } from '../../studio2/wardrobe';
+import { models, measured, sizeFor } from '../../studio2/wardrobe';
 import { getDefaultMaterialProfile } from '../../studio2/cutEngine';
-import type { Garment } from './preview/ground';
+import { ground, validGarmentExtras, validProtection, type Guard, type Garment } from './preview/ground';
+import { arabicFont, fonts, localId } from './lettering/fonts';
+import { validTextPath } from './lettering/path';
+export { arabicFont, fonts };
 
 export type Point = { x: number; y: number };
 export type Stone = Point & { ss: string; d: number; color: string };
@@ -39,17 +42,6 @@ export const brushes = {
   mixed: 'Växlande storlek',
   raw: 'Frihand',
 };
-export const fonts = {
-  'archivo-black': 'Archivo Black',
-  'black-ops-varsity': 'Black Ops',
-  'lilita-bubble': 'Lilita One',
-  'bitter-slab': 'Bitter',
-  'bebas-neue': 'Bebas Neue',
-  'anton-condensed': 'Anton',
-  'righteous-varsity': 'Righteous',
-  'fredoka-one': 'Fredoka',
-};
-export const arabicFont = 'tajawal-bold';
 export const isArabic = (text: string) => /\p{Script_Extensions=Arabic}/u.test(text);
 export const isArabicName = (text: string) => text.length <= 64 && !!text.trim() && !/[^ء-غف-ي ]/u.test(text);
 export const shapes = {
@@ -87,12 +79,15 @@ export type Layer = Point & {
   dots?: Stone[];
   rings?: Point[][];
   text?: string;
+  textPath?: Point[];
+  protection?: Guard;
   font?: string;
   curve?: number;
   exclusions?: Point[];
 };
 export type Project = { format: 'studio3.1'; name: string; garment: Garment; layers: Layer[] };
-export const nice = (n: number, precision = 1) => n.toLocaleString('sv-SE', { maximumFractionDigits: precision });
+export const nice = (n: number, precision = 1) =>
+  (Math.abs(n) < 0.5 * 10 ** -precision ? 0 : n).toLocaleString('sv-SE', { maximumFractionDigits: precision });
 export const clamp = (value: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, value));
 export const projectName = (s: string) => s.trim().slice(0, 72) || 'Utan titel';
 export function layerBase(kind: LayerKind, name: string, extra: Partial<Layer> = {}): Layer {
@@ -157,12 +152,13 @@ export function createProject(): Project {
     ],
   };
 }
-export function matrixPoint(l: Layer, p: Point, mirror = false): Point {
+export function matrixPoint(l: Layer, p: Point, mirror = false, axis = 0): Point {
   const a = (l.rotation * Math.PI) / 180,
     c = Math.cos(a),
     s = Math.sin(a),
     x = l.flip ? -p.x : p.x;
-  return { x: (l.x + x * c - p.y * s) * (mirror ? -1 : 1), y: l.y + x * s + p.y * c };
+  const worldX = l.x + x * c - p.y * s;
+  return { x: mirror ? 2 * axis - worldX : worldX, y: l.y + x * s + p.y * c };
 }
 export function bounds(points: readonly Point[]) {
   let a = Infinity,
@@ -245,8 +241,8 @@ export function alter(p: Project, id: string, edit: Partial<Layer>): Project {
 }
 export function moveToModel(p: Project, garment: Garment): Project {
   const layers = p.layers.map((l) => {
-    const a = silhouette(p.garment.model, p.garment.size, l.side, p.garment.measurement)!;
-    const b = silhouette(garment.model, garment.size, l.side, garment.measurement)!;
+    const a = ground({ ...p.garment, side: l.side }).face;
+    const b = ground({ ...garment, side: l.side }).face;
     if (l.kind === 'fabric') return { ...l, x: b.x, y: b.y, width: b.w };
     if (l.locked || a === b) return l;
     return { ...l, x: b.x + ((l.x - a.x) * b.w) / a.w, y: b.y + ((l.y - a.y) * b.h) / a.h };
@@ -267,6 +263,22 @@ export const next = (h: History): History =>
 
 // The file is data only. No links, SVG fragments, styles or model responses are executed.
 export function parseProject(raw: string): Project {
+  if (raw.length >= 25_000_000) throw Error('Projektfilen är för stor.');
+  return validateProject(JSON.parse(raw));
+}
+
+// Run before committing a change. Do not replace a good draft with one the reader would reject.
+export function checkEditableProject(p: Project) {
+  validateProject(p, true);
+  const raw = JSON.stringify(p);
+  if (
+    raw.length >= 25_000_000 ||
+    (raw.length >= 8_333_333 && new TextEncoder().encode(raw).length > 25_000_000)
+  )
+    throw Error('Projektet skulle bli för stort att öppna. Spara en kopia och dela upp arbetet.');
+}
+
+function validateProject(p: Project, editing = false): Project {
   function check(ok: unknown): asserts ok {
     if (!ok) throw Error('Ogiltig projektfil. Välj en sparad Studio 3-fil.');
   }
@@ -274,8 +286,6 @@ export function parseProject(raw: string): Project {
   const xy = (v: Point) => v && num(v.x) && num(v.y);
   const color = (v: string) => typeof v === 'string' && /^#[a-f0-9]{6}$/i.test(v);
   const side = (s: string) => s === 'front' || s === 'back';
-  check(raw.length < 25_000_000);
-  const p: Project = JSON.parse(raw);
   check(
     p?.format === 'studio3.1' &&
       typeof p.name === 'string' &&
@@ -285,13 +295,18 @@ export function parseProject(raw: string): Project {
   );
   const g = p.garment;
   check(
-    g && side(g.side) && color(g.tone) && Object.hasOwn(models, g.model) && sizeFor(g.model, g.size) === g.size
+    g &&
+      side(g.side) &&
+      color(g.tone) &&
+      Object.hasOwn(models, g.model) &&
+      sizeFor(g.model, g.size) === g.size
   );
   check(!g.measurement || measured(g.measurement));
   check(
     !g.photo ||
       (typeof g.photo === 'string' && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(g.photo))
   );
+  check(validGarmentExtras(g));
   const ids = new Set<string>();
   let count = 0;
   for (const l of p.layers) {
@@ -313,9 +328,15 @@ export function parseProject(raw: string): Project {
         ['stone', 'vinyl'].includes(l.material)
     );
     check([l.locked, l.hidden, l.pair, l.flip].every((v) => typeof v === 'boolean'));
+    if (l.protection !== undefined) check(l.kind === 'fabric' && validProtection(l.protection));
+    if (l.textPath !== undefined) {
+      check(l.kind === 'text' && !l.curve && validTextPath(l.textPath));
+      count += l.textPath.length;
+    }
     check(Object.hasOwn(holes, l.ss) && color(l.color) && color(l.accent));
     check(typeof l.style === 'string' && (Object.hasOwn(fills, l.style) || Object.hasOwn(brushes, l.style)));
-    if (l.kind === 'recipe') check(l.recipe && JSON.stringify(cleanRecipe(l.recipe)) === JSON.stringify(l.recipe));
+    if (l.kind === 'recipe')
+      check(l.recipe && JSON.stringify(cleanRecipe(l.recipe)) === JSON.stringify(l.recipe));
     if (l.kind === 'dots') check(Array.isArray(l.dots) && l.dots.length > 0);
     if (
       l.font === arabicFont ||
@@ -323,15 +344,17 @@ export function parseProject(raw: string): Project {
     ) {
       check(l.font === arabicFont && ((l.kind === 'text' && !l.dots) || l.kind === 'dots'));
       check(typeof l.text === 'string' && isArabicName(l.text));
-      check(Array.isArray(l.rings) && l.rings.length && l.rings.every((r) => Array.isArray(r) && r.length >= 3));
+      check(
+        Array.isArray(l.rings) && l.rings.length && l.rings.every((r) => Array.isArray(r) && r.length >= 3)
+      );
     }
     if (['text', 'stroke', 'shape'].includes(l.kind)) check(l.rings?.length);
     if (l.kind === 'text')
       check(
         typeof l.text === 'string' &&
           l.text.length <= 64 &&
-          l.font &&
-          (l.font === arabicFont || Object.hasOwn(fonts, l.font)) &&
+          typeof l.font === 'string' &&
+          (l.font === arabicFont || Object.hasOwn(fonts, l.font) || localId(l.font)) &&
           num(l.curve ?? 0, -70, 70)
       );
     if (l.material === 'vinyl') check(l.kind === 'shape' || l.kind === 'text');
@@ -342,7 +365,8 @@ export function parseProject(raw: string): Project {
         count += r.length;
       }
     }
-    if (l.exclusions) check(Array.isArray(l.exclusions) && l.exclusions.length <= 40000 && l.exclusions.every(xy));
+    if (l.exclusions)
+      check(Array.isArray(l.exclusions) && l.exclusions.length <= 40000 && l.exclusions.every(xy));
     if (l.dots) {
       check(
         Array.isArray(l.dots) &&
@@ -350,6 +374,8 @@ export function parseProject(raw: string): Project {
       );
       count += l.dots.length;
     }
+    if (editing && count > 160000)
+      throw Error('Högst 160 000 punkter per projekt. Förenkla texten eller dela upp arbetet i två projekt.');
     check(count <= 160000);
   }
   return p;

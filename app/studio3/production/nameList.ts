@@ -82,7 +82,9 @@ export async function prepareNames(
     try {
       if (!name.trim() || name.length > 64 || /[\p{Cc}\p{Cf}]/u.test(name))
         throw Error('Använd 1–64 tecken utan styrtecken.');
-      const generated = await makeText(name, layer.width, layer.font, layer.curve, layer.ss);
+      const generated = layer.textPath
+        ? await makeText(name, layer.width, layer.font, 0, layer.ss, layer.textPath)
+        : await makeText(name, layer.width, layer.font, layer.curve, layer.ss);
       signal.throwIfAborted();
       // Keep the resolved font with its contours, including script-specific
       // substitutions. The template still owns the placement and material.

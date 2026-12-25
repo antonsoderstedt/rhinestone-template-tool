@@ -953,7 +953,10 @@
   .miniAction {
     position: absolute;
     bottom: 67px;
-    right: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: calc(100% - 160px);
+    width: max-content;
     z-index: 3;
   }
   .viewTop .editBadge {

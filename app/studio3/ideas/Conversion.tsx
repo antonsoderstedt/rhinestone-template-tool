@@ -1,6 +1,9 @@
 import { useDeferredValue, useMemo, useState } from 'react';
 import Image from 'next/image';
-import { sizes } from '../../../studio2/atelierRecipes';
+import type { FocusArea } from '@/src/lib/rhinestone-engine/studio3/portrait';
+import { composite, restore, openings } from './detailTools';
+import DetailPanel from './DetailPanel';
+import { imageLimits, sizes } from '../../../studio2/atelierRecipes';
 import { rasterItem, type Recipe, type ImageSettings } from './ideas';
 import type { Picture } from './pictures';
 import PatternConversion from './PatternConversion';
@@ -15,8 +18,14 @@ const modes = {
   contour: ['Kontur', 'Följ linjer runt former och öppningar. Passar enkla teckningar.'],
 };
 const thresholds = (invert: boolean) =>
-  invert ? 'Höj värdet för att bara ta med de ljusaste partierna.' : 'Höj värdet för att få med ljusare linjer.';
-type Props = Actions & { picture: Picture & { settings?: ImageSettings }; generated: boolean; source?: Picture };
+  invert
+    ? 'Höj värdet för att bara ta med de ljusaste partierna.'
+    : 'Höj värdet för att få med ljusare linjer.';
+type Props = Actions & {
+  picture: Picture & { settings?: ImageSettings };
+  generated: boolean;
+  source?: Picture;
+};
 export default function Conversion(props: Props) {
   const { picture } = props;
   const [keep, setKeep] = useState(!!picture.pattern);
@@ -41,35 +50,74 @@ export default function Conversion(props: Props) {
   );
 }
 function RasterConversion({ picture, generated, source, available, ...actions }: Props) {
-  const [threshold, setThreshold] = useState(picture.initial?.threshold ?? 165);
+  const [baseThreshold, setBaseThreshold] = useState(picture.initial?.threshold ?? 165);
+  const [strongThreshold, setStrongThreshold] = useState(128);
   const [invert, setInvert] = useState(picture.pattern?.inverted ?? picture.initial?.invert ?? false);
   const [trim, setTrim] = useState(false);
   const [color, setColor] = useState(false);
   const [compare, setCompare] = useState(false);
   const [mode, setMode] = useState<keyof typeof modes>('detail');
-  const [budget, setBudget] = useState(picture.settings?.budget);
+  const [limit, setLimit] = useState(String(picture.settings?.budget ?? ''));
+  const budget = limit.trim() ? Number(limit) : undefined;
+  const [restored, setRestored] = useState(false);
+  const threshold = restored ? strongThreshold : baseThreshold;
+  const setThreshold = restored ? setStrongThreshold : setBaseThreshold;
+  const [areas, setAreas] = useState<FocusArea[]>([]);
+  const art = useMemo(() => {
+    const source = picture.raw ? composite(picture.raw, invert) : picture.image;
+    return restored ? restore(source) : source;
+  }, [picture, restored, invert]);
+  const url = useMemo(() => {
+    if (art === picture.image || typeof document === 'undefined') return picture.preview;
+    const canvas = document.createElement('canvas');
+    canvas.width = art.widthPx;
+    canvas.height = art.heightPx;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return picture.preview;
+    const data = ctx.createImageData(art.widthPx, art.heightPx);
+    data.data.set(art.rgba);
+    ctx.putImageData(data, 0, 0);
+    return canvas.toDataURL('image/png');
+  }, [art, picture]);
   const [ss, setSs] = useState<Recipe['ss']>(picture.settings?.ss ?? 'SS6');
   const level = useDeferredValue(threshold);
   const frame = useMemo(() => {
     try {
-      return { image: trim ? trimArtwork(picture.image, level, invert) : picture.image };
+      const image = trim ? trimArtwork(art, level, invert) : art;
+      const left = 'left' in image ? Number(image.left) : 0,
+        top = 'top' in image ? Number(image.top) : 0;
+      const focus = areas
+        .map((a) => ({
+          x: (a.x * art.widthPx - left) / image.widthPx,
+          y: (a.y * art.heightPx - top) / image.heightPx,
+          rx: Math.min(1, (a.rx * art.widthPx) / image.widthPx),
+          ry: Math.min(1, (a.ry * art.heightPx) / image.heightPx),
+        }))
+        .filter((a) => a.x >= 0 && a.x <= 1 && a.y >= 0 && a.y <= 1);
+      return { image, focus };
     } catch {
       return {
         image: picture.image,
         warning: 'Det markerade området är tomt. Ändra tröskelvärdet eller invertera.',
       };
     }
-  }, [picture, level, invert, trim]);
+  }, [art, areas, picture, level, invert, trim]);
+  const spans = useMemo(() => openings(frame.image, level, invert), [frame.image, level, invert]);
   const info = useMemo(() => assess(frame.image, level, invert), [frame, level, invert]);
   const rec = recommend(info, ss, available);
   const [value, setWidth] = useState(
-    String(picture.settings?.width ?? picture.correction?.measure?.width ?? rec.suggested),
+    String(picture.settings?.width ?? picture.correction?.measure?.width ?? rec.suggested)
   );
+  const narrow = spans.filter((s) => s * Number(value) < rec.pitch).length;
+  const nativeWidth = (frame.image.widthPx * picture.image.widthPx) / art.widthPx;
+  const low = Number(value) > 0 && (nativeWidth * rec.pitch) / Number(value) < 4;
   const options = useMemo(() => {
     const keys = compare ? (Object.keys(modes) as (keyof typeof modes)[]) : [mode];
     return keys.map((key) => {
       try {
         if (frame.warning) throw Error(frame.warning);
+        if (budget !== undefined && (!Number.isInteger(budget) || budget < 40 || budget > imageLimits.budget))
+          throw Error('Välj en gräns mellan 40 och 40 000 stenar, eller töm fältet.');
         const multi = key === 'fill' && color;
         const sample = (width: number) => {
           const item = rasterItem(
@@ -82,6 +130,7 @@ function RasterConversion({ picture, generated, source, available, ...actions }:
             key === 'detail' ? 'detail' : key === 'contour',
             budget,
             multi ? 3 : 1,
+            frame.focus
           );
           return { ...item, ss, showColors: multi };
         };
@@ -145,7 +194,12 @@ function RasterConversion({ picture, generated, source, available, ...actions }:
       <div className={c.stack}>
         <div className={c.row}>
           <strong>Från bild till strass</strong>
-          <button className={c.link} type="button" aria-pressed={compare} onClick={() => setCompare(!compare)}>
+          <button
+            className={c.link}
+            type="button"
+            aria-pressed={compare}
+            onClick={() => setCompare(!compare)}
+          >
             {compare ? 'Dölj jämförelse' : 'Jämför tre förslag'}
           </button>
         </div>
@@ -190,6 +244,29 @@ function RasterConversion({ picture, generated, source, available, ...actions }:
           </div>
         )}
       </div>
+      {low && (
+        <small>
+          Få bildpunkter per sten. Kontrollera tunna linjer i förstoring och prova Förstärk svaga detaljer.
+        </small>
+      )}
+      <DetailPanel
+        picture={picture}
+        areas={areas}
+        select={(v) => {
+          setAreas(v);
+          setMode('detail');
+        }}
+        restored={restored}
+        toggle={() => setRestored(!restored)}
+        url={url}
+        scale={art.widthPx / picture.image.widthPx}
+      />
+      {areas.length > 0 && mode !== 'detail' && (
+        <small>Markeringarna är pausade. Välj Detaljer för att använda dem.</small>
+      )}
+      {mode === 'detail' && frame.focus && frame.focus.length < areas.length && (
+        <small>Beskärningen utesluter en eller flera markeringar.</small>
+      )}
       {item && (
         <div aria-busy={level !== threshold} style={{ opacity: level === threshold ? 1 : 0.6 }}>
           <Result item={{ ...item, name: 'Strassförslag' }} original={picture.preview} />
@@ -202,6 +279,20 @@ function RasterConversion({ picture, generated, source, available, ...actions }:
             Använd {rec.suggested} mm
           </button>
         </div>
+        {!!spans.length && Number(value) > 0 && (
+          <small>
+            {narrow
+              ? 'Öppningar i riskzonen · ' +
+                narrow +
+                ' av ' +
+                spans.length +
+                ' är smalare än ett stensteg (' +
+                rec.pitch.toFixed(2).replace('.', ',') +
+                ' mm). Prova större bredd eller mindre stenar.'
+              : 'Inga av de ' + spans.length + ' uppmätta öppningarna är smalare än ett stensteg.'}{' '}
+            Granska alltid formerna i förstoring.
+          </small>
+        )}
         {rec.fine && (
           <small>Tunna linjer kan försvinna. Välj Detaljer och SS6 eller jämför ett större motiv.</small>
         )}
@@ -273,8 +364,19 @@ function RasterConversion({ picture, generated, source, available, ...actions }:
         </label>
         {trim && <small>Bredden gäller den valda delen av bilden. Originalet finns kvar.</small>}
       </div>
-      {budget && (
-        <button className={c.chip} type="button" onClick={() => setBudget(undefined)}>
+      <label>
+        Stengräns per motiv (valfritt)
+        <input
+          type="number"
+          min={40}
+          max={imageLimits.budget}
+          value={limit}
+          placeholder="Automatisk"
+          onChange={(e) => setLimit(e.target.value)}
+        />
+      </label>
+      {!!budget && (
+        <button className={c.chip} type="button" onClick={() => setLimit('')}>
           Ta bort gränsen på {budget.toLocaleString('sv-SE')} stenar
         </button>
       )}

@@ -2,7 +2,7 @@ import { useId, useRef, useState } from 'react';
 import Image from 'next/image';
 import { Scan, Undo2, X } from 'lucide-react';
 import { correctedPicture, type Picture } from './pictures';
-import { measureInput, projection, rectangle } from './rectify';
+import { measureInput, projection, rectangle, unbow, type Bow } from './rectify';
 import c from './ideas.module.css';
 
 const labels = ['Övre vänstra hörnet', 'Övre högra hörnet', 'Nedre högra hörnet', 'Nedre vänstra hörnet'];
@@ -16,6 +16,8 @@ function Editor({ picture, onPick, exit }: Props & { exit: () => void }) {
   const [corners, setCorners] = useState(picture.correction?.corners ?? rectangle);
   const [width, setWidth] = useState(String(picture.correction?.measure?.width ?? ''));
   const [height, setHeight] = useState(String(picture.correction?.measure?.height ?? ''));
+  const [bow, setBow] = useState<Bow>(picture.correction?.bow ?? { axis: 'y', offset: 0 });
+  const [warp, setWarp] = useState(!!picture.correction?.bow?.offset);
   const [working, setWorking] = useState(false);
   const [copy, setCopy] = useState<Picture>();
   const [checked, setChecked] = useState(false);
@@ -24,9 +26,17 @@ function Editor({ picture, onPick, exit }: Props & { exit: () => void }) {
     newCount = copy?.pattern?.points.length;
   const changed = !!oldCount && oldCount !== newCount;
   const outline = 'M' + corners.map((p) => p.x * 100 + ' ' + p.y * 100).join(' L') + ' Z';
-  let warning = '';
+  let warning = '',
+    mesh = '';
   try {
-    projection(w, h, corners, measureInput(width, height));
+    const { project } = projection(w, h, corners, measureInput(width, height));
+    if (warp)
+      for (const line of [0.25, 0.5, 0.75])
+        for (let i = 0; i <= 32; i++) {
+          const p = bow.axis === 'x' ? unbow(line, i / 32, bow) : unbow(i / 32, line, bow);
+          const q = project(p.x, p.y);
+          mesh += (i ? 'L' : 'M') + q.x * 100 + ' ' + q.y * 100 + ' ';
+        }
   } catch (e) {
     warning = e instanceof Error ? e.message : 'Kontrollera hörnen och måtten.';
   }
@@ -40,7 +50,7 @@ function Editor({ picture, onPick, exit }: Props & { exit: () => void }) {
     setChecked(false);
     setWorking(true);
     try {
-      setCopy(await correctedPicture(base, corners, measureInput(width, height)));
+      setCopy(await correctedPicture(base, corners, measureInput(width, height), warp ? bow : undefined));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Prova en mindre yta.');
     } finally {
@@ -88,8 +98,8 @@ function Editor({ picture, onPick, exit }: Props & { exit: () => void }) {
             </div>
           ) : (
             <small>
-              Kontrollera att alla viktiga detaljer finns med. Du kan alltid gå tillbaka till originalet i den här
-              vyn.
+              Kontrollera att alla viktiga detaljer finns med. Du kan alltid gå tillbaka till originalet i den
+              här vyn.
             </small>
           )}
           <div className={c.cols}>
@@ -112,8 +122,8 @@ function Editor({ picture, onPick, exit }: Props & { exit: () => void }) {
       ) : (
         <>
           <p>
-            Dra de fyra hörnen runt motivet på en plan yta. Finjustera med piltangenterna. Håll skift för större
-            steg.
+            Dra de fyra hörnen runt motivet på en plan yta. Finjustera med piltangenterna. Håll skift för
+            större steg.
           </p>
           <div className={c.workArea}>
             <div
@@ -131,7 +141,13 @@ function Editor({ picture, onPick, exit }: Props & { exit: () => void }) {
               />
               <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
                 <path d={'M0 0 H100 V100 H0 Z ' + outline} fillRule="evenodd" fill="#15112699" />
-                <path d={outline} stroke="white" strokeWidth={4} fill="none" vectorEffect="non-scaling-stroke" />
+                <path
+                  d={outline}
+                  stroke="white"
+                  strokeWidth={4}
+                  fill="none"
+                  vectorEffect="non-scaling-stroke"
+                />
                 <path
                   d={outline}
                   stroke="#5842d9"
@@ -139,6 +155,12 @@ function Editor({ picture, onPick, exit }: Props & { exit: () => void }) {
                   fill="none"
                   vectorEffect="non-scaling-stroke"
                 />
+                {mesh && (
+                  <g fill="none">
+                    <path d={mesh} strokeWidth={3} stroke="#202033" vectorEffect="non-scaling-stroke" />
+                    <path d={mesh} strokeWidth={1.5} stroke="#88f4dd" vectorEffect="non-scaling-stroke" />
+                  </g>
+                )}
               </svg>
               {corners.map(({ x, y }, i) => (
                 <button
@@ -173,6 +195,53 @@ function Editor({ picture, onPick, exit }: Props & { exit: () => void }) {
               ))}
             </div>
           </div>
+          <label className={c.check}>
+            <input
+              type="checkbox"
+              checked={warp}
+              disabled={working}
+              onChange={(e) => setWarp(e.target.checked)}
+            />
+            Räta ut ett tygveck
+          </label>
+          {warp && (
+            <>
+              <small>
+                Följ böjningen i trycket med stödlinjerna. På kopian blir de raka. Använd för en jämn böjning
+                där hela motivet syns.
+              </small>
+              <label>
+                Linjer i motivet
+                <select
+                  disabled={working}
+                  value={bow.axis}
+                  onChange={(e) => setBow({ ...bow, axis: e.target.value === 'y' ? 'y' : 'x' })}
+                >
+                  <option value="y">Vågräta</option>
+                  <option value="x">Lodräta</option>
+                </select>
+              </label>
+              <label>
+                Böjning · {Math.round(bow.offset * 100)} %
+                <input
+                  type="range"
+                  min={-18}
+                  max={18}
+                  disabled={working}
+                  value={Math.round(bow.offset * 100)}
+                  onChange={(e) => setBow({ ...bow, offset: Number(e.target.value) / 100 })}
+                />
+              </label>
+              <button
+                type="button"
+                className={c.link}
+                disabled={working}
+                onClick={() => setBow({ ...bow, offset: 0 })}
+              >
+                Nollställ böjning
+              </button>
+            </>
+          )}
           <div className={c.row}>
             <strong>Ytans verkliga mått · valfritt</strong>
             <button
@@ -253,7 +322,8 @@ export default function Perspective({ picture, onPick }: Props) {
       </div>
       {picture.correction && (
         <small>
-          Du använder en upprätad kopia{measure ? ' · ' + measure.width + ' × ' + measure.height + ' mm' : ''}.
+          Du använder en upprätad kopia{measure ? ' · ' + measure.width + ' × ' + measure.height + ' mm' : ''}
+          .
         </small>
       )}
       <dialog

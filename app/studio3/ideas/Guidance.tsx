@@ -2,6 +2,8 @@ import { useState } from 'react';
 import Image from 'next/image';
 import { ArrowRight, HelpCircle } from 'lucide-react';
 import type { Picture } from './pictures';
+import type { Fusion } from './fusion';
+import type { Staged } from './PairDesigner';
 import type { IdeaMode } from './Preview';
 import type { ImageSettings } from './ideas';
 import c from './ideas.module.css';
@@ -90,6 +92,9 @@ export function PromptHelp({
 export type Variant = {
   art: Picture & { settings: ImageSettings };
   source?: Picture;
+  mix?: Fusion;
+  returnPair?: Staged[];
+  hint?: string;
   description: string;
   translation: string;
   strength: number;
@@ -102,15 +107,20 @@ export function ImageHistory({
   clear,
   picture,
   busy,
+  pin,
+  keep,
 }: {
   history: Variant[];
   restore: (variant: Variant) => void;
   clear: () => void;
   picture?: Picture;
   busy: boolean;
+  pin?: Variant;
+  keep: (value?: Variant) => void;
 }) {
   const [expand, setExpand] = useState(false);
   const visible = expand || !!picture || busy;
+  const current = history.find((v) => v.art === picture);
   return (
     <div className={c.stack}>
       <div className={c.row}>
@@ -127,7 +137,47 @@ export function ImageHistory({
           </button>
         )}
       </div>
-      {visible && (
+      {current && current.art !== pin?.art && !busy && (
+        <button className={c.link} type="button" onClick={() => keep(current)}>
+          {pin ? 'Jämför från den här bilden' : 'Fäst för jämförelse'}
+        </button>
+      )}
+      {pin && (
+        <div className={c.themeBox}>
+          <div className={c.row}>
+            <strong>Fäst i den här sessionen</strong>
+            <button type="button" className={c.link} onClick={() => keep()}>
+              Lossa bilden
+            </button>
+          </div>
+          <div className={picture && picture !== pin.art ? c.cols : c.stack}>
+            <button
+              type="button"
+              className={c.variant}
+              disabled={busy}
+              onClick={() => restore(pin)}
+              aria-label="Återställ fäst bild"
+            >
+              <Image unoptimized src={pin.art.preview} width={120} height={120} alt="" className={c.sample} />
+              Fäst · återställ
+            </button>
+            {picture && picture !== pin.art && (
+              <div className={c.stack}>
+                <Image
+                  unoptimized
+                  src={picture.preview}
+                  width={120}
+                  height={120}
+                  alt="Nuvarande AI-bild"
+                  className={c.sample}
+                />
+                <small>Nuvarande</small>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+      {visible && history.length > 0 && (
         <>
           <div className={c.options}>
             {history.map(({ art, description }, index) => (
@@ -148,7 +198,7 @@ export function ImageHistory({
           </div>
           <small>
             De sex senaste bilderna finns kvar tills du laddar om sidan. Välj en bild för att återställa
-            beskrivning och referens.
+            beskrivning och referenser. Spara i Inspiration för att behålla den till nästa gång.
           </small>
         </>
       )}

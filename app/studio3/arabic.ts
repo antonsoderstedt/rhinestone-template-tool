@@ -41,6 +41,12 @@ export function arabicLayout(font: Font, text: string, curve: number): Polyline[
     const path = glyph.getPath((x * emMm) / font.unitsPerEm, 0, emMm);
     return parsePath(path.toPathData(5), 10, 12);
   });
+  return weldLettering(paths, curve);
+}
+
+export function weldLettering(paths: Polyline[], curve: number): Polyline[] {
+  if (paths.reduce((sum, p) => sum + p.points.length, 0) > 42000)
+    throw Error('För många detaljer. Dela upp orden i flera lager.');
   const union = new ClipperLib.Clipper();
   const parts: ClipperLib.Paths = [];
   // TrueType outlines are closed implicitly. getPath may omit Z.
@@ -54,7 +60,7 @@ export function arabicLayout(font: Font, text: string, curve: number): Polyline[
     ClipperLib.PolyFillType.pftNonZero,
     ClipperLib.PolyFillType.pftNonZero
   );
-  if (!parts.length) throw Error('Kunde inte skapa arabiska bokstäver. Prova Egen bild.');
+  if (!parts.length) throw Error('Kunde inte skapa bokstäver. Prova ett annat typsnitt eller Egen bild.');
   const { polylines, widthMm, heightMm } = centerPolylines(
     parts.map((p) => ({
       closed: true,

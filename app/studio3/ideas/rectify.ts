@@ -31,6 +31,12 @@ export function checkCorners(corners: Corner[]) {
   if (area < 0.01) throw Error('Markera en större yta.');
 }
 
+// Each resampling pass rounds to whole samples. Do not let the rounded short
+// edge make the requested width exceed the 1,200 mm height limit.
+export function fitRasterHeight(widthPx: number, heightPx: number, measure?: Measurement) {
+  return Math.min(heightPx, Math.floor((widthPx * 1200) / (measure?.width ?? 40)));
+}
+
 // Inverse-map each pixel centre from the new rectangle into the source.
 // The four control points use fractions of image width and height.
 export function projection(w: number, h: number, corners: Corner[], measure?: Measurement) {
@@ -47,8 +53,8 @@ export function projection(w: number, h: number, corners: Corner[], measure?: Me
     : (horizontal[0] + horizontal[1]) / (vertical[0] + vertical[1]);
   if (!(ratio >= 1 / 30 && ratio <= 30)) throw Error('Välj en mindre långsmal yta.');
   const longest = Math.min(4096, Math.round(Math.max(...horizontal, ...vertical)));
-  const widthPx = Math.round(longest * Math.min(1, ratio)),
-    heightPx = Math.round(longest * Math.min(1, 1 / ratio));
+  const widthPx = Math.round(longest * Math.min(1, ratio));
+  const heightPx = fitRasterHeight(widthPx, Math.round(longest * Math.min(1, 1 / ratio)), measure);
   if (Math.min(widthPx, heightPx) < 4) throw Error('Markera en större del av bilden.');
   const dx1 = b.x - c.x,
     dx2 = d.x - c.x,
@@ -71,7 +77,23 @@ export function projection(w: number, h: number, corners: Corner[], measure?: Me
   return { widthPx, heightPx, project };
 }
 
-export function rectifiedImage(image: RasterArtworkImageData, corners: Corner[], measure?: Measurement) {
+export type Bow = { axis: 'x' | 'y'; offset: number };
+// Inverse warp for a bowed seam/print. The four edges stay fixed. The maximum
+// derivative along the displaced axis is 4 * .18, so the mesh cannot turn over.
+export function unbow(u: number, v: number, bow?: Bow) {
+  if (!bow || !bow.offset) return { x: u, y: v };
+  const delta = 16 * u * (1 - u) * v * (1 - v) * bow.offset;
+  return { x: bow.axis === 'x' ? u + delta : u, y: bow.axis === 'y' ? v + delta : v };
+}
+
+export function rectifiedImage(
+  image: RasterArtworkImageData,
+  corners: Corner[],
+  measure?: Measurement,
+  bow?: Bow
+) {
+  if (bow && (!Number.isFinite(bow.offset) || Math.abs(bow.offset) > 0.18 || !['x', 'y'].includes(bow.axis)))
+    throw Error('Kontrollera veckets riktning och böjning.');
   const { widthPx: w, heightPx: h, rgba: p } = image;
   if (p.length !== w * h * 4) throw Error('Bildens pixlar kunde inte läsas.');
   const { widthPx, heightPx, project } = projection(w, h, corners, measure);
@@ -79,7 +101,10 @@ export function rectifiedImage(image: RasterArtworkImageData, corners: Corner[],
   // Bilinear interpolation with premultiplied alpha avoids dark outlines on clear PNGs.
   for (let y = 0; y < heightPx; y++) {
     for (let x = 0; x < widthPx; x++) {
-      const point = project((x + 0.5) / widthPx, (y + 0.5) / heightPx);
+      const u = (x + 0.5) / widthPx,
+        v = (y + 0.5) / heightPx;
+      const mapped = bow?.offset ? unbow(u, v, bow) : undefined;
+      const point = mapped ? project(mapped.x, mapped.y) : project(u, v);
       const cx = Math.min(w - 1, Math.max(0, point.x * w - 0.5)),
         cy = Math.min(h - 1, Math.max(0, point.y * h - 0.5));
       const l = Math.floor(cx),

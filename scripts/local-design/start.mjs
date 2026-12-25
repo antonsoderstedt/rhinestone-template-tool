@@ -3,6 +3,7 @@ import path from 'node:path';
 import next from 'next';
 import { createLocalBridge, localHost } from './bridge.mjs';
 import { startTextAtBoot, textStatus, interpret, crystalIntent } from './text.mjs';
+import { findLandmarks } from './landmarks.mjs';
 import { imageStatus, generateImage } from './image.mjs';
 
 // No secret, model or inference routes go in the public build. The editor
@@ -22,6 +23,7 @@ const bridge = createLocalBridge({
   interpret,
   generateImage,
   crystalIntent,
+  findLandmarks,
 });
 let text;
 let booting = true;

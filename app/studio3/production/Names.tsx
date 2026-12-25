@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, Download, FileUp, Users } from 'lucide-react';
 import { faceLabel } from '../export';
-import { arabicFont, bounds, fonts, nice, parseProject, type Project } from '../project';
+import { fontName } from '../lettering/fonts';
+import { bounds, nice, parseProject, type Project } from '../project';
 import { path } from '../scene';
 import { download, filename } from '../storage';
 import { batchParts, listLimit, nameArchive, prepareNames, readNames, usable, type Variant } from './nameList';
@@ -84,7 +85,7 @@ export function Names({ p, onCopy }: Props) {
             {layers.map(l => <option key={l.id} value={l.id}>{faceLabel(l.side)} · {l.name}</option>)}
           </select>
         </label>
-        <p>{layer.font === arabicFont ? 'Tajawal Bold' : fonts[layer.font as keyof typeof fonts]} · {nice(layer.width)} mm · {
+        <p>{fontName(layer.font)} · {nice(layer.width)} mm · {
           layer.material === 'stone' ? 'Strass ' + layer.ss : 'Vinyl'}. Placering och bredd följer textlagret.</p>
         <label className={s.field}>Namn eller CSV
           <textarea value={input} rows={5} placeholder={'Anna\nLouise\nKim'} disabled={!!pending}

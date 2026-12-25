@@ -2,17 +2,18 @@ import { validImage } from '../../../studio2/atelierRecipes';
 import { detectDotPattern, type DotPattern } from '../../../src/lib/rhinestone-engine/studio3/dotPattern';
 import { prepareArtwork } from './artwork';
 import { localCall } from './ideas';
-import { rectifiedImage, type Corner, type Measurement } from './rectify';
+import { fitRasterHeight, rectifiedImage, type Bow, type Corner, type Measurement } from './rectify';
 
 export type Picture = {
   name: string;
   preview: string;
   reference: string;
   image: { widthPx: number; heightPx: number; rgba: Uint8ClampedArray };
+  raw?: Picture['image'];
   pattern?: DotPattern;
   id?: string;
   file?: File;
-  correction?: { original: Picture; corners: Corner[]; measure?: Measurement };
+  correction?: { original: Picture; corners: Corner[]; measure?: Measurement; bow?: Bow };
   initial?: { invert: boolean; threshold: number; transparent: boolean };
 };
 
@@ -42,7 +43,7 @@ async function readImage(url: string) {
   if (!w || !h || Math.max(w, h) > 16000 || w * h > 50_000_000) throw Error('Välj en mindre bild.');
   return image;
 }
-async function decode(url: string, name: string, inspect = false): Promise<Picture> {
+async function decode(url: string, name: string, inspect = false, measure?: Measurement): Promise<Picture> {
   const image = await readImage(url);
   const w = image.naturalWidth,
     h = image.naturalHeight;
@@ -52,7 +53,8 @@ async function decode(url: string, name: string, inspect = false): Promise<Pictu
   const pattern = inspect ? (detectDotPattern(inspectPixels(image, canvas, ctx)) ?? undefined) : undefined;
   const ratio = Math.min(1, 1024 / Math.max(w, h));
   canvas.width = Math.max(1, Math.round(w * ratio));
-  canvas.height = Math.max(1, Math.round(h * ratio));
+  const heightPx = Math.max(1, Math.round(h * ratio));
+  canvas.height = measure || h <= w * 30 ? fitRasterHeight(canvas.width, heightPx, measure) : heightPx;
   ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
   const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
   const { image: prepared, ...initial } = prepareArtwork({
@@ -60,6 +62,9 @@ async function decode(url: string, name: string, inspect = false): Promise<Pictu
     heightPx: pixels.height,
     rgba: pixels.data,
   });
+  const raw = initial.hasAlpha
+    ? { widthPx: pixels.width, heightPx: pixels.height, rgba: pixels.data.slice() }
+    : undefined;
   pixels.data.set(prepared.rgba);
   ctx.putImageData(pixels, 0, 0);
   const preview = canvas.toDataURL('image/png');
@@ -74,6 +79,7 @@ async function decode(url: string, name: string, inspect = false): Promise<Pictu
     preview,
     pattern,
     reference: canvas.toDataURL('image/png'),
+    raw,
     image: prepared,
     initial,
   };
@@ -93,7 +99,7 @@ export async function generate(
   imagePrompt: string,
   render: string,
   strength: number,
-  source?: Picture,
+  source?: Picture
 ) {
   const result = await localCall('image', signal, {
     imagePrompt,
@@ -128,14 +134,14 @@ export async function makeThumbnail(preview: string) {
   return canvas.toDataURL('image/webp', 0.86);
 }
 
-async function correctedFile(original: Picture, corners: Corner[], measure?: Measurement) {
+async function correctedFile(original: Picture, corners: Corner[], measure?: Measurement, bow?: Bow) {
   const url = URL.createObjectURL(pictureFile(original));
   try {
     const image = await readImage(url);
     const canvas = document.createElement('canvas'),
       ctx = canvas.getContext('2d', { willReadFrequently: true });
     if (!ctx) throw Error('Kunde inte läsa bilden.');
-    const output = rectifiedImage(inspectPixels(image, canvas, ctx), corners, measure);
+    const output = rectifiedImage(inspectPixels(image, canvas, ctx), corners, measure, bow);
     canvas.width = output.widthPx;
     canvas.height = output.heightPx;
     ctx.putImageData(new ImageData(output.rgba, output.widthPx, output.heightPx), 0, 0);
@@ -151,13 +157,14 @@ export async function correctedPicture(
   source: Picture,
   corners: Corner[],
   measure?: Measurement,
+  bow?: Bow
 ): Promise<Picture> {
   const original = source.correction?.original ?? source;
-  const file = await correctedFile(original, corners, measure);
+  const file = await correctedFile(original, corners, measure, bow);
   const url = URL.createObjectURL(file);
   try {
-    const data = await decode(url, file.name, true);
-    return { ...data, id: crypto.randomUUID(), file, correction: { original, corners, measure } };
+    const data = await decode(url, file.name, true, measure);
+    return { ...data, id: crypto.randomUUID(), file, correction: { original, corners, measure, bow } };
   } finally {
     URL.revokeObjectURL(url);
   }

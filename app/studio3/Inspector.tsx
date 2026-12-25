@@ -26,7 +26,6 @@ import {
   clamp,
   crystal,
   fills,
-  fonts,
   holes,
   isArabic,
   nice,
@@ -37,9 +36,12 @@ import {
   type Project,
 } from './project';
 import { ground } from './preview/ground';
+import Protection from './preview/Protection';
 import { describePoints, outlineVinyl, path, type Entry, type Scene } from './scene';
 import { useJob } from './jobs';
 import { makeText } from './lettering';
+import { FontPicker, LetterPreview } from './lettering/Samples';
+import { GuideControl, type Guide } from './lettering/Guide';
 import c from './Studio.module.css';
 
 export function NumberBox({
@@ -70,7 +72,8 @@ export function NumberBox({
         onBlur={(e) => {
           const input = e.currentTarget,
             v = Number(input.value);
-          const n = input.value && Number.isFinite(v) ? clamp(step === 1 ? Math.round(v) : v, min, max) : value;
+          const n =
+            input.value && Number.isFinite(v) ? clamp(step === 1 ? Math.round(v) : v, min, max) : value;
           input.value = String(+n.toFixed(2));
           if (Math.abs(n - value) > 0.005) onChange(n);
         }}
@@ -162,14 +165,28 @@ export function TextForm({
 }: {
   initial?: Layer;
   project: Project;
-  done: (l: Layer) => void;
+  done: (l: Layer, onPath?: boolean, guideId?: string, source?: Layer) => void;
 }) {
-  const begin = useJob(project);
   const [word, setWord] = useState(initial?.text ?? '');
-  const [font, setFont] = useState(initial?.font && initial.font !== arabicFont ? initial.font : 'archivo-black');
+  const [font, setFont] = useState(
+    initial?.font && initial.font !== arabicFont ? initial.font : 'archivo-black'
+  );
   const arabic = isArabic(word);
   const [curve, setCurve] = useState(initial?.curve ?? 0);
   const [material, setMaterial] = useState(initial?.material ?? 'vinyl');
+  const [guide, setGuide] = useState<Guide | undefined>(() =>
+    initial?.textPath ? { points: initial.textPath, rotation: initial.rotation } : undefined
+  );
+  const width = guide?.anchor?.width ?? initial?.width ?? 160;
+  const source = guide?.anchor?.source;
+  // An edit replaces the immutable layer. Its ID alone can also be reused.
+  const stale = !!source && (!project.layers.includes(source) || source.side !== project.garment.side);
+  const begin = useJob(
+    useMemo(
+      () => ({ project, word, font, curve, material, guide }),
+      [project, word, font, curve, material, guide]
+    )
+  );
   const [pending, setPending] = useState(false),
     [error, setError] = useState('');
   const changeWord = (next: string) => {
@@ -181,15 +198,26 @@ export function TextForm({
       className={c.stack}
       onSubmit={async (e) => {
         e.preventDefault();
+        if (stale) return;
         const current = begin();
         setError('');
         setPending(true);
         try {
-          const letter = await makeText(word, initial?.width ?? 160, font, curve, initial?.ss);
+          const letter = await makeText(word, width, font, curve, initial?.ss, guide);
           if (!current()) return;
-          done({ ...initial, ...letter, id: initial?.id ?? '', color: initial?.color ?? crystal, material });
+          const next = {
+            ...initial,
+            ...letter,
+            id: initial?.id ?? '',
+            color: initial?.color ?? crystal,
+            material,
+            textPath: guide?.points,
+            rotation: guide?.rotation ?? initial?.rotation ?? 0,
+          };
+          if (source) done(next, true, source.id, source);
+          else done(next);
         } catch (error) {
-          setError((error as Error).message);
+          if (current()) setError((error as Error).message);
         } finally {
           setPending(false);
         }
@@ -210,6 +238,7 @@ export function TextForm({
         <button type="button" className={c.link} onClick={() => changeWord('Habibi')}>
           Prova Habibi
         </button>
+        <span aria-hidden>·</span>
         {!word && (
           <button className={c.link} type="button" onClick={() => changeWord('حبيبي')}>
             Prova{' '}
@@ -224,17 +253,62 @@ export function TextForm({
           </button>
         )}
       </div>
+      {stale ? (
+        <p role="alert" className={c.warn}>
+          Penseldraget har ändrats. Välj linjen igen under Ändra textbana eller ta bort textbanan.
+        </p>
+      ) : (
+        <LetterPreview
+          text={word}
+          width={width}
+          font={font}
+          curve={curve}
+          ss={initial?.ss ?? 'SS6'}
+          guide={guide}
+          material={material}
+          initial={initial}
+        />
+      )}
       {arabic ? (
         <small>
           Tajawal Bold · arabiska från höger till vänster. Använd ett eget lager för siffror och svensk text.
         </small>
       ) : (
-        <Options value={font} values={fonts} label="Typsnitt" onChange={setFont} />
+        <FontPicker
+          word={word}
+          value={font}
+          set={(id) => {
+            setError('');
+            setFont(id);
+          }}
+        />
       )}
-      <label className={c.input}>
-        Båge · {curve}°
-        <input type="range" min={-60} max={60} value={curve} onChange={(e) => setCurve(+e.target.value)} />
-      </label>
+      <GuideControl
+        value={guide}
+        stale={stale}
+        project={project}
+        editing={!!initial}
+        set={(g) => {
+          setError('');
+          setGuide(g);
+          if (g) setCurve(0);
+        }}
+      />
+      {!guide && (
+        <label className={c.input}>
+          Båge · {curve}°
+          <input
+            type="range"
+            min={-60}
+            max={60}
+            value={curve}
+            onChange={(e) => {
+              setError('');
+              setCurve(+e.target.value);
+            }}
+          />
+        </label>
+      )}
       <div className={c.segments}>
         <button type="button" aria-pressed={material === 'vinyl'} onClick={() => setMaterial('vinyl')}>
           Vinyl
@@ -248,7 +322,7 @@ export function TextForm({
           {error}
         </p>
       )}
-      <button className={c.primary} disabled={!word.trim() || pending}>
+      <button className={c.primary} disabled={!word.trim() || pending || stale}>
         {pending ? 'Läser typsnitt…' : initial ? 'Uppdatera text' : 'Lägg till text'}
       </button>
     </form>
@@ -307,10 +381,12 @@ function LayerQuality({ entry, scene }: { entry: Entry; scene: Scene }) {
               <b>{nice(count)} st</b>
             </div>
           ))}
-          {measurements.rows.length > 8 && <small>Och {measurements.rows.length - 8} fler kombinationer.</small>}
+          {measurements.rows.length > 8 && (
+            <small>Och {measurements.rows.length - 8} fler kombinationer.</small>
+          )}
           <small>
-            Gäller detta lager{entry.layer.pair ? ' med båda spegelkopiorna' : ''}. Skärlängden räknar bara hålens
-            omkrets. Negativt avstånd betyder överlapp.
+            Gäller detta lager{entry.layer.pair ? ' med båda spegelkopiorna' : ''}. Skärlängden räknar bara
+            hålens omkrets. Negativt avstånd betyder överlapp.
           </small>
         </div>
       )}
@@ -355,7 +431,8 @@ export default function Inspector({ p, scene, id, select, change, close, copy, r
   const layers = p.layers.filter((l) => l.side === p.garment.side);
   const l = layers.find((l) => l.id === id),
     e = scene.entries.find((entry) => entry.layer.id === id);
-  const { zones } = ground(p.garment);
+  const { zones, face } = ground(p.garment);
+  const top = face.y - face.h / 2;
   const zone = l
     ? Object.keys(zones).find((k) => Math.hypot(l.x - zones[k][1], l.y - zones[k][2]) < 0.1)
     : undefined;
@@ -396,7 +473,12 @@ export default function Inspector({ p, scene, id, select, change, close, copy, r
           >
             <ArrowDown />
           </button>
-          <button title="Stäng egenskaper" aria-label="Stäng egenskaper" className={c.closeMobile} onClick={close}>
+          <button
+            title="Stäng egenskaper"
+            aria-label="Stäng egenskaper"
+            className={c.closeMobile}
+            onClick={close}
+          >
             <X size={17} />
           </button>
         </div>
@@ -487,7 +569,13 @@ export default function Inspector({ p, scene, id, select, change, close, copy, r
               <button className={c.icon} title="Duplicera" aria-label="Duplicera" onClick={copy}>
                 <Copy />
               </button>
-              <button className={c.icon} title="Ta bort" aria-label="Ta bort" disabled={l.locked} onClick={remove}>
+              <button
+                className={c.icon}
+                title="Ta bort"
+                aria-label="Ta bort"
+                disabled={l.locked}
+                onClick={remove}
+              >
                 <Trash2 />
               </button>
             </div>
@@ -509,7 +597,15 @@ export default function Inspector({ p, scene, id, select, change, close, copy, r
                   </summary>
                   <TextForm
                     project={p}
-                    key={[l.text, l.font, l.curve, l.material].join()}
+                    key={[
+                      l.id,
+                      l.text,
+                      l.font,
+                      l.curve,
+                      l.material,
+                      l.rotation,
+                      JSON.stringify(l.textPath),
+                    ].join()}
                     initial={l}
                     done={(letter) =>
                       patch({
@@ -518,6 +614,8 @@ export default function Inspector({ p, scene, id, select, change, close, copy, r
                         rings: letter.rings,
                         font: letter.font,
                         curve: letter.curve,
+                        textPath: letter.textPath,
+                        rotation: letter.rotation,
                         material: letter.material,
                       })
                     }
@@ -561,7 +659,10 @@ export default function Inspector({ p, scene, id, select, change, close, copy, r
                         onChange={() =>
                           patch({
                             pair: !l.pair,
-                            x: !l.pair && Math.abs(l.x) < l.width / 2 ? -(l.width / 2 + 6) : l.x,
+                            x:
+                              !l.pair && Math.abs(l.x - face.x) < l.width / 2
+                                ? face.x - (l.width / 2 + 6)
+                                : l.x,
                           })
                         }
                       />
@@ -580,17 +681,17 @@ export default function Inspector({ p, scene, id, select, change, close, copy, r
                     <div className={c.cols}>
                       <NumberBox
                         label="X från mitten"
-                        value={l.x}
+                        value={l.x - face.x}
                         min={-1500}
                         max={1500}
-                        onChange={(x) => patch({ x })}
+                        onChange={(x) => patch({ x: x + face.x })}
                       />
                       <NumberBox
                         label="Y från toppen"
-                        value={l.y}
+                        value={l.y - top}
                         min={-1500}
                         max={2000}
-                        onChange={(y) => patch({ y })}
+                        onChange={(y) => patch({ y: y + top })}
                       />
                     </div>
                   </details>
@@ -647,7 +748,12 @@ export default function Inspector({ p, scene, id, select, change, close, copy, r
               {l.material === 'stone' && !l.dots && (
                 <>
                   <div className={c.cols}>
-                    <Options label="Sten" values={stoneOptions} value={l.ss} onChange={(ss) => patch({ ss })} />
+                    <Options
+                      label="Sten"
+                      values={stoneOptions}
+                      value={l.ss}
+                      onChange={(ss) => patch({ ss })}
+                    />
                     {l.recipe ? (
                       <Options
                         label="Fyllning"
@@ -664,6 +770,13 @@ export default function Inspector({ p, scene, id, select, change, close, copy, r
                       />
                     )}
                   </div>
+                  {l.kind === 'fabric' && (
+                    <Protection
+                      garment={p.garment}
+                      value={l.protection}
+                      set={(protection) => patch({ protection })}
+                    />
+                  )}
                   {l.style === 'infill' && (
                     <small>
                       SS6 fyller luckorna mellan {l.ss === 'SS6' ? 'SS10' : l.ss}. Accentfärgen används för{' '}
@@ -721,8 +834,8 @@ export default function Inspector({ p, scene, id, select, change, close, copy, r
               )}
               {l.dots && (
                 <p>
-                  Fasta stenar · storleken på hålen bevaras. För en ny detaljnivå, byt storlek under Egen bild före
-                  placering.
+                  Fasta stenar · storleken på hålen bevaras. För en ny detaljnivå, byt storlek under Egen bild
+                  före placering.
                 </p>
               )}
               {e && (

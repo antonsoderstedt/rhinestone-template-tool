@@ -2,6 +2,7 @@ import { shapes, swatches, holes, type Layer } from '../project';
 
 export type Destination =
   | 'review'
+  | 'lettering'
   | 'preview'
   | 'reference'
   | 'image'
@@ -86,8 +87,9 @@ const num = (s: string) => Number(s.replace(',', '.'));
 const mm = (value: string, unit: string) => Number((num(value) * (unit === 'cm' ? 10 : 1)).toFixed(3));
 export function parseCommand(raw: string): Command {
   const source = raw.trim().normalize('NFC');
+  const quoted = /"([^"]+)"|[“”]([^”]+)”|«([^»]+)»|'(.+?)'(?=\s|$)/gu;
   const t = source
-    .replace(/["“”'«].*?["“”'»]/gu, '""')
+    .replace(quoted, '""')
     .toLowerCase()
     .replace(/[?!]+$/, '');
   if (!t || /^(hjälp|tips|visa tips|vad kan du.*|hur fungerar.*)$/.test(t)) return { kind: 'help' };
@@ -121,15 +123,15 @@ export function parseCommand(raw: string): Command {
   );
   if (image) return { kind: 'open', tool: 'image', prompt: image[1] };
   const e: Edit = {};
-  const lettering = source.match(
-    /^(?:skriv|lägg till (?:texten|text)|skapa text(?:en)?)\s+(?:texten\s+)?["“”'«](.+?)["“”'»]/i
-  );
-  if (lettering) e.lettering = lettering[1];
+  const prefix = source.match(/^(?:skriv|lägg till (?:texten|text)|skapa text(?:en)?)\s+(?:texten\s+)?/i);
+  const match = prefix && quoted.exec(source.slice(prefix[0].length));
+  const lettering = match?.index === 0 ? match : null;
+  if (lettering) e.lettering = lettering.slice(1).find(Boolean);
   else if (/^(skriv|lägg till text|skapa text)/.test(t)) {
     const value = source.replace(/^(?:skriv|lägg till text(?:en)?|skapa text(?:en)?)\s*/i, '').trim();
     return { kind: 'open', tool: 'text', prompt: value };
   }
-  let s = lettering ? source.slice(lettering[0].length).toLowerCase() : t;
+  let s = lettering ? source.slice(prefix![0].length + lettering[0].length).toLowerCase() : t;
   if (/(?:^|\s)(?:inte|aldrig|utom|lås|behåll)(?:\s|$)/.test(s)) return { kind: 'unknown' };
   if (
     !lettering &&
@@ -145,7 +147,7 @@ export function parseCommand(raw: string): Command {
       };
     e.shape = shape;
   }
-  if (/^ta bort (?:de )?(markerade stenarna|markeringen|stenarna i området)$/.test(s)) e.remove = true;
+  if (/^ta bort (?:de )?(markerade stenar(?:na)?|markeringen|stenarna i området)$/.test(s)) e.remove = true;
   if (/rensa.*(ensamma|enstaka|strö)|ta bort.*(isolerade|ensamma)/.test(s)) e.isolated = true;
   if (/utan dekor|ta bort (?:alla )?(?:dekor|stjärnor|hjärtan)/.test(s)) e.decor = 'none';
   else if (/dekor|byt.* mot/.test(s)) {

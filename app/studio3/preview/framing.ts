@@ -1,5 +1,5 @@
 import { models, photographic } from '../../../studio2/wardrobe';
-import { ground, type Garment } from './ground';
+import { ground, photoFor, type Garment } from './ground';
 
 export type Dot = { x: number; y: number; d: number; color: string };
 export type Vinyl = { path: string; color: string };
@@ -17,7 +17,7 @@ export const clamp = (x: number, min: number, max: number) => Math.max(min, Math
 // denim views. Keep the mm origin when framing just the selected side.
 export function frame(garment: Garment): Frame {
   const { w, h, face } = ground(garment);
-  if (garment.photo) return { x: face.x, y: face.y, w: face.w * 1.1, h: face.h * 1.1 };
+  if (photoFor(garment)) return { x: face.x, y: face.y, w: face.w * 1.1, h: face.h * 1.1 };
   if (!photographic(garment.model)) return { x: 0, y: h / 2, w: w * 1.14, h: h * 1.11 };
   const [, kind, , , , , , style] = models[garment.model];
   if (kind === 'jeans') return { x: 0, y: 0.48 * h, w: 0.51 * w, h: h * 1.08 };

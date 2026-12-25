@@ -16,6 +16,7 @@ This conversion makes a single-colour stone layout from high-contrast artwork. S
 | `gap` | Requested edge clearance in mm. The profile minimum remains in force. |
 | `threshold` | Luminance threshold from 0 to 255, applied after local contrast enhancement. |
 | `invert` | False selects dark ink. True selects light ink. Fully transparent samples stay empty. |
+| `focus` | Optional list of up to 12 ellipses. The centre `x, y` and radii `rx, ry` are fractions of the current image width and height. Each centre component is in [0, 1] and each radius in (0, 1]. |
 
 The result contains centre coordinates `x` and `y` in mm, the size label and the unchanged diameter. The origin is the upper-left corner of the entire source and positive Y points down. Every hole fits inside those bounds. Empty results are possible. The editor may crop unused outer margins when constructing a movable layer, so the measured outer width can be smaller than the requested image width.
 
@@ -27,8 +28,12 @@ The result contains centre coordinates `x` and `y` in mm, the size label and the
 4. Adapt the clear area around unprinted features to local foreground density. A narrow white stroke in a solid region needs additional open space to remain visible. A dark stroke surrounded by white needs a centre row. Follow exposed edges and fill broad areas with staggered rows. Check for remaining space where those rows meet.
 5. Pass all candidates through one Studio 3 placement index with the profile clearance and its rounding reserve. Reject an over-budget conversion instead of returning an incomplete scan. The limit is 40,000 holes. Normal production checks still run after placing the layer.
 
+## Prioritizing a region
+
+The editor maps marked regions from the original into the cropped analysis frame before conversion. Inside an ellipse, increase the weight of weak local contrast and retain medial ridge candidates even in a dense neighbourhood. Every proposed stone goes through the same spacing and edge checks as the rest of the design. Before centring, the editor applies an optional count limit to the candidates. Each candidate inside the union has weight three and each outside has weight one. Round the inside allocation up and cap it by available candidates, then sample each group evenly without moving survivors. The ellipse marks a priority, never a guarantee of an exact rendering.
+
 ## Limits and verification
 
 The method does not infer missing facial features. Detail below one centre pitch can be represented by a single stone or a wider gap. Close stitches can merge, especially at small widths. Increasing the physical width or choosing a smaller verified diameter gives the layout more room. Check the resulting size against the garment and the cutting mat.
 
-Run `npm test -- tests/studio3Portrait.test.ts tests/studio3Ideas.test.ts`. The portrait tests use synthetic image data. They cover bright seams and individual cross-stitches, positive arcs, small isolated pupils, negative lip highlights, speckles, transparency, inversion, validation, a large over-budget field and post-rounding collisions. Check a representative image in all three treatments at several widths with the selected profile. Compare the actual output dimensions after cropping. A material test still depends on the physical cutter and flock.
+Run `npm test -- tests/studio3Portrait.test.ts tests/studio3PortraitFocus.test.ts tests/studio3ImageDetail.test.ts tests/studio3Ideas.test.ts`. The portrait tests use synthetic image data. They cover bright seams and individual cross-stitches, positive arcs, small isolated pupils, negative lip highlights, speckles, transparency, inversion, validation, a large over-budget field and post-rounding collisions. Check a representative image in all three treatments at several widths with the selected profile. Compare the actual output dimensions after cropping. A material test still depends on the physical cutter and flock.

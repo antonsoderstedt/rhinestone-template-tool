@@ -26,6 +26,7 @@ import Canvas, { type Pen } from './Canvas';
 import Inspector, { TextForm } from './Inspector';
 import { Draw, Fabric, Look, Modal, Projects, Review, Shapes as ShapeChooser, Wardrobe } from './Panels';
 import { techniqueProject } from './crystal/technique';
+import Companion from './crystal/Companion';
 import Crystal, { Jewel, type DraftChange } from './crystal/Crystal';
 import type { Destination } from './crystal/commands';
 import IdeasPanel, { type IdeaItem, type IdeaRequest } from './ideas/IdeasPanel';
@@ -37,6 +38,7 @@ import {
   add,
   alter,
   commit,
+  checkEditableProject,
   createProject,
   crystal,
   historyOf,
@@ -97,6 +99,9 @@ export default function Studio() {
       : undefined;
   const proposal = candidate?.proposal;
   const show = candidate?.original ? undefined : proposal;
+  const [thinking, setThinking] = useState(false);
+  const [messages, setMessages] = useState<Record<string, string>>({});
+  const messageKey = p.garment.side + '/' + selected;
   const [minimized, minimize] = useState(false);
   const [drawer, showDrawer] = useState(false);
   const [dialog, setDialog] = useState<'look' | 'review'>();
@@ -159,6 +164,12 @@ export default function Studio() {
       return;
     }
     if (p.layers !== result.layers || p.garment !== result.garment) {
+      try {
+        checkEditableProject(result);
+      } catch (error) {
+        tell(failure(error));
+        return;
+      }
       const locked = lockedFillError(p, result, scene);
       if (locked) {
         tell(locked);
@@ -186,6 +197,7 @@ export default function Studio() {
       saved: d?.project,
     };
     setHistory(historyOf(result));
+    setMessages({});
     select(getSelected(result));
     start((i) => i + 1);
     setStatus(d ? 'Sparat lokalt' : 'Sparar…');
@@ -196,6 +208,12 @@ export default function Studio() {
     draw(false);
   }
   async function openCopy(project: Project, frameArtwork = false) {
+    try {
+      checkEditableProject(project);
+    } catch (error) {
+      tell(failure(error));
+      return;
+    }
     const task = draft.current;
     const version = ++work.current;
     await task.queue;
@@ -288,10 +306,15 @@ export default function Studio() {
   }
   function ask(id?: string) {
     if (id) select(id);
-    choose('crystal');
+    if (tool === 'crystal' && (!id || id === selected) && !candidate?.tracing) {
+      minimize(false);
+      showDrawer(false);
+      panel.current?.scrollTo({ top: 0 });
+    } else choose('crystal');
     requestAnimationFrame(() => document.getElementById('crystal-message')?.focus({ preventScroll: true }));
   }
   function openFromCrystal(dest: Destination, prompt?: string, file?: File) {
+    if (dest === 'lettering') return choose('text');
     if (dest === 'preview' || dest === 'review') {
       if (proposal) {
         tell('Använd eller avbryt förslaget innan du går vidare.');
@@ -350,10 +373,7 @@ export default function Studio() {
       e.key.toLowerCase() === 'k'
     ) {
       e.preventDefault();
-      if (tool === 'crystal' && !candidate?.tracing) {
-        minimize(false);
-        document.getElementById('crystal-message')?.focus();
-      } else ask();
+      ask();
       return;
     }
     if (
@@ -407,8 +427,27 @@ export default function Studio() {
     window.addEventListener('keydown', fn);
     return () => window.removeEventListener('keydown', fn);
   }, []);
-  function place(layer: Layer) {
-    const result = add(p, [{ ...layer, x: area[1], y: area[2], side: p.garment.side }]);
+  function place(layer: Layer, onPath = false, guideId?: string, source?: Layer) {
+    if (
+      guideId &&
+      (!onPath ||
+        !p.layers.some(
+          (l) =>
+            l === source &&
+            l.id === guideId &&
+            l.kind === 'stroke' &&
+            !l.hidden &&
+            !l.locked &&
+            !l.pair &&
+            l.side === p.garment.side
+        ))
+    ) {
+      tell('Linjen har ändrats. Välj ett synligt, olåst penseldrag på den här sidan.');
+      return;
+    }
+    const result = add(guideId ? alter(p, guideId, { hidden: true }) : p, [
+      { ...layer, x: onPath ? layer.x : area[1], y: onPath ? layer.y : area[2], side: p.garment.side },
+    ]);
     finish(result, result.layers.at(-1)!.id);
   }
   function finish(candidate: Project, id: string, single = true) {
@@ -543,6 +582,7 @@ export default function Studio() {
           ref={panel}
           className={c.panel}
           hidden={!tool}
+          id="studio-tool-panel"
           aria-label="Verktygspanel"
         >
           <div className={c.title}>
@@ -564,6 +604,9 @@ export default function Studio() {
                 id={selected}
                 scene={scene}
                 zone={zone}
+                onThinking={setThinking}
+                text={messages[messageKey] ?? ''}
+                write={(value) => setMessages((m) => ({ ...m, [messageKey]: value }))}
                 draft={candidate}
                 status={readiness}
                 update={(d) => {
@@ -650,6 +693,16 @@ export default function Studio() {
           scene={show?.scene ?? scene}
           selected={show?.id ?? selected}
           ask={ask}
+          companion={
+            <Companion
+              open={tool === 'crystal' && !minimized}
+              busy={thinking}
+              blocked={!!proposal?.blocked}
+              review={!!proposal}
+              compact={drawing || minimized}
+              activate={() => ask()}
+            />
+          }
           region={candidate?.region}
           lasso={candidate?.tracing ? (region) => setDraftChange({ source: p, selected, region }) : undefined}
           preview={proposal ? (show ? 'proposal' : 'original') : undefined}
@@ -667,7 +720,7 @@ export default function Studio() {
           </button>
         )}
         {proposal && minimized && (
-          <button className={c.miniAction} onClick={() => minimize(false)}>
+          <button className={c.miniAction} onClick={() => ask()}>
             Tillbaka till Crystal
           </button>
         )}
@@ -698,8 +751,8 @@ export default function Studio() {
           <ChevronRight size={14} />
         </button>
         <span>
-          {p.garment.measurement ? 'Egna mått' : 'Uppskattade mått'} · {nice(scene.face.w, 0)} ×{' '}
-          {nice(scene.face.h, 0)} mm
+          {p.garment.photos?.[p.garment.side] || p.garment.measurement ? 'Egna mått' : 'Uppskattade mått'} ·{' '}
+          {nice(scene.face.w, 0)} × {nice(scene.face.h, 0)} mm
         </span>
         <div className={c.spacer} />
         <button className={c.layers} onClick={inspect}>

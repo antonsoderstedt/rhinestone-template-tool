@@ -1,13 +1,14 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Check, ClipboardCheck, Download, FileDown, Layers2, LocateFixed, PackageOpen, Scissors, Users } from 'lucide-react';
+import { Check, ClipboardCheck, Download, Shirt, FileDown, Layers2, LocateFixed, PackageOpen, Scissors, Users } from 'lucide-react';
 import { models } from '../../../studio2/wardrobe';
 import { archive, productionPlan, type Side } from '../export';
 import { nice, type Project } from '../project';
 import { assemble, reduceConflicts, type Scene } from '../scene';
 import { download, filename } from '../storage';
 import { Placement, Sheets, SideCard, type Locate } from './Placement';
+import { CollectionPanel } from './CollectionPanel';
 import { Names } from './Names';
 import { Materials, Trials, type Withdrawal } from './Workshop';
 import { emptyWorkshop, estimate, type Workshop } from './materials';
@@ -30,6 +31,7 @@ const tabs = [
   ['Skärark', Layers2],
   ['Provskärning', Scissors],
   ['Namnlista', Users],
+  ['Kollektion', Shirt],
 ] as const;
 type Tab = (typeof tabs)[number][0];
 
@@ -134,7 +136,7 @@ export default function Review({ p, scene, change, onLocate, onCopy }: Props) {
           <div className={s.lead}>
             <div>
               <h3>{p.name}</h3>
-              <p>{models[p.garment.model][0]} · {p.garment.size} · {p.garment.measurement ? 'Egna mått' : 'Uppskattade mått'}</p>
+              <p>{models[p.garment.model][0]} · {p.garment.size} · {p.garment.photos ? 'Sidans mått visas under Placering' : p.garment.measurement ? 'Egna mått' : 'Uppskattade mått'}</p>
             </div>
             {ready ? <div className={c.good}><Check size={16} />Geometrin kontrollerad · endast prov</div> :
               <div className={c.warn} role="alert">{plan.sides.some(row => row.errors.length) ?
@@ -169,6 +171,7 @@ export default function Review({ p, scene, change, onLocate, onCopy }: Props) {
         {tab === 'Placering' && <Placement p={p} scene={scene} plan={plan} select={select}
           row={plan.sides.find(r => r.side === side)!} onLocate={onLocate} />}
         {tab === 'Skärark' && <Sheets p={p} scene={scene} plan={plan} />}
+        {tab === 'Kollektion' && <CollectionPanel p={p} onCopy={onCopy}/>}
         {tab === 'Namnlista' && <Names p={p} onCopy={onCopy} />}
         {tab === 'Provskärning' && <Trials sizes={sizes} shop={shop} save={next => {
           setUsing(false);
@@ -183,8 +186,8 @@ export default function Review({ p, scene, change, onLocate, onCopy }: Props) {
         {plan.errors[0]} Visa översikt
       </button>}
       {notice && <p role="alert" className={s.danger}>{notice}</p>}
-      {tab === 'Namnlista' ? <div className={s.actions}>
-        <p>Originalprojektet ändras inte. Hämta kopiorna innan du lämnar namnlistan.</p>
+      {tab === 'Namnlista' || tab === 'Kollektion' ? <div className={s.actions}>
+        <p>Originalprojektet ändras inte. Hämta kopiorna innan du lämnar fliken.</p>
         <button className={c.secondary} onClick={() => open('Översikt')}>Till översikt</button>
       </div> : <div className={s.actions}>
         <button className={c.secondary} onClick={() =>

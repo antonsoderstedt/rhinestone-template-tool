@@ -1,5 +1,6 @@
 import type { Reflow } from './composition';
-import { useEffect, useRef, useState } from 'react';
+import { placementStats } from '@/src/lib/rhinestone-engine/studio3/quality';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import type { Available } from './recommend';
 import { Expand, Minus, Plus, Replace, X } from 'lucide-react';
@@ -22,6 +23,7 @@ export type Props = {
 };
 export type Actions = Pick<Props, 'onApply' | 'selected' | 'available'> & {
   pairing?: boolean;
+  stageLabel?: string;
   onStage?: (item: IdeaItem, reflow?: Reflow) => void;
 };
 
@@ -75,7 +77,11 @@ export function Preview({
     <canvas
       ref={ref}
       style={
-        item.displayDiameter ? { background: '#000' } : item.showColors ? { background: '#d6d9e3' } : undefined
+        item.displayDiameter
+          ? { background: '#000' }
+          : item.showColors
+            ? { background: '#d6d9e3' }
+            : undefined
       }
       className={small ? c.thumb : c.preview}
       width={large ? 2200 : small ? 320 : 800}
@@ -181,7 +187,8 @@ function Inspect({ item, original }: { item: IdeaItem; original?: string }) {
           }}
           onPointerMove={(e) => {
             if (!drag.current || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
-            const limit = ((zoom - 1) * Math.min(e.currentTarget.clientHeight, e.currentTarget.clientWidth)) / 2;
+            const limit =
+              ((zoom - 1) * Math.min(e.currentTarget.clientHeight, e.currentTarget.clientWidth)) / 2;
             const clamp = (v: number) => Math.min(limit, Math.max(-limit, v));
             move({ x: clamp(e.clientX - drag.current.x), y: clamp(e.clientY - drag.current.y) });
           }}
@@ -210,6 +217,15 @@ function Inspect({ item, original }: { item: IdeaItem; original?: string }) {
 }
 export function Result({ item, original }: { item: IdeaItem; original?: string }) {
   const { width, height, dots } = item.recipe ? drawRecipe(item.recipe) : item;
+  const spacing = useMemo(() => {
+    if (!original || !dots || dots.length < 2) return;
+    const gap = placementStats(dots).minimumGap;
+    if (gap === null) return;
+    const mm = (n: number) => n.toLocaleString('sv-SE', { maximumFractionDigits: 3 });
+    return dots.every((d) => d.d === dots[0].d)
+      ? 'Minsta stensteg i förslaget ' + mm(gap + dots[0].d) + ' mm · kantavstånd ' + mm(gap) + ' mm'
+      : 'Minsta kantavstånd i förslaget ' + mm(gap) + ' mm';
+  }, [dots, original]);
   const count = (dots?.length ?? 0) * (item.placement === 'pair' || item.placement === 'edges' ? 2 : 1);
   return (
     <section className={c.stack}>
@@ -219,10 +235,11 @@ export function Result({ item, original }: { item: IdeaItem; original?: string }
       </div>
       <Inspect item={item} original={original} />
       <small>
-        {count.toLocaleString('sv-SE')} stenar {item.ss ?? item.recipe?.ss ?? ''} ·{' '}
+        {count.toLocaleString('sv-SE')} {count === 1 ? 'sten' : 'stenar'} {item.ss ?? item.recipe?.ss ?? ''} ·{' '}
         {item.placement === 'pair' || item.placement === 'edges' ? 'per sida ' : ''}
         {Math.round(width ?? 0)} × {Math.round(height ?? 0)} mm
       </small>
+      {spacing && <small>{spacing}</small>}
     </section>
   );
 }
@@ -232,12 +249,13 @@ export function Apply({
   selected,
   onStage,
   pairing,
+  stageLabel,
   reflow,
 }: Actions & { items: IdeaItem[]; reflow?: Reflow }) {
   if (onStage && pairing)
     return (
       <button type="button" className={c.primary} onClick={() => onStage(items[0], reflow)}>
-        Granska bildparet
+        {stageLabel ?? 'Granska bildparet'}
       </button>
     );
   return (

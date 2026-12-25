@@ -109,18 +109,41 @@ export async function listReferences() {
   const items: Reference[] = await transaction('readonly', (cards) => cards.getAll());
   return items.filter(isReference).sort((a, b) => b.changed - a.changed);
 }
-export async function saveReference(entry: Reference, file: File) {
+function validateRecord(entry: Reference, file: File) {
   if (
     !isReference(entry) ||
+    !entry.id ||
+    entry.id.length > 128 ||
+    !entry.name.trim() ||
+    entry.name.length > 100 ||
+    entry.group.length > 60 ||
+    entry.tags.length > 16 ||
+    entry.tags.some((t) => t.length > 48) ||
+    typeof entry.favorite !== 'boolean' ||
+    (entry.prompt !== undefined && (typeof entry.prompt !== 'string' || entry.prompt.length > 600)) ||
+    !(file instanceof File) ||
     !file.size ||
     file.size > 12 * 1024 ** 2 ||
     !['image/png', 'image/jpeg', 'image/webp'].includes(file.type)
   )
     throw Error('Välj PNG, JPG eller WebP upp till 12 MB.');
+}
+// Validate every pair before opening the transaction. add() aborts the entire
+// import if a new ID collides, including any files already queued.
+export async function restoreReferences(entries: { card: Reference; file: File }[]): Promise<void> {
+  if (!entries.length) return;
+  for (const { card, file } of entries) validateRecord(card, file);
   await transaction('readwrite', (cards, files) => {
-    files.add(file, entry.id);
-    return cards.add(entry);
+    let result: IDBRequest<IDBValidKey>;
+    for (const { card, file } of entries) {
+      files.add(file, card.id);
+      result = cards.add(card);
+    }
+    return result!;
   });
+}
+export async function saveReference(entry: Reference, file: File) {
+  return restoreReferences([{ card: entry, file }]);
 }
 export async function changeReference(entry: Reference) {
   if (!isReference(entry)) throw Error('Bilden kunde inte läsas.');

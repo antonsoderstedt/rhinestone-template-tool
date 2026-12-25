@@ -1,7 +1,15 @@
 import { placements, reserve, type Dot } from './spacing';
 
 type Raster = { widthPx: number; heightPx: number; rgba: ArrayLike<number> };
-type Options = { width: number; ss: string; d: number; gap: number; threshold: number; invert: boolean };
+// Ellipses are relative to the input frame, never to a re-centred layer.
+export type FocusArea = { x: number; y: number; rx: number; ry: number };
+export function inFocus(areas: readonly FocusArea[], x: number, y: number) {
+  for (const area of areas) {
+    if (((x - area.x) / area.rx) ** 2 + ((y - area.y) / area.ry) ** 2 <= 1) return true;
+  }
+  return false;
+}
+type Options = { focus?: readonly FocusArea[]; width: number; ss: string; d: number; gap: number; threshold: number; invert: boolean };
 
 // The source grid is only an image-analysis device. Features and separation
 // tests are specified as fractions of the selected physical hole pitch.
@@ -36,7 +44,11 @@ function classify(image: Raster, options: Options, pitch: number) {
       const mean = (sum[bottom * stride + right] - sum[top * stride + right] -
         sum[bottom * stride + left] + sum[top * stride + left]) / ((right - left) * (bottom - top));
       const difference = luma[i] - mean;
-      const value = luma[i] + Math.sign(difference) * Math.min(80, Math.max(0, Math.abs(difference) - 24) * 0.94);
+      const focused = options.focus?.length && inFocus(options.focus, (x + 0.5) / w, (y + 0.5) / h);
+      // Inside selected details preserve fainter relative edges, not flat texture.
+      const boost = focused ? Math.min(96, Math.max(0, Math.abs(difference) - 5) * 2.3)
+        : Math.min(80, Math.max(0, Math.abs(difference) - 24) * 0.94);
+      const value = luma[i] + Math.sign(difference) * boost;
       bits[i] = Number(options.invert ? value >= options.threshold : value <= options.threshold);
     }
   }
@@ -139,6 +151,9 @@ export function portrait(image: Raster, options: Options): Dot[] {
   if (!Number.isFinite(width) || width < 1 || width > 1200 || height > 1200 ||
       !Number.isFinite(threshold) || threshold < 0 || threshold > 255 || typeof options.invert !== 'boolean')
     throw new RangeError('Kontrollera motivets mått och tröskelvärde.');
+  if (options.focus && (options.focus.length > 12 || options.focus.some(a =>
+    !(a.x >= 0 && a.x <= 1 && a.y >= 0 && a.y <= 1 && a.rx > 0 && a.rx <= 1 && a.ry > 0 && a.ry <= 1))))
+    throw new RangeError('Välj upp till tolv detaljområden inom bilden.');
   const { place, gap, dots, maxCount } = placements({ ss: options.ss, d, gap: options.gap, style: 'raw' });
   const pitch = d + gap + reserve + 0.005;
   if (Math.min(width, height) < d) return [];
@@ -182,7 +197,9 @@ export function portrait(image: Raster, options: Options): Dot[] {
     if (r >= edge) {
       interior[i] = 1;
       if (Math.min(field[i - 1], field[i + 1], field[i - cols], field[i + cols]) < edge) {
-        if (dense < 0.35) contours.push(i);
+        const focused = options.focus?.length && inFocus(options.focus,
+          (i % cols - 0.5) * mm / width, (Math.floor(i / cols) - 0.5) * mm / height);
+        if (dense < 0.35 || focused) contours.push(i);
       }
     }
     // Prioritise the narrow channels between paired stitches where a third

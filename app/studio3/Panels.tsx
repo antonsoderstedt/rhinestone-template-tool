@@ -4,11 +4,14 @@ import { ArrowLeftRight, Check, Copy, Download, Eraser, FilePlus2, FolderOpen, P
 import { fill } from '@/src/lib/rhinestone-engine/studio3';
 import { models, fits, sizes, sizeFor } from '../../studio2/wardrobe';
 import { getStoneSizeProfile } from '../../studio2/cutEngine';
-import { ground, type Garment } from './preview/ground';
+import Protection from './preview/Protection';
+import PortableProfile from './profile/PortableProfile';
+import { ground, type Guard, type Garment } from './preview/ground';
 import GroundArt from './preview/GroundArt';
 import Preview from './preview/Preview';
 import { useJob } from './jobs';
-import { upload } from './ideas/pictures';
+import PhotoEditor, { readPhoto } from './preview/PhotoEditor';
+import type { GarmentPhoto } from './preview/ground';
 import { NumberBox, Options, Palette } from './Inspector';
 export { default as Review } from './production/Production';
 import {
@@ -44,11 +47,13 @@ export function Modal({
   close,
   children,
   wide = false,
+  locked = false,
 }: {
   title: string;
   close: () => void;
   children: ReactNode;
   wide?: boolean;
+  locked?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -62,15 +67,18 @@ export function Modal({
       data-wide={wide}
       ref={ref}
       aria-label={title}
-      onCancel={close}
+      onCancel={(event) => {
+        if (locked) event.preventDefault();
+        else close();
+      }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) close();
+        if (!locked && e.target === e.currentTarget) close();
       }}
     >
       <div>
         <header className={c.between}>
           <h2>{title}</h2>
-          <button className={c.icon} onClick={close} aria-label="Stäng">
+          <button className={c.icon} onClick={close} disabled={locked} aria-label="Stäng">
             <X />
           </button>
         </header>
@@ -110,6 +118,8 @@ function Thumbnail({ g }: { g: Garment }) {
   );
 }
 export function Projects({ p, open }: { p: Project; open: (p: Project, d?: Draft) => void }) {
+  const [showProfile, openProfile] = useState(false);
+  const [writingProfile, setWritingProfile] = useState(false);
   const [drafts, setDrafts] = useState<Draft[]>([]),
     [error, setError] = useState('');
   const begin = useJob(p);
@@ -171,6 +181,12 @@ export function Projects({ p, open }: { p: Project; open: (p: Project, d?: Draft
         <Download size={16} />
         Spara projektfil
       </button>
+      <button className={c.secondary} onClick={()=>openProfile(true)}>
+        <ArrowLeftRight size={16}/> Flytta profil
+      </button>
+      {showProfile && <Modal title="Flytta profil" close={()=>openProfile(false)} locked={writingProfile}>
+        <PortableProfile p={p} refresh={setDrafts} onWriting={setWritingProfile}/>
+      </Modal>}
       <button className={c.link} onClick={() => open({ ...p, name: p.name.slice(0, 63) + ' · kopia' })}>
         <Copy size={15} />
         Arbeta på en kopia
@@ -212,6 +228,21 @@ export function Wardrobe({ p, change, zone, setZone }: { zone: string; setZone: 
     [error, setError] = useState('');
   const begin = useJob(p);
   const photo = useRef<HTMLInputElement>(null);
+  const [editing, editPhoto] = useState<GarmentPhoto>();
+  const shot = g.photos?.[g.side];
+  function choosePhoto(newPhoto?: GarmentPhoto) {
+    const photos = {...g.photos};
+    if (newPhoto) photos[g.side] = newPhoto;
+    else delete photos[g.side];
+    const result = moveToModel(p, {...g, photos:Object.keys(photos).length ? photos : undefined});
+    const json = JSON.stringify(result);
+    parseProject(json);
+    if (new TextEncoder().encode(json).length > 25_000_000) throw Error('Projektet är för stort.');
+    change(result);
+    editPhoto(undefined);
+    setZone('');
+    setError('');
+  }
   const patch = (fields: Partial<Garment>) => change({ ...p, garment: { ...g, ...fields } });
   const measure = (fields: Partial<NonNullable<Garment['measurement']>>) =>
     change(
@@ -279,6 +310,7 @@ export function Wardrobe({ p, change, zone, setZone }: { zone: string; setZone: 
           ))}
         </select>
       </div>
+      {g.photos && <small>Fotots mått gäller även om du ändrar storlek här. Justera fotots mått för varje sida du har mätt.</small>}
       <Palette
         label="Plaggfärg"
         value={g.tone}
@@ -306,7 +338,7 @@ export function Wardrobe({ p, change, zone, setZone }: { zone: string; setZone: 
         Dra motivet fritt på plagget. När du byter plagg behåller motiven sina mått. Kontrollera placeringen på
         båda sidor.
       </p>
-      <details>
+      {!shot && <details>
         <summary>Plaggets yttermått i mm</summary>
         <div className={c.cols}>
           <NumberBox label="Bredd" value={face.w} min={40} onChange={(w) => measure({ w })} />
@@ -318,10 +350,11 @@ export function Wardrobe({ p, change, zone, setZone }: { zone: string; setZone: 
             Återställ uppskattade mått
           </button>
         )}
-      </details>
+      </details>}
       <input
         type="file"
         hidden
+        aria-label="Fil för plaggfoto"
         ref={photo}
         accept="image/png,image/jpeg,image/webp"
         onChange={async (e) => {
@@ -330,9 +363,9 @@ export function Wardrobe({ p, change, zone, setZone }: { zone: string; setZone: 
           if (!f) return;
           const current = begin();
           try {
-            const pic = await upload(f);
+            const pic = await readPhoto(f, face.w, face.h);
             if (!current()) return;
-            patch({ photo: pic.preview });
+            editPhoto(pic);
             setError('');
           } catch (err) {
             if (current()) setError(errorText(err));
@@ -343,15 +376,19 @@ export function Wardrobe({ p, change, zone, setZone }: { zone: string; setZone: 
         <Upload size={16} />
         Eget plaggfoto
       </button>
-      {g.photo && (
-        <button className={c.link} onClick={() => patch({ photo: undefined })}>
-          Ta bort plaggfoto
-        </button>
+      {shot && (
+        <>
+          <button className={c.secondary} onClick={()=>editPhoto(shot)}>
+            Justera foto · {shot.w} × {shot.h} mm
+          </button>
+          <button className={c.link} onClick={()=>choosePhoto()}>Ta bort sidans plaggfoto</button>
+        </>
       )}
-      <p>
-        Fotot används som bakgrund på den här sidan. Välj motsvarande modell för tygkontrollen. Fotot försvinner om
-        du byter sida eller modell.
-      </p>
+      {g.photo && <button className={c.link} onClick={() => patch({ photo: undefined })}>Ta bort delat plaggfoto</button>}
+      <p>Varje sida kan ha ett eget foto och egna mått. Byter du modell tas fotona bort. De följer med när du sparar projektfilen.</p>
+      {editing && <Modal wide title={'Anpassa plaggfoto · ' + (g.side==='front'?'Fram':'Bak')} close={()=>editPhoto(undefined)}>
+        <PhotoEditor initial={editing} save={choosePhoto} close={()=>editPhoto(undefined)}/>
+      </Modal>}
       {error && <p role="alert">{error}</p>}
     </div>
   );
@@ -461,7 +498,8 @@ export function Fabric({ p, change }: Update) {
     [extra, setExtra] = useState(4),
     [limit, setLimit] = useState(2000),
     [color, setColor] = useState(crystal),
-    [accent, setAccent] = useState(rose);
+    [accent, setAccent] = useState(rose),
+    [protection, setProtection] = useState<Guard>();
   const infill = style === 'infill';
   const second = ss === 'SS6' ? 'SS10' : 'SS6';
   const { face } = ground(p.garment);
@@ -477,6 +515,7 @@ export function Fabric({ p, change }: Update) {
         <NumberBox label="Max stenar" value={limit} min={1} max={40000} step={1} onChange={setLimit} />
       </div>
       <NumberBox label="Extra mellanrum (mm)" value={extra} max={50} onChange={setExtra} />
+      <Protection garment={p.garment} value={protection} set={setProtection}/>
       <Palette label={infill ? 'Färg ' + ss : 'Färg'} value={color} set={setColor} />
       {infill && (
         <>
@@ -502,6 +541,7 @@ export function Fabric({ p, change }: Update) {
               ss,
               color,
               accent: infill ? accent : rose,
+              protection,
               extra,
               limit,
               side: p.garment.side,

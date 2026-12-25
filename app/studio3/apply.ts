@@ -21,7 +21,7 @@ export async function ideaLayer(item: IdeaItem): Promise<Layer> {
 }
 export async function applyIdeas(p: Project, items: IdeaItem[], target?: Layer, zoneId?: string) {
   if (target?.locked) throw Error('Lås upp det markerade lagret först.');
-  const { zones } = ground(p.garment);
+  const { zones, face } = ground(p.garment);
   const layers = await Promise.all(items.map(ideaLayer));
   const layout = items[0]?.pairLayout;
   if (layout) {
@@ -70,7 +70,11 @@ export async function applyIdeas(p: Project, items: IdeaItem[], target?: Layer, 
     const swapped = !!target && !choose;
     const size = renderLayer(l);
     const prev = result.at(-1);
-    const x = swapped ? target.x : pair && !main[1] ? -Math.max(size.width / 2 + 5, main[3] / 4) : main[1];
+    const x = swapped
+      ? target.x
+      : pair && Math.abs(main[1] - face.x) < 0.001
+        ? face.x - Math.max(size.width / 2 + 5, main[3] / 4)
+        : main[1];
     const linked = swapped ? target.pair : pair;
     let y = swapped ? target.y : main[2];
     if (prev && (!placement || placement === items[i - 1].placement))
@@ -91,7 +95,8 @@ export async function applyIdeas(p: Project, items: IdeaItem[], target?: Layer, 
         const hit = existing.find(
           (other) =>
             (Math.abs(other.x - x) < (other.width + size.width) / 2 + 5 ||
-              ((linked || other.pair) && Math.abs(other.x + x) < (other.width + size.width) / 2 + 5)) &&
+              ((linked || other.pair) &&
+                Math.abs(other.x + x - 2 * face.x) < (other.width + size.width) / 2 + 5)) &&
             Math.abs(other.y - y) < (other.h + size.height) / 2 + 5
         );
         if (!hit) break;

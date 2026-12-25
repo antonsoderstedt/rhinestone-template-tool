@@ -35,6 +35,10 @@ import PairDesigner, { type Staged } from './PairDesigner';
 import Conversion from './Conversion';
 import Library from './Library';
 import Inspiration, { SavePicture } from './Inspiration';
+import { originalFile } from './board';
+import { StyleChoice } from './StyleProfileView';
+import FusionPanel, { useGuide } from './FusionPanel';
+import { defaultMix, repairPrompt, fuseExample, type Fusion } from './fusion';
 import { ImageHistory, type Variant, PromptHelp } from './Guidance';
 import c from './ideas.module.css';
 
@@ -128,14 +132,23 @@ function Create({
   const [description, setDescription] = useState('');
   const [strength, setStrength] = useState(55);
   const [render, setRender] = useState('stencil');
+  const [plain, setPlain] = useState(false);
   const [useAI, setUseAI] = useState(false);
   const [translate, setTranslate] = useState(true);
   const [status, setStatus] = useState<{ text: boolean; image: boolean } | null>(null);
   const [probe, setProbe] = useState(0);
   const [pair, setPair] = useState<Staged[]>([]);
+  const [replaceSlot, setReplaceSlot] = useState<1 | 2>(2);
+  const heldSlot = replaceSlot === 1 ? 2 : 1;
   const panel = useRef<HTMLDivElement>(null);
   const [source, setSource] = useState<Picture>();
   const [picture, setPicture] = useState<Picture & { settings?: ImageSettings }>();
+  const [blending, setBlending] = useState(false);
+  const [mix, setMix] = useState<Fusion>();
+  const [returnPair, setReturnPair] = useState<Staged[]>();
+  const [pendingSecond, setPendingSecond] = useState<Picture>();
+  const [hint, setHint] = useState('');
+  const [pin, setPin] = useState<Variant>();
   const [count, setCount] = useState(1);
   const [history, setHistory] = useState<Variant[]>([]);
   const [options, setOptions] = useState<Suggestion>([]);
@@ -148,6 +161,8 @@ function Create({
   const imageMode = mode === 'image',
     direct = mode === 'reference',
     motif = mode === 'motif';
+  const fusing = imageMode && !!source && blending;
+  const { guide, problem } = useGuide(source, fusing ? mix : undefined);
   const hasResult = !!(options.length || picture);
 
   const notifyStatus = useEffectEvent(() => onStatus?.(status));
@@ -185,6 +200,7 @@ function Create({
     if (next !== mode) {
       reset();
       setMode(next);
+      if (next === 'image') setPendingSecond(undefined);
       onModeChange?.(next);
     }
   }
@@ -210,44 +226,113 @@ function Create({
         }
       });
   }
-  function keepFirst(first: Staged) {
+  function closeBlend() {
+    setBlending(false);
+    setMix(undefined);
+    setReturnPair(undefined);
+    if (description === fuseExample) setDescription('');
+  }
+  function openBlend(staged?: Staged[]) {
+    reset();
+    choose('image');
+    setBlending(true);
+    setHint('');
+    setStrength(55);
+    setRender('free');
+    setPendingSecond(undefined);
+    if (staged) {
+      setSource(staged[0].picture);
+      setMix({ ...defaultMix, other: staged[1].picture });
+      setPair([]);
+      setReturnPair(staged);
+    }
+    if (!description || description === repairPrompt) {
+      setDescription(fuseExample);
+      setTranslate(false);
+    }
+    panel.current?.scrollIntoView?.({ block: 'start' });
+  }
+  function loadSecond(file: File | string) {
+    run(
+      'Läser den andra referensen…',
+      async (signal) => {
+        const next = await upload(typeof file === 'string' ? await originalFile(file) : file);
+        signal.throwIfAborted();
+        if (next.preview === source?.preview) throw Error('Det är samma bild. Välj två olika referenser.');
+        setMix({ ...defaultMix, other: next });
+        setReturnPair(undefined);
+        setPicture(undefined);
+        setTranslation('');
+      },
+      true,
+    );
+  }
+  function separate() {
+    if (!source || !mix) return;
     reset();
     choose('reference');
-    setPair([first]);
-    setSource(undefined);
+    if (returnPair) setPair(returnPair);
+    else {
+      setPair([]);
+      setPicture(source);
+      setPendingSecond(mix.other);
+    }
+    closeBlend();
+    panel.current?.scrollIntoView?.({ block: 'start' });
+  }
+  function keepLayer(layer: Staged, slot: 1 | 2 = 2) {
+    reset();
+    choose('reference');
+    setPair([layer]);
+    setReplaceSlot(slot);
+    closeBlend();
+    setSource(pendingSecond);
+    setPicture(pendingSecond);
+    setPendingSecond(undefined);
     panel.current?.scrollIntoView?.({ block: 'start' });
   }
   function cancelPair() {
     setError('');
+    setPendingSecond(undefined);
     if (!source) setSource(pair[0]?.picture);
     setPair([]);
   }
   function stage(part: Staged) {
-    if (!pair.length) return keepFirst(part);
+    if (!pair.length) return keepLayer(part);
     if (pair[0].picture.preview === part.picture.preview) {
       setError('Det är samma bild. Välj en annan bild eller beskär en annan del av originalet.');
       return;
     }
     reset();
-    setPair([pair[0], part]);
+    const next = { ...part, layout: pair[0].layout };
+    setPair(replaceSlot === 1 ? [next, pair[0]] : [pair[0], next]);
     panel.current?.scrollIntoView?.({ block: 'start' });
   }
   function read(file?: File) {
     if (!file) return;
     if (!imageMode) choose('reference');
-    loadFile(file);
+    loadFile(file, undefined, fusing);
   }
-  function loadFile(file: File, prompt?: string) {
+  function loadFile(file: File, prompt?: string, replaceFirst = false) {
     run(
       'Läser din bild…',
       async (signal) => {
         const data = await upload(file);
         if (!signal.aborted) {
+          if ((replaceFirst && data.preview === mix?.other.preview) || data.preview === pendingSecond?.preview)
+            throw Error('Det är samma bild. Välj två olika referenser.');
           setPicture(undefined);
           setTranslation('');
           setOptions([]);
-          if (prompt !== undefined) setDescription(prompt.slice(0, 600));
+
           setSource(data);
+          if (replaceFirst) setReturnPair(undefined);
+          else closeBlend();
+          if (description === repairPrompt) setDescription('');
+          if (prompt !== undefined) {
+            setDescription(prompt.slice(0, 600));
+            setHint('');
+          }
           setPair((old) => (old.length === 2 ? old.slice(0, 1) : old));
         }
       },
@@ -260,6 +345,7 @@ function Create({
     if (next !== mode || (!file && prompt !== undefined)) reset();
     if (file || prompt !== undefined) proposal.current?.parentElement?.scrollIntoView?.({ block: 'start' });
     setMode(next);
+    if (next === 'image') setPendingSecond(undefined);
     if (prompt !== undefined) {
       if (next === 'text') {
         setWord(prompt.slice(0, 64));
@@ -269,6 +355,9 @@ function Create({
       if (next === 'motif') setIdea(prompt.slice(0, 600));
       if (next === 'image') {
         if (!file) {
+          closeBlend();
+          setPendingSecond(undefined);
+          setHint('');
           setDescription(prompt.slice(0, 600));
           setSource(undefined);
           setPair((old) => (old.length === 2 ? old.slice(0, 1) : old));
@@ -288,7 +377,34 @@ function Create({
     if (imageMode) setDescription(value);
     else setIdea(value);
   }
+  function freshImage() {
+    reset();
+    closeBlend();
+    setSource(undefined);
+    setPair([]);
+    setPendingSecond(undefined);
+    setDescription('');
+    setCount(1);
+    setRender('free');
+    setHint('');
+    setTranslate(false);
+    setStrength(55);
+    panel.current?.scrollIntoView?.({ block: 'start' });
+  }
+  function repair() {
+    closeBlend();
+    choose('image');
+    setTranslate(false);
+    setCount(1);
+    setHint('');
+    setStrength(30);
+    setRender('free');
+    setDescription(repairPrompt);
+    panel.current?.scrollIntoView?.({ block: 'start' });
+  }
   function simplify() {
+    closeBlend();
+    setHint('');
     choose('image');
     setTranslate(false);
     setStrength(30);
@@ -299,6 +415,11 @@ function Create({
   }
   function restore(v: Variant) {
     reset();
+    setBlending(!!v.mix);
+    setMix(v.mix);
+    setReturnPair(v.returnPair);
+    setPendingSecond(undefined);
+    setHint(v.hint ?? '');
     setPicture(v.art);
     setSource(v.source);
     setDescription(v.description);
@@ -313,6 +434,10 @@ function Create({
       return;
     }
     if (imageMode) {
+      if (fusing && (!mix || !guide || problem)) {
+        setError(problem ?? 'Välj den andra referensen först.');
+        return;
+      }
       run('Draw Things ritar på din dator…', async (signal) => {
         let prompt = description.trim();
         const settings = imageSettings(prompt);
@@ -327,15 +452,28 @@ function Create({
           setTranslation(prompt);
           setBusy('Draw Things ritar på din dator…');
         }
+        if (hint.trim()) prompt = prompt.replace(/[., ]+$/, '') + ', ' + hint.trim();
+        if (prompt.length > 1000) throw Error('Korta bildbeskrivningen eller stilorden och försök igen.');
         for (let i = 0; i < count; i++) {
           if (count > 1) setBusy('Draw Things ritar variant ' + (i + 1) + ' av ' + count + '…');
           const art = {
-            ...(await generate(signal, prompt, render, strength, source)),
+            ...(await generate(signal, prompt, render, strength, guide)),
             settings,
             id: crypto.randomUUID(),
           };
           signal.throwIfAborted();
-          const variant: Variant = { art, description, translation, render, strength, source, translate };
+          const variant: Variant = {
+            art,
+            description,
+            translation,
+            render,
+            strength,
+            source,
+            translate,
+            mix: fusing ? mix : undefined,
+            returnPair: fusing ? returnPair : undefined,
+            hint,
+          };
           setHistory((old) => [variant, ...old].slice(0, 6));
           if (i === count - 1) setPicture(art);
         }
@@ -344,7 +482,7 @@ function Create({
     }
     run('Placerar stenar…', async (signal) => {
       let items = motif ? plan(idea, actions.selected, {}, selectedRecipe) : [exact(word, Number(width), ss)];
-      if (motif && useAI && status?.text && items.some((i) => i.recipe)) {
+      if (motif && !plain && useAI && status?.text && items.some((i) => i.recipe)) {
         setBusy('Ollama föreslår stil och detaljer…');
         const response = await localCall('text', signal, {
           prompt: idea,
@@ -355,12 +493,18 @@ function Create({
           throw Error('Inget stilförslag. Avmarkera AI och prova igen.');
         items = plan(idea, actions.selected, response.recipe, selectedRecipe);
       }
+      if (motif && plain)
+        items = items.map((item) =>
+          item.recipe
+            ? { ...item, recipe: { ...item.recipe, style: 'none', decoration: 'none', wing: 'auto' } }
+            : item,
+        );
       const result = await preview(items);
       if (!signal.aborted) setOptions(result);
     });
   }
   const canStart = imageMode
-    ? status?.image && description.trim()
+    ? status?.image && description.trim() && (!fusing || !!(mix && guide && !problem))
     : direct
       ? source
       : motif
@@ -369,9 +513,11 @@ function Create({
   const action = imageMode
     ? count > 1
       ? 'Skapa tre AI-bilder'
-      : source
-        ? 'Skapa ny AI-bild från min bild'
-        : 'Skapa AI-bild och strassförslag'
+      : fusing
+        ? 'Skapa AI-bild från två referenser'
+        : source
+          ? 'Skapa ny AI-bild från min bild'
+          : 'Skapa AI-bild och strassförslag'
     : direct
       ? 'Gör om min bild till strass'
       : motif
@@ -444,10 +590,23 @@ function Create({
           </div>
           <small>Skriv ”och” mellan två motiv. Lägg till ”med texten Luna” för ett eget textlager.</small>
         </details>
+        <label className={c.check}>
+          <input
+            type="checkbox"
+            checked={plain}
+            onChange={(e) => {
+              reset();
+              setPlain(e.target.checked);
+              if (e.target.checked) setUseAI(false);
+            }}
+          />
+          Ingen stil eller extra dekor
+        </label>
         {status?.text ? (
           <label className={c.check}>
             <input
               type="checkbox"
+              disabled={plain}
               checked={useAI}
               onChange={(e) => {
                 reset();
@@ -519,6 +678,11 @@ function Create({
             ? 'Gör prickar, konturer eller fyllda ytor till strass. Behåll bildens proportioner utan AI.'
             : 'Draw Things ritar en ny bild på din dator. Du får se både bilden och strassförslaget.'}
         </p>
+        {imageMode && (source || description || hint) && !pair.length && (
+          <button className={c.link} type="button" onClick={freshImage}>
+            Börja om utan referens eller stil
+          </button>
+        )}
         <input
           type="file"
           ref={input}
@@ -534,7 +698,7 @@ function Create({
           <div className={c.source}>
             <Image unoptimized src={source.preview} alt="Din uppladdade bild" width={78} height={78} />
             <div className={c.stack}>
-              <strong>{direct ? 'Din bild' : 'Din referens'}</strong>
+              <strong>{direct ? 'Din bild' : fusing ? 'Referens 1' : 'Din referens'}</strong>
               <div className={c.row}>
                 <button type="button" className={c.chip} onClick={() => input.current?.click()}>
                   Byt bild
@@ -545,6 +709,8 @@ function Create({
                   className={c.chip}
                   onClick={() => {
                     reset();
+                    closeBlend();
+                    if (description === repairPrompt) setDescription('');
                     setSource(undefined);
                   }}
                 >
@@ -565,11 +731,49 @@ function Create({
             </small>
           </button>
         )}
+        {!source && !pair.length && !pendingSecond && (
+          <small>Vill du kombinera två bilder? Börja med den första och välj Blanda två referenser.</small>
+        )}
+        {source &&
+          imageMode &&
+          (!pair.length || fusing) &&
+          (fusing ? (
+            <FusionPanel
+              mix={mix}
+              guide={guide}
+              problem={problem}
+              read={loadSecond}
+              busy={!!busy}
+              swap={() => {
+                if (!mix) return;
+                reset();
+                setSource(mix.other);
+                setMix({ ...mix, other: source });
+                if (returnPair) setReturnPair([...returnPair].reverse());
+              }}
+              change={(settings) => {
+                if (!mix) return;
+                reset();
+                setMix({ ...mix, ...settings });
+                if (settings.mode === 'palette') setRender('free');
+              }}
+              close={() => {
+                reset();
+                closeBlend();
+              }}
+              separate={separate}
+            />
+          ) : (
+            <button type="button" className={c.secondary} onClick={() => openBlend()}>
+              Blanda två referenser
+            </button>
+          ))}
         {source && direct && !busy && (
           <Perspective
             picture={source}
             onPick={(p) => {
               reset();
+              closeBlend();
               setSource(p);
             }}
           />
@@ -586,7 +790,7 @@ function Create({
             {action}
           </button>
         )}
-        {source && (
+        {source && !fusing && (
           <div className={c.stack}>
             <button type="button" className={c.secondary} onClick={() => choose(direct ? 'image' : 'reference')}>
               {direct ? 'Skapa en ny bild med min som inspiration' : 'Gör om min bild till strass utan AI'}
@@ -598,7 +802,22 @@ function Create({
                 Förenkla med lokal AI
               </button>
             )}
-            {direct && <small>AI ritar en ny variant. Detaljer kan ändras. Originalet finns kvar.</small>}
+            {direct && !pair.length && !pendingSecond && (
+              <button type="button" className={c.link} onClick={() => openBlend()}>
+                Blanda två referenser
+              </button>
+            )}
+            {direct && (
+              <button type="button" className={c.link} onClick={repair}>
+                <Sparkles size={14} />
+                Återskapa svaga detaljer med AI
+              </button>
+            )}
+            {direct && (
+              <small>
+                Du granskar först. AI:n gissar saknade detaljer och kan ändra motivet. Originalet finns kvar.
+              </small>
+            )}
             <SavePicture picture={source} />
           </div>
         )}
@@ -622,11 +841,15 @@ function Create({
             )}
             {source && (
               <small>
-                Din bild vägleder AI:n. Den nya varianten kan få andra detaljer. Originalet finns kvar.
+                {description === repairPrompt
+                  ? 'En försiktig tolkning av svaga linjer. Modellen kan hitta på detaljer. Jämför med originalet före placering.'
+                  : fusing
+                    ? 'Justera AI:ns frihet separat från bildblandningen.'
+                    : 'Din bild vägleder AI:n. Den nya varianten kan få andra detaljer. Originalet finns kvar.'}
               </small>
             )}
             <label>
-              {source ? 'Vad vill du förändra?' : 'Vad ska AI:n rita?'}
+              {fusing ? 'Vad ska bilderna bli?' : source ? 'Vad vill du förändra?' : 'Vad ska AI:n rita?'}
               <textarea
                 rows={3}
                 value={description}
@@ -645,9 +868,11 @@ function Create({
                 className={c.chip}
                 onClick={() =>
                   change(
-                    source
-                      ? 'Bold outlines and small stars around the subject'
-                      : 'A balloon dog with angel wings',
+                    fusing
+                      ? fuseExample
+                      : source
+                        ? 'Bold outlines and small stars around the subject'
+                        : 'A balloon dog with angel wings',
                   )
                 }
               >
@@ -670,12 +895,14 @@ function Create({
             <label>
               Bildstil
               <select
-                value={render}
+                value={hint ? 'custom' : render}
                 onChange={(e) => {
                   reset();
                   setRender(e.target.value);
+                  setHint('');
                 }}
               >
+                {hint && <option value="custom">Min stil · egna stilord</option>}
                 {Object.entries(types).map(([k, v]) => (
                   <option key={k} value={k}>
                     {v}
@@ -683,6 +910,14 @@ function Create({
                 ))}
               </select>
             </label>
+            <StyleChoice
+              hint={hint}
+              pick={(words) => {
+                reset();
+                setHint(words);
+                setRender('free');
+              }}
+            />
             {status?.text ? (
               <label className={c.check}>
                 <input
@@ -784,28 +1019,48 @@ function Create({
         })}
       </div>
       {(direct || imageMode) && pair.length === 2 && !busy && !error ? (
-        <PairDesigner pair={pair} {...actions} cancel={cancelPair} keep={keepFirst} />
+        <PairDesigner pair={pair} {...actions} blend={openBlend} cancel={cancelPair} keep={keepLayer} />
       ) : (
         <>
+          {direct && pendingSecond && (
+            <div className={c.themeBox}>
+              <div className={c.row}>
+                <strong>Granska bild 1 av 2</strong>
+                <button type="button" className={c.link} onClick={cancelPair}>
+                  Avbryt bildpar
+                </button>
+              </div>
+              <small>
+                Justera förslaget och välj Fortsätt till bild 2. Båda lagren granskas innan de placeras.
+              </small>
+            </div>
+          )}
           {(direct || imageMode) && !!pair.length && (
             <div className={c.stack}>
               <div className={c.row}>
-                <strong>Välj bild 2</strong>
+                <strong>{picture ? `Granska bild ${replaceSlot} av 2` : `Välj bild ${replaceSlot}`}</strong>
                 <button type="button" className={c.link} onClick={cancelPair}>
                   Avbryt bildpar
                 </button>
               </div>
               <div className={c.source}>
-                <Image unoptimized src={pair[0].picture.preview} width={52} height={52} alt="Bild 1" />
+                <Image
+                  unoptimized
+                  src={pair[0].picture.preview}
+                  width={52}
+                  height={52}
+                  alt={`Bild ${heldSlot}`}
+                />
                 <small style={{ flex: 1 }}>
-                  Bild 1 · {pair[0].item.name}
+                  Bild {heldSlot} · {pair[0].item.name}
                   <br />
                   {pair[0].item.dots?.length.toLocaleString('sv-SE')} stenar
                 </small>
               </div>
               <small>
-                Välj en annan bild, öppna en bild från Inspiration eller skapa en ny i Fri AI-bild. Gör om den
-                till strass för att se båda tillsammans.
+                {picture
+                  ? 'Justera förslaget och välj Granska bildparet för att se båda tillsammans.'
+                  : 'Välj en annan bild, öppna en bild från Inspiration eller skapa en ny i Fri AI-bild. Gör om den till strass för att se båda tillsammans.'}
               </small>
             </div>
           )}
@@ -818,7 +1073,10 @@ function Create({
                 reset();
                 if (next === 'text') setWord(prompt);
                 if (next === 'motif') setIdea(prompt);
-                if (next === 'image') setDescription(prompt);
+                if (next === 'image') {
+                  setDescription(prompt);
+                  setHint('');
+                }
               }
             }}
           />
@@ -852,9 +1110,11 @@ function Create({
             )
           )}
           <div ref={proposal} inert={!!busy} className={c.stack} style={{ scrollMarginTop: 68 }}>
-            {imageMode && !!history.length && (
+            {imageMode && (!!history.length || pin) && (
               <ImageHistory
                 history={history}
+                pin={pin}
+                keep={setPin}
                 picture={picture}
                 busy={!!busy}
                 restore={restore}
@@ -892,6 +1152,9 @@ function Create({
                 )}
               </div>
             )}
+            {direct && pendingSecond && (
+              <small role="status">Bild 1 av 2 · granska storlek och detaljer innan du går vidare.</small>
+            )}
             {hasResult && (
               <div role="status" className={c.status}>
                 <Check size={16} />
@@ -902,13 +1165,14 @@ function Create({
             {picture && imageMode && <SavePicture picture={picture} prompt={description} />}
             {picture && (
               <Conversion
-                key={picture.id}
+                key={(picture.id ?? 'source') + (pair.length ? '2' : '1')}
                 picture={picture}
                 generated={imageMode}
-                source={source}
+                source={guide}
                 {...actions}
                 onStage={(item, reflow) => stage({ picture, item, reflow })}
-                pairing={!!pair.length}
+                pairing={!!pair.length || !!pendingSecond}
+                stageLabel={pendingSecond ? 'Fortsätt till bild 2' : undefined}
               />
             )}
             {!!options.length && <Proposals options={options} {...actions} />}

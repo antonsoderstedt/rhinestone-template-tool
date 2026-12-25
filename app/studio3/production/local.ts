@@ -5,7 +5,7 @@ export const workshopKey = 'rhinestone-studio3.workshop.' + profile.id + '.v1';
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 export type Snapshot = { value: Workshop; raw: string | null };
 
-function validate(value: Workshop) {
+export function validateWorkshop(value: Workshop) {
   const record = (v: unknown) => typeof v === 'object' && !!v && !Array.isArray(v);
   const number = (v?: number) => v === undefined || (Number.isFinite(v) && v >= 0 && v <= 1e8);
   const text = (s?: string) => s === undefined || (typeof s === 'string' && s.length <= 160);
@@ -29,12 +29,12 @@ function validate(value: Workshop) {
 
 export function loadWorkshop(store: Store): Snapshot {
   const raw = store.getItem(workshopKey);
-  return { raw, value: raw === null ? emptyWorkshop() : validate(JSON.parse(raw)) };
+  return { raw, value: raw === null ? emptyWorkshop() : validateWorkshop(JSON.parse(raw)) };
 }
 
 export function saveWorkshop(store: Store, previous: string | null, value: Workshop): Snapshot {
   if (previous !== store.getItem(workshopKey)) throw Error('Lagret har ändrats i en annan flik.');
-  const raw = JSON.stringify(validate(value));
+  const raw = JSON.stringify(validateWorkshop(value));
   store.setItem(workshopKey, raw);
   return { raw, value };
 }

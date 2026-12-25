@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Box, Camera, Download, Focus, Minus, Plus, RotateCcw, Sun } from 'lucide-react';
+import { photoFor } from './ground';
 import { models, photographic } from '../../../studio2/wardrobe';
 import { clamp, dimensions, focus, initialView, type Print, type View } from './framing';
 import { materials, type Materials, type Renderer } from './materials';
@@ -139,7 +140,7 @@ export default function Preview({ garment, dots, vinyl, name, selectSide }: Prin
   }
   const label = models[garment.model][0] + ' · ' + garment.size + ' · ' + (garment.side === 'back' ? 'Bak' : 'Fram');
   const instructions = space ? 'Dra för att rotera. Skift + dra flyttar plagget.' : 'Dra för att flytta och skrolla för att zooma.';
-  const illustrated = !garment.photo && ((current && source.fallback) || !photographic(garment.model));
+  const illustrated = !photoFor(garment) && ((current && source.fallback) || !photographic(garment.model));
   return <div className={styles.panel}>
     <div className={styles.toolbar}>
       <div className={styles.segment}>
@@ -212,7 +213,7 @@ export default function Preview({ garment, dots, vinyl, name, selectSide }: Prin
       <label>Styrka<input type="range" min="0" max="100" value={Math.round(view.power * 100)} onChange={(e) => update({ power: +e.target.value / 100 })}/><output>{Math.round(view.power * 100)} %</output></label>
     </div>
     <div className={styles.hint}>
-      <span>{instructions} {illustrated && !space ? 'Illustrerad modell. ' : ''}{garment.photo && 'Samma egna foto används som bakgrund på båda sidor. '}PNG visar en uppskattning för vald sida.</span>
+      <span>{instructions} {illustrated && !space ? 'Illustrerad modell. ' : ''}{garment.photos?.[garment.side] ? 'Eget foto med mått för vald sida. ' : garment.photo && 'Samma egna foto används som bakgrund på båda sidor. '}PNG visar en uppskattning för vald sida.</span>
       <span role="status">
         {ready && !dots.length && !vinyl.length && 'Inga synliga motiv på den här sidan. '}
         {ready && notice}

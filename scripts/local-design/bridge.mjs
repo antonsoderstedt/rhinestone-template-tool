@@ -26,6 +26,7 @@ export function createLocalBridge({
   imageStatus,
   interpret,
   generateImage,
+  findLandmarks = /** @type {typeof import('./landmarks.mjs').findLandmarks | undefined} */ (undefined),
   crystalIntent = /** @type {typeof import('./text.mjs').crystalIntent | undefined} */ (undefined),
 }) {
   let active;
@@ -59,7 +60,9 @@ export function createLocalBridge({
     }
     const image = req.url === '/_atelier/image';
     const crystal = req.url === '/_atelier/crystal' && port === 3033 && typeof crystalIntent === 'function';
-    if (!image && !crystal && req.url !== '/_atelier/text') return error(404, 'Okänt kommando.', 'not_found');
+    const face = req.url === '/_atelier/landmarks' && port === 3033 && typeof findLandmarks === 'function';
+    if (!image && !crystal && !face && req.url !== '/_atelier/text')
+      return error(404, 'Okänt kommando.', 'not_found');
     if (
       req.method !== 'POST' ||
       origin !== 'http://' + host ||
@@ -67,7 +70,7 @@ export function createLocalBridge({
     )
       return error(403, 'Öppna studion på den här datorn.', 'forbidden');
     const chunks = [];
-    const limit = image ? 1800000 : 16384;
+    const limit = image || face ? 1800000 : 16384;
     if (Number(req.headers['content-length']) > limit) {
       req.resume();
       return error(413, 'Välj en mindre bild eller kortare text.');
@@ -87,7 +90,9 @@ export function createLocalBridge({
     if (!input || typeof input !== 'object' || Array.isArray(input)) return error(400, 'Ogiltigt förslag.');
     const { prompt, recipe = {}, profile = '', imagePrompt, reference, seed } = input;
     const valid = (value, max) => typeof value === 'string' && value.trim().length > 0 && value.length <= max;
-    if (image) {
+    if (face) {
+      if (!reference || !validReference(reference)) return error(400, 'Välj en bild i studion.');
+    } else if (image) {
       if (
         !valid(imagePrompt, 1000) ||
         !Number.isInteger(seed) ||
@@ -120,6 +125,11 @@ export function createLocalBridge({
       image ? 240000 : 90000
     );
     try {
+      if (face) {
+        const areas = await findLandmarks(Buffer.from(reference.slice(22), 'base64'), controller.signal);
+        controller.signal.throwIfAborted();
+        return reply(200, { areas });
+      }
       const data = image
         ? {
             image: await generateImage(

@@ -16,7 +16,7 @@ export const size = (b: Box) => nice(b.w, 2) + ' × ' + nice(b.h, 2) + ' mm';
 const centre = (b: Box) => 'X ' + nice(b.x, 1) + ' · Y ' + nice(b.y, 1) + ' mm';
 
 // A lightweight positioning sketch. Only the dedicated cut exporter writes holes.
-function MapView({ p, scene, side, focus }: Base & { side: Side; focus?: Box }) {
+export function MapView({ p, scene, side, focus }: Base & { side: Side; focus?: Box }) {
   const garment = useMemo(() => ({ ...p.garment, side }), [p.garment, side]);
   const visible = useMemo(() =>
     p.garment.side === side ? scene : assemble({ ...p, garment }), [garment, p, scene, side]);
@@ -40,7 +40,7 @@ function MapView({ p, scene, side, focus }: Base & { side: Side; focus?: Box }) 
       <GroundArt garment={garment} />
       {visible.vinyl.map((v, i) => <path key={i} fill={v.color} fillRule="evenodd" d={v.path} />)}
       {paths}
-      {focus && <g stroke="#7662ff" strokeWidth={2} fill="none">
+      {focus && <g transform={`translate(${face.x} ${top})`} stroke="#7662ff" strokeWidth={2} fill="none">
         <path d={'M0 ' + focus.y + 'H' + focus.x + 'V0'} strokeDasharray="7 5" />
         <rect x={focus.x - focus.w / 2 - 3} y={focus.y - focus.h / 2 - 3}
           width={focus.w + 6} height={focus.h + 6} strokeWidth={3} />
@@ -77,6 +77,7 @@ export function Placement({ p, scene, row, plan, select, onLocate }: Base & {
   row: SidePlan; plan: ProductionPlan; select: (side: Side) => void;
 }) {
   const [active, set] = useState(0);
+  const measure = p.garment.photos?.[row.side] ?? p.garment.measurement;
   const focus = row.placements[active] ?? row.placements[0];
   const guide = plan.files.find(f => f.name === faceLabel(row.side) + '/guide/placering-ej-skarfil.svg');
   return (
@@ -95,8 +96,9 @@ export function Placement({ p, scene, row, plan, select, onLocate }: Base & {
             <Download size={14} />Hämta guide
           </button>}
         </div>
+        {measure && <strong>Egna plaggmått · {size({ ...measure, x:0, y:0 })}</strong>}
         <p>Måtten anger motivets mitt. X mäts från mittlinjen, med minus åt vänster i bilden.
-          Y mäts nedåt från plaggvyns överkant. Mät plagget och kontrollera sömmarna före överföring.</p>
+          Y mäts nedåt från plaggets överkant. Mät plagget och kontrollera sömmarna före överföring.</p>
         {!focus && <p>Inga synliga motiv på den här sidan.</p>}
         {row.placements.map((item, i) => (
           <div className={s.line} key={i}>
@@ -123,7 +125,7 @@ export function Sheets({ p, scene, plan }: Base & { plan: ProductionPlan }) {
       <div className={s.flow}>
         <h3>Skärark för ett plagg</h3>
         <p>Välj ett ark för att se placeringen efter överföring. Fäst varje ark som en enhet i skärprogrammet.
-          Kontrollera måtten efter import. Behåll strassmallarna rättvända. Vinylen är redan speglad.</p>
+          X mäts från plaggets mitt och Y från överkanten till arkets mitt. Kontrollera måtten efter import. Behåll strassmallarna rättvända. Vinylen är redan speglad.</p>
         {plan.sheets.map((item, i) => {
           const file = plan.files.find(f => f.name === item.name)!;
           return (

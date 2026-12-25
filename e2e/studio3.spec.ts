@@ -32,6 +32,7 @@ test('a dot image goes directly to editable stones without model calls', async (
     .setInputFiles({ name: 'punkter.png', mimeType: 'image/png', buffer });
   await button(page, 'Gör om min bild till strass').click();
   await expect(button(page, 'Befintliga prickar')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText(/Minsta stensteg i förslaget/).first()).toBeVisible();
   await expect(page.getByText(/300 stenar SS6/)).toBeVisible();
   await button(page, 'Lägg till på plagget').click();
   await button(page, 'Öppna på ny T-shirt').click();

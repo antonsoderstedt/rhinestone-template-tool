@@ -73,7 +73,7 @@ function editStones(entry: Entry, e: Edit, region?: Point[]) {
   if (e.remove) for (const i of chosen) remove.add(i);
   if (e.keep !== undefined || e.budget !== undefined) {
     const indices = Array.from(chosen).filter((i) => !remove.has(i));
-    const factor = entry.layer.pair ? 2 : 1;
+    const factor = (e.pair ?? entry.layer.pair) ? 2 : 1;
     const limit =
       e.budget === undefined
         ? Infinity
@@ -112,7 +112,7 @@ function editStones(entry: Entry, e: Edit, region?: Point[]) {
   if (e.color && !region) result.color = e.color;
   return result;
 }
-function patch(l: Layer, e: Edit) {
+function patch(l: Layer, e: Edit, axis = 0) {
   let q = { ...l };
   if (e.material) {
     if (l.kind !== 'shape' && l.kind !== 'text')
@@ -152,7 +152,8 @@ function patch(l: Layer, e: Edit) {
   if (e.flip) q.flip = !q.flip;
   if (e.pair !== undefined) {
     q.pair = e.pair;
-    if (e.pair && Math.abs(q.x) < q.width / 2 + 3) q.x = (q.x > 0 ? 1 : -1) * (q.width / 2 + 5);
+    if (e.pair && Math.abs(q.x - axis) < q.width / 2 + 3)
+      q.x = axis + (q.x > axis ? 1 : -1) * (q.width / 2 + 5);
   }
   if (e.seed) q.seed = (q.seed % 999999) + 1;
   if (e.extra !== undefined) {
@@ -191,7 +192,7 @@ function patch(l: Layer, e: Edit) {
   return q;
 }
 function position(ctx: Context, item: Layer) {
-  const { zones } = ground(ctx.p.garment);
+  const { zones, face } = ground(ctx.p.garment);
   const main = zones[ctx.zone ?? ''] ?? zones.mid ?? Object.values(zones)[0];
   const base = { ...item, side: ctx.p.garment.side };
   const attempts = ctx.zone ? [main] : [main, ...Object.values(zones)];
@@ -200,7 +201,7 @@ function position(ctx: Context, item: Layer) {
   const seen = new Set<string>();
   let first: Project | undefined;
   for (const [, x, y] of attempts) {
-    const adjusted = base.pair && !x ? -base.width / 2 - 5 : x;
+    const adjusted = base.pair && Math.abs(x - face.x) < 0.001 ? face.x - base.width / 2 - 5 : x;
     for (const offset of ctx.zone ? [0] : [0, height + 9]) {
       const key = adjusted + '-' + (y + offset);
       if (seen.has(key)) continue;
@@ -269,9 +270,9 @@ export async function propose(ctx: Context, e: Edit): Promise<Proposal> {
       note = l.dots
         ? 'Fasta stenlägen.'
         : 'Lagret blir enskilda stenar. Du kan ångra för att få tillbaka originalet.';
-      if (l.pair) note += ' Ändringen gäller båda i paret.';
+      if (e.pair ?? l.pair) note += ' Ändringen gäller båda i paret.';
     }
-    if (!region) q = patch(q, e);
+    if (!region) q = patch(q, e, scene.face.x);
     if (JSON.stringify(q) === JSON.stringify(l))
       throw new Unchanged('Lagret har redan de värdena. Prova en annan ändring.');
     result = alter(p, id, q);

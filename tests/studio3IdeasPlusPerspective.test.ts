@@ -100,7 +100,9 @@ it('preserves the original dot scan and derives an explicit measured scale from 
   const measured = planDots(scan, 'Bild', 'SS6', 160).find((p) => p.id === 'measured')!;
   expect(measured.item.width).toBeCloseTo(142.54, 4);
   expect(measured.item.dots.length).toBe(scan.points.length);
-  expect(planDots({ ...scan, widthPx: 320 }, 'Bild', 'SS16', 40).some((p) => p.id === 'measured')).toBe(false);
+  expect(planDots({ ...scan, widthPx: 320 }, 'Bild', 'SS16', 40).some((p) => p.id === 'measured')).toBe(
+    false
+  );
 });
 
 const create = (name: string, width: number, height: number) => ({
@@ -140,4 +142,10 @@ it('provides safe resize suggestions and leaves locked dot patterns unchanged', 
   expect(resizeOffer([a, b], [undefined, 65], 'row', { width: 104, height: 95 })).toBeNull();
   expect(resizeOffer([a, b], [90, 65], 'row', { width: 60, height: 20 })).toBeNull();
   expect(resizeOffer([a, b], [90, 65], 'stack', { width: 120, height: 140 })).toBeNull();
+});
+
+it('keeps a measured 40 × 1200 mm strip within the physical conversion limit', () => {
+  const result = projection(1024, 1024, rectangle, { width: 40, height: 1200 });
+  expect((result.heightPx * 40) / result.widthPx).toBe(1200);
+  expect(result.heightPx).toBeGreaterThan(980);
 });

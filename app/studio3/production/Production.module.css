@@ -213,3 +213,5 @@
   .line .outline { display: none; }
   .line .grow { min-width: 45px; }
 }
+.views { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.views .map { border-radius:10px; background:var(--paper); height:160px; }

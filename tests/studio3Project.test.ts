@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   createProject,
   parseProject,
+  checkEditableProject,
   moveToModel,
   past,
   next,
@@ -49,7 +50,9 @@ describe('Studio 3 • independent project format', () => {
       parseProject(JSON.stringify({ ...p, garment: { ...p.garment, photo: 'https://example.org' } }))
     ).toThrow();
     expect(() => parseProject(JSON.stringify({ ...p, layers: [layer, layer] }))).toThrow();
-    expect(() => parseProject(JSON.stringify({ ...p, garment: { ...p.garment, model: '__proto__' } }))).toThrow();
+    expect(() =>
+      parseProject(JSON.stringify({ ...p, garment: { ...p.garment, model: '__proto__' } }))
+    ).toThrow();
     expect(() => parseProject(JSON.stringify({}))).toThrow();
   });
   it('rotates around the centre and mirrors the entire placement', () => {
@@ -65,4 +68,16 @@ describe('Studio 3 • independent project format', () => {
     expect(square.width).toBeCloseTo(95);
     expect(resize(layer, 180).width).toBe(180);
   });
+});
+
+it('rejects an unsavable geometry edit before it replaces a valid draft', () => {
+  const p = createProject();
+  const ring = Array.from({ length: 10_483 }, (_, i) => ({ x: i % 100, y: 3 }));
+  const item = { ...p.layers[0], kind: 'shape' as const, recipe: undefined, rings: [ring] };
+  p.layers = Array.from({ length: 15 }, (_, i) => ({ ...item, id: 'l' + i }));
+  expect(() => checkEditableProject(p)).not.toThrow();
+  const tooMany = { ...p, layers: [...p.layers, { ...item, id: 'l20' }] };
+  expect(() => checkEditableProject(tooMany)).toThrow(/160 000/);
+  expect(() => parseProject(JSON.stringify(tooMany))).toThrow();
+  expect(parseProject(JSON.stringify(p)).layers).toHaveLength(15);
 });

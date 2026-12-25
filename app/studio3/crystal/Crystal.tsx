@@ -15,8 +15,10 @@ import {
 import { nice, type Point, type Project } from '../project';
 import { localCall } from '../ideas/ideas';
 import { instruction } from './intents.mjs';
+import { findGuide } from './help';
 import { parseCommand, type Destination } from './commands';
 import { marked, propose, versions, type Context, type Proposal } from './propose';
+import { CrystalFigure } from './Companion';
 import Variants from './Variants';
 import c from './Crystal.module.css';
 
@@ -30,6 +32,9 @@ export type DraftChange = {
 };
 type Status = { text: boolean; image: boolean } | null;
 type Props = Context & {
+  text: string;
+  write: (text: string) => void;
+  onThinking: (busy: boolean) => void;
   draft?: DraftChange;
   update: (d?: DraftChange) => void;
   apply: (q: Proposal) => void;
@@ -60,6 +65,9 @@ export default function Crystal({
   scene,
   zone,
   draft,
+  text,
+  write,
+  onThinking,
   update,
   apply,
   status,
@@ -69,9 +77,13 @@ export default function Crystal({
 }: Props) {
   const layer = p.layers.find((l) => l.id === id && l.side === p.garment.side);
   const entry = scene.entries.find((e) => e.layer.id === id);
-  const [text, write] = useState('');
   const [message, say] = useState('');
   const [busy, loading] = useState(false);
+  useEffect(() => {
+    onThinking(busy);
+    return () => onThinking(false);
+  }, [busy, onThinking]);
+  const [guide, guideTo] = useState<ReturnType<typeof findGuide>>();
   const [free, offer] = useState('');
   const [choices, show] = useState<string[]>([]);
   const [prompt, remember] = useState('');
@@ -99,6 +111,7 @@ export default function Crystal({
     loading(false);
     say('');
     offer('');
+    guideTo(undefined);
     remember('');
   }
   function draw() {
@@ -128,7 +141,15 @@ export default function Crystal({
     loading(true);
     say('');
     offer('');
+    guideTo(undefined);
     try {
+      const route = findGuide(value);
+      if (route) {
+        show([]);
+        guideTo(route);
+        say(route.steps + (q ? ' Använd eller avbryt förslaget först.' : ''));
+        return;
+      }
       // Translation into one model action would discard literal measurements,
       // quoted lettering and artwork prompts. Keep those exact when possible.
       const literal = /["“”'«]|\d\s*(?:cm|mm|%|grader|°)|\bss\s*\d|#[0-9a-f]{6}|^(?:skriv|generera)\s/iu.test(
@@ -274,7 +295,10 @@ export default function Crystal({
   return (
     <div className={c.box}>
       <div className={c.lead}>
-        <Jewel size={33} />
+        <CrystalFigure
+          size={43}
+          mood={busy ? 'thinking' : q ? (q.blocked ? 'check' : 'ready') : 'listening'}
+        />
         <div>
           <strong>{focusLayer?.name || 'Din design'}</strong>
           <p>
@@ -423,7 +447,13 @@ export default function Crystal({
       </div>
       <div role="status" className={c.reply}>
         {busy ? 'Tar fram förslaget…' : message}
-        {!!free && (
+        {guide && !q && !busy && (
+          <button className={c.link} onClick={() => navigate(guide.tool)}>
+            {guide.button}
+            <ArrowUpRight size={15} />
+          </button>
+        )}
+        {!!free && !q && (
           <button className={c.link} onClick={() => navigate('image', free)}>
             Använd som bildidé <ArrowUpRight size={14} />
           </button>

@@ -55,6 +55,7 @@ type Gesture = {
   trace: Point[];
 };
 type Props = {
+  companion?: React.ReactNode;
   project: Project;
   frame?: Point & { w: number; h: number };
   scene: Scene;
@@ -71,10 +72,10 @@ type Props = {
   region?: Point[];
   preview?: 'original' | 'proposal';
 };
-function find(entry: Entry, p: Point, z: number) {
+function find(entry: Entry, p: Point, z: number, axis: number) {
   for (const mirror of entry.layer.pair ? [false, true] : [false]) {
     const l = entry.layer,
-      x = (mirror ? -p.x : p.x) - l.x,
+      x = (mirror ? 2 * axis - p.x : p.x) - l.x,
       y = p.y - l.y,
       a = (l.rotation * Math.PI) / 180;
     const dx = x * Math.cos(a) + y * Math.sin(a),
@@ -146,6 +147,7 @@ export default function Canvas({
   notice,
   inspect,
   ask,
+  companion,
   lasso,
   region,
   preview,
@@ -211,7 +213,10 @@ export default function Canvas({
       if (l.material === 'vinyl') {
         for (const mirror of l.pair ? [false, true] : [false]) {
           ctx.save();
-          if (mirror) ctx.scale(-1, 1);
+          if (mirror) {
+            ctx.translate(2 * face.x, 0);
+            ctx.scale(-1, 1);
+          }
           ctx.translate(l.x, l.y);
           ctx.rotate((l.rotation * Math.PI) / 180);
           ctx.scale(scale * (l.flip ? -1 : 1), scale);
@@ -230,7 +235,10 @@ export default function Canvas({
         const source = e.local[d.source];
         const s =
           drag?.id === e.layer.id
-            ? { ...d, ...matrixPoint(l, { x: source.x * scale, y: source.y * scale }, i >= e.local.length) }
+            ? {
+                ...d,
+                ...matrixPoint(l, { x: source.x * scale, y: source.y * scale }, i >= e.local.length, face.x),
+              }
             : d;
         if (s.x * z + dx < -12 || s.x * z + dx > w + 12 || s.y * z + dy < -12 || s.y * z + dy > h + 12)
           return;
@@ -270,11 +278,11 @@ export default function Canvas({
         });
         preview.forEach((d, i) => {
           sparkle(ctx, { ...d, color: pen.color }, z, i);
-          if (pen.pair) sparkle(ctx, { ...d, x: -d.x, color: pen.color }, z, i);
+          if (pen.pair) sparkle(ctx, { ...d, x: 2 * face.x - d.x, color: pen.color }, z, i);
         });
       }
     }
-  }, [scene, z, dx, dy, w, h, drag, trace, pen]);
+  }, [scene, z, dx, dy, w, h, drag, trace, pen, face.x]);
 
   function coords(e: { clientX: number; clientY: number }) {
     const rect = area.current!.getBoundingClientRect();
@@ -290,7 +298,7 @@ export default function Canvas({
         : [...scene.entries]
             .reverse()
             .filter((e) => e.layer.kind !== 'fabric')
-            .map((item) => find(item, start, z))
+            .map((item) => find(item, start, z, face.x))
             .find(Boolean);
     const type =
       lasso && e.button === 0
@@ -364,8 +372,8 @@ export default function Canvas({
       x = anchor[1];
       y = anchor[2];
       setSnap(anchor[0]);
-    } else if (!e.altKey && Math.abs(x) < 5 / z) {
-      x = 0;
+    } else if (!e.altKey && Math.abs(x - face.x) < 5 / z) {
+      x = face.x;
       setSnap('Mittlinje');
     } else setSnap('');
     setDrag({ ...l, x: clamp(x, -1500, 1500), y: clamp(y, -1500, 2000) });
@@ -511,7 +519,7 @@ export default function Canvas({
           const point = coords(e);
           const hit = [...scene.entries]
             .reverse()
-            .find((r) => r.layer.kind !== 'fabric' && find(r, point, z));
+            .find((r) => r.layer.kind !== 'fabric' && find(r, point, z, face.x));
           ask(hit?.layer.id);
         }}
         onDoubleClick={() => {
@@ -600,8 +608,8 @@ export default function Canvas({
           <g pointerEvents="none">
             <rect width="100%" height="20" fill="#ffffffeb" />
             <rect width="21" height="100%" fill="#ffffffeb" />
-            {ticks(dx, w, false)}
-            {ticks(dy, h, true)}
+            {ticks(dx + face.x * z, w, false)}
+            {ticks(dy + (face.y - face.h / 2) * z, h, true)}
             <rect width="21" height="20" fill="#fff" />
             <text x="2" y="13" fontSize="10" fill="#605e71">
               mm
@@ -675,6 +683,7 @@ export default function Canvas({
           </button>
         </div>
       </div>
+      {!lasso && companion}
     </section>
   );
 }

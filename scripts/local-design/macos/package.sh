@@ -22,7 +22,8 @@ done
 cp package.json next.config.ts "$web/"
 cp app/studio3/crystal/intents.mjs "$web/app/studio3/crystal/"
 cmp app/studio3/crystal/intents.mjs "$web/app/studio3/crystal/intents.mjs"
-cp scripts/local-design/{bridge,errors,image,setup-image,start,text}.mjs "$web/scripts/local-design/"
+cp scripts/local-design/{bridge,errors,image,landmarks,setup-image,start,text}.mjs "$web/scripts/local-design/"
+cp scripts/local-design/landmarks.swift "$web/scripts/local-design/"
 cp studio2/atelier{Dimensions,Instructions}.mjs "$web/studio2/"
 if [[ -x "$models/text/bin/ollama" && -d "$models/text/models" ]]; then
   mkdir -p "$runtime/text/home" "$runtime/text/temp"

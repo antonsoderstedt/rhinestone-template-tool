@@ -21,6 +21,7 @@ import {
   type Stone,
 } from './project';
 import { ground } from './preview/ground';
+import { protectedAreas, protects } from './preview/mask';
 
 export function path(rings: Point[][]) {
   return rings
@@ -46,7 +47,14 @@ export function dotBounds(dots: Stone[]) {
 export function renderLayer(l: Layer, face?: Face, obstacles: Stone[] = []) {
   let local: Stone[] = [],
     rings: Point[][] = [];
-  const conf = { ss: l.ss, d: holes[l.ss], style: l.style, gap: gap + l.extra, maxCount: l.limit, seed: l.seed };
+  const conf = {
+    ss: l.ss,
+    d: holes[l.ss],
+    style: l.style,
+    gap: gap + l.extra,
+    maxCount: l.limit,
+    seed: l.seed,
+  };
   let width = l.width,
     height = 0;
   if (l.kind === 'recipe') {
@@ -138,6 +146,8 @@ export function toStoneLayer(entry: Entry, remove = new Set<number>()): Layer {
     ...l,
     ...centre,
     kind: 'dots',
+    protection: undefined,
+    textPath: undefined,
     material: 'stone',
     dots: dots.map((p) => ({ ...p, x: p.x - b.x, y: p.y - b.y })),
     width: b.w,
@@ -154,11 +164,17 @@ function place(l: Layer, face: Face, obstacles: Stone[]): Entry {
     vinyl: Foil[] = [];
   for (const mirrored of l.pair ? [false, true] : [false]) {
     if (l.material === 'vinyl') {
-      const rings = geometry.rings.map((r) => r.map((p) => matrixPoint(l, p, mirrored)));
+      const rings = geometry.rings.map((r) => r.map((p) => matrixPoint(l, p, mirrored, face.x)));
       vinyl.push({ owner: l.id, color: l.color, path: path(rings), rings });
     } else
       geometry.local.forEach((p, source) =>
-        dots.push({ ...p, ...matrixPoint(l, p, mirrored), owner: l.id, id: l.id + '-' + dots.length, source })
+        dots.push({
+          ...p,
+          ...matrixPoint(l, p, mirrored, face.x),
+          owner: l.id,
+          id: l.id + '-' + dots.length,
+          source,
+        })
       );
   }
   return { layer: l, ...geometry, dots, vinyl };
@@ -180,13 +196,24 @@ function vinylClearance(v: Foil, clearance: number) {
   };
 }
 function fitsVinyl(v: Foil, face: Face) {
-  return v.rings.every((r) =>
+  // Boundary sampling misses fabric holes fully enclosed by vinyl. Once all
+  // edges clear the boundary, a single vertex per ring tests containment.
+  const insideVinyl = vinylClearance(v, 0);
+  const edgesInside = v.rings.every((r) =>
     r.every((a, i) => {
       const b = r[(i + 1) % r.length],
         steps = Math.max(1, Math.ceil(Math.hypot(a.x - b.x, a.y - b.y)));
       for (let j = 0; j < steps; j++)
-        if (!contains(face, a.x + ((b.x - a.x) * j) / steps, a.y + ((b.y - a.y) * j) / steps, 0.51)) return false;
+        if (!contains(face, a.x + ((b.x - a.x) * j) / steps, a.y + ((b.y - a.y) * j) / steps, 0.51))
+          return false;
       return true;
+    })
+  );
+  return (
+    edgesInside &&
+    !face.rings.some((ring) => {
+      const [x, y] = ring[0];
+      return insideVinyl({ x, y, d: 0, ss: '', color: '' });
     })
   );
 }
@@ -203,11 +230,20 @@ export function assemble(p: Project) {
   for (const l of ordered) {
     try {
       const entry = place(l, face, dots);
-      if (l.kind === 'fabric' && vinyl.length) {
+      if (l.kind === 'fabric' && (vinyl.length || l.protection)) {
         const blocked = vinyl.map(vinylCheck);
-        const skip = new Set(entry.dots.filter((d) => blocked.some((check) => check(d))).map((d) => d.source));
+        if (l.protection) {
+          const mask = protectedAreas(p.garment, l.protection);
+          blocked.push((dot) => protects(mask, dot));
+        }
+        const skip = new Set(
+          entry.dots.filter((d) => blocked.some((check) => check(d))).map((d) => d.source)
+        );
         entry.local = entry.local.filter((_, i) => !skip.has(i));
-        entry.dots = entry.dots.filter((d) => !skip.has(d.source)).map((d, i) => ({ ...d, source: i }));
+        const remaining = entry.local.length;
+        entry.dots = entry.dots
+          .filter((d) => !skip.has(d.source))
+          .map((d, i) => ({ ...d, source: i % remaining }));
       }
       if (dots.length + entry.dots.length > 80000) throw Error('Högst 80 000 stenar per sida.');
       dots = dots.concat(entry.dots);
@@ -327,7 +363,9 @@ export function reduceConflicts(project: Project) {
     if (!contains(scene.face, p.x, p.y, p.d / 2) || checks.some((check) => check(p))) return true;
     for (let i = -1; i <= 1; i++)
       for (let j = -1; j <= 1; j++)
-        if (bins.get(key(p, i, j))?.some((q) => Math.hypot(p.x - q.x, p.y - q.y) < (p.d + q.d) / 2 + gap - 1e-8))
+        if (
+          bins.get(key(p, i, j))?.some((q) => Math.hypot(p.x - q.x, p.y - q.y) < (p.d + q.d) / 2 + gap - 1e-8)
+        )
           return true;
     return false;
   }
@@ -360,5 +398,8 @@ export function reduceConflicts(project: Project) {
         remove.size === entry.local.length && l.font !== arabicFont ? null : toStoneLayer(entry, remove)
       );
   }
-  return { ...project, layers: project.layers.flatMap((l) => (edits.has(l.id) ? (edits.get(l.id) ?? []) : l)) };
+  return {
+    ...project,
+    layers: project.layers.flatMap((l) => (edits.has(l.id) ? (edits.get(l.id) ?? []) : l)),
+  };
 }

@@ -7,15 +7,21 @@ import { compose, resizeOffer, type Layout, type Reflow } from './composition';
 import { Result, type Actions } from './Preview';
 import c from './ideas.module.css';
 
-export type Staged = { item: IdeaItem; picture: Picture; reflow?: Reflow };
-type Props = Actions & { pair: Staged[]; cancel: () => void; keep: (item: Staged) => void };
+export type Staged = { item: IdeaItem; picture: Picture; reflow?: Reflow; layout?: Layout; widthInput?: string };
+type Props = Actions & {
+  pair: Staged[];
+  blend: (staged: Staged[]) => void;
+  cancel: () => void;
+  keep: (item: Staged, replaceSlot: 1 | 2) => void;
+};
 const inputs = (values: (number | undefined)[]) => values.map((n) => String(n ?? ''));
 const sheet = { width: 274, height: 274 };
-export default function PairDesigner({ pair, onApply, available, cancel, keep }: Props) {
-  const [layout, setLayout] = useState<Layout>('row');
+export default function PairDesigner({ pair, blend, onApply, available, cancel, keep }: Props) {
+  const [layout, setLayout] = useState<Layout>(pair[0]?.layout ?? 'row');
   const [reverse, setReverse] = useState(false);
   const original = inputs(pair.map((part) => part.reflow?.width));
-  const [values, setValues] = useState(original);
+  const [values, setValues] = useState(() => pair.map((p, i) => p.widthInput ?? original[i]));
+  const reviewed = pair.map((part, i) => ({ ...part, layout, widthInput: values[i] }));
   const current = useMemo(() => {
     try {
       const widths = pair.map(({ reflow }, i) => (reflow ? Number(values[i].replace(',', '.')) : undefined));
@@ -70,6 +76,9 @@ export default function PairDesigner({ pair, onApply, available, cancel, keep }:
         </button>
       </div>
       {box && <Result item={box} />}
+      <button type="button" className={c.link} onClick={() => blend(reverse ? reviewed.reverse() : reviewed)}>
+        Blanda till en ny AI-bild
+      </button>
       <div className={c.cols}>
         {(reverse ? [1, 0] : [0, 1]).map((index, i) => {
           const part = pair[index];
@@ -101,7 +110,7 @@ export default function PairDesigner({ pair, onApply, available, cancel, keep }:
                   {items[index].dots?.length.toLocaleString('sv-SE')} stenar · {items[index].ss}
                 </small>
               )}
-              <button type="button" className={c.chip} onClick={() => keep(pair[1 - index])}>
+              <button type="button" className={c.chip} onClick={() => keep(reviewed[1 - index], i === 0 ? 1 : 2)}>
                 Byt bild {i + 1}
               </button>
             </div>

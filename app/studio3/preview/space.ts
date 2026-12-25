@@ -5,7 +5,7 @@ import { makeJeans3D } from '../../../studio2/jeans3D';
 import { patternSurface } from '../../../studio2/patternSurface';
 import { drapePoints, type TriangleSurface } from '../../../studio2/fabricSurface';
 import { models, photographic } from '../../../studio2/wardrobe';
-import { ground } from './ground';
+import { ground, photoFor } from './ground';
 import type { Dot, Frame, View } from './framing';
 import type { Materials, Renderer } from './materials';
 
@@ -51,10 +51,10 @@ function form({ cloth, box, print }: Materials, side: 1 | -1) {
   const g = print.garment;
   const [, kind, , , , , , style] = models[g.model];
   const { w, h } = ground(g);
-  const sheet = photographic(g.model) && !g.photo;
+  const sheet = photographic(g.model) && !photoFor(g);
   if (sheet && kind === 'jeans') return makeJeans3D({ width: w, height: h, flare: style === 'flare', color: g.tone });
   let geom: T.BufferGeometry;
-  if (sheet) geom = photographedTop(box, side, kind === 'hoodie');
+  if (sheet || (g.photos?.[g.side]?.points.length ?? 0) > 2) geom = photographedTop(box, side, kind === 'hoodie');
   else {
     const panel = patternSurface(style, side, w, h);
     geom = new T.BufferGeometry();

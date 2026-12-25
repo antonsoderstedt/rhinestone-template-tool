@@ -10,7 +10,9 @@ I [teknikguiden](STUDIO3_TEKNIKGUIDE.html) kan du jämföra 54 exempel och samla
 
 ## Be Crystal om hjälp
 
-Markera ett motiv och välj **Crystal** i verktygsfältet. Du kan också trycka **⌘K** på Mac, **Ctrl+K** på PC eller högerklicka på motivet.
+**Klicka på den lila kristallfiguren nere till höger på arbetsytan.** Dra henne till andra kanten om hon täcker din design. Med tangentbordet kan du tabba till figuren och flytta henne med piltangenterna. Du kan också välja **Crystal** i verktygsfältet, trycka **⌘K** på Mac, **Ctrl+K** på PC eller högerklicka på ett motiv.
+
+Vill du ha hjälp att hitta rätt verktyg? Prova ”Hur bevarar jag ögon?” och följ knappen till **Egen bild**. Vill du ändra ett motiv? Markera det, skriv ”Gör den rosa” och jämför **Original** med **Förslag**. Figuren syns bara när du designar.
 
 | Skriv eller välj | Resultat |
 | --- | --- |
@@ -43,6 +45,14 @@ Direktkommandona fungerar utan AI. För mer öppna frågor kan **Tolka med lokal
 
 Tillgängliga förslag beror på motivet och stenstorleken. Alla behåller de upptäckta prickarna. Om prickar ligger ihop kan två ha lästs som en. Jämför med originalet.
 
+### När detaljer försvinner
+
+Utgå från originalet i **Egen bild → Gör om min bild till strass**. Välj **Detaljer**. Öppna **Prioritera ögon och små detaljer → Hitta ögon och mun**. Granska ringarna. Ta bort felaktiga ringar med ett klick och markera det som saknas i bilden. Du kan även använda piltangenterna och Retur. På en teckning kan förslaget komma från kontraster om datorn inte hittar ett ansikte.
+
+Testa **Förstärk svaga detaljer** och jämför med originalet. Titta på måtten i mm. Att zooma i förhandsvisningen ändrar bara vyn. Mer plats mellan fina linjer får du genom att öka motivets bredd eller prova mindre stenar. Kontrollera plaggets yta och öppningarna i bilden igen. Gränsen för antalet stenar är valfri. Färre stenar kan göra att streck går förlorade.
+
+**Återskapa svaga detaljer med AI** gör en ny tolkning när du godkänner beskrivningen. Modellen kan hitta på detaljer. Välj den direkta omvandlingen om prickarnas ursprungliga lägen eller motivets exakta utseende är viktigt.
+
 ## Skapa under tiden du designar
 
 Öppna **Skapa med AI** direkt ovanför plagget.
@@ -50,6 +60,7 @@ Tillgängliga förslag beror på motivet och stenstorleken. Alla behåller de up
 - **Fri AI-bild** skapar en ny illustration. Beskriv motivet och välj **Skapa AI-bild och strassförslag**. För en ny tolkning av ett foto, lägg till en referens och välj **Skapa ny AI-bild från min bild**. Draw Things kan ändra detaljer.
 - **Exakt text** gör ett namn eller ett ord till strass. Skriv ordet och välj **Visa texten i strass**.
 - **Arabiska namn** använder Tajawal Bold automatiskt. Prova **Skriv ”حبيبي”** i Crystal. Öka bredden om bokstävernas prickar saknas. Lägg siffror och latinska bokstäver i egna lager. Vokaltecken och blandad textriktning i samma lager saknar stöd.
+- **Text → Matcha från foto** visar tre alternativ. Skriv ordet exakt som det står och välj ett rakt, tätt beskuret foto av en rad med latinska bokstäver. Du kan prova typsnitten på en båge eller välja **Rita en textbana**.
 - **Strassmotiv** skapar redigerbara former. Beskriv en form och välj **Skapa strassförslag**.
 - **Egen bild** utgår från bilden du väljer. **Förenkla med lokal AI** kan ge en annan teckning när originalet har för många detaljer.
 
@@ -57,14 +68,21 @@ Spara en egen kopia under **Projekt → Spara projektfil**. Använd **Öppna Stu
 
 ## Fler arbetsflöden
 
+Kontrollera tidigare sparade spegelpar på ryggen av en hoodie före skärning. Speglingen följer nu plaggets mittlinje.
+
 - **Bibliotek → Inspiration** sparar egna bildkopior lokalt i den här webbläsaren. Lägg till taggar och en samling. Välj **Använd för strass** för en direkt mall eller **Använd som AI-referens** för en ny tolkning. Behåll alltid egna originalfiler.
-- **Egen bild → Räta upp och beskär** låter dig markera fyra hörn på ett plant tryck. Ange båda måtten om du känner dem. Granska kopian innan du använder den. Veck i tyget kan fortfarande påverka bilden.
+- **Egen bild → Räta upp och beskär** låter dig markera fyra hörn på ett plant tryck. Ange båda måtten om du känner dem. Granska kopian innan du använder den. Justera böjningen för ett lätt böjt tryck. Veck i tyget kan fortfarande påverka bilden.
 - **Kombinera med en annan bild** ger två lager. Välj varsin förlaga och granska bildparet. Byt ordning eller placera dem ovanför varandra.
+- **Blanda två referenser** visar en gemensam bild för Draw Things. Välj hur bilderna ska kombineras, beskriv ditt motiv och klicka på **Skapa AI-bild från två referenser**. Fäst en favorit för att kunna jämföra. **Behåll som två lager utan AI** går tillbaka till två separata motiv.
+- **Bibliotek → Inspiration** kan uppskatta färger, kontrast och detaljnivå i dina valda bilder och favoriter. Granska stilförslaget och välj själv när du vill använda det. **Glöm min stil** behåller bilderna.
+- **Plagg** tar ett eget foto för varje sida. Välj **Egen kontur**, markera ytterkanten och ange hela den markerade ytans bredd och höjd. Klicka på **Använd mått och foto**. Mät på plagget. Kontrollera särskilt sömmar, fickor och dragkedja om du använder **All-over**.
 - **Exportera → Placering** visar båda plaggsidorna. **Skärark** visar varje ark. **Material & lager** använder dina uppgifter. Granska åtgång och kostnad innan ett uttag. Varje webbläsarprofil har egna uppgifter.
 - **Exportera → Namnlista** kräver ett synligt, olåst textlager. Klistra in namn eller välj en CSV med upp till 25 namn. Kontrollera varje resultat och hämta separata redigerbara projekt.
+- **Exportera → Kollektion** kontrollerar ditt motiv på upp till 25 val av plagg och storlek. Granska vilka som ryms. ZIP-filen innehåller redigerbara projekt. Öppna varje projekt för att kontrollera och exportera skärarken.
+- **Projekt → Flytta profil** låter dig välja vad som ska följa med. Hämta filen, läs in den på den andra datorn och granska resultatet för varje del. Filen är okrypterad och kan innehålla dina bilder. Håll den privat. Installera egna typsnitt och AI-modeller separat.
 - **Exportera → Provskärning** håller ordning på fysiska prov. Kontrollera både hål och passning. Du väljer själv om provmåtten ska användas vid export. En kalibrering måste klara hela kontrollen igen.
 
-Se även [arbetslistan med 51 användningsfall](STUDIO3_USE_CASES.md).
+Se även [de 51 användningsfallen](STUDIO3_USE_CASES.md).
 
 ## Bygg på en ny dator
 

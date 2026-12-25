@@ -15,6 +15,7 @@ import {
 import { makeThumbnail, pictureFile, upload, type Picture } from './pictures';
 import type { IdeaRequest } from './Preview';
 import c from './ideas.module.css';
+import { StyleBoard } from './StyleProfileView';
 
 type Reuse = (input: Omit<IdeaRequest, 'version'>) => void;
 function fromPicture(picture: Picture, thumbnail: string, prompt?: string, group?: string) {
@@ -405,6 +406,7 @@ export default function Inspiration({ reuse, request }: { reuse: Reuse; request?
               Favoriter
             </button>
           </div>
+          <StyleBoard cards={results} />
           {!results.length && (
             <button
               type="button"
@@ -441,6 +443,7 @@ export default function Inspiration({ reuse, request }: { reuse: Reuse; request?
           </div>
         </>
       )}
+      {!cards.length && !query && !busy && <StyleBoard cards={[]} />}
       {!cards.length && !busy && !error && (
         <small>
           Välj en sparad bild för att skapa strass, rita en ny AI-variant eller ordna bilder i samlingar.

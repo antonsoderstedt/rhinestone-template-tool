@@ -1,5 +1,7 @@
 import type { RasterArtworkImageData } from '../../../src/lib/rhinestone-engine/image/rasterArtworkTemplate';
 
+// Preserve cut-outs separately from the opaque working copy used for tone sampling.
+export type Artwork = RasterArtworkImageData & { alpha?: Uint8Array };
 const tone = (pixels: ArrayLike<number>, i: number) =>
   Math.round(pixels[i] * 0.2126 + pixels[i + 1] * 0.7152 + pixels[i + 2] * 0.0722);
 
@@ -65,10 +67,16 @@ export function prepareArtwork(raw: RasterArtworkImageData) {
   const invert = transparent ? matte === 0 : high - low >= 3 && edge / border < split;
   const proposed = high - low < 3 ? 165 : right - left > 200 ? (invert ? 90 : 165) : Math.round(split);
   const threshold = Math.min(254, Math.max(1, proposed));
-  return { image: { widthPx: w, heightPx: h, rgba }, threshold, invert, transparent };
+  return {
+    image: { widthPx: w, heightPx: h, rgba },
+    threshold,
+    invert,
+    transparent,
+    hasAlpha: total < w * h,
+  };
 }
 
-export function trimArtwork(image: RasterArtworkImageData, threshold: number, invert: boolean) {
+export function trimArtwork(image: Artwork, threshold: number, invert: boolean) {
   const { widthPx: w, heightPx: h, rgba } = image;
   let l = w,
     t = h,
@@ -88,9 +96,11 @@ export function trimArtwork(image: RasterArtworkImageData, threshold: number, in
   const widthPx = r - l + 1,
     heightPx = b - t + 1;
   const copy = new Uint8ClampedArray(widthPx * heightPx * 4);
+  const alpha = image.alpha && new Uint8Array(widthPx * heightPx);
   for (let y = 0; y < heightPx; y++) {
     const from = 4 * ((t + y) * w + l);
+    if (image.alpha && alpha) alpha.set(image.alpha.subarray(from / 4, from / 4 + widthPx), y * widthPx);
     for (let i = 0; i < widthPx * 4; i++) copy[y * widthPx * 4 + i] = rgba[from + i];
   }
-  return { widthPx, heightPx, rgba: copy };
+  return { widthPx, heightPx, rgba: copy, left: l, top: t, alpha };
 }

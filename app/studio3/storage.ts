@@ -48,6 +48,28 @@ export async function saveDraft(key: string, revision: string, project: Project)
     db.close();
   }
 }
+// A profile adds independent copies. Validate and allocate all keys before
+// opening the transaction so a malformed project cannot leave a partial list.
+export async function restoreDrafts(projects:Project[]) {
+  if (!projects.length) return;
+  const time=Date.now();
+  const rows=projects.map((project,index)=>({
+    key:keyOf(), revision:keyOf(), changed:time-index, project:parseProject(JSON.stringify(project)),
+  }));
+  const db=await open();
+  try {
+    await new Promise<void>((resolve,reject)=>{
+      const tx=db.transaction(store,'readwrite');
+      tx.oncomplete=()=>resolve();
+      tx.onabort=()=>reject(tx.error ?? Error('Kunde inte spara projektkopiorna.'));
+      const table=tx.objectStore(store);
+      try { for (const row of rows) table.add(row); }
+      catch (error) { tx.abort(); reject(error); }
+    });
+  } finally {
+    db.close();
+  }
+}
 export function download(data: string | Uint8Array, type: string, name: string) {
   const blob = new Blob([typeof data === 'string' ? data : new Uint8Array(data)], { type });
   const url = URL.createObjectURL(blob);
