@@ -45,6 +45,12 @@ export function dotBounds(dots: Stone[]) {
   }
   return dots.length ? { x: (r + x) / 2, y: (b + y) / 2, w: r - x, h: b - y } : { x: 0, y: 0, w: 0, h: 0 };
 }
+// With a vertical row, the true span of the centres is zero. Avoid dividing
+// two rounding residues from e.g. a 90° rotation and scaling the y positions.
+export function centreScale(width: number, original: number, largest: number) {
+  const span = original - largest;
+  return span > 1e-8 ? Math.max(0.001, (width - largest) / span) : 1;
+}
 export function renderLayer(l: Layer, face?: Face, obstacles: Stone[] = []) {
   let local: Stone[] = [],
     rings: Point[][] = [];
@@ -76,7 +82,7 @@ export function renderLayer(l: Layer, face?: Face, obstacles: Stone[] = []) {
   } else if (l.dots) {
     const b = dotBounds(l.dots),
       d = l.dots.reduce((v, p) => Math.max(v, p.d), 0);
-    const scale = b.w > d ? Math.max(0.001, (l.width - d) / (b.w - d)) : 1;
+    const scale = centreScale(l.width, b.w, d);
     local = l.dots.map((p) => ({ ...p, x: p.x * scale, y: p.y * scale }));
     // After a safe edit Arabic contours are a coverage mask in the dots' own
     // coordinate frame. Apply the same scale, without recentering the mask.
@@ -147,7 +153,7 @@ export function toStoneLayer(entry: Entry, remove = new Set<number>()): Layer {
   if (pattern) {
     const source = l.dots ? dotBounds(l.dots) : bounds(l.rings!.flat());
     const d = l.dots?.reduce((n, d) => Math.max(n, d.d), 0) ?? 0;
-    const ratio = source.w > d ? Math.max(0.001, (l.width - d) / (source.w - d)) : 1;
+    const ratio = centreScale(l.width, source.w, d);
     const next = offsetPattern(offsetPattern(pattern, { x: 0, y: 0 }, ratio), b);
     pattern = validPattern(next, holes) ? next : undefined;
   }

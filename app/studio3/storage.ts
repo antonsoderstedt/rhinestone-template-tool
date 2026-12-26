@@ -1,6 +1,13 @@
 import { parseProject, type Project } from './project';
 
 export type Draft = { key: string; revision: string; changed: number; project: Project };
+export function readableDraft(d:Draft) {
+  try {
+    if(!d?.key || !d.revision || !Number.isFinite(d.changed)) return false;
+    parseProject(JSON.stringify(d.project));
+    return true;
+  } catch {return false;}
+}
 export const keyOf = () => crypto.randomUUID();
 const dbName = 'rhinestone-studio3';
 const store = 'looks';
@@ -38,7 +45,8 @@ export async function saveDraft(key: string, revision: string, project: Project)
       let saved: Draft;
       read.onsuccess = () => {
         const conflict = read.result && read.result.revision !== revision;
-        saved = { key: conflict ? keyOf() : key, revision: keyOf(), changed: Date.now(), project };
+        const previous=Number.isSafeInteger(read.result?.changed) ? read.result.changed : 0;
+        saved = { key: conflict ? keyOf() : key, revision: keyOf(), changed: Math.max(Date.now(), previous+1), project };
         table.put(saved);
       };
       tx.oncomplete = () => resolve(saved);

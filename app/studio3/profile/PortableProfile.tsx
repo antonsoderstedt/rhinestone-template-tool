@@ -1,21 +1,22 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Download, Upload } from 'lucide-react';
 import { listReferences, type Reference } from '../ideas/board';
 import { readStyleProfile } from '../ideas/styleProfile';
 import { useJob } from '../jobs';
-import type { Project } from '../project';
-import { download, listDrafts, type Draft } from '../storage';
+import { fills, shapes, type Project } from '../project';
+import { download, listDrafts, readableDraft, type Draft } from '../storage';
 import { checkSize, parseProfile, type Portable } from './file';
 import { createBackup, favoriteIds, restore, snapshot, type Sections } from './transfer';
+import { savedBoards, savedTechniques } from './collections';
 import c from '../Studio.module.css';
 import s from './Profile.module.css';
 
 const labels = {
   workshop:'Lager, priser och provmått', style:'Personlig stil', favorites:'Biblioteksfavoriter',
-  projects:'Projekt', references:'Inspirationsbilder',
+  projects:'Projekt', references:'Inspirationsbilder', boards:'Pinterest-tavlor', techniques:'Teknikfavoriter',
 };
 const keys=Object.keys(labels) as (keyof Sections)[];
-const empty:Sections={workshop:false,style:false,favorites:false,projects:false,references:false};
+const empty:Sections={workshop:false,style:false,favorites:false,projects:false,references:false,boards:false,techniques:false};
 const names=(a:(keyof Sections)[])=>a.map(key=>labels[key].toLowerCase()).join(', ');
 const failure=(e:unknown)=>e instanceof Error && !(e instanceof DOMException) ? e.message :
   'Kontrollera filen, ledigt utrymme och webbläsarens behörighet för lokal lagring.';
@@ -37,16 +38,44 @@ function Selection({items,chosen,toggle,busy}:{items:string[];chosen:number[];to
   );
 }
 
-type Props={p:Project; refresh:(d:Draft[])=>void; onWriting:(active:boolean)=>void};
-type Source={projects:Project[];references:Reference[];favorites:number;style:boolean};
+type Props={p:Project; refresh:(d:Draft[])=>void; onWriting:(active:boolean)=>void;initialRead?:boolean};
+type Source={projects:Project[];references:Reference[];favorites:number;style:boolean;boards:number;techniques:number};
 type Import={data:Portable;local:ReturnType<typeof snapshot>};
 
-export default function PortableProfile({p,refresh,onWriting}:Props) {
+const subscribe=()=>()=>{};
+const localOrigin=()=>location.protocol==='http:' && ['localhost','127.0.0.1'].includes(location.hostname) &&
+  ['3031','3033'].includes(location.port) ? location.host : '';
+const sourceUrl='http://localhost:3033/studio3?tool=profile-export';
+const dockUrl='http://localhost:3031/studio3?tool=profile-import';
+
+function MoveGuide({reading,openRead,busy}:{reading:boolean;openRead:()=>void;busy:boolean}) {
+  const host=useSyncExternalStore(subscribe,localOrigin,()=>'');
+  if(!host) return null;
+  const source=host.endsWith(':3033');
+  return <section className={s.guide} aria-label="Flytta till Dock">
+    <strong>Från gamla studion till Dock</strong>
+    <small>Du är på {host}. Adresserna har separat lagring. Använd samma Chrome-profil som tidigare.</small>
+    <ol>
+      <li>
+        {source ? <strong>Spara här</strong> : <a href={sourceUrl} target="_blank" rel="noopener noreferrer">Öppna Spara profil på 3033 ↗</a>}
+        <div>Markera Projekt och de andra delar du vill ta med. Välj Hämta profilfil.</div>
+      </li>
+      <li>
+        {host!=='localhost:3031' ? <a href={dockUrl} target="_blank" rel="noopener noreferrer">Öppna Läs profil i Dock på 3031 ↗</a> :
+          reading ? <strong>Läs här i Dock</strong> : <button className={c.link} disabled={busy} type="button" onClick={openRead}>Läs profil här i Dock</button>}
+        <div>Välj filen, markera önskade delar och klicka på Importera valda delar.</div>
+      </li>
+    </ol>
+    <small>Projekt och bilder blir egna kopior. Originalen finns kvar. Ingen synkronisering sker.</small>
+  </section>;
+}
+
+export default function PortableProfile({p,refresh,onWriting,initialRead=false}:Props) {
   const [source,setSource]=useState<Source>();
   const [warning,warn]=useState('');
-  const [reading,setReading]=useState(false);
+  const [reading,setReading]=useState(initialRead);
   const [incoming,setIncoming]=useState<Import>();
-  const [selected,pick]=useState<Sections>({...empty,workshop:true});
+  const [selected,pick]=useState<Sections>({...empty,workshop:!initialRead});
   const [projects,chooseProjects]=useState<number[]>([]);
   const [cards,chooseCards]=useState<number[]>([]);
   const [busy,setBusy]=useState(false);
@@ -69,17 +98,20 @@ export default function PortableProfile({p,refresh,onWriting}:Props) {
         const current=JSON.stringify(p);
         let found=false;
         for(const row of drafts.value) {
+          if(!readableDraft(row)){if(!unavailable.includes('oläsbara utkast')) unavailable.push('oläsbara utkast');continue;}
           if(!found && current===JSON.stringify(row.project)) found=true;
           else projects.push(row.project);
         }
       } else unavailable.push('sparade projekt');
       if(board.status==='rejected') unavailable.push('inspirationsbilder');
-      let favorites=0;
+      let favorites=0,boards=0,techniques=0;
       try { favorites=favoriteIds().length; } catch { unavailable.push('biblioteksfavoriter'); }
+      try { boards=savedBoards().length; } catch { unavailable.push('Pinterest-tavlor'); }
+      try { techniques=savedTechniques().length; } catch { unavailable.push('teknikfavoriter'); }
       const references=board.status==='fulfilled' ? board.value : [];
       chooseProjects(projects.map((_,i)=>i));
       chooseCards(references.map((_,i)=>i));
-      setSource({projects,references,favorites,style:!!readStyleProfile()});
+      setSource({projects,references,favorites,style:!!readStyleProfile(),boards,techniques});
       warn(unavailable.length ? 'Kunde inte läsa '+unavailable.join(' och ')+'.' : '');
     });
     return ()=>{stop=true;};
@@ -87,7 +119,7 @@ export default function PortableProfile({p,refresh,onWriting}:Props) {
 
   const enabled=keys.filter(key=>selected[key]);
   const sections=keys.filter(key=>reading? incoming?.data[key]!==undefined :
-    key==='workshop' || (key==='style' ? source?.style : key==='favorites'?source?.favorites:source?.[key].length));
+    key==='workshop' || (key==='projects' || key==='references' ? source?.[key].length : source?.[key]));
   const hasEmpty=!reading && ((selected.projects && !projects.length) || (selected.references && !cards.length));
   function reset() { setError(''); report(''); finish([]); setIncoming(undefined); pick(empty); }
   function switchTab(nextReading:boolean) {
@@ -147,16 +179,21 @@ export default function PortableProfile({p,refresh,onWriting}:Props) {
     style:'Ersätter din sparade stil för AI-förslag.',
     favorites:(incoming?.data.favorites?.length ?? 0)+' favoriter slås ihop med dina befintliga.',
     projects:(incoming?.data.projects?.length ?? 0)+' nya projektkopior. Befintliga projekt bevaras.',
-    references:(incoming?.data.references?.length ?? 0)+' nya kopior med etiketter och bildtexter.',
+    references:(incoming?.data.references?.length ?? 0)+' nya kopior med samlingar, källänkar och kopplade tekniker.',
+    boards:(incoming?.data.boards?.length ?? 0)+' länkar. Befintliga namn på samma tavla behålls.',
+    techniques:(incoming?.data.techniques?.length ?? 0)+' tekniker. Dubbletter hoppas över.',
   }:{
     workshop:'Alla färger, storlekar, materialpriser och sparade kalibreringar.',
     style:'Färgpalett och egenskaper från dina valda bilder.',
     favorites:(source?.favorites ?? 0)+' markerade motiv.',
     projects:'Inkluderar det öppna projektet och egna plaggfoton i valda projekt.',
-    references:'Inkluderar privata originalbilder, bildtexter, taggar och samlingar.',
+    references:'Inkluderar privata originalbilder, bildtexter, taggar, samlingar, källänkar och kopplade tekniker.',
+    boards:(source?.boards ?? 0)+' sparade tavellänkar med namn. Inga bilder hämtas.',
+    techniques:(source?.techniques ?? 0)+' egna tekniker med form, fyllning, storlek och färg.',
   };
 
   return <div className={s.panel}>
+    <MoveGuide reading={reading} openRead={()=>switchTab(true)} busy={busy}/>
     <div className={c.segments}>
       {['Spara profil','Läs profil'].map((label,i)=>
         <button key={label} aria-pressed={reading===!!i} disabled={busy}
@@ -186,6 +223,11 @@ export default function PortableProfile({p,refresh,onWriting}:Props) {
         <summary>Granska innehåll</summary>
         {incoming?.data[key]?.map((item,i)=><p key={i}>{item.name}</p>)}
       </details>}
+      {reading && (key==='boards' || key==='techniques') && <details className={s.list}>
+        <summary>Granska innehåll</summary>
+        {key==='boards' ? incoming?.data.boards?.map(board=><p key={board.url}>{board.name} · {board.url}</p>) :
+          incoming?.data.techniques?.map((t,i)=><p key={i}>{shapes[t.shape]} · {fills[t.style]} · {t.width} mm · {t.ss}</p>)}
+      </details>}
     </div>)}
     {!!completed.length && <p>Inläst · {names(completed)}</p>}
     {error && <p className={c.warn} role="alert">{error}</p>}
@@ -193,5 +235,6 @@ export default function PortableProfile({p,refresh,onWriting}:Props) {
     {(reading?!!incoming:!!source) && <button className={c.primary} disabled={busy || !enabled.length || hasEmpty}
         onClick={run}>{reading ? <><Upload size={16}/> Importera valda delar</> : <><Download size={16}/> Hämta profilfil</>}</button>}
     <small>AI-modeller och egna typsnitt installeras separat på varje dator. Sparade textkonturer följer med projektet.</small>
+    <small>För förinstallerade tavlor kan du även välja Bibliotek → Inspiration → Pinterest → Spara länkar som fil och sedan Läs in tavlor på den nya adressen.</small>
   </div>;
 }

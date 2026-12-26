@@ -27,6 +27,7 @@ import {
 } from '../../../src/lib/rhinestone-engine/profiles/materialProfiles';
 import { traceImageSilhouette } from '../../../src/lib/rhinestone-engine/imageTrace/imageTrace';
 import { portrait, inFocus, type FocusArea } from '../../../src/lib/rhinestone-engine/studio3/portrait';
+import type { portraitStudy } from '../../../src/lib/rhinestone-engine/studio3/portraitStudy';
 import { placements } from '../../../src/lib/rhinestone-engine/studio3/spacing';
 import { samples } from '../../../src/lib/rhinestone-engine/studio3/brush';
 import type { Artwork } from './artwork';
@@ -405,29 +406,61 @@ export function rasterItem(
   colors: 1 | 3 = 1,
   focus?: readonly FocusArea[]
 ) {
-  const item = convert(image, name, width, ss, threshold, invert, contour, colors, budget, focus);
-  const dots = item.dots!;
-  if (dots.length <= budget) return item;
-  return fromPoints(
-    name,
-    thinStones(dots, budget).map((i) => {
-      const p = dots[i];
-      return [p.x, p.y, p.color, p.ss, p.d];
-    })
-  );
+  return rasterVariant({ image, name, width, ss, threshold, invert, contour, colors, budget, focus }).item;
 }
-function convert(
-  image: Artwork,
-  name: string,
-  width: number,
-  ss: Recipe['ss'],
-  threshold: number,
-  invert: boolean,
-  contour: boolean | 'detail',
-  colors: 1 | 3,
-  budget: number,
-  focus?: readonly FocusArea[]
-) {
+
+type VariantRequest = {
+  image: Artwork;
+  name: string;
+  width: number;
+  ss: Recipe['ss'];
+  threshold: number;
+  invert: boolean;
+  contour: boolean | 'detail';
+  colors: 1 | 3;
+  budget?: number;
+  focus?: readonly FocusArea[];
+  study?: ReturnType<typeof portraitStudy>;
+  density?: number;
+};
+
+// Keep source coordinates until stock limits have been applied. Only the
+// existing, recentered item crosses the boundary into a project or library.
+export function rasterVariant(request: VariantRequest) {
+  const { name, width, ss, contour, study, budget = imageLimits.budget } = request;
+  const { points, fullCount } = convert(request);
+  const item = fromPoints(name, points);
+  const dots = item.dots!;
+  const selected = dots.length > budget ? thinStones(dots, budget).map((i) => dots[i]) : dots;
+  const final =
+    selected === dots
+      ? item
+      : fromPoints(
+          name,
+          selected.map((p) => [p.x, p.y, p.color, p.ss, p.d])
+        );
+  const dx = points[0][0] - dots[0].x;
+  const dy = points[0][1] - dots[0].y;
+  const quality = study?.inspect(
+    selected.map((p) => ({ ...p, x: p.x + dx, y: p.y + dy })),
+    contour === 'detail' ? width : width - getRecommendedHoleDiameter(ss)
+  );
+  return { item: final, quality, fullCount: fullCount ?? points.length };
+}
+function convert({
+  image,
+  name,
+  width,
+  ss,
+  threshold,
+  invert,
+  contour,
+  colors,
+  budget = imageLimits.budget,
+  focus,
+  density,
+  study,
+}: VariantRequest): { points: CatalogPoint[]; fullCount?: number } {
   if (!Number.isFinite(width) || width < 40 || width > imageLimits.width)
     throw Error('Välj en bildbredd mellan 40 och 1 200 mm.');
   const hole = getRecommendedHoleDiameter(ss);
@@ -450,7 +483,10 @@ function convert(
       invert,
     });
     if (image.alpha) dots = dots.filter((dot) => allowed(dot.x, dot.y, width));
-    if (focus?.length && budget > 0 && Number.isInteger(budget) && dots.length > budget) {
+    const fullCount = dots.length;
+    if (density !== undefined && study) {
+      dots = study.shade(dots, density, budget);
+    } else if (focus?.length && budget > 0 && Number.isInteger(budget) && dots.length > budget) {
       // Allocate extra detail before recentring. Keep the rest of the face
       // recognisable even when the user requests a small stone budget.
       const height = (width * image.heightPx) / image.widthPx;
@@ -467,10 +503,7 @@ function convert(
     }
     if (dots.length > imageLimits.budget)
       throw Error('Fler än 40 000 stenar. Minska bredden eller välj större stenar.');
-    return fromPoints(
-      name,
-      dots.map((p) => [p.x, p.y, null, p.ss, p.d])
-    );
+    return { fullCount, points: dots.map((p) => [p.x, p.y, null, p.ss, p.d]) };
   }
   if (contour) {
     // Follow the ink itself so fine lines survive even when narrower than one hole.
@@ -492,10 +525,7 @@ function convert(
       for (const p of samples(path.points.slice(0, -1), true, hole + gap + 0.01, 40000)) place(p);
     }
     if (dots.length >= 40000) throw Error('Välj en mindre bredd eller större stenar.');
-    return fromPoints(
-      name,
-      dots.map((s) => [s.x, s.y, null, ss, hole])
-    );
+    return { points: dots.map((s) => [s.x, s.y, null, ss, hole]) };
   }
   const { template } = createRasterArtworkTemplate({
     image,
@@ -509,10 +539,9 @@ function convert(
     colorCount: colors,
     maxStones: 40000,
   });
-  return fromPoints(
-    name,
+  return {
     // Neighbour averaging must never fill a cut-out at a candidate centre.
-    template.stones
+    points: template.stones
       .filter(({ center }) => allowed(center.x, center.y, width - hole))
       .map((s) => [
         s.center.x,
@@ -520,17 +549,19 @@ function convert(
         colors > 1 && typeof s.metadata?.fill === 'string' ? s.metadata.fill : null,
         ss,
         hole,
-      ])
-  );
+      ]),
+  };
 }
 export const onMac = () =>
   typeof location !== 'undefined' && ['localhost', '127.0.0.1'].includes(location.hostname);
+export const localLandmarks = () => onMac() && ['3031', '3033'].includes(location.port);
 export async function localCall(
   endpoint: 'status' | 'text' | 'image' | 'crystal' | 'landmarks' | 'vision' | 'compose',
   signal: AbortSignal,
   data?: object
 ) {
-  if (!onMac()) throw Error('Starta den lokala studion för AI.');
+  if (!onMac() || (endpoint === 'landmarks' && !localLandmarks()))
+    throw Error('Starta den lokala studion för AI.');
   const response = await fetch('/_atelier/' + endpoint, {
     signal,
     mode: 'same-origin',

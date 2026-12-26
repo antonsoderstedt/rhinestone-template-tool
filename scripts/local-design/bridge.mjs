@@ -23,6 +23,7 @@ function validReference(input) {
 
 export function createLocalBridge({
   port,
+  unified = false,
   imageRoot,
   textStatus,
   imageStatus,
@@ -34,8 +35,9 @@ export function createLocalBridge({
   crystalIntent = /** @type {typeof import('./text.mjs').crystalIntent | undefined} */ (undefined),
   crystalCompose = /** @type {typeof import('./text.mjs').crystalCompose | undefined} */ (undefined),
 }) {
+  const studio3 = port === 3033 || (unified && port === 3031);
   let active;
-  return async function localBridge(req, res) {
+  return async function localBridge(req, res, listener = port) {
     const reply = (status, data) => {
       if (res.destroyed || res.writableEnded) return;
       res.statusCode = status;
@@ -47,7 +49,8 @@ export function createLocalBridge({
     const error = (status, message, code = 'invalid_input') => reply(status, { error: message, code });
     const { host, origin } = req.headers;
     if (
-      !localHost(host, port) ||
+      (listener !== port && !(unified && port === 3031 && listener === 3033)) ||
+      !localHost(host, listener) ||
       req.headers['x-studio-local'] !== '1' ||
       (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin') ||
       (origin && origin !== 'http://' + host)
@@ -64,14 +67,14 @@ export function createLocalBridge({
       return reply(200, {
         text: await ready(textStatus),
         image: await ready(() => imageStatus(imageRoot)),
-        ...(port === 3033 && visionStatus ? { vision: await ready(visionStatus) } : {}),
+        ...(studio3 && visionStatus ? { vision: await ready(visionStatus) } : {}),
       });
     }
     const image = req.url === '/_atelier/image';
-    const crystal = req.url === '/_atelier/crystal' && port === 3033 && typeof crystalIntent === 'function';
-    const compose = req.url === '/_atelier/compose' && port === 3033 && typeof crystalCompose === 'function';
-    const face = req.url === '/_atelier/landmarks' && port === 3033 && typeof findLandmarks === 'function';
-    const vision = req.url === '/_atelier/vision' && port === 3033 && typeof crystalVision === 'function';
+    const crystal = req.url === '/_atelier/crystal' && studio3 && typeof crystalIntent === 'function';
+    const compose = req.url === '/_atelier/compose' && studio3 && typeof crystalCompose === 'function';
+    const face = req.url === '/_atelier/landmarks' && studio3 && typeof findLandmarks === 'function';
+    const vision = req.url === '/_atelier/vision' && studio3 && typeof crystalVision === 'function';
     if (!vision && !image && !crystal && !compose && !face && req.url !== '/_atelier/text')
       return error(404, 'Okänt kommando.', 'not_found');
     if (

@@ -282,7 +282,10 @@ export function createDesign(ctx: Context, plan: Plan): Result {
             throw Error('För mycket av bilden hamnar utanför den fria ytan. Prova mindre bredd.');
         } else {
           const input = settings(part, i);
-          const fit = placePart(input, mirrored && !asym, safe, !!s.width, !!plan.manual);
+          // Curves in one illustration share an anchor. Moving one eye or
+          // outline independently to clear a seam would change the subject.
+          const coherent = parts.length > 1 && parts.every((part) => part.points);
+          const fit = placePart(input, mirrored && !asym, safe, !!s.width, !!plan.manual || coherent);
           fitted = { ...input, part: fit.part };
           stats.adjusted += Number(fit.adjusted);
           stats.skipped += fit.skipped;

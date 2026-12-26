@@ -26,7 +26,7 @@ import Variants from './Variants';
 import c from './Crystal.module.css';
 import Composer, { type Start } from './free/Composer';
 import { wantsDrawing } from './free/brief';
-import { lastDrawing } from './free/session';
+import Notebook, { useNotebook } from './Notebook';
 
 export type DraftChange = {
   source: Project;
@@ -41,6 +41,7 @@ export type DraftChange = {
 };
 type Status = { text: boolean; image: boolean; vision?: boolean } | null;
 type Props = Context & {
+  projectKey?: string;
   text: string;
   write: (text: string) => void;
   onThinking: (busy: boolean) => void;
@@ -70,6 +71,7 @@ export function Jewel({ size = 22 }: { size?: number }) {
 }
 export default function Crystal({
   p,
+  projectKey,
   id,
   scene,
   zone,
@@ -102,6 +104,7 @@ export default function Crystal({
   const [choices, show] = useState<string[]>([]);
   const [prompt, remember] = useState('');
   const [history, save] = useState<string[]>([]);
+  const notebook = useNotebook(projectKey, p);
   const controller = useRef<AbortController | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const file = useRef<HTMLInputElement>(null);
@@ -143,8 +146,9 @@ export default function Crystal({
     reset();
     update({ source: p, selected: id, tracing: true });
   }
-  function log(value: string) {
+  function log(value: string, answer: string) {
     save((h) => [value, ...h.filter((a) => a !== value)].slice(0, 8));
+    notebook.save({ turn: { prompt: value, answer } });
   }
   function submitProposal() {
     if (!q || q.blocked || draft?.source !== p || draft.selected !== id) return;
@@ -155,13 +159,20 @@ export default function Crystal({
   async function run(raw: string, useModel = false, fromBase = false) {
     const value = raw.trim();
     if (!value || busy) return;
-    const resume = /^(?:gör (?:den|det|högra|vänstra)|ta bort .+och ersätt|ersätt |byt .+ mot |jag har (?:bara )?\d)|behåll resten|anpassa designen/i.test(value)
-      ? lastDrawing(p) : undefined;
+    function answerWith(answer: string) {
+      say(answer);
+      log(value, answer);
+    }
+    const resume =
+      /^(?:gör (?:den|det|högra|vänstra)|ta bort .+och ersätt|ersätt |byt .+ mot |jag har (?:bara )?\d)|behåll resten|anpassa designen/i.test(
+        value
+      )
+        ? notebook.applied
+        : undefined;
     if (!q && !area && !currentLab && (resume || wantsDrawing(value, !!status?.text))) {
       reset();
-      log(value);
       write('');
-      create({ project:p, prompt:value, auto:true,resume });
+      create({ project: p, prompt: value, auto: true, resume });
       return;
     }
     const task = new AbortController();
@@ -176,9 +187,10 @@ export default function Crystal({
       const design = studioTask(value);
       if (design) {
         if (q || area) {
-          say('Avsluta markeringen eller det aktuella förslaget först.');
+          answerWith('Avsluta markeringen eller det aktuella förslaget först.');
           return;
         }
+        log(value, 'Öppnade designverktyget.');
         openLab({ task: design, prompt: value });
         write('');
         return;
@@ -187,13 +199,13 @@ export default function Crystal({
       if (route) {
         show([]);
         guideTo(route);
-        say(route.steps + (q ? ' Använd eller avbryt förslaget först.' : ''));
+        answerWith(route.steps + (q ? ' Använd eller avbryt förslaget först.' : ''));
         return;
       }
       const steps = explicitSteps(value);
       if (steps) {
         if (q || area) {
-          say('Avsluta markeringen eller det aktuella förslaget först.');
+          answerWith('Avsluta markeringen eller det aktuella förslaget först.');
           return;
         }
         const proposed = await composeSteps(context, steps);
@@ -201,7 +213,7 @@ export default function Crystal({
         update({ ...current, proposal: proposed });
         show([]);
         remember(steps.map((s) => s.label).join(' · '));
-        log(value);
+        log(value, proposed.blocked || proposed.change);
         write('');
         requestAnimationFrame(() => anchor.current?.scrollIntoView({ block: 'nearest' }));
         return;
@@ -220,7 +232,7 @@ export default function Crystal({
       if (command.kind === 'unknown') {
         if (!status?.text) {
           offer(value);
-          say('Språkmodellen är inte ansluten. ' + fallback);
+          answerWith('Språkmodellen är inte ansluten. ' + fallback);
           return;
         }
         const response = await localCall('crystal', task.signal, {
@@ -231,21 +243,21 @@ export default function Crystal({
         const action = instruction(response.intent);
         if (!action || response.intent === 'help') {
           offer(value);
-          say(fallback);
+          answerWith(fallback);
           return;
         }
         via = 'Lokal AI föreslår ”' + action + '”. ';
         command = parseCommand(action);
         if (command.kind === 'open') {
           if (command.tool === 'image') offer(value);
-          say(via + 'Välj verktyg här nedanför.');
+          answerWith(via + 'Välj verktyg här nedanför.');
           show([action]);
           return;
         }
       }
       if (command.kind === 'open') {
         if (q) {
-          say('Använd eller avbryt förslaget först.');
+          answerWith('Använd eller avbryt förslaget först.');
           return;
         }
         navigate(command.tool, command.tool === 'image' ? (command.prompt ?? '') : command.prompt);
@@ -258,7 +270,7 @@ export default function Crystal({
       if (command.kind === 'undo') {
         reset();
         if (!q && canUndo) undo();
-        else if (!q) say('Det finns ingen ändring att ångra.');
+        else if (!q) answerWith('Det finns ingen ändring att ångra.');
         return;
       }
       if (command.kind === 'cancel') {
@@ -267,16 +279,16 @@ export default function Crystal({
       }
       if (command.kind === 'variants' || command.kind === 'compare') {
         if (q) {
-          say('Använd eller avbryt förslaget först för att jämföra nya varianter.');
+          answerWith('Använd eller avbryt förslaget först för att jämföra nya varianter.');
           return;
         }
         if (!layer || layer.locked || layer.hidden || area) {
-          say('Välj först ett helt, olåst lager.');
+          answerWith('Välj först ett helt, olåst lager.');
           return;
         }
         update();
         show(command.kind === 'compare' ? command.sizes : versions(layer));
-        say(via + 'Välj en variant för att granska den på plagget. Alla utgår från originalet.');
+        answerWith(via + 'Välj en variant för att granska den på plagget. Alla utgår från originalet.');
         return;
       }
       if (command.kind === 'quality') {
@@ -287,15 +299,15 @@ export default function Crystal({
           ' stenar på ' +
           (p.garment.side === 'back' ? 'baksidan' : 'framsidan') +
           '. ';
-        say(
+        const answer =
           count +
-            (displayed.errors.join(' ') ||
-              'Inga placeringsfel hittades på den här sidan. Kontrollera båda sidor under Produktion.')
-        );
+          (displayed.errors.join(' ') ||
+            'Inga placeringsfel hittades på den här sidan. Kontrollera båda sidor under Produktion.');
+        answerWith(answer);
         return;
       }
       if (command.kind !== 'edit') {
-        say(help + ' Prova Skriv ”Habibi” i rosa eller välj Egen bild för en färdig förlaga.');
+        answerWith(help + ' Prova Skriv ”Habibi” i rosa eller välj Egen bild för en färdig förlaga.');
         return;
       }
       // Variants always branch from the same source. A typed follow-up can instead
@@ -312,13 +324,13 @@ export default function Crystal({
       update({ ...current, proposal: candidate });
       if (!fromBase) show([]);
       remember(refine ? prompt + ' · ' + value : value);
-      log(value);
+      log(value, via + (candidate.blocked || candidate.change));
       say(via);
       write('');
       requestAnimationFrame(() => anchor.current?.scrollIntoView({ block: 'nearest' }));
     } catch (err) {
       if (!task.signal.aborted)
-        say(err instanceof Error ? err.message : 'Kunde inte skapa förslaget. Försök igen.');
+        answerWith(err instanceof Error ? err.message : 'Kunde inte skapa förslaget. Försök igen.');
     } finally {
       if (task === controller.current) loading(false);
     }
@@ -340,10 +352,21 @@ export default function Crystal({
                 ? ['Rensa ensamma stenar', '20 % färre stenar', 'Gör den guld', 'Visa fem varianter']
                 : ['Fyll med ringar', 'Fyll i spiral', 'Fyll luckor', 'Visa fem varianter'];
   if (creator && creator.project !== p) create(undefined);
-  if (creator?.project === p) return (
-    <Composer start={creator} ctx={context} draft={draft} status={status} update={update}
-      apply={apply} onThinking={onThinking} onClose={reset} />
-  );
+  if (creator?.project === p)
+    return (
+      <Composer
+        start={creator}
+        ctx={context}
+        draft={draft}
+        status={status}
+        update={update}
+        onNote={notebook.save}
+        storageError={notebook.error}
+        apply={apply}
+        onThinking={onThinking}
+        onClose={reset}
+      />
+    );
   if (draft?.tracing)
     return (
       <div className={c.box}>
@@ -382,12 +405,42 @@ export default function Crystal({
       </div>
       {!q && !area && !currentLab && (
         <div className={c.launch}>
-          <button className={c.submit} disabled={busy} onClick={() => {
-            reset(); create({ project:p, prompt:text, auto:false }); write('');
-          }}><Sparkles size={16}/>Skapa på plagget</button>
-          {lastDrawing(p) && <button className={c.link} disabled={busy} onClick={() => {
-            reset(); create({ project:p, prompt:'', auto:false, resume:lastDrawing(p) });
-          }}>Fortsätt med mönstret</button>}
+          <button
+            className={c.submit}
+            disabled={busy}
+            onClick={() => {
+              reset();
+              create({ project: p, prompt: text, auto: false });
+              write('');
+            }}
+          >
+            <Sparkles size={16} />
+            Skapa på plagget
+          </button>
+          {notebook.preview && (
+            <button
+              className={c.link}
+              disabled={busy}
+              onClick={() => {
+                reset();
+                create({ project: p, prompt: '', auto: false, resume: notebook.preview });
+              }}
+            >
+              Öppna senaste skiss
+            </button>
+          )}
+          {notebook.applied && (
+            <button
+              className={c.link}
+              disabled={busy}
+              onClick={() => {
+                reset();
+                create({ project: p, prompt: '', auto: false, resume: notebook.applied });
+              }}
+            >
+              Fortsätt med mönstret
+            </button>
+          )}
         </div>
       )}
       {area && (
@@ -560,6 +613,17 @@ export default function Crystal({
               </button>
             )}
           </div>
+          {!q && !area && (
+            <Notebook
+              log={notebook}
+              disabled={busy}
+              clear={() => save([])}
+              reuse={(value) => {
+                write(value);
+                input.current?.focus();
+              }}
+            />
+          )}
           {!q && !area && !busy && <DesignTools ctx={context} open={openLab} vision={!!status?.vision} />}
           {choices.length > 1 ? (
             <Variants

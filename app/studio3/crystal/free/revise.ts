@@ -2,6 +2,7 @@ import type { Drawing, Part } from '@/src/lib/rhinestone-engine/studio3/composit
 import { clamp } from '../../project';
 import { hues, interpret, marksIn, parametric, type Plan } from './brief';
 import { validateDrawing } from './composeClient';
+import { alignedVariation } from './original';
 
 function without(t: string) {
   const rule =
@@ -49,6 +50,14 @@ export function respect(drawing: Drawing, text: string, palette: string[]): Draw
 export function vary(source: Plan, index: number): Plan {
   if (!index) return source;
   const seed = 1 + ((source.seed + index * 7919) % 999997);
+  if (source.drawing.parts.length > 1 && source.drawing.parts.every((p) => p.points)) {
+    return {
+      ...source,
+      seed,
+      keep: undefined,
+      drawing: { ...source.drawing, parts: alignedVariation(source.drawing.parts, index) },
+    };
+  }
   let state = seed;
   const unit = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296;
   const mod = () => unit() * 2 - 1;

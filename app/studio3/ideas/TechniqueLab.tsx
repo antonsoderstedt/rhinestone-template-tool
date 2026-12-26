@@ -14,7 +14,9 @@ import {
 } from './techniques';
 import { thumbnailPixels, useSavedStyle } from './StyleProfileView';
 import { channels, learnStyle } from './styleProfile';
-import type { Reference } from './board';
+import { originalFile, type Reference } from './board';
+import { dotTechnique } from './dotTechnique';
+import { upload } from './pictures';
 import c from './ideas.module.css';
 import styles from './Techniques.module.css';
 
@@ -70,6 +72,7 @@ export default function Techniques({
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [palette, setPalette] = useState<string[]>([]);
+  const [evidence, setEvidence] = useState('');
   const profile = useSavedStyle();
   const raw = useSyncExternalStore(listen, snapshot, () => null);
   const presets = useMemo(() => {
@@ -102,12 +105,31 @@ export default function Techniques({
   async function suggest() {
     if (!card || busy) return;
     setBusy(true);
+    setEvidence('');
+    setError('');
     try {
       const features = learnStyle([await thumbnailPixels(card.thumbnail)]);
-      const style = suggestTechnique([card.name, ...card.tags].join(' '), features);
-      compare(style);
       setPalette(features.palette);
-      setNotice('Förslag från namn, taggar och bildens täthet. Välj gärna en färg från bilden.');
+      const picture = await upload(await originalFile(card.id));
+      const match = picture.pattern && dotTechnique(picture.pattern.points);
+      if (match) {
+        compare(match.first);
+        setOther(match.second);
+        setEvidence(
+          nice(match.count, 0) +
+            ' prickar · ' +
+            match.evidence +
+            ' Prova ' +
+            fills[match.first] +
+            ' eller ' +
+            fills[match.second] +
+            '. Mått och stenstorlek väljer du själv.'
+        );
+      } else {
+        const style = suggestTechnique([card.name, ...card.tags].join(' '), features);
+        compare(style);
+        setEvidence('Ingen tydlig prickstruktur. Förslaget bygger på namn, taggar och bildens täthet.');
+      }
     } catch {
       setError('Kunde inte läsa färger från bilden. Välj teknik och färg själv.');
     } finally {
@@ -148,11 +170,12 @@ export default function Techniques({
       <strong>Jämför stenplaceringar</strong>
       {card ? (
         <button type="button" className={c.secondary} disabled={busy} onClick={() => void suggest()}>
-          Föreslå teknik och färger lokalt
+          {busy ? 'Arbetar…' : 'Analysera prickar och färger'}
         </button>
       ) : (
         <p>Prova två fyllningar på samma form. Välj den du vill lägga till som ett redigerbart lager.</p>
       )}
+      {evidence && <small role="status">{evidence}</small>}
       {presets && presets.length > 0 && (
         <label>
           Mina tekniker

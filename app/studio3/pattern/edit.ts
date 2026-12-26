@@ -9,7 +9,7 @@ import { checkedPlacement } from '../changeGuard';
 import { blank, mirrorShape } from '../crystal/free/fitParts';
 import { protectedAreas, protects } from '../preview/mask';
 import { alter, bounds, gap, holes, matrixPoint, type Layer, type Project, type Stone } from '../project';
-import { assemble, dotBounds, vinylClearance } from '../scene';
+import { assemble, centreScale, dotBounds, vinylClearance } from '../scene';
 import { offsetPattern, validPattern, type Pattern } from './spec';
 
 // Respect resizing in the canvas, where only centre distances scale. The
@@ -18,7 +18,7 @@ export function readPattern(l: Layer): Pattern {
   if (!l.pattern) throw Error('Lagret har inga sparade mönsterinställningar.');
   const b = l.dots ? dotBounds(l.dots) : bounds(l.rings!.flat());
   const d = l.dots?.reduce((n, p) => Math.max(n, p.d), 0) ?? 0;
-  const scale = b.w > d ? Math.max(0.001, (l.width - d) / (b.w - d)) : 1;
+  const scale = centreScale(l.width,b.w,d);
   const r = offsetPattern(l.pattern, { x: 0, y: 0 }, scale);
   return l.dots && l.limit < l.dots.length ? { ...r, budget: Math.min(r.budget, l.limit) } : r;
 }

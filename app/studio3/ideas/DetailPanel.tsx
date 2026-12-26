@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import type { FocusArea } from '@/src/lib/rhinestone-engine/studio3/portrait';
+import type { Point } from '@/src/lib/rhinestone-engine/studio3/spacing';
 import type { Picture } from './pictures';
 import { featurePair, mapFace } from './detailTools';
-import { localCall } from './ideas';
+import { localCall, localLandmarks } from './ideas';
 import c from './ideas.module.css';
 import d from './DetailPanel.module.css';
 
@@ -15,13 +16,16 @@ type Props = {
   toggle: () => void;
   url: string;
   scale: number;
+  risks?: { lines: Point[]; gaps: Point[] };
 };
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
-export default function DetailPanel({ picture, areas, select, restored, toggle, url, scale }: Props) {
+export default function DetailPanel({ picture, areas, select, restored, toggle, url, scale, risks }: Props) {
   const { widthPx: w, heightPx: h } = picture.image;
   const [note, say] = useState(''),
     [busy, wait] = useState(false);
   const [radius, setRadius] = useState(12);
+  const [map, setMap] = useState(false);
+  const marks = risks && (risks.lines.length || risks.gaps.length) ? risks : undefined;
   const [spot, locate] = useState({ x: 0.5, y: 0.5 });
   const controller = useRef<AbortController | undefined>(undefined);
   useEffect(() => () => controller.current?.abort(), [picture]);
@@ -31,7 +35,7 @@ export default function DetailPanel({ picture, areas, select, restored, toggle, 
     wait(true);
     say('Letar på den här datorn…');
     let features: FocusArea[] = [];
-    if (location.port === '3033' && picture.reference) {
+    if (localLandmarks() && picture.reference) {
       try {
         const r = await localCall('landmarks', run.signal, { reference: picture.reference });
         features = mapFace(r.areas, w, h);
@@ -81,9 +85,22 @@ export default function DetailPanel({ picture, areas, select, restored, toggle, 
           saknas helt går inte att läsa av. Avmarkera för att återgå.
         </small>
       )}
-      <details className={d.details} open={areas.length ? true : undefined}>
+      {marks && (
+        <button type="button" className={c.secondary} aria-pressed={map} onClick={() => setMap(!map)}>
+          {map ? 'Dölj riskmarkeringar' : 'Visa var detaljer kan försvinna'}
+        </button>
+      )}
+      <details className={d.details} open={areas.length || (marks && map) ? true : undefined}>
         <summary>Prioritera ögon och små detaljer{areas.length ? ' · ' + areas.length : ''}</summary>
         <div className={c.stack}>
+          {map && marks && (
+            <small>
+              {marks.lines.length > 0 && 'Orange rutor visar tunna streck som saknar en sten i närheten. '}
+              {marks.gaps.length > 0 && 'Blå prickar visar smala glipor där ett hål skymmer mitten. '}
+              Kartan visar ett urval för valt förslag. Klicka i bilden för att prioritera ett område i
+              Detaljer.
+            </small>
+          )}
           <small>
             Klicka i bilden eller låt datorn föreslå områden för ett ansikte framifrån. Markeringarna styr
             läget Detaljer, även med en stengräns.
@@ -113,6 +130,18 @@ export default function DetailPanel({ picture, areas, select, restored, toggle, 
             }}
           >
             <Image src={url} width={w} height={h} unoptimized alt="" draggable={false} />
+            {map &&
+              marks &&
+              [marks.lines, marks.gaps].map((points, type) =>
+                points.map(({ x, y }, i) => (
+                  <i
+                    key={type + '-' + i}
+                    aria-hidden="true"
+                    className={type ? d.gap : d.missed}
+                    style={{ left: 100 * x + '%', top: 100 * y + '%' }}
+                  />
+                ))
+              )}
             {areas.map((a, i) => (
               <span
                 key={i}

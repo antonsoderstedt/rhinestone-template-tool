@@ -1,8 +1,14 @@
 # Studio 3 på din Mac
 
-Öppna **Starta Studio 3.command** i projektmappen. Genvägen startar [Studio 3](http://localhost:3033/studio3) på datorn. Studio 2 har kvar sin egen start och sina projekt. Behåll samma webbläsare och adress när du vill fortsätta på ett lokalt utkast.
+Öppna **Rhinestone Studio** i Dock. [Startsidan](http://localhost:3031/workspace) samlar [Studio 3](http://localhost:3031/studio3), HTV, plagg, papper, senaste projekt och lokal AI-status. Välj **Hitta verktyg** eller tryck ⌘/ i Studio 3 och sök på till exempel *söm*, *stansa* eller *Pinterest*. Verktygen går att använda med Crystal dold.
 
-Se [slutkontrollen av plagg och manuella verktyg](STUDIO3_MANUAL_AUDIT.md) för testresultat och begränsningar.
+## Hitta tidigare projekt
+
+- Fortsätt på samma adress och i samma webbläsarprofil som när du sparade. Dock använder port 3031. Om du arbetade på 3033, öppna [Spara profil på 3033](http://localhost:3033/studio3?tool=profile-export), markera **Projekt** och önskade samlingar och välj **Hämta profilfil**. Öppna sedan [Läs profil i Dock](http://localhost:3031/studio3?tool=profile-import), välj filen, markera delarna och välj **Importera valda delar**. Det räcker att göra detta en gång. Originalen finns kvar på 3033.
+- För Studio 2, välj **Projekt → Öppna Studio 2-projekt**. Välj från arkivet eller läs en projektfil, granska resultatet och välj **Öppna som Studio 3-kopia**. Du kan arbeta vidare med stenarna. Äldre text behåller sina stenar och behöver skrivas om för att ändra stavningen.
+- Under **Projekt → Nattlig säkerhetskopia** finns senaste kopian och upp till 14 sparade dagar. Dagskopian tas vid första kontrollen från klockan 02 lokal tid eller när appen startar igen. Kontrollera status efter en ändring. Om webbläsarprofilen försvinner kan du fortfarande öppna en projektfil från `~/Library/Application Support/Rhinestone Studio/Projektkopior/` via **Gå till mapp** i Finder. Kopiorna ligger på samma dator. Spara en separat kopia på annan lagring för skydd vid diskfel.
+
+Se [den senaste slutkontrollen](STUDIO3_RELEASE_AUDIT.md) för testresultat och begränsningar.
 
 ## Arbeta direkt på plagget
 
@@ -12,7 +18,7 @@ Se [slutkontrollen av plagg och manuella verktyg](STUDIO3_MANUAL_AUDIT.md) för 
 4. Öppna **Plagg → Vrid plagget i 3D** eller **Foto & 3D → 3D**. Dra i sidled ett helt varv, använd reglaget eller välj **Fram** och **Bak**. Prova **Detalj**, **Tyg i rörelse** och ljusvinkeln. **Spara PNG** ger en bild av den aktuella vyn. Skärfilerna finns under **Exportera**.
 5. Kontrollera mått och placering på båda sidor efter ett plaggbyte. Standardplaggen är uppskattningar. T-shirt och hoodie använder modeller i 3D, andra modeller bygger på plaggkonturer och tyg. Ett eget foto visas med uppskattat djup. Den plana arbetsytan är underlaget för skärmallen.
 
-Öppna **Bibliotek → Inspiration → Pinterest** för att spara tavellänkar. Arbeta med en lokalt sparad bild för att jämföra två placeringstekniker. **Projekt → Visa Crystal på arbetsytan** döljer eller visar assistenten. Se [verktyg och manuella arbetsvägar](STUDIO3_PARITY.md).
+Öppna **Bibliotek → Inspiration → Pinterest** för att spara tavellänkar. Under **Importera pins med källor** väljer du egna bildfiler och matchar dem med en länk eller en lista. Välj **Föreslå och spara teknik från prickarna** för att jämföra tekniker med en lokal bild. Tavlorna synkas inte automatiskt. **Projekt → Visa Crystal på arbetsytan** döljer eller visar assistenten. Se [verktyg och manuella arbetsvägar](STUDIO3_PARITY.md).
 
 ## Prova ett färdigt exempel
 
@@ -21,6 +27,8 @@ Välj **Projekt → Prova sex stenfyllningar**. Sex cirklar med samma bredd ligg
 I [teknikguiden](STUDIO3_TEKNIKGUIDE.html) kan du jämföra 54 exempel och samla egna referenser. Öppna HTML-filen lokalt. Motiven fungerar utan nät. Sökningarna på Pinterest kräver internet och öppnas när du väljer en länk. Börja gärna med en närbild av ringar, en av rader som följer en form och en av blandade stenstorlekar. Skriv kort vad du vill behålla när du ändrar motivets storlek. Bilder som du själv lägger i **Bibliotek → Inspiration** sparas i webbläsaren. De används inte för modellträning.
 
 ## Be Crystal om hjälp
+
+Välj **Skapa på plagget** för ett nytt motiv. Prova ”Blommandala med 7 kronblad i rosa och guld. Högst 900 stenar.” under **Lokal geometri**. Välj **Ny skiss** för andra kurvor. Använd **Använd förslag** för att lägga till lagren. Crystal sparar de senaste 32 frågorna med svar, din senaste skiss och det senaste godkända mönstret lokalt per utkast. Om projektet ändrats kan du återanvända texten. Historiken stannar i samma webbläsarprofil och på samma adress.
 
 **Klicka på den lila kristallfiguren nere till höger på arbetsytan.** Dra henne till andra kanten om hon täcker din design. Med tangentbordet kan du tabba till figuren och flytta henne med piltangenterna. Du kan också välja **Crystal** i verktygsfältet, trycka **⌘K** på Mac, **Ctrl+K** på PC eller högerklicka på ett motiv.
 
@@ -85,6 +93,8 @@ För en befintlig lokal utvecklingsinstallation med Ollama och textmodellen kan 
 
 ## Från bild till mall
 
+För ett porträtt, börja med en bredd som ryms på den tänkta tryckytan. Prova **Detaljer → Porträtt · linjer och skuggor** och **Jämför tre förslag**. **Visa var detaljer kan försvinna** visar tunna linjer i orange och mellanrum som riskerar att täppas igen i blått. Öppna **Prioritera ögon och små detaljer**, använd **Hitta ögon och mun** eller markera själv. Kontrollera både linjer och mellanrum när du justerar bredd, storlek och antal stenar.
+
 1. Välj **Egen bild → Välj bild** och öppna originalfilen.
 2. Klicka på **Gör om min bild till strass**. Du behöver varken en bildbeskrivning eller en AI-modell.
 3. Om bilden redan består av prickar, kontrollera antalet i **Befintliga prickar**. Jämför alternativen i tabellen. Om bilden är ett porträtt, prova **Detaljer**. Förstora ögon och tunna linjer innan du bestämmer storlek.
@@ -146,7 +156,7 @@ Kör följande i projektmappen med Node och npm installerade. Första installati
 ```sh
 npm ci
 NEXT_PUBLIC_STUDIO_PRIVATE=1 NEXT_PUBLIC_SYNC_ENABLED=0 NEXT_TELEMETRY_DISABLED=1 npm run build
-npm run studio3:local
+NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 NEXT_PUBLIC_SYNC_ENABLED=0 node scripts/local-design/start.mjs
 ```
 
 Genvägen använder det färdiga bygget. Lokala modeller och privata bibliotek ingår inte i Git. Servern letar efter modeller i `../work/local-design` eller `STUDIO_MODEL_DIR`. Modellstatus visas i verktyget. Bildkonvertering, text och former fungerar även utan modell. Mer om bakgrunden finns i [underlaget](STUDIO3_RESEARCH.md) och [beslut 0157](decisions/0157-studio3.md).

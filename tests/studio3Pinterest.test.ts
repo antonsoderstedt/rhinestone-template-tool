@@ -23,7 +23,15 @@ describe('Pinterest bookmarks and local-only references', () => {
     );
     expect(pinterestLink('https://pin.it/AbC1')).toBe('https://pin.it/AbC1');
     expect(parseBoards([{ ...saved, url: link + '?x=1', extra: 'ignore' }])).toEqual([saved]);
-    expect(mergeBoards([saved], [{ ...saved, name: 'Ny' }])).toEqual([{ ...saved, name: 'Ny' }]);
+    expect(mergeBoards([saved], [{ ...saved, name: 'Ny' }])).toEqual([saved]);
+  });
+  it('matches approved regional aliases by path and preserves the first local shortcut', () => {
+    const alias = { name: 'Ny', url: 'https://www.pinterest.com/owner/rhinestonemönster?utm_medium=pin' };
+    expect(mergeBoards([saved], [alias])).toEqual([saved]);
+    expect(parseBoards([saved, alias], 'local')).toEqual([saved]);
+    expect(() => parseBoards([saved, alias])).toThrow();
+    expect(() => mergeBoards([saved], [{ ...alias, url: link.replace('se.pinterest.com', 'example.org') }])).toThrow();
+    expect(mergeBoards([saved], [{ ...saved, url: link.replace('owner', 'other') }])).toHaveLength(2);
   });
   it('rejects other domains, credentials, redirects, escapes, unsafe input and oversized files', () => {
     for (const bad of [

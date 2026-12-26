@@ -1,18 +1,28 @@
 import { useEffect, useRef, useState } from 'react';
 import { ExternalLink, Pencil, Plus, X } from 'lucide-react';
 import { onMac } from './ideas';
-import { boardStorageKey, mergeBoards, parseBoards, type BoardLink } from './pinterest';
+import { boardKey, boardStorageKey, mergeBoards, parseBoards, type BoardLink } from './pinterest';
 import c from './ideas.module.css';
 import styles from './Techniques.module.css';
 
 const readError = 'Tavlorna kunde inte läsas. Välj en JSON-fil med namn och Pinterest-länkar.';
 const maxFile = 120_000;
-function decode(text: string) {
+function decode(text: string, origin: 'file' | 'local' = 'file') {
   if (text.length > maxFile) throw Error(readError);
-  return parseBoards(JSON.parse(text));
+  return parseBoards(JSON.parse(text), origin);
 }
 
-export default function Pinterest({ current, filter }: { current: string; filter: (group: string) => void }) {
+export default function Pinterest({
+  current,
+  filter,
+  source,
+  activeSource,
+}: {
+  current: string;
+  filter: (group: string) => void;
+  source?: (url: string) => void;
+  activeSource?: string;
+}) {
   const [boards, setBoards] = useState<BoardLink[]>([]);
   const [requested, setRequested] = useState(false);
   const [status, setStatus] = useState('Läser lokala tavlor…');
@@ -33,7 +43,7 @@ export default function Pinterest({ current, filter }: { current: string; filter
       try {
         const local = localStorage.getItem(boardStorageKey);
         version.current = local;
-        if (local !== null) return setBoards(decode(local));
+        if (local !== null) return setBoards(decode(local, 'local'));
         // Optional private installation data. Do not resolve or prefetch any remote URL.
         if (!onMac()) return;
         const response = await fetch('/design-library/studio2/boards.json', {
@@ -75,6 +85,10 @@ export default function Pinterest({ current, filter }: { current: string; filter
       localStorage.setItem(boardStorageKey, raw);
       version.current = raw;
       setBoards(items);
+      if (edit && edit.url === activeSource && !items.some((b) => b.url === edit.url && b.name === edit.name)) {
+        source?.('');
+        if (current === edit.name) filter('');
+      }
       open();
     } catch {
       setError('Tavlorna kunde inte sparas. Kontrollera lokal lagring.');
@@ -83,7 +97,7 @@ export default function Pinterest({ current, filter }: { current: string; filter
   const submit = () => {
     try {
       const item = parseBoards([{ name, url }]);
-      if (edit && boards.some((b) => b !== edit && b.url === item[0].url)) {
+      if (boards.some((b) => b !== edit && boardKey(b.url) === boardKey(item[0].url))) {
         setError('Tavlan finns redan. Öppna den för att ändra namnet.');
         return;
       }
@@ -148,7 +162,10 @@ export default function Pinterest({ current, filter }: { current: string; filter
               type="button"
               aria-label={'Välj samling · ' + board.name}
               aria-pressed={board.name === current}
-              onClick={() => filter(board.name === current ? '' : board.name)}
+              onClick={() => {
+                filter(board.name === current ? '' : board.name);
+                source?.(board.name === current ? '' : board.url);
+              }}
             >
               Samling
             </button>

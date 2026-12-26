@@ -25,20 +25,33 @@ export function pinterestLink(input: unknown, boardOnly = false): string | undef
   }
 }
 
-export function parseBoards(input: unknown): BoardLink[] {
+// Use only after pinterestLink has validated and normalized the board URL.
+// Regional hosts point to the same owner and board. Keep the user's own URL.
+export const boardKey = (url: string) => new URL(url).pathname;
+
+export function parseBoards(input: unknown, source: 'file' | 'local' = 'file'): BoardLink[] {
   if (!Array.isArray(input) || input.length > boardLimit) throw Error(error);
-  const seen = new Set<string>();
-  return input.map((item) => {
+  const seen = new Map<string, BoardLink>();
+  for (const item of input) {
     const url = pinterestLink(item?.url, true);
     const name = typeof item?.name === 'string' ? item.name.trim() : '';
-    if (!name || name.length > 60 || !url || seen.has(url)) throw Error(error);
-    seen.add(url);
-    return { name, url };
-  });
+    if (!name || name.length > 60 || !url) throw Error(error);
+    const key = boardKey(url);
+    // Older installations could already have stored both regional aliases.
+    if (seen.has(key)) {
+      if (source === 'local') continue;
+      throw Error(error);
+    }
+    seen.set(key, { name, url });
+  }
+  return [...seen.values()];
 }
 
 export function mergeBoards(current: BoardLink[], incoming: BoardLink[]) {
-  const next = new Map(current.map((item) => [item.url, item]));
-  for (const item of incoming) next.set(item.url, item);
+  const next = new Map(parseBoards(current, 'local').map((item) => [boardKey(item.url), item]));
+  for (const item of parseBoards(incoming)) {
+    const key = boardKey(item.url);
+    if (!next.has(key)) next.set(key, item);
+  }
   return parseBoards([...next.values()]);
 }

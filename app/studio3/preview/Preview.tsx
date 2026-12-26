@@ -7,6 +7,7 @@ import { detailBox, viewSide, wrap, studioModel, textile } from './fit';
 import { models, photographic } from '../../../studio2/wardrobe';
 import { clamp, dimensions, focus, initialView, type Print, type View } from './framing';
 import { materials, type Materials, type Renderer } from './materials';
+import { fabrics, lighting, type Fabric, type Lighting } from './finishes';
 import styles from './Preview.module.css';
 
 const unavailable = '3D kunde inte visas. Du kan fortsätta i den plana vyn.';
@@ -105,11 +106,11 @@ export default function Preview({
       try {
         if (space && wind) {
           const t = performance.now();
-          const material = textile(garment);
+          const material = view.fabric ?? textile(garment);
           active.renderer.step?.(
             previous ? Math.min((t - previous) / 1000, 0.05) : 1 / 60,
             0.72,
-            material === 'denim' || material === 'canvas' ? 0.86 : material === 'fleece' ? 0.6 : 0.36
+            fabrics[material].stiffness
           );
           previous = t;
         }
@@ -374,6 +375,38 @@ export default function Preview({
         </div>
       </div>
       <div className={styles.light}>
+        {space && (
+          <div className={styles.samples}>
+            <label>
+              Tyg
+              <select
+                aria-label="Tyg i 3D"
+                value={view.fabric ?? textile(garment)}
+                onChange={(e) => update({ fabric: e.target.value as Fabric })}
+              >
+                {Object.entries(fabrics).map(([key, value]) => (
+                  <option key={key} value={key}>
+                    {value.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Ljus
+              <select
+                aria-label="Ljus i 3D"
+                value={view.lighting ?? 'studio'}
+                onChange={(e) => update({ lighting: e.target.value as Lighting })}
+              >
+                {Object.entries(lighting).map(([key, value]) => (
+                  <option key={key} value={key}>
+                    {value.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        )}
         <label>
           <Sun size={16} />
           Ljusvinkel

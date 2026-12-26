@@ -14,7 +14,7 @@ export default function LocalStatus() {
   const controller = useRef<AbortController | null>(null);
   const check = useCallback(async () => {
     // Never probe the user's computer from a hosted site, including on redirects.
-    if (location.port !== '3031' || !['localhost', '127.0.0.1'].includes(location.hostname)) return setStatus('remote');
+    if (!['3031','3033'].includes(location.port) || !['localhost', '127.0.0.1'].includes(location.hostname)) return setStatus('remote');
     controller.current?.abort();
     const current = new AbortController();
     controller.current = current;
@@ -35,7 +35,7 @@ export default function LocalStatus() {
   }, []);
   useEffect(() => {
     try {
-      if (location.host === 'localhost:3031' && localStorage.getItem(LANGUAGE_STORAGE_KEY) === null) setLanguage('sv');
+      if (['localhost:3031','localhost:3033'].includes(location.host) && localStorage.getItem(LANGUAGE_STORAGE_KEY) === null) setLanguage('sv');
     } catch { /* a restricted profile can still use the studios */ }
     const refresh = () => { if (!document.hidden) void check(); };
     const close = (ev: Event) => {

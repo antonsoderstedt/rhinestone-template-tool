@@ -3,6 +3,7 @@ import { holes, type Stone, type Point } from '../../project';
 import type { Drawing, Mark, Part, Paint } from '@/src/lib/rhinestone-engine/studio3/composition';
 import type { Target, AreaIntent } from './areas';
 import type { Picture } from '../../ideas/pictures';
+import { petalRequest } from './original';
 
 export const destinations: Record<Target, string> = {
   auto: 'Anpassa till plagget',
@@ -145,6 +146,7 @@ export function wantsDrawing(text: string, local: boolean) {
     )
   )
     return true;
+  if (petalRequest(t)) return true;
   if (!local) return false;
   if (
     /^(rita|skapa|designa|komponera) (?:en |ett )/.test(t) &&

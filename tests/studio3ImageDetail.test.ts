@@ -101,9 +101,10 @@ it('keeps the landmark route local, limited to 512px square previews and indepen
   bytes.writeUInt32BE(512, 16);
   bytes.writeUInt32BE(512, 20);
   const reference = 'data:image/png;base64,' + bytes.toString('base64');
-  async function send(port: number, content = reference, origin = 'http://localhost:' + port) {
+  async function send(port: number, content = reference, origin = 'http://localhost:' + port, unified = false) {
     const handler = createLocalBridge({
       port,
+      unified,
       imageRoot: '',
       textStatus: bad,
       imageStatus: bad,
@@ -126,10 +127,12 @@ it('keeps the landmark route local, limited to 512px square previews and indepen
     return res.statusCode;
   }
   expect(await send(3031)).toBe(404);
+  expect(await send(3031, reference, 'https://example.org', true)).toBe(403);
   expect(await send(3033, reference, 'https://example.org')).toBe(403);
   expect(await send(3033, 'no')).toBe(400);
   expect(await send(3033, 'A'.repeat(1800001))).toBe(413);
   expect(detect).not.toHaveBeenCalled();
+  expect(await send(3031, reference, 'http://localhost:3031', true)).toBe(200);
   expect(await send(3033)).toBe(200);
   expect(detect).toHaveBeenCalledWith(bytes, expect.any(AbortSignal));
   expect(bad).not.toHaveBeenCalled();

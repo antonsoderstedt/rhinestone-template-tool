@@ -9,3 +9,18 @@
 .list label { padding:5px 0; }
 .list p { overflow-wrap:anywhere; }
 .panel [role=status]:empty { display:none; }
+.guide {
+  display: grid;
+  gap: 7px;
+  padding: 12px 14px;
+  background: #f7f6ff;
+  border: 1px solid #e6e2fb;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.guide ol { margin: 0; padding-inline-start: 20px; }
+.guide li + li { margin-top: 7px; }
+.guide li::marker { color: var(--accent); font-weight: 700; }
+.guide a { color: #4632bb; font-weight: 600; text-underline-offset: 3px; }
+.guide a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.guide small { font-size: 12px; }

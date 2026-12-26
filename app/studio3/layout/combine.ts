@@ -1,5 +1,7 @@
 import { combineOutlines } from '@/src/lib/rhinestone-engine/combine/outlineBoolean';
-import { collisions } from '@/src/lib/rhinestone-engine/studio3';
+import { collisions, segmentDistance } from '@/src/lib/rhinestone-engine/studio3';
+import { placements } from '@/src/lib/rhinestone-engine/studio3/spacing';
+import { pointInPolygon } from '@/src/lib/rhinestone-engine/fill/polygonFill';
 import {
   add,
   arabicFont,
@@ -11,6 +13,7 @@ import {
   matrixPoint,
   type Layer,
   type Point,
+  type Stone,
   type Project,
 } from '../project';
 import { assemble, dotBounds, type Entry } from '../scene';
@@ -23,6 +26,8 @@ export const combineLabels = {
   exclude: 'Exkludera',
   slice: 'Skär i delar på rad · 5 mm isär',
   flatten: 'Platta till',
+  mask: 'Behåll stenar i masken',
+  punch: 'Stansa ut med övre lagret',
 };
 export type CombineMode = keyof typeof combineLabels;
 
@@ -83,7 +88,47 @@ function shapeLayer(first: Layer, name: string, outline: Point[][]): Layer {
   });
 }
 
-function pieces(entries: Entry[], mode: CombineMode, axis: number) {
+// Test actual stone centres against closed paths (even-odd, including
+// counters) or use the original hole diameters to compare two dot layers.
+function stencil(entries: Entry[], mode: 'mask' | 'punch', axis: number, reach: number) {
+  const [base, top] = entries;
+  if (entries.length !== 2 || !base.dots.length || !Number.isFinite(reach) || reach < 0 || reach > 20)
+    throw Error('Välj ett strasslager underst och en mask överst. Räckvidden kan vara 0–20 mm.');
+  let hit: (p: Stone) => boolean;
+  if (top.rings.length && !top.layer.dots) {
+    const [shape] = contours([top], axis);
+    if (shape.reduce((n, r) => n + r.length, 0) * base.dots.length > 50_000_000)
+      throw Error('Maskens kontur är för komplex. Dela upp den i mindre delar.');
+    const parts = shape.map((r) => ({ r, b: bounds(r) }));
+    hit = (p) => {
+      let inside = false;
+      for (const { b, r } of parts) {
+        const epsilon = 1e-8;
+        if (Math.abs(p.x - b.x) > b.w / 2 + epsilon || Math.abs(p.y - b.y) > b.h / 2 + epsilon) continue;
+        if (r.some((a, i) => segmentDistance(p, a, r[(i + 1) % r.length]) <= epsilon)) return true;
+        if (pointInPolygon(p, r)) inside = !inside;
+      }
+      return inside;
+    };
+  } else {
+    if (!top.dots.length) throw Error('Den övre masken saknar stenar.');
+    const d = base.dots.reduce((n, p) => Math.max(n, p.d), 1.5);
+    const index = placements({
+      ss: base.layer.ss,
+      d,
+      style: base.layer.style,
+      gap: gap + reach,
+      obstacles: top.dots,
+    });
+    hit = (p) => !index.available(p);
+  }
+  const dots = base.dots.filter((p) => hit(p) === (mode === 'mask'));
+  if (!dots.length) throw Error('Resultatet är tomt. Flytta masken eller välj motsatt läge.');
+  return { ...flatten([{ ...base, dots }]), name: combineLabels[mode] };
+}
+
+function pieces(entries: Entry[], mode: CombineMode, axis: number, reach: number) {
+  if (mode === 'mask' || mode === 'punch') return [stencil(entries, mode, axis, reach)];
   if (mode === 'flatten') return [flatten(entries)];
   if (mode === 'slice' && entries.length !== 2) throw Error('Skär två överlappande lager åt gången.');
   const shapes = contours(entries, axis);
@@ -115,7 +160,8 @@ function pieces(entries: Entry[], mode: CombineMode, axis: number) {
 export function combineLayers(
   p: Project,
   ids: readonly string[],
-  mode: CombineMode
+  mode: CombineMode,
+  reach = 0
 ): { p: Project; id: string } {
   const chosen = new Set(ids);
   const layers = p.layers.filter((l) => chosen.has(l.id));
@@ -131,7 +177,7 @@ export function combineLayers(
   const scene = assemble(p);
   const entries = scene.entries.filter((e) => chosen.has(e.layer.id));
   if (entries.length !== layers.length) throw Error('Kontrollera de markerade lagren före kombination.');
-  const result = pieces(entries, mode, scene.face.x);
+  const result = pieces(entries, mode, scene.face.x, reach);
   const next = add(
     { ...p, layers: p.layers.map((l) => (chosen.has(l.id) ? { ...l, hidden: true } : l)) },
     result

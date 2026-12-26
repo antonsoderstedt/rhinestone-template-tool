@@ -4,6 +4,8 @@ Du kan dölja Crystal i **Projekt → Visa Crystal**. Börja med **Plagg** och v
 
 ## Från Studio 2 till Studio 3
 
+**Hitta verktyg** i överkanten eller ⌘/ (Ctrl+/) söker bland 54 uppgifter i 18 paneler. Sök exempelvis på *söm*, *mask*, *stansa* eller *Pinterest*. Enter öppnar första träffen. Du kan även använda pil ned och välja en annan träff.
+
 Tabellen jämför uppgifter och resultat. Den bygger på verktygslistan i `studio2/app.js`, menyerna i `studio2/operations.js`, `studio2/library4.js`, `studio2/draw4.js`, `studio2/canvasTools.js`, `studio2/planner.js` och redigeraren i `app/studio3`. Kontrollkolumnen anger var funktionen finns i Studio 3. En kodgenomgång kan inte verifiera hur en färdig mall passar ett verkligt plagg.
 
 | Uppgift i den gamla studion | Manuell väg i Studio 3 | Kontroll |
@@ -54,8 +56,9 @@ Inga pins hämtas automatiskt. Profilen använder lokalt valda exempel och trän
 
 - Fria bildförslag från text behöver en installerad bildmodell. Automatisk bildkritik, konversation och planering i flera steg hör till Crystal. Fem automatiskt föreslagna helhetsvarianter motsvaras manuellt av egna lager, kopior och stegvisa jämförelser. Det finns ingen generell manuell knapp som reproducerar ett enskilt AI-svar.
 - En befintlig prickmall saknar ofta en redigerbar geometrisk beskrivning. Ett ingrepp i individuella stenar skapar en kopia med fasta punkter om ursprunget är parametriskt. För andra ändringar kan du återgå till originalet i **Lager**. Använd **Ångra** när båda behöver återställas samtidigt.
-- Studio 2 kunde bygga rasterkombinationer av blandade bildtyper. Studio 3:s konturoperationer kräver slutna former eller konturtext. **Platta till** kan sammanföra befintliga strasslägen utan att uppfinna nya konturer. För Studio 2:s separata **Svetsa** används **Förena** med dolda original. Skyddade lager, All-over och arabisk text omfattas av särskilda spärrar.
-- Studio 2 och Studio 3 har olika projektformat och placering av verktyg. Ett gemensamt bibliotek innebär ingen generell konvertering av äldre projekt. Fristående ändring av höjd finns för enkla former. Andra lagertyper kan behöva behålla proportionerna för att skydda håldiametrar och text.
+- Markera två lager i **Ordna**. **Behåll stenar i masken** och **Stansa ut med övre lagret** använder en sluten form eller ett annat stenlager som mask. Stenarna i det undre lagret behåller läge, färg och diameter. Vid maskning med stenar kan du öka räckvidden. **Platta till** sammanför befintliga stenlägen. **Förena** arbetar med konturer. Rasterbilder behöver omvandlas till stenar eller konturer först.
+- **Projekt → Öppna Studio 2-projekt** läser äldre filer och lokala versioner som fristående kopior med fasta stenlägen. Originalets text och formparametrar finns kvar i arkivet. På en tom yta eller ett eget foto centreras stenarna på en T-shirt i samma skala. Bekräfta mått, sida och placering på nytt.
+- Pinterest-länkar och bildfiler kan importeras tillsammans. Verktyget hämtar inga bilder från dina tavlor på egen hand. För att flytta projekt, bilder, tavlor och teknikfavoriter till en annan lokal adress, använd **Projekt → Flytta profil**.
 - Biblioteksfilter utgår från grundmotivet och katalogens uppgift om mått. Lagersaldot jämför storlek för ett exemplar över alla färger, utan reserv. Kontrollera slutlig placering på plagget samt exakt färg, reserv och antal under **Exportera**. Motiv som kräver särskild granskning kan sakna tillförlitliga mått i filtret.
 - Klädernas standardmått, skydd, tyg och djup är uppskattningar. Kontroll mot det egna plagget och provskärning behövs före produktion.
 

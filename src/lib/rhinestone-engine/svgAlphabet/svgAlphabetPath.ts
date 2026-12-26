@@ -271,7 +271,9 @@ export async function loadSvgAlphabetGlyphText(
 
   const directPath = resolveSvgAlphabetGlyphPath(definition, character, targetStoneSizeId);
   if (directPath) {
-    return await readFile(directPath, 'utf-8');
+    // Public glyphs ship with public/. Extra library roots belong to the
+    // local user and must be resolved at runtime, outside the build trace.
+    return await readFile(/* turbopackIgnore: true */ directPath, 'utf-8');
   }
 
   const combinedSource = findCombinedSource(definition, character, targetStoneSizeId);

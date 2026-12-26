@@ -22,6 +22,50 @@ const make = (...layers: Layer[]) =>
 const ids = ['l2', 'l1'];
 
 describe('Kombinera lager i Studio 3', () => {
+  it.each([0, 90, 180, 270])('includes both edges of a mask at %d degrees', (rotation) => {
+    const p = make(line([-40, -30, -20, 0, 20, 30, 40]), square(0, { rotation }));
+    const result = (mode: 'mask' | 'punch') => assemble(combineLayers(p, ids, mode).p).dots.map((d) => d.x);
+    expect(result('mask')).toEqual([-30, -20, 0, 20, 30]);
+    expect(result('punch')).toEqual([-40, 40]);
+  });
+  const line = (xs: number[], opts: Partial<Layer> = {}) =>
+    layerBase('dots', 'Bild', {
+      x: 0,
+      y: 250,
+      width: Math.max(...xs) - Math.min(...xs) + 2.4,
+      dots: xs.map((x) => ({ x, y: 0, d: 2.4, ss: 'SS6', color: '#ad65c7' })),
+      ...opts,
+    });
+  it('stencils transformed stone positions with a shape or a vinyl mask', () => {
+    for (const material of ['vinyl', 'stone'] as const) {
+      const original = make(line([-40, -15, 0, 15, 40]), square(0, { rotation: 90, material }));
+      for (const mode of ['mask', 'punch'] as const) {
+        const { p } = combineLayers(original, ids, mode);
+        const s = assemble(parseProject(JSON.stringify(p)));
+        expect(s.errors).toEqual([]);
+        expect(s.dots.map((d) => d.x)).toEqual(mode === 'mask' ? [-15, 0, 15] : [-40, 40]);
+        expect(s.dots.every((d) => d.y === 250 && d.d === 2.4 && d.color === '#ad65c7')).toBe(true);
+        expect(p.layers.map((l) => !!l.hidden)).toEqual([true, true, false]);
+      }
+    }
+  });
+  it('respects mask holes, mirror pairs, position and manual clearance on images', () => {
+    const a = line([-40, -15, 0, 15, 40]);
+    const b = line([-6, 6], { x: 20, pair: true });
+    const original = make(a, b);
+    const kept = (mm: number) => assemble(combineLayers(original, ids, 'mask', mm).p).dots.map((d) => d.x);
+    expect(kept(0)).toEqual([-15, 15]);
+    expect(kept(12)).toEqual([-40, -15, 0, 15, 40]);
+    const mask = square(0, {
+      rings: [shape('square'), shape('square').map(({ x, y }) => ({ x: x / 4, y: y / 4 }))],
+    });
+    expect(assemble(combineLayers(make(a, mask), ids, 'mask').p).dots.map((d) => d.x)).toEqual([-15, 15]);
+    expect(() => combineLayers(original, ids, 'punch', 12)).toThrow(/tom/);
+    expect(() => combineLayers(original, ids, 'mask', -1)).toThrow();
+    expect(() => combineLayers(original, ids, 'mask', Number.NaN)).toThrow();
+    expect(() => combineLayers(make(a, b, b), [...ids, 'l3'], 'mask')).toThrow();
+    expect(() => combineLayers(make(line([0, 0.1]), square(0)), ids, 'mask')).toThrow();
+  });
   it.each(['stone', 'vinyl'] as const)(
     'separates the two remainders and common piece on %s layers',
     (material) => {

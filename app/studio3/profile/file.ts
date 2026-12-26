@@ -1,5 +1,6 @@
 import { parseStyleProfile, type StyleProfile } from '../ideas/styleProfile';
-import { pinterestLink } from '../ideas/pinterest';
+import { parseBoards, pinterestLink, type BoardLink } from '../ideas/pinterest';
+import { parseTechniques } from './collections';
 import { readTechnique, type Technique } from '../ideas/techniques';
 import { parseProject, profile, type Project } from '../project';
 import { validateWorkshop } from '../production/local';
@@ -18,6 +19,8 @@ export type Portable = {
   favorites?:string[];
   projects?:Project[];
   references?:PhotoCard[];
+  boards?:BoardLink[];
+  techniques?:Technique[];
 };
 
 function check(ok:unknown):asserts ok {
@@ -58,6 +61,14 @@ export function parseProfile(raw:string):Portable {
   check(value?.format===profileFormat);
   const out:Portable={format:profileFormat};
   if(value.favorites!==undefined) out.favorites=mergeFavorites([],value.favorites);
+  if(value.boards!==undefined) {
+    out.boards=parseBoards(value.boards);
+    check(out.boards.length);
+  }
+  if(value.techniques!==undefined) {
+    out.techniques=parseTechniques(value.techniques);
+    check(out.techniques.length);
+  }
   if(value.workshop!==undefined) {
     check(value.workshop?.material===profile.id);
     const {version,reserve,inventory,prices,samples}=validateWorkshop(value.workshop.data);

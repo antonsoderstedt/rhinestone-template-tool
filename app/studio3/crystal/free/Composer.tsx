@@ -25,6 +25,7 @@ import { defaults, destinations, markNames, type Plan, type Settings } from './b
 import {
   proposeDrawing,
   record,
+  lastDrawing,
   saveDrawing,
   sketch,
   type Step,
@@ -37,6 +38,7 @@ import Collection from './Collection';
 import Review from './Review';
 import Options from './Options';
 import c from './Composer.module.css';
+import { snapshot, type Note } from '../journal';
 function Illustration({ art }: { art: NonNullable<Plan['art']> }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -59,6 +61,8 @@ function Illustration({ art }: { art: NonNullable<Plan['art']> }) {
 export type Start = { project: Project; prompt: string; auto: boolean; resume?: Journey };
 type Props = {
   start: Start;
+  onNote?: (note: Note) => void;
+  storageError?: string;
   ctx: Context;
   draft?: DraftChange;
   update: (draft?: DraftChange) => void;
@@ -69,13 +73,24 @@ type Props = {
 };
 const examples = [
   'Låt två silverrankor slingra sig uppåt med små rosa stjärnor. Glesare mot toppen.',
-  'Skapa ett geometriskt mönster med ringar och ett tomrum i mitten. Högst 900 stenar.',
+  'Blommandala med 7 kronblad i rosa och guld. Högst 900 stenar.',
 ];
 function randomSeed() {
   return crypto.getRandomValues(new Uint32Array(1))[0];
 }
 
-export default function Composer({ start, ctx, draft, update, apply, onClose, onThinking, status }: Props) {
+export default function Composer({
+  start,
+  ctx,
+  draft,
+  update,
+  apply,
+  onClose,
+  onThinking,
+  status,
+  onNote,
+  storageError,
+}: Props) {
   const source = start.resume?.source ?? ctx;
   const seedStep = start.resume?.steps.at(-1);
   const [preview, setPreview] = useState<Preview>();
@@ -107,8 +122,18 @@ export default function Composer({ start, ctx, draft, update, apply, onClose, on
     onThinking(busy);
     return () => onThinking(false);
   }, [busy, onThinking]);
-  function display(next: Step, history: Step[]) {
+  function display(next: Step, history: Step[], save = true) {
     const proposal = proposeDrawing(source, next);
+    if (save)
+      onNote?.({
+        turn: {
+          prompt: next.label,
+          answer:
+            proposal.q.blocked ||
+            proposal.plan.drawing.title + ' · variant ' + (next.index + 1) + ' · ' + proposal.q.note,
+        },
+        preview: snapshot(ctx.p, { source, steps: history }),
+      });
     setPreview(proposal);
     configure(proposal.plan.settings);
     setSteps(history);
@@ -126,9 +151,9 @@ export default function Composer({ start, ctx, draft, update, apply, onClose, on
       problem(err);
     }
   }
-  function restore(index: number) {
+  function restore(index: number, save = true) {
     try {
-      display(steps[index], steps.slice(0, index + 1));
+      display(steps[index], steps.slice(0, index + 1), save);
       choose(steps[index].engine);
     } catch (e) {
       problem(e);
@@ -173,7 +198,10 @@ export default function Composer({ start, ctx, draft, update, apply, onClose, on
       display(next, record(steps, next));
       if (method !== engine) choose(method);
     } catch (e) {
-      if (!job.signal.aborted) problem(e);
+      if (!job.signal.aborted) {
+        problem(e);
+        if (value && e instanceof Error) onNote?.({ turn: { prompt: value, answer: e.message } });
+      }
     } finally {
       if (task.current === job) {
         task.current = null;
@@ -188,7 +216,7 @@ export default function Composer({ start, ctx, draft, update, apply, onClose, on
       } catch (e) {
         problem(e);
       }
-    } else if (seedStep) restore(steps.length - 1);
+    } else if (seedStep) restore(steps.length - 1, false);
     if (!matchMedia('(max-width:840px)').matches) form.current?.focus({ preventScroll: true });
   });
   useEffect(() => {
@@ -206,6 +234,7 @@ export default function Composer({ start, ctx, draft, update, apply, onClose, on
   function done() {
     if (!q || !showing || q.blocked || draft?.original || busy || dirty) return;
     saveDrawing(q.p, { source, steps });
+    onNote?.({ applied: snapshot(q.p, lastDrawing(q.p)!) });
     apply(q);
     onClose();
   }
@@ -230,6 +259,7 @@ export default function Composer({ start, ctx, draft, update, apply, onClose, on
           </p>
         </div>
       </div>
+      {storageError && <small role="alert">{storageError}</small>}
       {draft?.tracing && (
         <p role="status">
           {draft.traceMode === 'lasso'
@@ -474,7 +504,7 @@ export default function Composer({ start, ctx, draft, update, apply, onClose, on
             }}
           >
             <Sparkles size={14} />
-            Geometri
+            Blommandala
           </button>
         </div>
       )}
@@ -520,7 +550,7 @@ export default function Composer({ start, ctx, draft, update, apply, onClose, on
             : isPicture
               ? 'Draw Things ritar en ny bild som görs till strass. Ändra färg och mått här. Välj Ny skiss för att byta motiv.'
               : (status?.text ? '' : 'Språkmodellen är inte ansluten. ') +
-                'Beskriv kända former, slingor eller glitter. Stenarna placeras direkt utan AI.'}
+                'Prova en blommandala med 3–9 kronblad. Ny skiss ritar nya kurvor. Fungerar även utan AI.'}
       </p>
       {isPicture && status?.text && (
         <label className={c.check}>

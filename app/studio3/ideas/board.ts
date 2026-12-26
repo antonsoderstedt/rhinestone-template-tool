@@ -1,5 +1,6 @@
 import { fills, shapes } from '../project';
 import { pinterestLink } from './pinterest';
+import { pinId } from './pinImport';
 import { readTechnique, type Technique } from './techniques';
 
 export type EntryFields = {
@@ -158,7 +159,31 @@ export async function restoreReferences(entries: { card: Reference; file: File }
   });
 }
 export async function saveReference(entry: Reference, file: File) {
-  return restoreReferences([{ card: entry, file }]);
+  if (!entry.pin) {
+    await restoreReferences([{ card: entry, file }]);
+    return true;
+  }
+  validateRecord(entry, file);
+  const pin = pinId(entry.pin);
+  // The list on screen may be stale in another tab. Compare and add the
+  // original and thumbnail under the same lock.
+  let inserted = false;
+  await transaction('readwrite', (cards, files) => {
+    const request = cards.openCursor();
+    request.onsuccess = () => {
+      const row = request.result;
+      if (row) {
+        if (row.value.thumbnail === entry.thumbnail || (pin && pinId(row.value.pin) === pin)) return;
+        row.continue();
+      } else {
+        files.add(file, entry.id);
+        cards.add(entry);
+        inserted = true;
+      }
+    };
+    return request;
+  });
+  return inserted;
 }
 export async function changeReference(entry: Reference) {
   if (!isReference(entry)) throw Error('Bilden kunde inte läsas.');
@@ -181,11 +206,19 @@ export async function originalFile(id: string): Promise<File> {
   if (!(file instanceof File)) throw Error('Bilden finns inte längre kvar i den här webbläsaren.');
   return file;
 }
-export async function deleteReference(id: string) {
-  await transaction('readwrite', (cards, files) => {
-    files.delete(id);
-    return cards.delete(id);
+export async function deleteReference({id,changed}: Reference) {
+  const record = await transaction('readwrite', (cards, files) => {
+    const original = cards.get(id);
+    original.onsuccess = () => {
+      if (original.result?.changed === changed) {
+        files.delete(id);
+        cards.delete(id);
+      }
+    };
+    return original;
   });
+  if (!record || record.changed !== changed)
+    throw Error('Bilden har ändrats eller tagits bort i en annan flik. Öppna Inspiration igen.');
 }
 export function boardError(error: unknown) {
   if (error instanceof DOMException) {

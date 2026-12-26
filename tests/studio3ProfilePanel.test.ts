@@ -8,7 +8,8 @@ import { profileFormat } from '../app/studio3/profile/file';
 import { download, listDrafts, restoreDrafts, type Draft } from '../app/studio3/storage';
 import { listReferences, restoreReferences, type Reference } from '../app/studio3/ideas/board';
 
-vi.mock('../app/studio3/storage',()=>({
+vi.mock('../app/studio3/storage',async (original)=>({
+  ...await original<typeof import('../app/studio3/storage')>(),
   download:vi.fn(), listDrafts:vi.fn(), restoreDrafts:vi.fn(), filename:(s:string)=>s,
 }));
 vi.mock('../app/studio3/ideas/board',async (original)=>({

@@ -11,6 +11,7 @@ import { composeDrawing } from './composeClient';
 import { interpret, manualDrawing, marksIn, hues, parametric, type Settings, type Plan } from './brief';
 import { refine, respect, vary } from './revise';
 import { createDesign, guardFor } from './compose';
+import { needsContour, petalDrawing, petalRequest } from './original';
 
 export type Engine = 'local' | 'manual' | 'picture' | 'curves';
 export type Step = { base: Plan; index: number; label: string; idea: string; engine: Engine };
@@ -141,6 +142,17 @@ export async function sketch(input: Input, signal: AbortSignal): Promise<Step> {
   if (prompt.length > 600) throw Error('Använd högst 600 tecken.');
   const palette = taste?.palette ?? [];
   signal.throwIfAborted();
+  // Catch missing garment areas before translation, diffusion or a language
+  // model call. Validate both requested sides even when one is off screen.
+  const garment = ctx.p.garment;
+  const side = settings.side === 'both' || settings.side === 'current' ? garment.side : settings.side;
+  const panel = (face: typeof side) =>
+    resolveAreas(
+      { ...ctx, zone, p: { ...ctx.p, garment: { ...garment, side: face } } },
+      { target: settings.target, hand: settings.hand, trace, guard: guardFor(settings, zone) }
+    );
+  const areas = panel(side);
+  if (settings.side === 'both') panel(side === 'front' ? 'back' : 'front');
   if (engine === 'picture') {
     if (settings.material !== 'stone' || settings.sizes.length !== 1)
       throw Error('För illustrationer, välj strass och en stenstorlek.');
@@ -181,12 +193,22 @@ export async function sketch(input: Input, signal: AbortSignal): Promise<Step> {
       idea: prompt,
     };
   }
-  const garment = ctx.p.garment;
-  const side = settings.side === 'both' || settings.side === 'current' ? garment.side : settings.side;
-  const areas = resolveAreas(
-    { ...ctx, zone, p: { ...ctx.p, garment: { ...garment, side } } },
-    { target: settings.target, hand: settings.hand, trace, guard: guardFor(settings, zone) }
-  );
+  if (engine === 'manual' && !prev && petalRequest(prompt) && areas.length) {
+    const named = hues(prompt.toLowerCase());
+    const drawing = petalDrawing(
+      prompt,
+      seed,
+      named.length ? named : palette,
+      (settings.width ?? areas[0].w) / areas[0].h
+    );
+    return {
+      base: { ...coordinates, seed, drawing, manual: 'regular' },
+      engine,
+      index: 0,
+      label: prompt,
+      idea: prompt,
+    };
+  }
   const context = [
     'Motivord: ' + marksIn(prompt.toLowerCase()).join(', '),
     models[garment.model][0] + ' ' + garment.size + ' ' + settings.side + ' ' + side,
@@ -221,12 +243,7 @@ export async function sketch(input: Input, signal: AbortSignal): Promise<Step> {
   // pen-only mode for requests that contain familiar decoration words.
   const freehand =
     engine === 'curves' ||
-    ((!prev || addition) &&
-      (!nouns.length ||
-        (nouns.every((k) => k === 'flow' || k === 'scatter') &&
-          /(?:orm|krona|drak[eao]|fågel|örn|djur|ansikte|katt|lejon|tiger|svan|häst|svala|eld|ros\b)/i.test(
-            prompt
-          ))));
+    (engine === 'local' && (!prev || addition) && (!nouns.length || needsContour(prompt)));
   const drawing =
     engine === 'manual'
       ? manualDrawing(prompt, palette)
@@ -244,17 +261,16 @@ export async function sketch(input: Input, signal: AbortSignal): Promise<Step> {
           signal
         );
   signal.throwIfAborted();
-  let adjusted =
-    engine === 'curves'
-      ? {
-          ...drawing,
-          palette: hues(prompt.toLowerCase()).length
-            ? hues(prompt.toLowerCase())
-            : palette.length
-              ? palette
-              : drawing.palette,
-        }
-      : respect(drawing, prompt, palette);
+  let adjusted = freehand
+    ? {
+        ...drawing,
+        palette: hues(prompt.toLowerCase()).length
+          ? hues(prompt.toLowerCase())
+          : palette.length
+            ? palette
+            : drawing.palette,
+      }
+    : respect(drawing, prompt, palette);
   if (addition) {
     const colors = [...new Set([...prev.drawing.palette, ...adjusted.palette])];
     if (colors.length > 5 || prev.drawing.parts.length + adjusted.parts.length > 10)

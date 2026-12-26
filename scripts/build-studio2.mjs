@@ -96,7 +96,8 @@ const contents = [
   'async function createEditor(){',
   'const localSVG=[], stoneFonts=studioAlphabet(), wearAssets={};',
   join(scripts, 'js'),
-  'await boot()',
+  read('copyToStudio3.js'),
+  'if (!conversionFrame()) await boot()',
   '}',
   'mountStudio(createEditor)',
 ].join('\n');

@@ -7,6 +7,16 @@ import { sanitizePreviewRef } from '../app/lib/workspaceBackup';
 
 const SVG_REF = 'data:image/svg+xml;charset=utf-8,%3Csvg%3E%3C/svg%3E';
 
+it('mixes Studio 3 drafts into recent projects by date without linking to older versions', () => {
+  const recent = buildRecentDesigns({
+    rhinestoneDesigns: [], htvDesigns: [],
+    layouts: [{id:'l1',name:'Igår',updatedAt:'2026-10-19T00:00:00Z'}],
+    studio3Drafts: [{key:'p3',changed:Date.parse('2026-10-20'),project:{name:'Jeans'}}],
+  });
+  expect(recent[0]).toMatchObject({key:'studio3:p3',href:'/studio3?project=p3',name:'Jeans'});
+  expect(recent[1].name).toBe('Igår');
+});
+
 function rhinestone(id: string, updatedAt: string, previewRef: string | null = SVG_REF, stoneCount = 120): TemplateLibraryEntry {
   return createTemplateLibraryEntry({
     templateId: id, name: `Design ${id}`, category: 'text', tags: [], builtIn: false, readOnly: false, favorite: false,

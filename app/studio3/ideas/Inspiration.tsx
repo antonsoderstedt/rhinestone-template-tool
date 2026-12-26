@@ -18,6 +18,10 @@ import c from './ideas.module.css';
 import { StyleBoard } from './StyleProfileView';
 import { fills } from '../project';
 import Pinterest from './PinterestLinks';
+import { prepareBatch, pinId } from './pinImport';
+import { dotTechnique } from './dotTechnique';
+import { initialTechnique } from './techniques';
+import { download } from '../storage';
 import Techniques, { type PlaceTechnique } from './TechniqueLab';
 import styles from './Techniques.module.css';
 
@@ -26,7 +30,7 @@ function fromPicture(picture: Picture, thumbnail: string, prompt?: string, group
   const name = prompt || picture.name.replace(/\.(png|jpg|jpeg|webp)$/i, '') || 'Bild';
   return boardEntry(
     { name, group: group || (prompt ? 'AI-bilder' : 'Mina bilder'), tags: '', prompt },
-    thumbnail,
+    thumbnail
   );
 }
 
@@ -135,7 +139,13 @@ function Detail({
       />
       <strong>{card.name}</strong>
       {card.pin && (
-        <a className={styles.pin} href={card.pin} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">
+        <a
+          className={styles.pin}
+          href={card.pin}
+          target="_blank"
+          rel="noopener noreferrer"
+          referrerPolicy="no-referrer"
+        >
           Öppna källan på Pinterest ↗
         </a>
       )}
@@ -162,9 +172,17 @@ function Detail({
       </div>
       {onTechnique && (
         <details className={styles.links}>
-          <summary>{card.technique ? 'Min teknik · ' + fills[card.technique.style] : 'Prova en teknik från bilden'}</summary>
-          <small>Jämför fyllningar på en ny form. Koppla en teknik för att minnas valet till nästa gång.</small>
-          <Techniques place={onTechnique} card={card} remember={(technique) => update({ ...card, technique })} />
+          <summary>
+            {card.technique ? 'Min teknik · ' + fills[card.technique.style] : 'Prova en teknik från bilden'}
+          </summary>
+          <small>
+            Jämför fyllningar på en ny form. Koppla en teknik för att minnas valet till nästa gång.
+          </small>
+          <Techniques
+            place={onTechnique}
+            card={card}
+            remember={(technique) => update({ ...card, technique })}
+          />
         </details>
       )}
       <label>
@@ -197,8 +215,13 @@ function Detail({
       </label>
       <label>
         Pinterest-länk (valfritt)
-        <input type="url" value={pin} maxLength={2048} placeholder="Länk till en pin eller tavla"
-          onChange={(e) => setPin(e.target.value)} />
+        <input
+          type="url"
+          value={pin}
+          maxLength={2048}
+          placeholder="Länk till en pin eller tavla"
+          onChange={(e) => setPin(e.target.value)}
+        />
       </label>
       {error && (
         <p role="alert" className={c.alert}>
@@ -212,8 +235,16 @@ function Detail({
         onClick={() =>
           run(async () => {
             const changed = boardEntry(
-              { name, group, tags, prompt: card.prompt, favorite: card.favorite, pin: pin.trim(), technique: card.technique },
-              card.thumbnail,
+              {
+                name,
+                group,
+                tags,
+                prompt: card.prompt,
+                favorite: card.favorite,
+                pin: pin.trim(),
+                technique: card.technique,
+              },
+              card.thumbnail
             );
             await update({ ...changed, id: card.id, changed: card.changed });
             back();
@@ -244,13 +275,21 @@ function Detail({
   );
 }
 
-export default function Inspiration({ reuse, request, onTechnique }: {
-  reuse: Reuse; request?: IdeaRequest; onTechnique?: PlaceTechnique;
+export default function Inspiration({
+  reuse,
+  request,
+  onTechnique,
+}: {
+  reuse: Reuse;
+  request?: IdeaRequest;
+  onTechnique?: PlaceTechnique;
 }) {
   const [cards, setCards] = useState<Reference[]>([]);
   const [selected, setSelected] = useState('');
   const [query, setQuery] = useState(request?.prompt?.slice(0, 100) ?? '');
   const [group, setGroup] = useState('');
+  const [source, setSource] = useState('');
+  const [analyze, wantAnalysis] = useState(false);
   const [favorites, setFavorites] = useState(false);
   const [pending, setPending] = useState(request?.file);
   const [busy, setBusy] = useState('Öppnar inspiration…');
@@ -280,16 +319,55 @@ export default function Inspiration({ reuse, request, onTechnique }: {
     if (!files.length || busy) return;
     setError('');
     setNotice('');
-    let n = 0;
+    let n = 0,
+      skipped = 0,
+      techniques = 0;
     const errors: string[] = [];
-    for (const [i, file] of files.entries()) {
+    setBusy('Kontrollerar dina filer…');
+    let batch;
+    try {
+      batch = await prepareBatch(files, source);
+    } catch (e) {
+      setError(boardError(e));
+      setBusy('');
+      return;
+    }
+    const existing = new Set(cards.map((card) => pinId(card.pin)).filter(Boolean));
+    const thumbs = new Set(cards.map((card) => card.thumbnail));
+    for (const [i, { file, fields }] of batch.entries()) {
       if (!active.current) break;
-      setBusy('Sparar bild ' + (i + 1) + ' av ' + files.length + '…');
+      setBusy('Sparar bild ' + (i + 1) + ' av ' + batch.length + '…');
       try {
+        const id = pinId(fields.pin);
+        if (id && existing.has(id)) {
+          skipped++;
+          continue;
+        }
         const picture = await upload(file);
-        const card = fromPicture(picture, await makeThumbnail(picture.preview), undefined, group);
+        const thumbnail = await makeThumbnail(picture.preview);
+        if (fields.pin && thumbs.has(thumbnail)) {
+          skipped++;
+          continue;
+        }
+        const match = analyze && picture.pattern && dotTechnique(picture.pattern.points);
+        const card = boardEntry(
+          {
+            name: fields.name || picture.name.replace(/\.(png|jpg|jpeg|webp)$/i, '') || 'Bild',
+            group: fields.group || group,
+            tags: fields.tags || '',
+            pin: fields.pin,
+            technique: match ? { ...initialTechnique, style: match.first } : undefined,
+          },
+          thumbnail
+        );
         if (!active.current) break;
-        await saveReference(card, file);
+        if (await saveReference(card, file) === false) {
+          skipped++;
+          continue;
+        }
+        if (id) existing.add(id);
+        thumbs.add(thumbnail);
+        if (match) techniques++;
         setCards((items) => [card, ...items]);
         n++;
         if (file === pending) setPending(undefined);
@@ -297,10 +375,22 @@ export default function Inspiration({ reuse, request, onTechnique }: {
         errors.push(file.name + ' · ' + boardError(e));
       }
     }
-    if (n) {
+    if (n || skipped) {
       setQuery('');
       setFavorites(false);
-      setNotice(n === 1 ? 'En bild sparad lokalt' : n + ' bilder sparade lokalt');
+      if (batch.some(({ fields }) => fields.group && fields.group !== group)) {
+        setGroup('');
+        setSource('');
+      } else if (pinId(source)) setSource('');
+      setNotice(
+        [
+          n === 1 ? 'En bild sparad lokalt' : n + ' bilder sparade lokalt',
+          skipped && skipped + ' redan sparade',
+          techniques && techniques + ' med teknikförslag',
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      );
     }
     if (errors.length)
       setError(errors.slice(0, 2).join(' · ') + (errors.length > 2 ? ' Fler bilder kunde inte sparas.' : ''));
@@ -312,7 +402,9 @@ export default function Inspiration({ reuse, request, onTechnique }: {
     setError('');
     setNotice('Ändringar sparade');
   }
-  const groups = [...new Set([...cards.map((card) => card.group), ...(group ? [group] : [])])].sort((a, b) => a.localeCompare(b, 'sv'));
+  const groups = [...new Set([...cards.map((card) => card.group), ...(group ? [group] : [])])].sort((a, b) =>
+    a.localeCompare(b, 'sv')
+  );
   const current = group;
   const chosen = cards.find((card) => card.id === selected);
   const results = filterBoard(cards, query, current, favorites);
@@ -327,7 +419,7 @@ export default function Inspiration({ reuse, request, onTechnique }: {
           back={() => setSelected('')}
           update={update}
           remove={async () => {
-            await deleteReference(chosen.id);
+            await deleteReference(chosen);
             setCards((items) => items.filter((card) => card.id !== chosen.id));
             setSelected('');
             setNotice('Kopian har tagits bort.');
@@ -356,16 +448,32 @@ export default function Inspiration({ reuse, request, onTechnique }: {
         }
       }}
     >
-      <Pinterest current={group} filter={(value) => {
-        setGroup(value);
-        setFavorites(false);
-        setQuery('');
-        setNotice('');
-      }} />
+      <Pinterest
+        current={group}
+        source={setSource}
+        activeSource={source}
+        filter={(value) => {
+          setGroup(value);
+          setFavorites(false);
+          setQuery('');
+          setNotice('');
+        }}
+      />
       {group && (
         <div className={c.row}>
-          <small>Spara i samlingen <strong>{group}</strong></small>
-          <button className={c.link} type="button" onClick={() => setGroup('')}>Visa alla</button>
+          <small>
+            Spara i samlingen <strong>{group}</strong>
+          </small>
+          <button
+            className={c.link}
+            type="button"
+            onClick={() => {
+              setGroup('');
+              setSource('');
+            }}
+          >
+            Visa alla
+          </button>
         </div>
       )}
       <p>Spara dina referenser i den här webbläsaren. Ingen synk. Behåll originalen på datorn.</p>
@@ -374,13 +482,71 @@ export default function Inspiration({ reuse, request, onTechnique }: {
         hidden
         multiple
         type="file"
-        accept="image/jpeg,image/png,image/webp"
+        accept="image/jpeg,image/png,image/webp,.json"
         aria-label="Välj inspirationsbilder"
         onChange={(e) => {
           void importFiles(Array.from(e.target.files ?? []));
           e.target.value = '';
         }}
       />
+      <details className={styles.links}>
+        <summary>{source ? 'Pinterest-källa vald · ändra' : 'Importera pins med källor'}</summary>
+        <div className={c.stack}>
+          <label>
+            Källa till nya bilder (valfritt)
+            <input
+              type="url"
+              maxLength={2048}
+              value={source}
+              disabled={!!busy}
+              placeholder="Länk till en pin eller tavla"
+              onChange={(e) => setSource(e.target.value)}
+            />
+          </label>
+          <small>
+            Välj en pin för en bild eller en tavla för flera. Spara sedan bilderna nedan. Dubbletter med samma
+            pin eller miniatyr hoppas över.
+          </small>
+          <small>
+            Olika källor? Välj bilderna och en ifylld JSON-lista samtidigt, upp till 250 bilder. Listan
+            kopplar varje filnamn till en länk.
+          </small>
+          <button
+            className={c.secondary}
+            type="button"
+            onClick={() =>
+              download(
+                JSON.stringify(
+                  [
+                    {
+                      file: 'bild.jpg',
+                      url: 'https://www.pinterest.com/pin/123456/',
+                      name: 'Ringar',
+                      group: 'Tekniker',
+                      tags: ['cirkel'],
+                    },
+                  ],
+                  null,
+                  2
+                ),
+                'application/json',
+                'pins-mall.json'
+              )
+            }
+          >
+            Hämta mall för källor
+          </button>
+        </div>
+      </details>
+      <label className={c.row}>
+        <input
+          type="checkbox"
+          checked={analyze}
+          disabled={!!busy}
+          onChange={(e) => wantAnalysis(e.target.checked)}
+        />
+        Föreslå och spara teknik från prickarna
+      </label>
       {pending && (
         <div className={c.stack}>
           <strong>{pending.name}</strong>
@@ -429,7 +595,14 @@ export default function Inspiration({ reuse, request, onTechnique }: {
             />
           </label>
           <div className={c.cols}>
-            <select aria-label="Filtrera samling" value={current} onChange={(e) => setGroup(e.target.value)}>
+            <select
+              aria-label="Filtrera samling"
+              value={current}
+              onChange={(e) => {
+                setGroup(e.target.value);
+                setSource('');
+              }}
+            >
               <option value="">Alla samlingar</option>
               {groups.map((g) => (
                 <option key={g}>{g}</option>
@@ -453,6 +626,7 @@ export default function Inspiration({ reuse, request, onTechnique }: {
               onClick={() => {
                 setFavorites(false);
                 setGroup('');
+                setSource('');
                 setQuery('');
               }}
             >

@@ -21,8 +21,12 @@ export default function LayoutPanel({ p, scene, id, change }: Props) {
   const [dx, x] = useState(0),
     [dy, y] = useState(0);
   const [mode, combine] = useState<CombineMode>('unite');
+  const [reach, setReach] = useState(0);
   const [error, report] = useState('');
   const ids = picks.filter((k) => layers.some((l) => l.id === k));
+  const masking = mode === 'mask' || mode === 'punch';
+  const [base, mask] = layers.filter((l) => ids.includes(l.id));
+  const closed = mask && !mask.dots && !!scene.entries.find((e) => e.layer.id === mask.id)?.rings.length;
   const anchor = layers.find((l) => l.id === ids[0]);
   const shape =
     ids.length === 1 && anchor?.kind === 'shape' && anchor.rings && !anchor.pattern && !anchor.dots
@@ -236,12 +240,33 @@ export default function LayoutPanel({ p, scene, id, change }: Props) {
                 label="Kombinera lager"
                 value={mode}
                 values={combineLabels}
-                onChange={(v) => combine(v as CombineMode)}
+                onChange={(v) => {
+                  report('');
+                  combine(v as CombineMode);
+                }}
               />
+              {masking && ids.length === 2 && (
+                <>
+                  <small>
+                    Underst · {base.name}
+                    <br />
+                    Mask · {mask.name}
+                  </small>
+                  {!closed && (
+                    <NumberBox label="Extra räckvidd (mm)" max={20} value={reach} onChange={setReach} />
+                  )}
+                </>
+              )}
               <small>
-                {mode === 'flatten'
-                  ? 'Samlar stenarna i ett lager.'
-                  : 'Välj text eller former av samma material.'}{' '}
+                {masking
+                  ? ids.length !== 2
+                    ? 'Välj två lager med strass underst.'
+                    : closed
+                      ? 'Masken följer den övre konturen. Stenens mitt avgör om den ligger inuti.'
+                      : 'Stenar som skulle ligga för tätt mot det övre lagret räknas in i masken. Öka räckvidden för en bredare mask.'
+                  : mode === 'flatten'
+                    ? 'Samlar stenarna i ett lager.'
+                    : 'Välj text eller former av samma material.'}{' '}
                 {mode === 'subtract' && 'Övre lager skär bort delar av det understa. '}Originalen sparas som
                 dolda lager.
               </small>
@@ -250,7 +275,7 @@ export default function LayoutPanel({ p, scene, id, change }: Props) {
                 onClick={() => {
                   report('');
                   try {
-                    const result = combineLayers(p, ids, mode);
+                    const result = combineLayers(p, ids, mode, reach);
                     if (change(result.p, result.id)) pick([result.id]);
                   } catch (e) {
                     report(e instanceof Error ? e.message : 'Kontrollera lagren.');

@@ -21,7 +21,8 @@ test('the workspace keeps every studio reachable on small screens without checki
   page.on('request', request => { if (request.url().includes('/_atelier/')) calls.push(request.url()); });
   await page.goto('/workspace/');
   await expect(page.getByRole('heading', { name: 'Vad vill du göra?' })).toBeVisible();
-  for (const slug of ['htv', 'papercraft', 'garment', 'rhinestone']) {
+  const unified = await page.locator('nav a[href="/studio3"] h2').count();
+  for (const slug of ['htv', 'papercraft', 'garment', unified ? 'studio3' : 'rhinestone']) {
     await expect(page.locator('nav a[href="/' + slug + '"] h2, nav a[href="/' + slug + '/"] h2')).toBeVisible();
   }
   const photos = page.locator('nav img[src*="press-studio-mockups"]');
@@ -33,18 +34,23 @@ test('the workspace keeps every studio reachable on small screens without checki
   const status = page.locator('summary[data-ready]');
   await status.click();
   await expect(page.locator('details[open] h2')).toBeVisible();
-  if (new URL(page.url()).port !== '3031') {
+  const onMac = ['3031','3033'].includes(new URL(page.url()).port);
+  if (!onMac) {
     await expect(page.locator('details[open] a[href*="localhost:3031"]')).toBeVisible();
   }
   await page.keyboard.press('Escape');
   await expect(status).toBeFocused();
   await expect(page.locator('details[open] summary[data-ready]')).toHaveCount(0);
-  if (new URL(page.url()).port !== '3031') expect(calls).toEqual([]);
+  if (!onMac) expect(calls).toEqual([]);
+  else expect(calls.every(request=>new URL(request).origin===new URL(page.url()).origin)).toBe(true);
 });
 
 test('edit and undo a budgeted all-over layer, then reopen the same stones from recent projects', async ({ page }) => {
   await page.goto('/workspace/');
-  await page.locator('a[href*="tool=wardrobe"]').first().click();
+  if (await page.locator('nav a[href="/studio3"] h2').count()) {
+    await expect(page.locator('a[href*="/studio3?tool=garment"]')).toBeVisible();
+    await page.goto('/rhinestone?tool=wardrobe');
+  } else await page.locator('a[href*="tool=wardrobe"]').first().click();
   const editor = studio(page);
   await editor.locator('[data-wear-audience="Accessoarer"]').click();
   await editor.locator('[data-act="wearModel:tote"]').click();

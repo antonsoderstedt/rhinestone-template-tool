@@ -35,6 +35,7 @@ export function buildRecentDesigns(
     rhinestoneDesigns: readonly TemplateLibraryEntry[];
     studio2Designs?: readonly Studio2Design[];
     studio2Local?: readonly Studio2Local[];
+    studio3Drafts?: readonly { key: string; changed: number; project: {name: string} }[];
     layouts?: readonly { id:string; name:string; updatedAt:string }[];
     plans?: readonly Pick<SavedPlan, 'id' | 'name' | 'updatedAt' | 'stoneSize'>[];
     htvDesigns: readonly HtvDesignEntry[];
@@ -116,7 +117,13 @@ export function buildRecentDesigns(
     name: row.name, details: 'HTV + SS', placeholderText: row.name, thumbnail: null,
     href: '/combine?layout=' + encodeURIComponent(row.id),
   }));
-  return [...current.values(), ...rhinestone, ...htv, ...papercraft, ...plans, ...layouts]
+  const drafts: RecentDesign[] = (input.studio3Drafts ?? []).flatMap(({key,changed,project}) => {
+    if (!key || typeof project?.name !== 'string' || !Number.isFinite(new Date(changed).getTime())) return [];
+    return [{key: 'studio3:' + key, studio: 'rhinestone', id: key, name: project.name,
+      updatedAt: new Date(changed).toISOString(), href: '/studio3?project=' + encodeURIComponent(key),
+      thumbnail: null, placeholderText: 'Studio 3', details: 'Studio 3'}];
+  });
+  return [...drafts, ...current.values(), ...rhinestone, ...htv, ...papercraft, ...plans, ...layouts]
     // Newest first; the key breaks ties so the order never depends on how the lists were stored.
     .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt) || a.key.localeCompare(b.key))
     .slice(0, Math.max(0, limit));

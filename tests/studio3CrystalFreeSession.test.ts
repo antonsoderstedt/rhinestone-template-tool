@@ -19,6 +19,30 @@ const input = {
   prompt: 'En slinga med fjärilar och stjärnor på båda byxbenen',
 };
 const signal = new AbortController().signal;
+it('explains a missing placement before using any model, also for illustrations and two sides', async () => {
+  const calls = vi.spyOn(globalThis, 'fetch').mockRejectedValue(Error('Unexpected model call'));
+  try {
+    for (const engine of ['manual', 'picture', 'local', 'curves'] as const) {
+      const request = { ...input, engine, translate: true, prompt: 'En sol på bröstet' };
+      await expect(sketch(request, signal)).rejects.toThrow(/Bröst.*Jeans.*byxbenen/i);
+    }
+    const top = { ...p, garment: { ...p.garment, model: 'hoodie', side: 'front' as const }, layers: [] };
+    await expect(
+      sketch(
+        {
+          ...input,
+          engine: 'local',
+          ctx: { p: top, scene: assemble(top), id: '' },
+          prompt: 'En stjärna på fickan på båda sidor',
+        },
+        signal
+      )
+    ).rejects.toThrow(/Ficka.*baksidan/);
+    expect(calls).not.toHaveBeenCalled();
+  } finally {
+    calls.mockRestore();
+  }
+});
 it('keeps the original context for a five-step conversation and only resumes on the untouched project', async () => {
   const spy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(Error('No network'));
   try {

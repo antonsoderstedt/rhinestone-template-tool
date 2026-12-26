@@ -46,3 +46,18 @@
 .map:focus-visible b {
   display: block;
 }
+.map .missed,
+.map .gap {
+  position: absolute;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  width: 5px;
+  height: 5px;
+  background: #ff8129;
+  box-shadow: 0 0 0 1px #552600;
+}
+.map .gap {
+  background: #68ceff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #062968;
+}

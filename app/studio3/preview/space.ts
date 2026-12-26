@@ -2,7 +2,9 @@
 import * as T from 'three';
 import { clothMesh, clothField, mountStones, release } from '../../../studio2/fabric3D';
 import { makeJeans3D } from '../../../studio2/jeans3D';
-import { patternSurface } from '../../../studio2/patternSurface';
+import { tailoredPanel } from './tailoring';
+import { clothFinish } from './surfaceFinish';
+import { lighting } from './finishes';
 import { drapePoints, type TriangleSurface } from '../../../studio2/fabricSurface';
 import { models, photographic } from '../../../studio2/wardrobe';
 import { photoFor } from './ground';
@@ -28,30 +30,12 @@ function project(geo: T.BufferGeometry, fit: ReturnType<typeof fitFor>, frame: F
   return geo.setAttribute('uv', uv);
 }
 
-// Build two sewn panels. The closest edge of each leg or sleeve determines
-// the local radius. Seams meet at the same height on both sides.
+// Registered XY positions remain fixed while the cut determines the drape.
 function sewn(m: Materials) {
   const g = m.print.garment;
   const { w, h, side } = fitFor(g);
-  const style = models[g.model][7];
-  const panel = patternSurface(style, side, w, h);
+  const panel = tailoredPanel(models[g.model][7], side, w, h);
   const p = panel.positions;
-  const scale = Math.min(w, h);
-  if (style !== 'cap') {
-    const fullness = style === 'beanie' ? 1.7 : style === 'tote' ? 2 : style === 'sack' ? 2.6 : 2.95;
-    const denim = textile(g) === 'denim';
-    for (let j = 0; j < p.length; j += 3) {
-      const x = p[j] / w,
-        y = -p[j + 1] / h;
-      const depth = (Math.abs(p[j + 2]) - 0.15) / scale;
-      const edge = Math.min(1, Math.max(0, depth / 0.028));
-      const folds =
-        Math.sin(51 * x + 9 * y + Math.sin(16 * y)) * 0.004 +
-        Math.cos(89 * x - 11 * y) * 0.0018 +
-        Math.sin((denim ? 92 : 63) * y + 18 * x) * 0.0018;
-      p[j + 2] = side * scale * (fullness * depth + edge * (folds + 0.012 * Math.cos(5 * y)));
-    }
-  }
   const geo = new T.BufferGeometry();
   geo.setAttribute('position', new T.Float32BufferAttribute(p, 3));
   geo.setIndex(panel.indices);
@@ -281,6 +265,7 @@ export async function spatialView(
     const extents = new T.Box3().setFromObject(body, true);
     const box = extents.getSize(new T.Vector3()),
       pivot = extents.getCenter(new T.Vector3());
+    const finish = clothFinish(body, !custom);
     const decals = faces.map((f) => foilMeshes(body, f, custom));
     const sections = faces.map((f) => {
       const layout = fitFor(f.print.garment);
@@ -324,13 +309,22 @@ export async function spatialView(
       o.frustumCulled = false;
       for (const material of [o.material].flat()) field.bind(material);
     });
+    finish.bind();
     scene.add(body);
     const key = new T.DirectionalLight(0xfff8f2);
     const rim = new T.DirectionalLight(0xd5e0ff, 0.76);
     const edge = new T.DirectionalLight(0xfff2df, 1.36);
     const glint = new T.DirectionalLight(0xffffff, 0.9);
-    scene.add(key, rim, edge, glint, new T.HemisphereLight(0xfffcfa, 0xb7b6c8, 1.18));
+    const sky = new T.HemisphereLight(0xfffcfa, 0xb7b6c8);
+    scene.add(key, rim, edge, glint, sky);
     function draw(target: HTMLCanvasElement, view: View) {
+      finish.set(view.fabric ?? textile(g));
+      const lights = lighting[view.lighting ?? 'studio'];
+      key.color.setHex(lights.key);
+      rim.color.setHex(lights.rim);
+      edge.color.setHex(lights.rim);
+      sky.intensity = lights.fill;
+      edge.intensity = lights.back;
       const visibleSide = viewSide(g.side, view.yaw) === 'front' ? 1 : -1;
       for (const panel of reliefs) panel.visible = panel.userData.face === visibleSide;
       const { width, height } = target;
@@ -376,8 +370,8 @@ export async function spatialView(
         height / 2,
         Math.hypot(width, height) * 0.64
       );
-      bg.addColorStop(0, '#ffffff');
-      bg.addColorStop(1, '#d2d3d7');
+      bg.addColorStop(0, lights.centre);
+      bg.addColorStop(1, lights.edge);
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, width, height);
       ctx.save();

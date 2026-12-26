@@ -105,6 +105,8 @@
   box-shadow: 0 2px 6px #4c2db52e;
 }
 .version {
+  color: var(--accent);
+  white-space: nowrap;
   font-weight: 680;
   letter-spacing: -0.03em;
   font-size: 15px;
@@ -112,6 +114,7 @@
   border-right: 1px solid var(--line);
   padding-right: 16px;
 }
+.version:hover { text-decoration: underline; }
 .spacer {
   flex: 1;
 }

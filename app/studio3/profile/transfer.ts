@@ -5,6 +5,8 @@ import { loadWorkshop, saveWorkshop, workshopKey } from '../production/local';
 import { profile, type Project } from '../project';
 import { filename, restoreDrafts } from '../storage';
 import { checkSize, encodeProfile, maxEntries, mergeFavorites, profileFormat, type Portable } from './file';
+import { boardStorageKey } from '../ideas/pinterest';
+import { combineBoards, combineTechniques, savedBoards, savedTechniques, techniqueKey } from './collections';
 
 const favoritesKey = 'studio3.library.favorites.v1';
 export const favoriteIds=()=>mergeFavorites([], JSON.parse(localStorage.getItem(favoritesKey) ?? '[]'));
@@ -12,7 +14,8 @@ export const snapshot=()=>({
   raw:localStorage.getItem(workshopKey),
   style:JSON.stringify(readStyleProfile()),
 });
-export type Sections = Record<Exclude<keyof Portable,'format'>,boolean>;
+export type Sections = Record<Exclude<keyof Portable,'format'|'boards'|'techniques'>,boolean> &
+  Partial<Record<'boards'|'techniques',boolean>>;
 
 const dataURL = (file:File)=>new Promise<string>((resolve,reject)=>{
   const reader=new FileReader();
@@ -30,6 +33,8 @@ export async function createBackup(selected:Sections,projects:Project[],cards:Re
     data.style=style;
   }
   if(selected.favorites) data.favorites=favoriteIds();
+  if(selected.boards) data.boards=savedBoards();
+  if(selected.techniques) data.techniques=savedTechniques();
   if((selected.projects && projects.length>maxEntries) || (selected.references && cards.length>maxEntries))
     throw Error('Välj upp till '+maxEntries+' projekt och '+maxEntries+' bilder per fil.');
   const encoder=new TextEncoder();
@@ -75,6 +80,10 @@ export async function restore(
   };
   check();
   if(selected.favorites) favoriteIds();
+  // Check capacity before writing any project. Merge with the latest local
+  // values again after an asynchronous IndexedDB write in another section.
+  if(selected.boards && data.boards) combineBoards(data.boards);
+  if(selected.techniques && data.techniques) combineTechniques(data.techniques);
   // Decoding can still be cancelled. Keep the dialog open from the first
   // write until it can report precisely which groups were committed.
   startWriting?.();
@@ -87,6 +96,15 @@ export async function restore(
     done('references');
   }
   check();
+  if(selected.boards && data.boards) {
+    localStorage.setItem(boardStorageKey,JSON.stringify(combineBoards(data.boards)));
+    done('boards');
+  }
+  if(selected.techniques && data.techniques) {
+    localStorage.setItem(techniqueKey,JSON.stringify(combineTechniques(data.techniques)));
+    done('techniques');
+    if(typeof window!=='undefined') window.dispatchEvent(new Event(techniqueKey));
+  }
   if(selected.favorites && data.favorites) {
     localStorage.setItem(favoritesKey,JSON.stringify(mergeFavorites(favoriteIds(),data.favorites)));
     done('favorites');

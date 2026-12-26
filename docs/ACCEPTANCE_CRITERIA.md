@@ -1147,3 +1147,13 @@ These must hold across all phases:
 - En 360-graders rotation ska visa respektive sidas egna motiv. Kontrollera att en ändring av kamera, rörelse, ljus och PNG-hämtning lämnar skärgeometri och ångrahistorik oförändrade.
 - Alla plagg har en lokal materialbild eller motsvarande reservbild per sida. Egna foton återges med kalibrerad kontur. Rotationsvyn ska upplysa om beräknad form och eventuella saknade stenar.
 - Justering ska respektera låsta och dolda lager, spegelkopior och ursprungliga mått. Valfri packning får aldrig minska håldiametern eller ta bort behovet av provskärning.
+
+### Studio 3 · Gemensam lokal version och återställning (ADR 0194–0197)
+
+- Dock öppnar startsidan på 3031 och verifierar arkivstöd och bygg-id. Även 3033 ska nå samma bygge vid ledig port. Webbläsarprofiler och lokala projekt hålls isär. Exportera och läs in valda delar utan att ändra källan.
+- Läs båda sidorna av en äldre mall som ny kopia. Kontrollera att stenlägen, dimensioner och lager bevaras även vid 90 graders rotation. Avbryt byte om föregående projekt inte kan sparas.
+- Kontrollera en automatisk kopia, en dagskopia och återställning som ny version. En lyckad skrivning av ett annat projekt får inte släcka en varning om en saknad kopia.
+- Hitta en söm utan Crystal. Maskera en blandning av stenstorlekar och kontrollera koordinater, färger och håldiametrar. Granska en 360-graders rotation och växla ljus och tyg utan att ändra skärmallen.
+- Jämför tre porträttförslag. Kontrollera bildens linjer och öppningar vid olika bredder. Kontrollera att riskmarkeringar följer beskärningen och att användaren kan ange egna fokusområden.
+- Importera en lokal bild med Pinterest-källa, identifiera ringar och jämför tekniker. En föråldrad flik får varken radera en ändrad bild eller skapa en dubblett av samma pin.
+- Be Crystal om ett nytt motiv på plagget och prova sedan en lokal blommandala utan modell. Pröva att återta en oförändrad skiss. En saknad placering på någon av de begärda sidorna ska förklaras före modellkörning.

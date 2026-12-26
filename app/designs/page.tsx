@@ -350,6 +350,11 @@ export default function DesignsPage() {
           tone="neutral"
         />
 
+        {process.env.NEXT_PUBLIC_STUDIO_PRIVATE === '1' && (
+          <Link prefetch={false} href="/studio3?tool=projects" className="font-semibold text-violet-700 underline underline-offset-4">
+            Öppna Studio 3-projekt och deras säkerhetskopior
+          </Link>
+        )}
         <section className="grid gap-4 md:grid-cols-5">
           <WorkspaceMetricCard label={t('Total saved')} value={savedCount} />
           <WorkspaceMetricCard label={t('Rhinestone')} value={rhinestoneDesigns.length + projects} />

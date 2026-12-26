@@ -116,6 +116,29 @@ it('edits local Pinterest shortcuts and filters the local collection without vis
   expect(fetch).not.toHaveBeenCalled();
 });
 
+it.each(['change', 'remove'])('clears the active pin source on shortcut %s', async (action) => {
+  const filter = vi.fn();
+  const source = vi.fn();
+  const url = 'https://se.pinterest.com/user/seams/';
+  localStorage.setItem(boardStorageKey, JSON.stringify([{ name: 'Sömmar', url }]));
+  const view = render(<Pinterest current="" filter={filter} source={source} />);
+  fireEvent.click(screen.getByText(/Pinterest · Mina tavlor/));
+  await screen.findByRole('link', { name: 'Sömmar' });
+  click('Välj samling · Sömmar');
+  expect(source).toHaveBeenCalledWith(url);
+  view.rerender(<Pinterest current="Sömmar" filter={filter} source={source} activeSource={url} />);
+  click('Ändra tavla · Sömmar');
+  if (action === 'remove') click('Ta bort genvägen');
+  else {
+    fireEvent.change(screen.getByLabelText('Länk till tavlan'), {
+      target: { value: 'https://www.pinterest.com/user/other/' },
+    });
+    click('Spara tavla');
+  }
+  expect(source).toHaveBeenLastCalledWith('');
+  expect(filter).toHaveBeenLastCalledWith('');
+});
+
 it('navigates the grid, saves named collections and returns focus to the same tile', async () => {
   const props = { onApply: vi.fn() };
   const view = render(<Library {...props} />);

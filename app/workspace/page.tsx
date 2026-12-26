@@ -9,26 +9,30 @@ import LanguageSwitch from '../components/LanguageSwitch';
 import SyncStatusPill from '../components/SyncStatusPill';
 import { useT } from '../lib/i18n';
 import LocalStatus from './LocalStatus';
+import { useArchive } from '../studio3/profile/LocalCopies';
 import StudioArt from './StudioArt';
 import styles from './workspace.module.css';
 
 export default function Workspace() {
   const t = useT();
+  const unified = process.env.NEXT_PUBLIC_STUDIO_PRIVATE === '1';
+  const failed = useArchive();
+  const studio = (tool:string, legacy:string) => unified ? '/studio3?tool='+tool : '/rhinestone?tool='+legacy;
   const studios = [
-    { id:'crystal', icon:Gem, title:t('Rhinestone Studio'), copy:t('Design with stones on a canvas or garment.'), href:'/rhinestone' },
+    { id:'crystal', icon:Gem, title:unified?'Rhinestone Studio 3':t('Rhinestone Studio'), copy:t('Design with stones on a canvas or garment.'), href:unified?'/studio3':'/rhinestone' },
     { id:'htv', icon:SwatchBook, title:t('HTV Studio'), copy:t('Layer text and shapes for heat transfers.'), href:'/htv' },
     { id:'garment', icon:Shirt, title:t('Garment Studio'), copy:t('Plan measurements, stone sheets and seams.'), href:'/garment' },
     { id:'paper', icon:Box, title:t('Papercraft Studio'), copy:t('Build 3D models with folds and tabs.'), href:'/papercraft' },
   ] as const;
   const actions = [
     {icon:SwatchBook, name:t('Vinyl and stones'), description:t('Combine on a garment'), href:'/combine'},
-    {icon:LibraryBig, name:t('Stone patterns'), description:t('Browse motifs'), href:'/rhinestone?tool=library'},
-    {icon:Shirt, name:t('Choose a garment'), description:t('Position or cover'), href:'/rhinestone?tool=wardrobe'},
-    {icon:Type, name:t('Stone lettering'), description:t('Spell it exactly'), href:'/rhinestone?tool=atelier&mode=text'},
-    {icon:WandSparkles, name:t('Motif atelier'), description:t('Vary a shape'), href:'/rhinestone?tool=atelier&mode=form'},
-    {icon:Sparkles, name:t('AI image'), description:t('Describe any idea'), href:'/rhinestone?tool=atelier&mode=image'},
-    {icon:ImagePlus, name:t('Upload artwork'), description:t('Image or SVG'), href:'/rhinestone?tool=svg'},
-    {icon:Camera, name:t('Photo & 3D'), description:t('Preview the fit'), href:'/rhinestone?tool=fitting'},
+    {icon:LibraryBig, name:unified?'Pinterest & inspiration':t('Stone patterns'), description:t('Browse motifs'), href:studio('inspiration','library')},
+    {icon:Shirt, name:t('Choose a garment'), description:t('Position or cover'), href:studio('garment','wardrobe')},
+    {icon:Type, name:t('Stone lettering'), description:t('Spell it exactly'), href:studio('text','atelier&mode=text')},
+    {icon:WandSparkles, name:t('Motif atelier'), description:t('Vary a shape'), href:studio('motif','atelier&mode=form')},
+    {icon:Sparkles, name:t('AI image'), description:t('Describe any idea'), href:studio('image','atelier&mode=image')},
+    {icon:ImagePlus, name:unified?'Bild till strass':t('Upload artwork'), description:t('Image or SVG'), href:studio('reference','svg')},
+    {icon:Camera, name:t('Photo & 3D'), description:t('Preview the fit'), href:studio('preview','fitting')},
   ];
   return <div className={styles.hub} data-no-translate="">
     <header>
@@ -51,7 +55,7 @@ export default function Workspace() {
     <div className={styles.wrap}>
       <div className={styles.title}>
         <h1>{t('What do you want to make?')}</h1>
-        <Link prefetch={false} href="/rhinestone?tool=projects"><FolderOpen size={17}/>{t('Open a Studio project')}</Link>
+        <Link prefetch={false} href={studio('projects','projects')}><FolderOpen size={17}/>{t('Open a Studio project')}</Link>
       </div>
       <nav className={styles.studios} aria-label={t('Studios')}>
         {studios.map(({id, icon:Icon, title, copy, href}) =>
@@ -73,7 +77,8 @@ export default function Workspace() {
             </Link>)}
         </nav>
       </section>
-      <RecentDesigns/>
+      {failed&&unified&&<p role="alert"><Link href="/studio3?tool=projects">Kontrollera säkerhetskopiorna i Studio 3</Link></p>}
+      <RecentDesigns unified={unified}/>
       <details className={styles.examples}>
         <summary>{t('Examples, recovery and calibration')}<ChevronDown size={18}/></summary>
         <div><StarterGallery/><WorkspaceRecoveryPanel/></div>

@@ -15,6 +15,7 @@ import {
   Paintbrush,
   Redo2,
   Shapes,
+  Search,
   Shirt,
   Sparkles,
   Type,
@@ -25,6 +26,7 @@ import {
 } from 'lucide-react';
 import { models } from '../../studio2/wardrobe';
 import LayoutPanel from './layout/LayoutPanel';
+import ToolFinder from './ToolFinder';
 import StoneTools from './layout/StoneTools';
 import PatternPanel from './pattern/PatternPanel';
 import Canvas, { type Pen } from './Canvas';
@@ -49,6 +51,7 @@ import {
   historyOf,
   next,
   nice,
+  parseProject,
   past,
   projectName,
   type Layer,
@@ -57,6 +60,7 @@ import {
 } from './project';
 import { assemble, dotBounds, renderLayer } from './scene';
 import { keyOf, listDrafts, saveDraft, type Draft } from './storage';
+import { copyDraft, useArchive } from './profile/LocalCopies';
 import c from './Studio.module.css';
 
 const tools = {
@@ -94,6 +98,8 @@ function newBack(layers: Layer[]): Project | undefined {
   }
 }
 export default function Studio() {
+  const archiveFailed = useArchive();
+  const [projectKey, setProjectKey] = useState('');
   const [ready, setReady] = useState(false);
   const [history, setHistory] = useState(() => historyOf(createProject()));
   const p = history.present;
@@ -147,6 +153,8 @@ export default function Studio() {
   const [minimized, minimize] = useState(false);
   const [drawer, showDrawer] = useState(false);
   const [dialog, setDialog] = useState<'look' | 'rotate' | 'review'>();
+  const [profileTab, showProfile] = useState<boolean>();
+  const [finder, showFinder] = useState(false);
   const [transfer, offer] = useState<Transfer>();
   const [pen, setPen] = useState<Pen>({
     style: 'smooth',
@@ -248,6 +256,7 @@ export default function Studio() {
       pending: 0,
       saved: d?.project,
     };
+    setProjectKey(draft.current.key);
     clearDrawing();
     setHistory(historyOf(result));
     setMessages({});
@@ -260,7 +269,7 @@ export default function Studio() {
     showDrawer(false);
     draw(false);
   }
-  async function openCopy(project: Project, frameArtwork = false) {
+  async function openCopy(project: Project, frameArtwork = false, existing?: Draft, saveExample = true) {
     try {
       checkEditableProject(project);
     } catch (error) {
@@ -271,39 +280,76 @@ export default function Studio() {
     const version = ++work.current;
     await task.queue;
     if (task !== draft.current || version !== work.current) return;
-    if (task.saved !== p) {
+    if (task.saved !== p && (edited.current || saveExample)) {
       try {
         const saved = await saveDraft(task.key || keyOf(), task.revision, p);
+        copyDraft(saved);
         if (task !== draft.current || version !== work.current) return;
         task.saved = p;
         task.key = saved.key;
+        setProjectKey(saved.key);
         task.revision = saved.revision;
       } catch {
         setDialog(undefined);
-        tell('Kunde inte spara originalet. Hämta en projektfil innan du öppnar en kopia.');
+        offer(undefined);
+        tell('Kunde inte spara originalet. Hämta en projektfil innan du byter projekt.');
         return;
       }
     }
     setDialog(undefined);
-    open(project, undefined, frameArtwork);
+    if (existing && existing.key === task.key && existing.revision !== task.revision) {
+      tell('Du arbetar redan med en nyare version av projektet.');
+      return;
+    }
+    open(project, existing, frameArtwork);
   }
-  const resume = useEffectEvent((d?: Draft) => {
+  const resume = useEffectEvent((rows: Draft[]) => {
     if (edited.current) return;
     try {
       showAssistant(localStorage.getItem('studio3.showCrystal') !== 'false');
     } catch {
       /* Storage unavailable. */
     }
+    const params = new URLSearchParams(location.search);
+    const key = params.get('project');
+    const requested = params.get('tool');
+    const d = key === null ? rows[0] : rows.find((row) => row.key === key);
+    if (key !== null && !d) {
+      choose('projects');
+      tell('Projektet finns inte i den här webbläsaren. Välj ett lokalt projekt eller öppna en fil.');
+      return;
+    }
     if (d) {
-      open(d.project, d);
+      try {
+        parseProject(JSON.stringify(d.project));
+        open(d.project, d);
+      } catch {
+        choose('projects');
+        tell('Utkastet kunde inte läsas. Välj ett annat projekt eller en säkerhetskopia.');
+        return;
+      }
       if (!narrow()) setTool('reference');
     } else if (narrow()) setTool(null);
+    if (requested === 'profile-export' || requested === 'profile-import') {
+      choose('projects');
+      showProfile(requested === 'profile-import');
+    } else if (requested === 'inspiration' || requested === 'motif' || requested === 'preview') {
+      openFromCrystal(requested);
+    } else if (requested && requested !== 'crystal' && Object.hasOwn(tools, requested)) {
+      choose(requested as Tool);
+    }
+    if (key !== null || requested) {
+      const url = new URL(location.href);
+      url.searchParams.delete('project');
+      url.searchParams.delete('tool');
+      window.history.replaceState(window.history.state, '', url);
+    }
   });
   useEffect(() => {
     let ignore = false;
     listDrafts()
       .then((rows) => {
-        if (!ignore) resume(rows[0]);
+        if (!ignore) resume(rows);
       })
       .catch(() => {
         if (!ignore) setStatus(statusError);
@@ -328,7 +374,9 @@ export default function Studio() {
         }
         if (task === draft.current) setStatus('Sparar…');
         const saved = await saveDraft(task.key, task.revision, p);
+        copyDraft(saved);
         if (task === draft.current) {
+          setProjectKey(saved.key);
           if (task.pending === 1) setStatus('Sparat lokalt');
           if (saved.key !== task.key) tell('Projektet ändrades i en annan flik. En egen kopia är sparad.');
         }
@@ -354,6 +402,12 @@ export default function Studio() {
     return () => window.removeEventListener('beforeunload', pending);
   }, [p]);
   function choose(t: Tool | null) {
+    if (t === 'crystal' && !draft.current.key && ready && status !== statusError) {
+      draft.current.key = keyOf();
+      setProjectKey(draft.current.key);
+      edited.current = true;
+      start((i) => i + 1);
+    }
     trace(undefined);
     if (drawing && t !== 'draw') clearDrawing();
     setDraftChange(undefined);
@@ -361,6 +415,7 @@ export default function Studio() {
     setTool(t);
     showDrawer(false);
     draw(t === 'draw');
+    if (t === 'library') menu((r) => (r?.mode === 'inspiration' ? undefined : r));
     if (t === 'image' || t === 'reference') menu((r) => ({ mode: t, version: (r?.version ?? 0) + 1 }));
     if (panel.current) panel.current.scrollTop = 0;
   }
@@ -435,7 +490,34 @@ export default function Studio() {
     if (!h.present.layers.some((layer) => layer.id === selected && layer.side === h.present.garment.side))
       select(getSelected(h.present));
   }
+  function goToTool(destination: string) {
+    showFinder(false);
+    if (candidate || mark || pen.draft) {
+      tell('Avsluta förslaget eller markeringen innan du byter verktyg.');
+      return;
+    }
+    if (destination === 'rotate') return setDialog('rotate');
+    if (destination === 'layers') return inspect();
+    if (
+      destination === 'motif' ||
+      destination === 'inspiration' ||
+      destination === 'preview' ||
+      destination === 'review'
+    )
+      return openFromCrystal(destination);
+    if (Object.hasOwn(tools, destination)) choose(destination as Tool);
+  }
   const keyPress = useEffectEvent((e: KeyboardEvent) => {
+    if (
+      !e.defaultPrevented &&
+      (e.metaKey || e.ctrlKey) &&
+      e.key === '/' &&
+      !document.querySelector('dialog[open]')
+    ) {
+      e.preventDefault();
+      showFinder(true);
+      return;
+    }
     if (
       !e.defaultPrevented &&
       !document.querySelector('dialog[open]') &&
@@ -600,7 +682,13 @@ export default function Studio() {
         >
           <Gem size={23} />
         </button>
-        <span className={c.version}>Studio 3.0</span>
+        <a
+          className={c.version}
+          href={(process.env.NEXT_PUBLIC_BASE_PATH ?? '') + '/workspace'}
+          title="Till startsidan och alla verktyg"
+        >
+          Alla studior
+        </a>
         <input
           className={c.name}
           aria-label="Projektnamn"
@@ -611,9 +699,13 @@ export default function Studio() {
           }}
           maxLength={72}
         />
-        <button className={c.saved} data-error={status === statusError} onClick={() => choose('projects')}>
-          {status === statusError ? <AlertTriangle size={16} /> : <Check size={16} />}
-          {status}
+        <button
+          className={c.saved}
+          data-error={status === statusError || archiveFailed}
+          onClick={() => choose('projects')}
+        >
+          {status === statusError || archiveFailed ? <AlertTriangle size={16} /> : <Check size={16} />}
+          {archiveFailed && status !== statusError ? 'Kontrollera backup' : status}
         </button>
         <div className={c.row}>
           <button
@@ -636,6 +728,14 @@ export default function Studio() {
           </button>
         </div>
         <div className={c.spacer} />
+        <button
+          className={c.icon}
+          onClick={() => showFinder(true)}
+          aria-label="Hitta verktyg"
+          title="Hitta verktyg · ⌘/"
+        >
+          <Search size={18} />
+        </button>
         <button className={c.ai} aria-label="Skapa med AI" onClick={() => choose('image')}>
           <Sparkles size={17} />
           <span>Skapa med AI</span>
@@ -702,6 +802,7 @@ export default function Studio() {
                 </button>
               )}
               <Crystal
+                projectKey={projectKey}
                 key={[session, selected, p.garment.side].join()}
                 p={p}
                 id={selected}
@@ -769,7 +870,13 @@ export default function Studio() {
                   storlekar.
                 </p>
               </div>
-              <Projects p={p} open={open} />
+              <Projects
+                p={p}
+                open={(project, existing) => void openCopy(project, false, existing, false)}
+                copy={openCopy}
+                profile={profileTab}
+                clearProfile={() => showProfile(undefined)}
+              />
             </>
           )}
           {tool === 'garment' && (
@@ -978,6 +1085,11 @@ export default function Studio() {
           {notice}
         </div>
       )}
+      {finder && (
+        <Modal title="Hitta verktyg" close={() => showFinder(false)}>
+          <ToolFinder go={goToTool} close={() => showFinder(false)} />
+        </Modal>
+      )}
       {dialog && (
         <Modal
           wide
@@ -1003,7 +1115,7 @@ export default function Studio() {
                   Motivet får plats på ryggen av en oversize T-shirt i {transfer.separate.garment.size}. Det
                   nuvarande projektet ligger kvar under Projekt.
                 </p>
-                <button className={c.primary} onClick={() => open(transfer.separate!)}>
+                <button className={c.primary} onClick={() => void openCopy(transfer.separate!)}>
                   Öppna på ny T-shirt
                 </button>
               </>

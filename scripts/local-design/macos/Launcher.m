@@ -70,7 +70,7 @@
     NSFileManager *fm = NSFileManager.defaultManager;
     for (NSString *name in @[@"scripts/local-design/start.mjs", @".next/BUILD_ID"]) {
         if (![fm isReadableFileAtPath:[root stringByAppendingPathComponent:name]]) {
-            [self problem:@"Kontrollera att mappen rhinestone-local finns kvar under Dokument och att appen har läsbehörighet. Starta vid behov Starta-Motivateljen.command i den mappen."];
+            [self problem:@"Studion kan inte läsa sin lokala installation. Kontrollera mappen ~/Library/Application Support/Rhinestone Studio/Offline eller installera om appen. Dina projektkopior ligger i den separata mappen Projektkopior."];
             return;
         }
     }
@@ -108,8 +108,17 @@
     [[self.session dataTaskWithRequest:req completionHandler:^(NSData *data, NSURLResponse *res, NSError *err){
         if (self.closing) return;
         id answer = data.length ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
-        BOOL studio = [(NSHTTPURLResponse *)res statusCode] == 200 && [answer isKindOfClass:NSDictionary.class]
+        NSHTTPURLResponse *http = (NSHTTPURLResponse *)res;
+        NSString *buildFile = [@STUDIO_ROOT stringByAppendingPathComponent:@".next/BUILD_ID"];
+        NSString *build = [[NSString stringWithContentsOfFile:buildFile encoding:NSUTF8StringEncoding error:nil]
+                           stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        BOOL studio = http.statusCode == 200 && [answer isKindOfClass:NSDictionary.class]
             && [answer[@"text"] isKindOfClass:NSNumber.class] && [answer[@"image"] isKindOfClass:NSNumber.class];
+        if (studio && (![[http valueForHTTPHeaderField:@"X-Studio-Archive"] isEqualToString:@"1"] ||
+                       ![[http valueForHTTPHeaderField:@"X-Studio-Build"] isEqualToString:build])) {
+            [self problem:@"En annan version av Rhinestone Studio körs. Spara dina projekt, avsluta den tidigare versionen och öppna appen igen."];
+            return;
+        }
         NSTimeInterval elapsed = NSProcessInfo.processInfo.systemUptime - self.started;
         if (studio) {
             if (self.server && ![answer[@"text"] boolValue] && elapsed < 12.5) { [self retry]; return; }

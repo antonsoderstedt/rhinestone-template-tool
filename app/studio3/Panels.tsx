@@ -1,4 +1,6 @@
 'use client';
+import { LocalCopies } from './profile/LocalCopies';
+import LegacyImport from './profile/LegacyImport';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Box, ArrowLeftRight, Copy, Download, FilePlus2, FolderOpen, Plus, Upload, X } from 'lucide-react';
 import { fill } from '@/src/lib/rhinestone-engine/studio3';
@@ -33,7 +35,7 @@ import {
   type Project,
 } from './project';
 import { assemble, path, type Scene } from './scene';
-import { download, filename, listDrafts, type Draft } from './storage';
+import { download, filename, listDrafts, readableDraft, type Draft } from './storage';
 import c from './Studio.module.css';
 
 type Update = { p: Project; change: (p: Project, id?: string) => void };
@@ -120,11 +122,24 @@ function Thumbnail({ g }: { g: Garment }) {
     </svg>
   );
 }
-export function Projects({ p, open }: { p: Project; open: (p: Project, d?: Draft) => void }) {
-  const [showProfile, openProfile] = useState(false);
+export function Projects({
+  p,
+  open,
+  copy,
+  profile,
+  clearProfile,
+}: {
+  p: Project;
+  open: (p: Project, d?: Draft) => void;
+  copy?: (p: Project) => void;
+  profile?: boolean;
+  clearProfile?: () => void;
+}) {
+  const [showProfile, openProfile] = useState(profile !== undefined);
   const [writingProfile, setWritingProfile] = useState(false);
   const [drafts, setDrafts] = useState<Draft[]>([]),
     [error, setError] = useState('');
+  const readable = useMemo(() => drafts.filter(readableDraft), [drafts]);
   const begin = useJob(p);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -188,8 +203,15 @@ export function Projects({ p, open }: { p: Project; open: (p: Project, d?: Draft
         <ArrowLeftRight size={16} /> Flytta profil
       </button>
       {showProfile && (
-        <Modal title="Flytta profil" close={() => openProfile(false)} locked={writingProfile}>
-          <PortableProfile p={p} refresh={setDrafts} onWriting={setWritingProfile} />
+        <Modal
+          title="Flytta profil"
+          close={() => {
+            openProfile(false);
+            clearProfile?.();
+          }}
+          locked={writingProfile}
+        >
+          <PortableProfile p={p} refresh={setDrafts} onWriting={setWritingProfile} initialRead={profile} />
         </Modal>
       )}
       <button className={c.link} onClick={() => open({ ...p, name: p.name.slice(0, 63) + ' · kopia' })}>
@@ -201,12 +223,18 @@ export function Projects({ p, open }: { p: Project; open: (p: Project, d?: Draft
           {error}
         </p>
       )}
+      <LegacyImport p={p} restore={copy ?? open} />
+      <LocalCopies p={p} restore={copy ?? open} />
+      <a className={c.link} href={(process.env.NEXT_PUBLIC_BASE_PATH ?? '') + '/workspace'}>
+        Till startsidan och alla verktyg
+      </a>
       <h3>Senaste projekt</h3>
       <p>
         Studio 3 sparar automatiskt i den här webbläsaren. Spara en projektfil för att flytta eller
         säkerhetskopiera ditt arbete.
       </p>
-      {drafts.map((d) => (
+      {readable.length !== drafts.length && <p role="alert">Ett skadat utkast har lämnats orört. Kontrollera säkerhetskopiorna.</p>}
+      {readable.map((d) => (
         <button key={d.key} className={c.draft} onClick={() => open(d.project, d)}>
           <Thumbnail g={d.project.garment} />
           <span>

@@ -6,6 +6,7 @@ import { ground, validProtection, type Guard, type Zone } from '../../preview/gr
 import { protectedAreas, protects } from '../../preview/mask';
 import type { Context } from '../propose';
 import { checkedTrace, neckline, sideSeam, strokeGuide } from './areasGuide';
+import { destinations } from './brief';
 
 export type Target =
   | 'auto'
@@ -24,19 +25,33 @@ type Hand = 'both' | 'left' | 'right';
 type Hole = Point & { d: number };
 export type AreaIntent = { target: Target; hand: Hand; guard?: Guard; trace?: Point[] };
 export type ResolvedArea = Frame & { key: string; label: string; hand: Hand; accepts: (d: Hole) => boolean };
-const unavailable = 'Den ytan finns inte på den här sidan. Kontrollera plagget, sidan och konturen.';
 
 // Areas use world millimetres throughout. A regular frame is a rectangle centred
 // on (x,y). A guide's width is across the path and its height is the arc length.
 export function resolveAreas(ctx: Context, intent: AreaIntent): ResolvedArea[] {
   const { target, hand, guard, trace } = intent;
   if (guard && !validProtection(guard)) throw Error('Kontrollera skyddsmarginalen.');
-  if (!['both', 'left', 'right'].includes(hand)) throw Error(unavailable);
   const { garment } = ctx.p;
   const { face, zones } = ground(garment);
-  const [, kind, , , , , , style] = models[garment.model];
+  const [name, kind, , , , , , style] = models[garment.model];
   const bottom = (kind === 'jeans' || kind === 'bottom') && style !== 'skirt';
   const top = kind === 'tee' || kind === 'hoodie';
+  const side = garment.side === 'front' ? 'framsidan' : 'baksidan';
+  const hint =
+    bottom && target !== 'legs' && (zones.lineL || zones.legL)
+      ? 'Prova ”på båda byxbenen” eller byt plagg.'
+      : top && target !== 'chest' && zones.mid
+        ? 'Prova ”' + (garment.side === 'front' ? 'på bröstet' : 'på ryggen') + '” eller byt plagg.'
+        : 'Använd Ringa in yta för att välja plats själv.';
+  const unavailable =
+    (destinations[target] ?? 'Placeringen') +
+    ' går inte att använda på ' +
+    side +
+    ' av ' +
+    name +
+    '. ' +
+    hint;
+  if (!['both', 'left', 'right'].includes(hand)) throw Error(unavailable);
   const zip = style === 'zip' && garment.side === 'front';
   const mask = guard && protectedAreas(garment, guard);
   const sides = (['left', 'right'] as const).filter((s) => hand === 'both' || hand === s);

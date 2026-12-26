@@ -1,22 +1,57 @@
 import { useDeferredValue, useMemo, useState } from 'react';
 import Image from 'next/image';
 import type { FocusArea } from '@/src/lib/rhinestone-engine/studio3/portrait';
+import { portraitStudy } from '@/src/lib/rhinestone-engine/studio3/portraitStudy';
+import { getRecommendedHoleDiameter } from '@/src/lib/rhinestone-engine/profiles/materialProfiles';
 import { composite, restore, openings } from './detailTools';
 import DetailPanel from './DetailPanel';
 import { imageLimits, sizes } from '../../../studio2/atelierRecipes';
-import { rasterItem, type Recipe, type ImageSettings } from './ideas';
+import { rasterVariant, type Recipe, type ImageSettings } from './ideas';
+import type { Reflow } from './composition';
 import type { Picture } from './pictures';
 import PatternConversion from './PatternConversion';
 import { trimArtwork } from './artwork';
 import { Apply, Preview, Result, type Actions } from './Preview';
 import { assess, recommend } from './recommend';
 import c from './ideas.module.css';
+import q from './ImageQuality.module.css';
 
 const modes = {
   detail: ['Detaljer', 'Följ även små linjer och ljusa mellanrum. Passar ansikten och tunna sömmar.'],
   fill: ['Fylld', 'Täck färgytor med täta rader. Passar kraftiga silhuetter.'],
   contour: ['Kontur', 'Följ linjer runt former och öppningar. Passar enkla teckningar.'],
 };
+type Quality = ReturnType<typeof rasterVariant>['quality'];
+type Variant = Partial<ReturnType<typeof rasterVariant>> & {
+  key: keyof typeof modes;
+  error?: string;
+  reflow?: Reflow;
+};
+function balance(quality: Quality) {
+  if (!quality?.lines || quality.lines.samples < 12) return;
+  const { percent: line } = quality.lines;
+  if (!quality.open || quality.open.samples < 12) return line;
+  const { percent: open } = quality.open;
+  return Math.round((2 * line * open) / (line + open || 1));
+}
+function Measures({ quality }: { quality: Quality }) {
+  if (!quality) return null;
+  return (
+    <div className={q.measures}>
+      {quality.lines && (
+        <span>
+          Linjer <strong>{quality.lines.percent} %</strong>
+        </span>
+      )}
+      {quality.open && (
+        <span>
+          Fria glipor <strong>{quality.open.percent} %</strong>
+        </span>
+      )}
+      {!quality.lines && !quality.open && <span>Inga smala linjer eller glipor att mäta.</span>}
+    </div>
+  );
+}
 const thresholds = (invert: boolean) =>
   invert
     ? 'Höj värdet för att bara ta med de ljusaste partierna.'
@@ -57,6 +92,9 @@ function RasterConversion({ picture, generated, source, available, ...actions }:
   const [color, setColor] = useState(false);
   const [compare, setCompare] = useState(false);
   const [mode, setMode] = useState<keyof typeof modes>('detail');
+  const [portrait, setPortrait] = useState(false);
+  const [density, setDensity] = useState(55);
+  const shade = useDeferredValue(density);
   const [limit, setLimit] = useState(String(picture.settings?.budget ?? ''));
   const budget = limit.trim() ? Number(limit) : undefined;
   const [restored, setRestored] = useState(false);
@@ -81,6 +119,7 @@ function RasterConversion({ picture, generated, source, available, ...actions }:
   }, [art, picture]);
   const [ss, setSs] = useState<Recipe['ss']>(picture.settings?.ss ?? 'SS6');
   const level = useDeferredValue(threshold);
+  const pending = level !== threshold || (mode === 'detail' && portrait && density !== shade);
   const frame = useMemo(() => {
     try {
       const image = trim ? trimArtwork(art, level, invert) : art;
@@ -94,7 +133,7 @@ function RasterConversion({ picture, generated, source, available, ...actions }:
           ry: Math.min(1, (a.ry * art.heightPx) / image.heightPx),
         }))
         .filter((a) => a.x >= 0 && a.x <= 1 && a.y >= 0 && a.y <= 1);
-      return { image, focus };
+      return { image, focus, left, top };
     } catch {
       return {
         image: picture.image,
@@ -111,31 +150,50 @@ function RasterConversion({ picture, generated, source, available, ...actions }:
   const narrow = spans.filter((s) => s * Number(value) < rec.pitch).length;
   const nativeWidth = (frame.image.widthPx * picture.image.widthPx) / art.widthPx;
   const low = Number(value) > 0 && (nativeWidth * rec.pitch) / Number(value) < 4;
+  const requested = compare ? 'all' : mode;
   const options = useMemo(() => {
-    const keys = compare ? (Object.keys(modes) as (keyof typeof modes)[]) : [mode];
-    return keys.map((key) => {
+    const keys = requested === 'all' ? (Object.keys(modes) as (keyof typeof modes)[]) : [requested];
+    const width = Number(value);
+    let shared: ReturnType<typeof portraitStudy> | undefined;
+    return keys.map((key): Variant => {
       try {
         if (frame.warning) throw Error(frame.warning);
         if (budget !== undefined && (!Number.isInteger(budget) || budget < 40 || budget > imageLimits.budget))
           throw Error('Välj en gräns mellan 40 och 40 000 stenar, eller töm fältet.');
         const multi = key === 'fill' && color;
-        const sample = (width: number) => {
-          const item = rasterItem(
-            frame.image,
-            picture.name,
-            width,
+        const generate = (size: number) => {
+          if (!Number.isFinite(size) || size < 40 || size > imageLimits.width)
+            throw Error('Välj en bildbredd mellan 40 och 1 200 mm.');
+          if (size * frame.image.heightPx > 1200 * frame.image.widthPx)
+            throw Error('Bilden blir för hög. Välj en mindre bredd.');
+          const prepare = () =>
+            portraitStudy(frame.image, {
+              width: size,
+              d: getRecommendedHoleDiameter(ss),
+              threshold: level,
+              invert,
+              focus: frame.focus,
+            });
+          const study =
+            size === width ? (shared ??= prepare()) : portrait && key === 'detail' ? prepare() : undefined;
+          const result = rasterVariant({
+            image: frame.image,
+            name: picture.name,
+            width: size,
             ss,
-            level,
+            threshold: level,
             invert,
-            key === 'detail' ? 'detail' : key === 'contour',
+            contour: key === 'detail' ? 'detail' : key === 'contour',
             budget,
-            multi ? 3 : 1,
-            frame.focus
-          );
-          return { ...item, ss, showColors: multi };
+            colors: multi ? 3 : 1,
+            focus: frame.focus,
+            study,
+            density: portrait && key === 'detail' ? shade : undefined,
+          });
+          return { ...result, item: { ...result.item, ss, showColors: multi } };
         };
-        const width = Number(value);
-        return { key, item: sample(width), reflow: { width, sample } };
+        const sample = (size: number) => generate(size).item;
+        return { key, ...generate(width), reflow: { width, sample } };
       } catch (e) {
         return {
           key,
@@ -146,8 +204,27 @@ function RasterConversion({ picture, generated, source, available, ...actions }:
         };
       }
     });
-  }, [frame, picture.name, value, ss, level, invert, mode, budget, color, compare]);
-  const { item, error, reflow } = options.find((option) => option.key === mode)!;
+  }, [frame, picture.name, value, ss, level, invert, requested, budget, color, portrait, shade]);
+  const { item, error, reflow, quality, fullCount } = options.find((option) => option.key === mode)!;
+  // Risks are measured in the cropped frame. The editable map always
+  // presents the full source, just like the manual focus rings.
+  const original = ({ x, y }: { x: number; y: number }) => ({
+    x: (x * frame.image.widthPx + (frame.left ?? 0)) / art.widthPx,
+    y: (y * frame.image.heightPx + (frame.top ?? 0)) / art.heightPx,
+  });
+  const risks =
+    quality && !pending
+      ? {
+          lines: quality.lines?.missed.map(original) ?? [],
+          gaps: quality.open?.missed.map(original) ?? [],
+        }
+      : undefined;
+  const ranked = options
+    .map(({ key, quality }) => ({ key, score: balance(quality) }))
+    .filter((o) => o.score !== undefined)
+    .sort((a, b) => b.score! - a.score!);
+  const best = ranked.length > 1 && ranked[0].score! > ranked[1].score! ? ranked[0].key : undefined;
+  const limited = !!budget && !!fullCount && fullCount > budget && item?.dots?.length === budget;
   const palette = item?.showColors ? [...new Set(item.dots?.map((d) => d.color))] : [];
   const overflow =
     available && item && ((item.width ?? 0) > available.width || (item.height ?? 0) > available.height);
@@ -203,6 +280,9 @@ function RasterConversion({ picture, generated, source, available, ...actions }:
             {compare ? 'Dölj jämförelse' : 'Jämför tre förslag'}
           </button>
         </div>
+        <small>
+          Välj ett utseende. Förslaget uppdateras direkt. Granska det innan du lägger till det på plagget.
+        </small>
         <div className={c.options}>
           {(Object.keys(modes) as (keyof typeof modes)[]).map((m) => {
             const other = options.find((o) => o.key === m);
@@ -217,16 +297,54 @@ function RasterConversion({ picture, generated, source, available, ...actions }:
               >
                 {compare && other?.item && <Preview item={other.item} small />}
                 {modes[m][0]}
+                {m === 'detail' && portrait && compare && <small>Porträtt</small>}
                 {compare && (
                   <small>
                     {other?.item ? other.item.dots?.length.toLocaleString('sv-SE') + ' st' : 'Justera'}
                   </small>
                 )}
+                {compare && other?.quality?.lines && <small>Linjer {other.quality.lines.percent} %</small>}
+                {compare && other?.quality?.open && <small>Fria glipor {other.quality.open.percent} %</small>}
               </button>
             );
           })}
         </div>
+        {best &&
+          (best === mode ? (
+            <small>Valt förslag följer bildens smala detaljer bäst enligt mätningen.</small>
+          ) : (
+            <button type="button" className={c.secondary} onClick={() => setMode(best)}>
+              Välj {modes[best][0]} · bäst för smala detaljer i mätningen
+            </button>
+          ))}
         <small>{modes[mode][1]}</small>
+        {mode === 'detail' && (
+          <div className={q.portrait}>
+            <label className={c.check}>
+              <input type="checkbox" checked={portrait} onChange={(e) => setPortrait(e.target.checked)} />
+              Porträtt · linjer och skuggor
+            </label>
+            {portrait && (
+              <>
+                <label>
+                  Täthet i skuggor · {density} %
+                  <input
+                    type="range"
+                    min={10}
+                    max={100}
+                    step={5}
+                    value={density}
+                    onChange={(e) => setDensity(Number(e.target.value))}
+                  />
+                </label>
+                <small>
+                  Färre stenar på stora ytor ger plats åt linjer och ögon. Markera viktiga delar under
+                  Prioritera ögon och små detaljer.
+                </small>
+              </>
+            )}
+          </div>
+        )}
         {mode === 'fill' && (
           <label className={c.check}>
             <input type="checkbox" checked={color} onChange={(e) => setColor(e.target.checked)} />
@@ -260,6 +378,7 @@ function RasterConversion({ picture, generated, source, available, ...actions }:
         toggle={() => setRestored(!restored)}
         url={url}
         scale={art.widthPx / picture.image.widthPx}
+        risks={risks}
       />
       {areas.length > 0 && mode !== 'detail' && (
         <small>Markeringarna är pausade. Välj Detaljer för att använda dem.</small>
@@ -268,8 +387,45 @@ function RasterConversion({ picture, generated, source, available, ...actions }:
         <small>Beskärningen utesluter en eller flera markeringar.</small>
       )}
       {item && (
-        <div aria-busy={level !== threshold} style={{ opacity: level === threshold ? 1 : 0.6 }}>
+        <div aria-busy={pending} style={{ opacity: pending ? 0.6 : 1 }}>
           <Result item={{ ...item, name: 'Strassförslag' }} original={picture.preview} />
+        </div>
+      )}
+      {quality && (
+        <div className={q.assessment}>
+          <strong>{compare ? 'Så jämförs förslagen' : 'Detaljer i förslaget'}</strong>
+          {!compare && <Measures quality={quality} />}
+          {limited && (
+            <>
+              <small>
+                Du använder hela gränsen på {budget.toLocaleString('sv-SE')} stenar.{' '}
+                {fullCount.toLocaleString('sv-SE')} platser fanns före urvalet.
+              </small>
+              <button type="button" className={c.secondary} onClick={() => setLimit('')}>
+                Prova utan stengräns
+              </button>
+            </>
+          )}
+          {quality.lines && quality.lines.percent < 75 && !limited && (
+            <small>
+              En del tunna linjer saknar stenar. Prova större bildbredd eller markera det du vill behålla.
+            </small>
+          )}
+          {quality.open && quality.open.percent < 75 && (
+            <small>Granska smala glipor i förstoring. De kan växa ihop.</small>
+          )}
+          <details>
+            <summary>Hur mäts detaljerna?</summary>
+            <small>
+              Studion läser bilden vågrätt och lodrätt vid ditt tröskelvärde. Linjer visar andelen mätpunkter
+              längs tunna streck som har en sten inom ¾ stensteg. Fria glipor visar andelen mätpunkter i smala
+              mellanrum som ligger utanför alla hål.
+            </small>
+            <small>
+              Rådet väger samman båda andelarna när det finns minst tolv mätpunkter av varje sort. Annars
+              används bara linjer om de har minst tolv. Granska alltid motivet och provskär.
+            </small>
+          </details>
         </div>
       )}
       <div className={c.stack}>
@@ -380,7 +536,7 @@ function RasterConversion({ picture, generated, source, available, ...actions }:
           Ta bort gränsen på {budget.toLocaleString('sv-SE')} stenar
         </button>
       )}
-      {level !== threshold ? (
+      {pending ? (
         <small role="status">Uppdaterar…</small>
       ) : item ? (
         <>
