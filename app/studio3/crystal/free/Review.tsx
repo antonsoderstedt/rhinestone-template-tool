@@ -1,14 +1,15 @@
 'use client';
 
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, ChevronDown, ScanEye } from 'lucide-react';
 import { onMac } from '../../ideas/ideas';
-import type { Result } from './compose';
+import { resultOnSide, type Result } from './compose';
 import { reviewPlan } from './reviewPlan';
 import c from './Review.module.css';
 
 type Props = {
   result: Result;
+  viewing?: 'front' | 'back';
   vision: boolean;
   disabled: boolean;
   onBusy: (busy: boolean) => void;
@@ -115,6 +116,11 @@ function Reading({ result, disabled, onBusy, onTry }: Props) {
 export default function Review(props: Props) {
   const [open, expand] = useState(false);
   const panel = useId();
+  const { result, viewing = result.p.garment.side } = props;
+  const shown = useMemo(() => {
+    if (!open || !result.added.some((layer) => layer.side === viewing && !layer.hidden)) return;
+    return resultOnSide(result, viewing);
+  }, [open, result, viewing]);
   return (
     <section className={c.panel}>
       <button
@@ -129,8 +135,10 @@ export default function Review(props: Props) {
       </button>
       <div className={c.content} id={panel} hidden={!open}>
         {open &&
-          (props.vision && onMac() ? (
-            <Reading {...props} />
+          (!shown ? (
+            <small>Vänd på plagget för att granska sidan där motivet ligger.</small>
+          ) : props.vision && onMac() ? (
+            <Reading {...props} result={shown} />
           ) : (
             <small>Starta Studio 3 med den lokala bildmodellen för att granska förslaget.</small>
           ))}

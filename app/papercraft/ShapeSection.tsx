@@ -1,5 +1,7 @@
 'use client';
 
+import { toolLink } from '../components/StudioToolSearch';
+
 import { useRef, useState } from 'react';
 import { FileUp } from 'lucide-react';
 import type { ShapeRegion } from '@/src/lib/papercraft-engine';
@@ -76,7 +78,7 @@ export default function ShapeSection({ source, dispatch }: { source: PapercraftS
 
   const l = SHAPE_LIMITS;
   return (
-    <Section title={t('Make a model from a shape')} defaultOpen={false}>
+    <Section title={t('Make a model from a shape')} tool={toolLink('Gör en modell av en form', 'Make a model from a shape', 'svg importera figur kontur shape gallery')} defaultOpen={false}>
       <p className="text-xs text-[var(--studio-ink-subtle)]">{t('Pick a flat shape. It becomes a box in that shape, or the shape is spun round like a vase.')}</p>
       <ShapeGalleryPicker onPick={pickShape} selectedName={regions ? label : null} label={t('Shapes')} />
       <input

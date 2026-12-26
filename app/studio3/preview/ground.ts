@@ -1,15 +1,22 @@
 import { contains, measured, dimensions, models, photographic, placements, silhouette, type Face, type Zone } from '../../../studio2/wardrobe';
 
 export type { Face, Zone };
+export type GarmentLabel = { brand: string; name: string; size: string };
 export type Garment = {
   model: string;
   size: string;
   side: 'front' | 'back';
   tone: string;
+  // The actual label can be e.g. W28/L32. Geometry still uses the base model's size.
+  label?: GarmentLabel;
   measurement?: { w: number; h: number };
   photo?: string;
   photos?: Partial<Record<'front' | 'back', GarmentPhoto>>;
 };
+export function garmentName(g: Garment) {
+  const label = g.label;
+  return label ? [label.brand, label.name, label.size].filter(Boolean).join(' · ') : models[g.model][0] + ' · ' + g.size;
+}
 export type Vertex = [number, number];
 export type GarmentPhoto = {
   src: string;
@@ -57,6 +64,14 @@ export function validBoundary(points: Vertex[]) {
   return Math.abs(area) >= w * h * 0.07;
 }
 export function validGarmentExtras(g: Garment) {
+  if (g.label !== undefined) {
+    const text = (s: string, max: number) => typeof s === 'string' && s.trim() === s && s.length <= max &&
+      !/[\p{Cc}\u202A-\u202E\u2066-\u2069]/u.test(s);
+    const label = g.label;
+    if (!label || typeof label !== 'object' || Array.isArray(label) || !measured(g.measurement) ||
+        !text(label.brand, 50) || !text(label.name, 70) || !label.name ||
+        !text(label.size, 24) || !label.size || Object.keys(label).length !== 3) return false;
+  }
   const shots = g.photos;
   if (shots === undefined) return true;
   return !!shots && typeof shots === 'object' && !Array.isArray(shots) &&

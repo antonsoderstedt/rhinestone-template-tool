@@ -107,3 +107,9 @@ it('edits two colors on their own motifs and honors two separate exclusions', ()
   expect(mapped).toMatchObject({ flow: '#fedcab', star: '#609bf9', butterfly: '#e52c50' });
   expect(refine(first, 'Inga fjärilar, inga stjärnor')?.drawing.parts.map((p) => p.kind)).toEqual(['flow']);
 });
+
+it('skiljer slinga från inga när jag anger sida', () => {
+  expect(interpret('En svart slinga på båda byxbenen')).toMatchObject({ hand: 'both', target: 'legs' });
+  expect(interpret('Slinga på höger ben').hand).toBe('right');
+  expect(() => interpret('En slinga, inga stenar på högra benet')).toThrow(/Ange den sida/);
+});

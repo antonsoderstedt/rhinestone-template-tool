@@ -40,7 +40,8 @@ import IdeasPanel, { type IdeaItem, type IdeaRequest } from './ideas/IdeasPanel'
 import { lockedFillError } from './changeGuard';
 import { applyIdeas } from './apply';
 import { cleanRecipe } from '../../studio2/atelierRecipes';
-import { ground, type Garment } from './preview/ground';
+import { garmentName, ground, type Garment } from './preview/ground';
+import garmentStyles from './profile/Garments.module.css';
 import {
   add,
   alter,
@@ -817,9 +818,10 @@ export default function Studio() {
                   minimize(false);
                   setDraftChange(d);
                 }}
-                apply={(q) => {
-                  if (q === proposal && !q.blocked && change(q.p, q.id) && candidate?.whole)
-                    setFrame(undefined);
+                apply={(q, preview = q) => {
+                  if (preview !== proposal || preview.blocked || q.p.layers !== preview.p.layers ||
+                    q.blocked || !change(q.p, q.id)) return false;
+                  if (candidate?.whole) setFrame(undefined);
                 }}
                 undo={() => travel(true)}
                 canUndo={history.past.length > 0}
@@ -1051,14 +1053,13 @@ export default function Studio() {
       <footer className={c.foot}>
         <button onClick={() => choose('garment')}>
           <Shirt size={15} />
-          {models[p.garment.model][0]} · {p.garment.size}
+          <span className={garmentStyles.active} title={garmentName(p.garment)}>{garmentName(p.garment)}</span>
           <ChevronRight size={14} />
         </button>
         <span>
-          {projected.garment.photos?.[projected.garment.side] || projected.garment.measurement
-            ? 'Egna mått'
-            : 'Uppskattade mått'}{' '}
-          · {nice(projectedScene.face.w, 0)} × {nice(projectedScene.face.h, 0)} mm
+          {projected.garment.photos?.[projected.garment.side] ? 'Mått för fotot' :
+            projected.garment.measurement ? 'Egna mått' : 'Uppskattade mått'}{' '}
+          · {nice(projectedScene.face.w, 1)} × {nice(projectedScene.face.h, 1)} mm
         </span>
         <div className={c.spacer} />
         <button className={c.layers} onClick={inspect}>

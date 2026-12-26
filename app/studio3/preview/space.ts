@@ -4,6 +4,7 @@ import { clothMesh, clothField, mountStones, release } from '../../../studio2/fa
 import { makeJeans3D } from '../../../studio2/jeans3D';
 import { tailoredPanel } from './tailoring';
 import { clothFinish } from './surfaceFinish';
+import { drapeFor } from './drape';
 import { lighting } from './finishes';
 import { drapePoints, type TriangleSurface } from '../../../studio2/fabricSurface';
 import { models, photographic } from '../../../studio2/wardrobe';
@@ -232,11 +233,14 @@ export async function spatialView(
   const fit = fitFor(g);
   const { side } = fit;
   const denim = models[g.model][1] === 'jeans' || ['jogger', 'sweat', 'cargo'].includes(models[g.model][7]);
+  const fold = custom ? undefined : drapeFor(g);
   const field = clothField(
     denim && photographic(g.model) ? fit.w * 0.435 : fit.w,
     fit.height,
-    denim ? 'jeans' : (fit.real ?? 'tee')
+    denim ? 'jeans' : (fit.real ?? 'tee'),
+    fold
   );
+  const finish = clothFinish(body, !custom);
   let output: T.WebGLRenderer | undefined;
   let fault = false,
     disposed = false;
@@ -244,6 +248,7 @@ export async function spatialView(
     if (disposed) return;
     disposed = true;
     field.dispose();
+    finish.dispose();
     release(body);
     if (output) {
       output.domElement.removeEventListener('webglcontextlost', failed);
@@ -265,7 +270,6 @@ export async function spatialView(
     const extents = new T.Box3().setFromObject(body, true);
     const box = extents.getSize(new T.Vector3()),
       pivot = extents.getCenter(new T.Vector3());
-    const finish = clothFinish(body, !custom);
     const decals = faces.map((f) => foilMeshes(body, f, custom));
     const sections = faces.map((f) => {
       const layout = fitFor(f.print.garment);
@@ -319,6 +323,7 @@ export async function spatialView(
     scene.add(key, rim, edge, glint, sky);
     function draw(target: HTMLCanvasElement, view: View) {
       finish.set(view.fabric ?? textile(g));
+      field.setDrape(view.drape ?? 0.35);
       const lights = lighting[view.lighting ?? 'studio'];
       key.color.setHex(lights.key);
       rim.color.setHex(lights.rim);
@@ -400,6 +405,8 @@ export async function spatialView(
       dispose,
       missing,
       missingBySide,
+      canDrape: !!fold,
+      prepareFabric: custom ? undefined : finish.prepare,
       focusBox,
       reverseBox,
       step: (dt, wind, stiffness) => field.step(dt, wind, stiffness),

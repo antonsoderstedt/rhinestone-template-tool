@@ -1,15 +1,18 @@
 'use client';
 
+import StudioToolSearch from '../components/StudioToolSearch';
+
 import { useRef, useState } from 'react';
 import { localModelIds, readLocalModel } from './papercraftDraft';
 import { Box, FileText, Layers, Move3d, PenTool, Save, Scissors, Shapes } from 'lucide-react';
 import type { StudioTheme } from '../lib/studioTheme';
 import StudioThemeToggle from '../components/StudioThemeToggle';
-import { useLanguage, useT } from '../lib/i18n';
+import { translate, useLanguage, useT } from '../lib/i18n';
 import type { PapercraftAction, PapercraftView } from './papercraftState';
 
 interface PapercraftTopbarProps {
   localId?: string;
+  revealPanel: (panel: string) => void;
   onRecover: (id: string) => void;
   projectName: string;
   view: PapercraftView;
@@ -28,7 +31,7 @@ interface PapercraftTopbarProps {
   onToggleTheme: () => void;
 }
 
-export default function PapercraftTopbar({ localId, onRecover, projectName, view, canBuild, canExport, canSave, dirty, onSave, dispatch, onExportPdf, onExportCricut, onExportSilhouette, theme, onToggleTheme }: PapercraftTopbarProps) {
+export default function PapercraftTopbar({ revealPanel, localId, onRecover, projectName, view, canBuild, canExport, canSave, dirty, onSave, dispatch, onExportPdf, onExportCricut, onExportSilhouette, theme, onToggleTheme }: PapercraftTopbarProps) {
   const t = useT();
   const sv = useLanguage() === 'sv';
   const drafts = useRef<HTMLDialogElement>(null);
@@ -44,16 +47,23 @@ export default function PapercraftTopbar({ localId, onRecover, projectName, view
     drafts.current?.showModal();
   };
   const views: { id: PapercraftView; label: string; tip: string; icon: typeof Box }[] = [
-    { id: 'model', label: t('3D model'), tip: t('See the finished model in 3D and fold it up.'), icon: Box },
-    { id: 'pattern', label: t('Pattern'), tip: t('See the flat parts. Click an edge to change a fold into a cut, or the other way round.'), icon: Shapes },
-    { id: 'pages', label: t('Pages'), tip: t('See how the parts are placed on the pages that are printed or cut.'), icon: Layers },
-    { id: 'edit' as const, label: t('Edit'), tip: t('Change the shape by hand: select corners or faces and move them, split edges, join corners and pull faces out.'), icon: PenTool },
-    ...(canBuild ? [{ id: 'build' as const, label: t('Build'), tip: t('Move the parts of your model with the mouse: drag a part, hold Shift to lift it.'), icon: Move3d }] : []),
+    { id: 'model', label: '3D model', tip: t('See the finished model in 3D and fold it up.'), icon: Box },
+    { id: 'pattern', label: 'Pattern', tip: t('See the flat parts. Click an edge to change a fold into a cut, or the other way round.'), icon: Shapes },
+    { id: 'pages', label: 'Pages', tip: t('See how the parts are placed on the pages that are printed or cut.'), icon: Layers },
+    { id: 'edit' as const, label: 'Edit', tip: t('Change the shape by hand: select corners or faces and move them, split edges, join corners and pull faces out.'), icon: PenTool },
+    ...(canBuild ? [{ id: 'build' as const, label: 'Build', tip: t('Move the parts of your model with the mouse: drag a part, hold Shift to lift it.'), icon: Move3d }] : []),
   ];
+  const viewTerms: Record<PapercraftView, string> = {
+    model: 'fold rotate vik rotera vrid förhandsvisning 3d',
+    pattern: 'mönster plan kant skärvik utbredning platt unfold edge cut',
+    pages: 'sidlayout flytta ark delar rotera packa layout placera',
+    edit: 'redigera form hörn vertex hörnpunkter edit',
+    build: 'bygg delar flytta ihop resize parts',
+  };
   return (
     <section aria-label={t('Project actions')} className="border-b border-[var(--studio-border)] bg-[var(--studio-surface)] text-[var(--studio-ink)]">
       <div className="flex flex-wrap items-center gap-2 px-3 py-1.5">
-        <div className="flex min-w-[160px] max-w-[320px] flex-1 items-center rounded-md border border-[var(--studio-border)] bg-[var(--studio-well)] px-3 py-1 shadow-sm">
+        <div className="flex min-w-0 lg:min-w-[160px] max-w-[320px] flex-1 items-center rounded-md border border-[var(--studio-border)] bg-[var(--studio-well)] px-3 py-1 shadow-sm">
           <input
             type="text"
             value={projectName}
@@ -65,6 +75,15 @@ export default function PapercraftTopbar({ localId, onRecover, projectName, view
           />
         </div>
 
+        <StudioToolSearch
+          examples={sv ? 'limflik, ark, 3D' : 'glue tab, page, 3D'}
+          revealPanel={revealPanel}
+          views={views.map(v => ({
+            sv: translate('sv', v.label), en: v.label, terms: viewTerms[v.id] + ' ' + v.id,
+            show: () => { revealPanel('none'); dispatch({ type: 'SET_VIEW', view: v.id }); },
+          }))}
+        />
+
         <div role="group" aria-label={t('View')} className="inline-flex max-lg:order-3 max-lg:w-full rounded-md border border-[var(--studio-border)] bg-[var(--studio-well)] p-1">
           {views.map((v) => {
             const Icon = v.icon;
@@ -75,10 +94,10 @@ export default function PapercraftTopbar({ localId, onRecover, projectName, view
                 aria-pressed={view === v.id}
                 title={v.tip}
                 onClick={() => dispatch({ type: 'SET_VIEW', view: v.id })}
-                className={`inline-flex max-lg:min-w-0 max-lg:flex-1 max-lg:justify-center max-lg:flex-col max-lg:gap-0.5 max-lg:px-0.5 max-lg:tracking-normal max-lg:normal-case max-lg:text-xs min-h-9 items-center gap-1.5 rounded px-3 py-1 text-xs font-medium uppercase tracking-[0.1em] transition ${view === v.id ? 'bg-violet-500/35 text-[var(--studio-ink)]' : 'text-[var(--studio-ink-muted)] hover:bg-[var(--studio-hover-overlay)] hover:text-[var(--studio-ink)]'}`}
+                className={`inline-flex max-lg:min-w-0 max-lg:flex-1 max-lg:justify-center max-lg:flex-col max-lg:gap-0.5 max-lg:px-0.5 max-lg:normal-case min-h-9 items-center gap-1.5 rounded px-1.5 py-1 text-xs font-medium uppercase 2xl:px-3 2xl:tracking-[0.1em] transition ${view === v.id ? 'bg-violet-500/35 text-[var(--studio-ink)]' : 'text-[var(--studio-ink-muted)] hover:bg-[var(--studio-hover-overlay)] hover:text-[var(--studio-ink)]'}`}
               >
                 <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                {v.label}
+                {t(v.label)}
               </button>
             );
           })}

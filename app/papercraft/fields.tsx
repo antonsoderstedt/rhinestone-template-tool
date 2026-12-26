@@ -1,13 +1,15 @@
 'use client';
 
+import type { ToolLink } from '../components/StudioToolSearch';
+
 import { Info } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 import { MM_PER_INCH, useUnit } from '../lib/units';
 
-export function Section({ title, children, defaultOpen = true }: { title: string; children: ReactNode; defaultOpen?: boolean }) {
+export function Section({ tool, title, children, defaultOpen = true }: { tool?: ToolLink; title: string; children: ReactNode; defaultOpen?: boolean }) {
   return (
     <details open={defaultOpen} className="group rounded-md border border-[var(--studio-border)] bg-[var(--studio-surface)] shadow-sm">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-3 marker:hidden [&::-webkit-details-marker]:hidden">
+      <summary {...tool} className="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-3 marker:hidden [&::-webkit-details-marker]:hidden">
         <h2 className="text-sm font-semibold text-[var(--studio-ink)]">{title}</h2>
         <span aria-hidden="true" className="text-xs font-semibold text-[var(--studio-ink-subtle)] transition group-open:rotate-180">⌄</span>
       </summary>

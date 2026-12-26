@@ -8,15 +8,17 @@ import { download, listDrafts, readableDraft, type Draft } from '../storage';
 import { checkSize, parseProfile, type Portable } from './file';
 import { createBackup, favoriteIds, restore, snapshot, type Sections } from './transfer';
 import { savedBoards, savedTechniques } from './collections';
+import { garmentName } from '../preview/ground';
+import { listOwnGarments, type OwnGarment } from './garments';
 import c from '../Studio.module.css';
 import s from './Profile.module.css';
 
 const labels = {
   workshop:'Lager, priser och provmått', style:'Personlig stil', favorites:'Biblioteksfavoriter',
-  projects:'Projekt', references:'Inspirationsbilder', boards:'Pinterest-tavlor', techniques:'Teknikfavoriter',
+  projects:'Projekt', garments:'Mina plagg', references:'Inspirationsbilder', boards:'Pinterest-tavlor', techniques:'Teknikfavoriter',
 };
 const keys=Object.keys(labels) as (keyof Sections)[];
-const empty:Sections={workshop:false,style:false,favorites:false,projects:false,references:false,boards:false,techniques:false};
+const empty:Sections={workshop:false,style:false,favorites:false,projects:false,garments:false,references:false,boards:false,techniques:false};
 const names=(a:(keyof Sections)[])=>a.map(key=>labels[key].toLowerCase()).join(', ');
 const failure=(e:unknown)=>e instanceof Error && !(e instanceof DOMException) ? e.message :
   'Kontrollera filen, ledigt utrymme och webbläsarens behörighet för lokal lagring.';
@@ -39,7 +41,7 @@ function Selection({items,chosen,toggle,busy}:{items:string[];chosen:number[];to
 }
 
 type Props={p:Project; refresh:(d:Draft[])=>void; onWriting:(active:boolean)=>void;initialRead?:boolean};
-type Source={projects:Project[];references:Reference[];favorites:number;style:boolean;boards:number;techniques:number};
+type Source={projects:Project[];garments:OwnGarment[];references:Reference[];favorites:number;style:boolean;boards:number;techniques:number};
 type Import={data:Portable;local:ReturnType<typeof snapshot>};
 
 const subscribe=()=>()=>{};
@@ -77,6 +79,7 @@ export default function PortableProfile({p,refresh,onWriting,initialRead=false}:
   const [incoming,setIncoming]=useState<Import>();
   const [selected,pick]=useState<Sections>({...empty,workshop:!initialRead});
   const [projects,chooseProjects]=useState<number[]>([]);
+  const [garments,chooseGarments]=useState<number[]>([]);
   const [cards,chooseCards]=useState<number[]>([]);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
@@ -86,11 +89,11 @@ export default function PortableProfile({p,refresh,onWriting,initialRead=false}:
   const job=useJob(p);
 
   useEffect(()=>{
-    // Re-read both databases on every return to Save, including after a
+    // Re-read every database on return to Save, including after a
     // partial import. Discard late results from a previous visit to this tab.
     if(reading) return;
     let stop=false;
-    Promise.allSettled([listDrafts(),listReferences()]).then(([drafts,board])=>{
+    Promise.allSettled([listDrafts(),listReferences(),listOwnGarments()]).then(([drafts,board,wardrobe])=>{
       if(stop) return;
       const unavailable:string[]=[];
       const projects=[p];
@@ -104,23 +107,27 @@ export default function PortableProfile({p,refresh,onWriting,initialRead=false}:
         }
       } else unavailable.push('sparade projekt');
       if(board.status==='rejected') unavailable.push('inspirationsbilder');
+      if(wardrobe.status==='rejected') unavailable.push('Mina plagg');
       let favorites=0,boards=0,techniques=0;
       try { favorites=favoriteIds().length; } catch { unavailable.push('biblioteksfavoriter'); }
       try { boards=savedBoards().length; } catch { unavailable.push('Pinterest-tavlor'); }
       try { techniques=savedTechniques().length; } catch { unavailable.push('teknikfavoriter'); }
       const references=board.status==='fulfilled' ? board.value : [];
+      const garments=wardrobe.status==='fulfilled' ? wardrobe.value.items.map(row=>row.garment) : [];
       chooseProjects(projects.map((_,i)=>i));
+      chooseGarments(garments.map((_,i)=>i));
       chooseCards(references.map((_,i)=>i));
-      setSource({projects,references,favorites,style:!!readStyleProfile(),boards,techniques});
-      warn(unavailable.length ? 'Kunde inte läsa '+unavailable.join(' och ')+'.' : '');
+      setSource({projects,garments,references,favorites,style:!!readStyleProfile(),boards,techniques});
+      warn([unavailable.length ? 'Kunde inte läsa '+unavailable.join(' och ')+'.' : '',
+        wardrobe.status==='fulfilled' ? wardrobe.value.warning : ''].filter(Boolean).join(' '));
     });
     return ()=>{stop=true;};
   },[p,reading]);
 
   const enabled=keys.filter(key=>selected[key]);
   const sections=keys.filter(key=>reading? incoming?.data[key]!==undefined :
-    key==='workshop' || (key==='projects' || key==='references' ? source?.[key].length : source?.[key]));
-  const hasEmpty=!reading && ((selected.projects && !projects.length) || (selected.references && !cards.length));
+    key==='workshop' || (key==='projects' || key==='references' || key==='garments' ? source?.[key].length : source?.[key]));
+  const hasEmpty=!reading && ((selected.projects && !projects.length) || (selected.references && !cards.length) || (selected.garments && !garments.length));
   function reset() { setError(''); report(''); finish([]); setIncoming(undefined); pick(empty); }
   function switchTab(nextReading:boolean) {
     if(nextReading===reading || busy) return;
@@ -154,7 +161,8 @@ export default function PortableProfile({p,refresh,onWriting,initialRead=false}:
         });
         if(current()) report('Importen är klar. Ditt öppna projekt är kvar.');
       } else if(!reading && source) {
-        const data=await createBackup(selected,projects.map(i=>source.projects[i]),cards.map(i=>source.references[i]),current);
+        const data=await createBackup(selected,projects.map(i=>source.projects[i]),cards.map(i=>source.references[i]),current,
+          garments.map(i=>source.garments[i]));
         if(data && current()){
           download(data,'application/json','Studio 3.studio3-profile.json');
           report('Profilfilen är hämtad. På nästa enhet väljer du Projekt → Flytta profil → Läs profil.');
@@ -179,6 +187,7 @@ export default function PortableProfile({p,refresh,onWriting,initialRead=false}:
     style:'Ersätter din sparade stil för AI-förslag.',
     favorites:(incoming?.data.favorites?.length ?? 0)+' favoriter slås ihop med dina befintliga.',
     projects:(incoming?.data.projects?.length ?? 0)+' nya projektkopior. Befintliga projekt bevaras.',
+    garments:(incoming?.data.garments?.length ?? 0)+' nya plaggkopior. Befintliga plagg och projekt bevaras.',
     references:(incoming?.data.references?.length ?? 0)+' nya kopior med samlingar, källänkar och kopplade tekniker.',
     boards:(incoming?.data.boards?.length ?? 0)+' länkar. Befintliga namn på samma tavla behålls.',
     techniques:(incoming?.data.techniques?.length ?? 0)+' tekniker. Dubbletter hoppas över.',
@@ -187,6 +196,7 @@ export default function PortableProfile({p,refresh,onWriting,initialRead=false}:
     style:'Färgpalett och egenskaper från dina valda bilder.',
     favorites:(source?.favorites ?? 0)+' markerade motiv.',
     projects:'Inkluderar det öppna projektet och egna plaggfoton i valda projekt.',
+    garments:'Tar med valda plagg, mått, etiketter och privata plaggfoton.',
     references:'Inkluderar privata originalbilder, bildtexter, taggar, samlingar, källänkar och kopplade tekniker.',
     boards:(source?.boards ?? 0)+' sparade tavellänkar med namn. Inga bilder hämtas.',
     techniques:(source?.techniques ?? 0)+' egna tekniker med form, fyllning, storlek och färg.',
@@ -217,6 +227,12 @@ export default function PortableProfile({p,refresh,onWriting,initialRead=false}:
       </label>
       {!reading && source && selected[key] && key==='projects' &&
         <Selection items={source.projects.map((p,i)=>p.name+(i?'':' · öppet'))} chosen={projects} toggle={chooseProjects} busy={busy}/>}
+      {!reading && source && selected[key] && key==='garments' &&
+        <Selection items={source.garments.map(garmentName)} chosen={garments} toggle={chooseGarments} busy={busy}/>}
+      {reading && key==='garments' && <details className={s.list}>
+        <summary>Granska innehåll</summary>
+        {incoming?.data.garments?.map((item,i)=><p key={i}>{garmentName(item)}</p>)}
+      </details>}
       {!reading && source && selected[key] && key==='references' &&
         <Selection items={source.references.map(r=>r.name)} chosen={cards} toggle={chooseCards} busy={busy}/>}
       {reading && (key==='projects' || key==='references') && <details className={s.list}>

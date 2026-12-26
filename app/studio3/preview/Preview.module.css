@@ -77,6 +77,10 @@
   background: #4732b5;
   color: white;
 }
+.panel .pair {
+  color: #5036c5;
+  background: #f1edff;
+}
 .stage {
   position: relative;
   background: #eeeef2;
@@ -125,7 +129,7 @@
 }
 .light {
   display: flex;
-  gap: 32px;
+  gap: 16px;
   align-items: center;
 }
 .light label {
@@ -235,7 +239,7 @@
 .samples select:focus-visible {
   outline: 2px solid #5842d9;
 }
-@container (max-width: 825px) {
+@container (max-width: 945px) {
   .light {
     flex-wrap: wrap;
     gap: 8px;
@@ -246,6 +250,23 @@
   }
   .samples label {
     flex: 0 1 auto;
+  }
+}
+@container (max-width: 690px) {
+  .toolbar {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .name {
+    display: none;
+  }
+  .light {
+    gap: 4px;
+  }
+}
+@container (max-width: 598px) {
+  .light > label {
+    flex-basis: 100%;
   }
 }
 @container (max-width: 528px) {

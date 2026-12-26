@@ -9,6 +9,8 @@
     "lint": "eslint",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
+    "studio3:models": "node scripts/check-studio3-models.mjs",
+    "studio3:drape": "blender --background --factory-startup --disable-autoexec --python-exit-code 1 --python scripts/bake-studio3-drape.py",
     "audit:fonts": "tsx scripts/audit-fonts.ts",
     "generate:examples": "tsx scripts/generate-examples.ts",
     "scan:letter-assets": "tsx scripts/scan-letter-assets.ts",
@@ -62,6 +64,8 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/functions": "4.5.1",
     "@playwright/test": "^1.65.1",
     "@tailwindcss/postcss": "^4",
     "@testing-library/react": "^16.3.3",
@@ -73,6 +77,7 @@
     "esbuild": "0.28.2",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "gltf-validator": "2.0.0-dev.3.10",
     "jsdom": "^29.1.1",
     "miniflare": "^4.20260730.0",
     "subset-font": "^2.9.0",
@@ -85,7 +90,8 @@
   "overrides": {
     "sharp": "0.35.5",
     "miniflare": {
-      "undici": "7.30.2"
+      "undici": "7.30.2",
+      "ws": "8.23.4"
     }
   }
 }

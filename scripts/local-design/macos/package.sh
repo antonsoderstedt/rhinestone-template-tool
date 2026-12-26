@@ -24,7 +24,7 @@ cp app/studio3/crystal/intents.mjs "$web/app/studio3/crystal/"
 cmp app/studio3/crystal/intents.mjs "$web/app/studio3/crystal/intents.mjs"
 cp app/studio3/crystal/free/schema.mjs "$web/app/studio3/crystal/free/"
 cmp app/studio3/crystal/free/schema.mjs "$web/app/studio3/crystal/free/schema.mjs"
-cp scripts/local-design/{archive,bridge,compose,errors,image,landmarks,setup-image,start,text,vision}.mjs "$web/scripts/local-design/"
+cp scripts/local-design/{archive,bridge,compose,errors,extra,image,landmarks,setup-image,start,text,vision}.mjs "$web/scripts/local-design/"
 cp scripts/local-design/landmarks.swift "$web/scripts/local-design/"
 cp studio2/atelier{Dimensions,Instructions}.mjs "$web/studio2/"
 if [[ -x "$models/text/bin/ollama" && -d "$models/text/models" ]]; then

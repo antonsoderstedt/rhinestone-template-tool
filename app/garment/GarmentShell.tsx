@@ -35,6 +35,7 @@ import SheetPreview from './SheetPreview';
 import { AREA_STARTS, measurement, type AreaId, type PlanSettings } from './measuredPlans';
 import { countedGarment, countedRun, pressRotation, printArea } from './planGeometry';
 import { ProductionCheck } from '../components/ProductionCheck';
+import StudioToolSearch, { toolLink } from '../components/StudioToolSearch';
 import PlanShelf from './PlanShelf';
 import FabricView, { FABRICS } from './FabricView';
 import { labelAt, outlinePath, seamVerdict, stonesPath, viewBoxFor } from './garmentView';
@@ -162,7 +163,7 @@ export default function GarmentShell() {
 
   return (
     <WorkspacePage tone="accent">
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
+      <div data-tool-scope="" className="mx-auto flex w-full max-w-6xl flex-col gap-6">
         <header className="flex flex-col justify-between gap-5 md:flex-row md:items-center">
           <div className="max-w-xl">
             <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight text-ink">
@@ -170,6 +171,7 @@ export default function GarmentShell() {
               {sv ? 'Planera pressningen' : 'Plan your transfers'}
             </h1>
             <p className="mt-1.5 text-sm leading-6 text-ink-secondary">{t('Pick a garment, a size and a part. The same sheet is pressed again and again, edge to edge, and each press is numbered in the order to work.')}</p>
+            <StudioToolSearch compact={false} examples={sv ? 'egna mått, skarvar, plaggfoto' : 'measurements, joins, photo'} />
           </div>
           <PlanShelf title={title} settings={{ ...plan, sheetW: sheetW ?? 0, sheetH: sheetH ?? 0, offsetX, offsetY }} enabled={!!layout}
             load={(stored) => change({ ...stored, sheetW: String(stored.sheetW), sheetH: String(stored.sheetH) })} />
@@ -178,14 +180,14 @@ export default function GarmentShell() {
         <div className="grid gap-6 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
           <div className="flex flex-col gap-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-6rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
             <WorkspaceSurface className="flex flex-col gap-4 p-5">
-              <h2 className="text-sm font-semibold uppercase tracking-[0.16em] text-ink-muted">{t('Garment')}</h2>
+              <h2 className="text-sm font-semibold uppercase tracking-[0.16em] text-ink-muted" tabIndex={-1} {...toolLink('Välj plagg och storlek', 'Choose garment and size', 'tröja byxor modell jeans t-shirt storlekar')}>{t('Garment')}</h2>
               <div className="flex flex-wrap gap-2" role="group" aria-label={t('Garment')}>
                 {GARMENTS.map((g) => (
                   <button key={g.id} type="button" aria-pressed={!area && g.id === garmentId} onClick={() => chooseGarment(g.id)} className={`rounded-full border px-4 py-2 text-sm font-semibold ${!area && g.id === garmentId ? 'border-accent-500 bg-accent-50 text-accent-700' : 'border-border bg-surface text-ink-secondary hover:bg-surface-raised'}`}>
                     {t(g.label)}
                   </button>
                 ))}
-                <button type="button" aria-pressed={!!area} onClick={() => changeArea({ areaId: 'tote' })}
+                <button type="button" aria-pressed={!!area} {...toolLink('Fler tryckytor', 'More print areas', 'tote bag väska tygkasse accessoarer')} onClick={() => changeArea({ areaId: 'tote' })}
                   className="rounded-full border border-border px-4 py-2 text-sm font-semibold text-ink-secondary hover:bg-surface-raised aria-pressed:border-accent-500 aria-pressed:bg-accent-50 aria-pressed:text-accent-700">
                   {sv ? 'Fler ytor' : 'More areas'}
                 </button>
@@ -193,7 +195,7 @@ export default function GarmentShell() {
               {area ? (
                 <label className="flex flex-col gap-1.5 text-sm font-medium text-ink">
                   {sv ? 'Tryckyta' : 'Print area'}
-                  <select className={workspaceSelectClassName} value={area.id} onChange={(e) => changeArea({ areaId: e.target.value as AreaId })}>
+                  <select className={workspaceSelectClassName} value={area.id} {...toolLink('Välj tryckyta', 'Pick a print area', 'område')} onChange={(e) => changeArea({ areaId: e.target.value as AreaId })}>
                     {AREA_STARTS.map((item) => <option key={item.id} value={item.id}>{sv ? item.sv : item.en}</option>)}
                   </select>
                   <span className="text-xs font-normal text-ink-muted">{sv ? 'Exempel på en fri tryckyta. Mät mellan sömmar och fickor.' : 'Example printable panel. Measure between seams and pockets.'}</span>
@@ -208,7 +210,7 @@ export default function GarmentShell() {
               </div>
               <label className="flex flex-col gap-1.5 text-sm font-medium text-ink">
                 {t('Part of the garment')}
-                <select className={workspaceSelectClassName} value={zone.id} onChange={(e) => changeArea({ zoneId: e.target.value })}>
+                <select className={workspaceSelectClassName} value={zone.id} {...toolLink('Del av plagget', 'Garment part', 'ärmar rygg ficka bakficka byxa sleeve pocket')} onChange={(e) => changeArea({ zoneId: e.target.value })}>
                   {garment.zones.map((z) => <option key={z.id} value={z.id}>{t(z.label)}</option>)}
                 </select>
               </label>
@@ -217,7 +219,7 @@ export default function GarmentShell() {
               <div className="grid grid-cols-2 gap-3">
                 <label className="flex flex-col gap-1.5 text-sm font-medium text-ink">
                   {t('Own width (mm)')}
-                  <input className={workspaceInputClassName} inputMode="decimal" aria-invalid={width === null} placeholder={String(Math.round(baseShape.widthMm))} value={ownW} onChange={(e) => change({ ownW: e.target.value })} />
+                  <input className={workspaceInputClassName} inputMode="decimal" aria-invalid={width === null} {...toolLink('Egna mått på plagget', 'Garment measurements', 'höjd bredd egen storlek mm sömmar own width height')} placeholder={String(Math.round(baseShape.widthMm))} value={ownW} onChange={(e) => change({ ownW: e.target.value })} />
                 </label>
                 <label className="flex flex-col gap-1.5 text-sm font-medium text-ink">
                   {t('Own height (mm)')}
@@ -233,26 +235,26 @@ export default function GarmentShell() {
               <h2 className="text-sm font-semibold uppercase tracking-[0.16em] text-ink-muted">{t('The sheet')}</h2>
               <label className="flex flex-col gap-1.5 text-sm font-medium text-ink">
                 {t('Pattern')}
-                <select className={workspaceSelectClassName} value={pattern} onChange={(e) => change({ pattern: e.target.value as SheetPattern })}>
+                <select className={workspaceSelectClassName} value={pattern} {...toolLink('Mönster på arket', 'Sheet pattern', 'rutnät strössel diagonalt hex rader all over grid scatter')} onChange={(e) => change({ pattern: e.target.value as SheetPattern })}>
                   {PATTERNS.map((p) => <option key={p.id} value={p.id}>{t(p.label)}</option>)}
                 </select>
               </label>
               <label className="flex flex-col gap-1.5 text-sm font-medium text-ink">
                 {t('Spacing')}
-                <select className={workspaceSelectClassName} value={density} onChange={(e) => change({ density: e.target.value as PlanSettings['density'] })}>
+                <select className={workspaceSelectClassName} value={density} {...toolLink('Avstånd mellan stenar', 'Stone spacing', 'täthet gles tät fyllning density gap')} onChange={(e) => change({ density: e.target.value as PlanSettings['density'] })}>
                   {DENSITIES.map((d) => <option key={d.id} value={d.id}>{t(d.label)}</option>)}
                 </select>
               </label>
               <label className="flex flex-col gap-1.5 text-sm font-medium text-ink">
                 {t('Stone size')}
-                <select className={workspaceSelectClassName} value={stoneSize} onChange={(e) => change({ stoneSize: e.target.value as StoneSizeId })}>
+                <select className={workspaceSelectClassName} value={stoneSize} {...toolLink('Stenstorlek', 'Stone size', 'ss6 ss8 ss10 ss12 ss16 strass')} onChange={(e) => change({ stoneSize: e.target.value as StoneSizeId })}>
                   {STONE_SIZES.map((s) => <option key={s} value={s}>{s}</option>)}
                 </select>
               </label>
               <div className="grid grid-cols-2 gap-3">
                 <label className="flex flex-col gap-1.5 text-sm font-medium text-ink">
                   {t('Sheet width (mm)')}
-                  <input className={workspaceInputClassName} inputMode="decimal" aria-invalid={!sheetW} value={plan.sheetW} onChange={(e) => change({ sheetW: e.target.value, offsetX: 0 })} />
+                  <input className={workspaceInputClassName} inputMode="decimal" aria-invalid={!sheetW} {...toolLink('Arkets mått', 'Sheet dimensions', 'arkstorlek arkmått matta höjd bredd längd width height cricut')} value={plan.sheetW} onChange={(e) => change({ sheetW: e.target.value, offsetX: 0 })} />
                 </label>
                 <label className="flex flex-col gap-1.5 text-sm font-medium text-ink">
                   {t('Sheet height (mm)')}
@@ -275,13 +277,13 @@ export default function GarmentShell() {
               ) : null}
               <label className="flex flex-col gap-1.5 text-sm font-medium text-ink">
                 {t('Move the joins sideways')}: {offsetX.toFixed(1)} mm
-                <input type="range" min={0} max={sheetW ?? 0} step={0.1} value={offsetX} onChange={(e) => change({ offsetX: Number(e.target.value) })} />
+                <input type="range" min={0} max={sheetW ?? 0} {...toolLink('Flytta skarvarna', 'Move the joins', 'sömmar justera förskjut offset')} step={0.1} value={offsetX} onChange={(e) => change({ offsetX: Number(e.target.value) })} />
               </label>
               <label className="flex flex-col gap-1.5 text-sm font-medium text-ink">
                 {t('Move the joins down')}: {offsetY.toFixed(1)} mm
                 <input type="range" min={0} max={sheetH ?? 0} step={0.1} value={offsetY} onChange={(e) => change({ offsetY: Number(e.target.value) })} />
               </label>
-              <button type="button" onClick={useFewestPresses} disabled={!layout} className="rounded-full border border-border bg-surface px-4 py-2 text-sm font-semibold text-ink-secondary hover:bg-surface-raised disabled:opacity-50">
+              <button type="button" onClick={useFewestPresses} {...toolLink('Färre pressningar', 'Fewer presses', 'minska antal optimera hitta minsta lägsta fewest')} disabled={!layout} className="rounded-full border border-border bg-surface px-4 py-2 text-sm font-semibold text-ink-secondary hover:bg-surface-raised disabled:opacity-50">
                 {t('Find the fewest presses')}
               </button>
               {fewestNote ? (
@@ -290,11 +292,11 @@ export default function GarmentShell() {
                 </p>
               ) : null}
               <label className="flex items-center gap-2 text-sm font-medium text-ink">
-                <input type="checkbox" checked={turned} onChange={(e) => change({ turned: e.target.checked })} />
+                <input type="checkbox" checked={turned} {...toolLink('Vänd vartannat ark', 'Turn alternate sheets', 'vrid rotera rotate')} onChange={(e) => change({ turned: e.target.checked })} />
                 {t('Turn every second sheet half a turn')}
               </label>
               <label className="flex items-center gap-2 text-sm font-medium text-ink">
-                <input type="checkbox" checked={mirrored} onChange={(e) => change({ mirrored: e.target.checked })} />
+                <input type="checkbox" checked={mirrored} {...toolLink('Spegelvänd andra sidan', 'Mirror the other side', 'spegla höger vänster')} onChange={(e) => change({ mirrored: e.target.checked })} />
                 {t('The other side (mirror image)')}
               </label>
               {built.error ? <p role="alert" className="text-sm text-warning-700">{built.error}</p> : null}
@@ -308,7 +310,7 @@ export default function GarmentShell() {
                 <span className="text-sm text-ink-secondary">{valid ? `${Number(shape.widthMm.toFixed(2))} × ${Number(shape.heightMm.toFixed(2))} mm` : '—'}</span>
               </div>
               <div className="mb-3 flex flex-wrap items-center gap-2">
-                <button type="button" aria-pressed={!fabric} onClick={() => setFabric(null)}
+                <button type="button" aria-pressed={!fabric} {...toolLink('Presskarta och tyg', 'Press map and fabric', 'ordning steg följ förhandsvisa förhandsvisning preview tygprov')} onClick={() => setFabric(null)}
                   className="rounded-full border border-border px-3 py-1.5 text-xs font-medium aria-pressed:border-accent-500 aria-pressed:bg-accent-50 aria-pressed:text-accent-700">
                   {sv ? 'Presskarta' : 'Press map'}
                 </button>
@@ -372,7 +374,7 @@ export default function GarmentShell() {
               <WorkspaceSurface className="flex gap-3 p-5">
                 {verdict === 'illegal' ? <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-warning-700" aria-hidden="true" /> : <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-success-700" aria-hidden="true" />}
                 <div>
-                  <h2 className="text-base font-semibold text-ink">{t('The joins between sheets')}</h2>
+                  <h2 className="text-base font-semibold text-ink" tabIndex={-1} {...toolLink('Kontrollera skarvarna', 'Check sheet joins', 'krockar mellanrum kortaste avstånd jämn skarv collisions')}>{t('The joins between sheets')}</h2>
                   <p className="mt-1 text-sm leading-6 text-ink-secondary" data-testid="seam-text">
                     {verdict === 'illegal' ? t('Some stones come too close across a join. Make the sheet or the spacing different.') : null}
                     {verdict === 'even' ? t('The stones across a join are about as far apart as inside the sheet, so the joins should be hard to see.') : null}
@@ -399,7 +401,7 @@ export default function GarmentShell() {
 
             {sheet ? (
               <WorkspaceSurface className="flex flex-col gap-2 p-5">
-                <h2 className="text-base font-semibold text-ink">{t('The cutting file')}</h2>
+                <h2 className="text-base font-semibold text-ink" tabIndex={-1} {...toolLink('Skärfil och provfil', 'Cut file and test file', 'ladda ner skära exportera download export svg cricut')}>{t('The cutting file')}</h2>
                 <p className="text-sm leading-6 text-ink-secondary">
                   {t('One file for the sheet: you cut it once and press it {n} times. A cut line runs round the sheet so the flock has the exact size, and its edge is what you line up against the garment or the press before.', { n: layout?.pressCount ?? 0 })}
                   {mirrored ? ` ${t('This is the sheet turned over, for the other side.')}` : ''}
@@ -415,7 +417,7 @@ export default function GarmentShell() {
 
             {garmentCount ? (
               <WorkspaceSurface className="p-5">
-                <h2 className="text-base font-semibold text-ink">{t('The whole garment, size {size}', { size })}</h2>
+                <h2 className="text-base font-semibold text-ink" tabIndex={-1} {...toolLink('Stenar till hela plagget', 'Stones for one garment', 'antal materialåtgång beräkna inköp paket kostnad packs')}>{t('The whole garment, size {size}', { size })}</h2>
                 <p className="mt-2 text-sm text-ink-secondary">{sv ? 'Dina mått och skarvar gäller den valda delen i den här storleken på båda sidor. Övriga delar och storlekar använder standardmått.' : 'Your measurements and joins apply to this part in this size on both sides. Other parts and sizes use standard estimates.'}</p>
                 <div className="mt-3 overflow-x-auto">
                   <table className="w-full text-left text-sm">
@@ -441,14 +443,14 @@ export default function GarmentShell() {
             {area ? <WorkspaceSurface className="flex flex-col gap-3 p-5">
               <label className="flex flex-col gap-1.5 text-sm font-medium text-ink">
                 {sv ? 'Antal likadana ytor' : 'Number of identical panels'}
-                <input className={workspaceInputClassName} type="number" min={1} max={10000} value={copies}
+                <input className={workspaceInputClassName} type="number" min={1} max={10000} value={copies} {...toolLink('Antal likadana ytor', 'Number of identical panels', 'kopior serie åtgång copies')}
                   onFocus={(event) => event.target.select()} onChange={(e) => setPlan({ ...plan, copies: Math.round(toNumber(e.target.value, 1, 1, 10000)) })} />
               </label>
               {layout && repeated && <p data-testid="copies-summary" className="text-sm">{sv
                 ? `${copies} st · ${layout.totalStones * copies} stenar · ${layout.pressCount * copies} pressningar. Köp ${repeated.packs} paket med 10 % extra.`
                 : `${copies} pcs · ${layout.totalStones * copies} stones · ${layout.pressCount * copies} presses. Buy ${repeated.packs} packs including 10% spare.`}</p>}
             </WorkspaceSurface> : <WorkspaceSurface className="p-5">
-              <h2 className="text-base font-semibold text-ink">{t('A run of garments')}</h2>
+              <h2 className="text-base font-semibold text-ink" tabIndex={-1} {...toolLink('Antal plagg per storlek', 'Garment quantities by size', 'serieproduktion mängd sammanställning beställning materialåtgång run order')}>{t('A run of garments')}</h2>
               <p className="mt-1 text-sm text-ink-secondary">{t('How many of each size? Counts every part of the garment.')}</p>
               <div className="mt-3 grid grid-cols-3 gap-3 sm:grid-cols-6">
                 {GARMENT_SIZES.map((s) => (

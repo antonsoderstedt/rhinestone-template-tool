@@ -7,6 +7,7 @@ import { filename, restoreDrafts } from '../storage';
 import { checkSize, encodeProfile, maxEntries, mergeFavorites, profileFormat, type Portable } from './file';
 import { boardStorageKey } from '../ideas/pinterest';
 import { combineBoards, combineTechniques, savedBoards, savedTechniques, techniqueKey } from './collections';
+import { saveOwnGarments, type OwnGarment } from './garments';
 
 const favoritesKey = 'studio3.library.favorites.v1';
 export const favoriteIds=()=>mergeFavorites([], JSON.parse(localStorage.getItem(favoritesKey) ?? '[]'));
@@ -14,8 +15,8 @@ export const snapshot=()=>({
   raw:localStorage.getItem(workshopKey),
   style:JSON.stringify(readStyleProfile()),
 });
-export type Sections = Record<Exclude<keyof Portable,'format'|'boards'|'techniques'>,boolean> &
-  Partial<Record<'boards'|'techniques',boolean>>;
+export type Sections = Record<Exclude<keyof Portable,'format'|'boards'|'techniques'|'garments'>,boolean> &
+  Partial<Record<'boards'|'techniques'|'garments',boolean>>;
 
 const dataURL = (file:File)=>new Promise<string>((resolve,reject)=>{
   const reader=new FileReader();
@@ -24,7 +25,7 @@ const dataURL = (file:File)=>new Promise<string>((resolve,reject)=>{
   reader.readAsDataURL(file);
 });
 
-export async function createBackup(selected:Sections,projects:Project[],cards:Reference[],current:()=>boolean) {
+export async function createBackup(selected:Sections,projects:Project[],cards:Reference[],current:()=>boolean,garments:OwnGarment[]=[]) {
   const data:Portable={format:profileFormat};
   if(selected.workshop) data.workshop={material:profile.id,data:loadWorkshop(localStorage).value};
   if(selected.style) {
@@ -39,6 +40,11 @@ export async function createBackup(selected:Sections,projects:Project[],cards:Re
     throw Error('Välj upp till '+maxEntries+' projekt och '+maxEntries+' bilder per fil.');
   const encoder=new TextEncoder();
   let bytes=encoder.encode(JSON.stringify(data)).byteLength;
+  if(selected.garments) {
+    if(!garments.length || garments.length>maxEntries) throw Error('Välj 1–'+maxEntries+' plagg per fil.');
+    for(const garment of garments) checkSize(bytes+=encoder.encode(JSON.stringify(garment)).byteLength);
+    data.garments=garments;
+  }
   if(selected.projects) {
     for(const p of projects) checkSize(bytes+=encoder.encode(JSON.stringify(p)).byteLength);
     data.projects=projects;
@@ -56,7 +62,7 @@ export async function createBackup(selected:Sections,projects:Project[],cards:Re
 }
 
 type Restore = { selected:Sections; data:Portable; local:ReturnType<typeof snapshot> };
-// The two databases cannot share one IndexedDB transaction. Decode every
+// Separate databases cannot share one IndexedDB transaction. Decode every
 // selected reference first. Mark a group as restored only after commit.
 export async function restore(
   {selected,data,local}:Restore, current:()=>boolean, done:(key:keyof Sections)=>void, startWriting?:()=>void
@@ -90,6 +96,10 @@ export async function restore(
   if(selected.projects && data.projects) {
     await restoreDrafts(data.projects);
     done('projects');
+  }
+  if(selected.garments && data.garments) {
+    await saveOwnGarments(data.garments);
+    done('garments');
   }
   if(entries.length) {
     await restoreReferences(entries);

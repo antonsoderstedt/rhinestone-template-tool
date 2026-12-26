@@ -31,6 +31,9 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Validate offline garment models
+        run: npm run studio3:models
+
       - name: Test
         run: npm test
 

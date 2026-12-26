@@ -125,7 +125,8 @@ async function clothMesh({ kind, width, height, color, base, flare, pattern }, s
 
 // A displacement field shared by garment, seams, settings and faceted stones.
 // The physics solver stays small regardless of the resolution of the meshes.
-function clothField(width, height, kind) {
+/** @param {((u:number,v:number)=>number)|undefined} [fold] */
+function clothField(width, height, kind, fold) {
   const sim = createClothSimulation({ width, height, kind });
   const cols = 64,
     rows = 67;
@@ -137,8 +138,15 @@ function clothField(width, height, kind) {
   const lightPanel = new T.Vector3();
   const vec = new Float32Array(3);
   const half = T.DataUtils.toHalfFloat;
+  const rest = fold && Float32Array.from({ length: cols * rows }, (_, n) =>
+    fold(((n % cols) + 0.5) / cols - 0.5, (Math.floor(n / cols) + 0.5) / rows)
+  );
+  let drape = 0;
   function step(dt, wind, stiffness) {
     sim.step(dt, wind, stiffness);
+    updateOffsets();
+  }
+  function updateOffsets() {
     for (let i = 0, n = 0; i < rows; i++)
       for (let j = 0; j < cols; j++, n += 4) {
         const x = width * ((j + 0.5) / cols - 0.5),
@@ -146,9 +154,10 @@ function clothField(width, height, kind) {
         sim.sample(x, y, 1, vec);
         data[n] = half(vec[0]);
         data[n + 1] = half(-vec[1]);
-        data[n + 2] = half(vec[2]);
+        const z = rest ? rest[n / 4] * drape : 0;
+        data[n + 2] = half(vec[2] + z);
         sim.sample(x, y, -1, vec);
-        data[n + 3] = half(vec[2]);
+        data[n + 3] = half(vec[2] + z);
       }
     map.needsUpdate = true;
   }
@@ -186,6 +195,30 @@ function clothField(width, height, kind) {
           vec4 d=texture2D(woven,vec2(.5,0.)+vec2(p.x,-p.y)/weaveSize);
           return vec3(d.xy,mix(d.w,d.z,smoothstep(-48.,48.,p.z)));
         }
+        #ifdef USE_INSTANCING
+          // The rasterizer interpolates the displaced textile triangle.
+          // Follow that exact plane, including folds and moving sides.
+          attribute vec4 clothA, clothB, clothC;
+          vec3 mountOnCloth(vec3 vertex) {
+            vec3 a = clothA.xyz + clothOffset(clothA.xyz);
+            vec3 b = clothB.xyz + clothOffset(clothB.xyz);
+            vec3 c = clothC.xyz + clothOffset(clothC.xyz);
+            vec3 base = clothA.w*clothA.xyz + clothB.w*clothB.xyz + clothC.w*clothC.xyz;
+            vec3 anchor = clothA.w*a + clothB.w*b + clothC.w*c;
+            // Rotate the entire rigid crystal, including its lift above
+            // the surface. Facet normals are derived from these positions.
+            vec3 n = normalize(instanceMatrix[2].xyz);
+            vec3 t = cross(b-a,c-a);
+            float len2 = dot(t,t);
+            if (len2 < 1e-14) return anchor + (vertex - base);
+            t *= inversesqrt(len2);
+            if (dot(n,t) < 0.) t = -t;
+            vec3 axis = cross(n,t);
+            vec3 offset = vertex - base;
+            vec3 tilt = cross(axis,offset);
+            return anchor + offset + tilt + cross(axis,tilt)/(1.+dot(n,t));
+          }
+        #endif
         ` +
         shader.vertexShader
           .replace(
@@ -206,7 +239,7 @@ function clothField(width, height, kind) {
           vec4 mvPosition=vec4(transformed,1.);
           #ifdef USE_INSTANCING
             mvPosition=instanceMatrix*mvPosition;
-            mvPosition.xyz+=clothOffset(instanceMatrix[3].xyz);
+            mvPosition.xyz=mountOnCloth(mvPosition.xyz);
           #else
             mvPosition.xyz+=clothOffset(mvPosition.xyz);
           #endif
@@ -220,10 +253,18 @@ function clothField(width, height, kind) {
     step,
     bind,
     lightPanel,
+    setDrape(amount) {
+      if (!rest || amount === drape) return;
+      drape = amount;
+      updateOffsets();
+    },
     reset() {
       sim.reset();
-      data.fill(0);
-      map.needsUpdate = true;
+      if (drape) updateOffsets();
+      else {
+        data.fill(0);
+        map.needsUpdate = true;
+      }
     },
     dispose() {
       map.dispose();
@@ -247,6 +288,21 @@ function gemGeometry() {
   geo.setAttribute('position', new T.Float32BufferAttribute(p, 3));
   geo.computeVertexNormals();
   return geo;
+}
+
+// XYZ is a rest vertex of the supporting triangle. W is its weight at the
+// stone centre. All instances on the same stone share the three buffers.
+function clothAnchors(meshes, anchors, surfaces) {
+  for (const key of ['a', 'b', 'c']) {
+    const attr = new T.InstancedBufferAttribute(new Float32Array(4 * anchors.length), 4);
+    anchors.forEach(({ triangle, surface }, i) => {
+      const p = surfaces[surface].positions;
+      const j = triangle[key];
+      const { u, v } = triangle;
+      attr.setXYZW(i, p[j], p[j + 1], p[j + 2], key === 'a' ? 1 - u - v : key === 'b' ? u : v);
+    });
+    for (const mesh of meshes) mesh.geometry.setAttribute('cloth' + key.toUpperCase(), attr);
+  }
 }
 
 function mountStones(group, sections) {
@@ -274,7 +330,7 @@ function mountStones(group, sections) {
       y: -p.y,
       panel: !group.userData.pattern && /^arm[LR]$/.test(p.zone) ? 'sleeve' : 'body',
     }));
-    const hits = drapePoints(pts, surfaces, side);
+    const hits = drapePoints(pts, surfaces, side, true);
     for (let i = 0; i < pts.length; i++) {
       const hit = hits[i], stone = stones[i];
       if (!hit || (stone.zone === 'armL' && stone.x >= 0) || (stone.zone === 'armR' && stone.x <= 0)) {
@@ -315,13 +371,15 @@ function mountStones(group, sections) {
   const up = new T.Vector3(0, 0, 1),
     obj = new T.Object3D();
   const col = new T.Color();
-  const flagged = anchors.filter((p) => p.outside).length;
-  if (flagged) {
+  clothAnchors([gem, rim], anchors, surfaces);
+  const flagged = anchors.filter((p) => p.outside);
+  if (flagged.length) {
     info.rings = new T.InstancedMesh(
       new T.RingGeometry(0.5, 0.79, 24),
       new T.MeshBasicMaterial({ color: 0xff5b00, side: T.DoubleSide, toneMapped: false }),
-      flagged
+      flagged.length
     );
+    clothAnchors([info.rings], flagged, surfaces);
     group.add(info.rings);
   }
   let ringIndex = 0;

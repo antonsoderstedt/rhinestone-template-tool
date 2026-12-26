@@ -12,6 +12,7 @@ type Settings = {
   focus?: readonly FocusArea[];
 };
 const minimum = getDefaultMaterialProfile().minimumEdgeSpacingMm;
+const horizontal = 1, vertical = 2, coversGap = 4, besideGap = 8;
 
 // Every second sample survives a contraction, then subsequent samples follow
 // the same stride. Long, noisy scans cannot grow the comparison indefinitely.
@@ -89,20 +90,38 @@ export function portraitStudy(image: Source, { width, d, threshold, invert, focu
   // Only gaps need ink on both sides, so margins do not inflate the score.
   const lines = probes(),
     open = probes();
-  function scan(start: number, stride: number, n: number, axis: number, vertical: boolean) {
+  // A probe list is deliberately sampled for display. Use every run for
+  // allocation so an eye cannot drop out when the preview list is thinned.
+  const features = new Uint8Array(w * h);
+  function scan(start: number, stride: number, n: number, axis: number, direction: number) {
     let first = 0;
     for (let i = 1; i <= n; i++) {
       const previous = ink[start + (i - 1) * stride];
       if (i < n && previous === ink[start + i * stride]) continue;
       if ((previous || (first > 0 && i < n)) && (i - first) * mm <= pitch * (previous ? 1.65 : 2.5)) {
         const center = (mm * (i + first)) / 2;
-        (previous ? lines : open).record(vertical ? axis : center, vertical ? center : axis);
+        const alongY = direction === vertical;
+        (previous ? lines : open).record(alongY ? axis : center, alongY ? center : axis);
+        if (previous) {
+          for (let j = first; j < i; j++) features[start + j * stride] |= direction;
+        } else {
+          // Mark both ink shoulders until the next break. A cut crossing
+          // the white centre gets lower priority than one alongside it.
+          for (const side of [-1, 1]) {
+            for (let j = side < 0 ? first - 1 : i; j >= 0 && j < n; j += side) {
+              const offset = start + j * stride;
+              const distance = Math.abs((j + 0.5) * mm - center);
+              if (!ink[offset] || distance > 1.1 * pitch) break;
+              features[offset] |= distance < d / 2 ? coversGap : besideGap;
+            }
+          }
+        }
       }
       first = i;
     }
   }
-  for (let y = 0; y < h; y++) scan(y * w, 1, w, (y + 0.5) * mm, false);
-  for (let x = 0; x < w; x++) scan(x, w, h, (x + 0.5) * mm, true);
+  for (let y = 0; y < h; y++) scan(y * w, 1, w, (y + 0.5) * mm, horizontal);
+  for (let x = 0; x < w; x++) scan(x, w, h, (x + 0.5) * mm, vertical);
 
   function inspect(dots: readonly Dot[], span = width) {
     if (!(span > 0 && span <= 1200) || dots.length > 40000)
@@ -149,12 +168,12 @@ export function portraitStudy(image: Source, { width, d, threshold, invert, focu
 
   // Keep the medial and contour placements. Vary the interior by local
   // tone instead of removing the same fraction from every feature.
-  function shade(dots: readonly Dot[], density: number, budget: number) {
+  function select(dots: readonly Dot[], budget: number, density?: number) {
     if (
       !Number.isInteger(budget) ||
       budget < 1 ||
       budget > 40000 ||
-      !(density >= 1 && density <= 100) ||
+      (density !== undefined && !(density >= 1 && density <= 100)) ||
       dots.length > 40000 ||
       dots.some(
         (p) => p.d !== d || p.x < d / 2 || p.x > width - d / 2 || p.y < d / 2 || p.y > height - d / 2
@@ -162,8 +181,8 @@ export function portraitStudy(image: Source, { width, d, threshold, invert, focu
       collisions(dots, minimum).length
     )
       throw new RangeError('Kontrollera stengränsen, tätheten och hålavstånden.');
-    type Group = { points: Dot[]; strength: number; fraction: number };
-    const groups = new Map<number, Group>();
+    const groups = new Map<string, Group>();
+    const tones = new Map<number, Group>();
     function at(x: number, y: number) {
       return Math.floor(y / mm) * w + Math.floor(x / mm);
     }
@@ -175,11 +194,16 @@ export function portraitStudy(image: Source, { width, d, threshold, invert, focu
     for (const p of dots) {
       const center = at(p.x, p.y);
       if (!rgba[center * 4 + 3] || alpha?.[center] === 0) continue;
-      let clear = 0;
-      for (const shift of ring) {
+      let clear = 0, outer = 0, sides = 0;
+      for (let i = 0; i < ring.length; i++) {
+        const shift = ring[i];
         const x = p.x + shift.x,
           y = p.y + shift.y;
-        if (x < 0 || y < 0 || x >= width || y >= height || !ink[at(x, y)]) clear++;
+        if (x < 0 || y < 0 || x >= width || y >= height || !ink[at(x, y)]) {
+          clear++;
+          if (i >= 8) outer++;
+          else sides |= 1 << i;
+        }
       }
       const focused = inFocus(focus, p.x / width, p.y / height);
       const ridge = clear >= 6,
@@ -189,17 +213,55 @@ export function portraitStudy(image: Source, { width, d, threshold, invert, focu
         : edge
           ? 4
           : Math.max(0, Math.min(3, Math.floor((4 * (tone[center] - 255 + cutoff)) / Math.max(1, cutoff))));
-      const key = band + (focused ? 6 : 0);
+      const fraction = density === undefined || edge || focused ? 1 : ((density / 100) * (band + 1)) / 4;
+      const toneId = band + (focused ? 6 : 0);
+      if (density !== undefined) {
+        // When all requested shading fits, thin each tone in one pass.
+        // Extra priority groups would otherwise perturb an unrestricted layout.
+        let toneGroup = tones.get(toneId);
+        if (!toneGroup) {
+          toneGroup = { points: [], focused, strength: 1, fraction };
+          tones.set(toneId, toneGroup);
+        }
+        toneGroup.points.push(p);
+        if (dots.length <= budget) continue;
+      }
+      const bits = features[center];
+      const line = bits & (horizontal | vertical);
+      // Opposite clear rays detect oblique strokes that the two axes miss.
+      const fine = clear >= 10 || (clear >= 5 && (sides & (sides >> 4)) !== 0) || outer >= 7;
+      const weight = line === (horizontal | vertical) ? 96 : line ? 48 : fine ? 24
+        : ridge || (bits & besideGap) ? 6 : edge ? 3 : 1;
+      const strength = bits & coversGap ? Math.max(1, weight / 16) : weight;
+      const key = toneId + '/' + strength;
       let group = groups.get(key);
       if (!group) {
-        const fraction = edge || focused ? 1 : ((density / 100) * (band + 1)) / 4;
-        const strength = (ridge ? 6 : edge ? 3 : 1) * (focused ? 3 : 1);
-        group = { points: [], strength, fraction };
+        group = { points: [], focused, strength: strength * (focused ? 3 : 1), fraction };
         groups.set(key, group);
       }
       group.points.push(p);
     }
-    const quotas = [...groups.values()];
+    const allTones = [...tones.values()];
+    const target = allTones.reduce((count, group) => count + group.points.length * group.fraction, 0);
+    const cohorts = density !== undefined && target <= budget ? allTones : [...groups.values()];
+    const keep = new Set<Dot>();
+    if (density === undefined && focus.length) {
+      // Preserve the editor's exact 3:1 stock split between regions.
+      const inside = cohorts.filter(g => g.focused);
+      const outside = cohorts.filter(g => !g.focused);
+      const near = inside.reduce((n, g) => n + g.points.length, 0);
+      const far = outside.reduce((n, g) => n + g.points.length, 0);
+      if (!near && !far) return [];
+      const count = Math.min(near, Math.max(budget - far, Math.ceil(budget * 3 * near / (3 * near + far))));
+      allocate(inside, count, keep);
+      allocate(outside, budget - count, keep);
+    } else allocate(cohorts, budget, keep);
+    return dots.filter((p) => keep.has(p));
+  }
+  type Group = { points: Dot[]; strength: number; fraction: number; focused: boolean };
+  function allocate(quotas: Group[], budget: number, keep: Set<Dot>) {
+    if (!budget || !quotas.length) return;
+    const before = keep.size;
     const total = (factor: number) =>
       quotas.reduce((sum, g) => sum + g.points.length * g.fraction * Math.min(1, g.strength * factor), 0);
     let lo = 0,
@@ -211,16 +273,20 @@ export function portraitStudy(image: Source, { width, d, threshold, invert, focu
         if (total(test) > budget) hi = test;
         else lo = test;
       }
-    const keep = new Set<Dot>();
     let sum = 0;
     for (const g of quotas) {
       sum += g.points.length * g.fraction * Math.min(1, g.strength * lo);
-      const count = Math.min(g.points.length, Math.round(sum) - keep.size);
+      const count = Math.min(g.points.length, Math.round(sum) - (keep.size - before));
       if (count === g.points.length) for (const p of g.points) keep.add(p);
       else if (count > 0) for (const i of thinStones(g.points, count)) keep.add(g.points[i]);
     }
-    if (!keep.size && quotas.length) keep.add(quotas[0].points[0]);
-    return dots.filter((p) => keep.has(p));
+    if (keep.size === before) keep.add(quotas[0].points[0]);
   }
-  return { inspect, shade };
+  function limit(dots: readonly Dot[], budget: number) {
+    return select(dots, budget);
+  }
+  function shade(dots: readonly Dot[], density: number, budget: number) {
+    return select(dots, budget, density);
+  }
+  return { inspect, shade, limit };
 }

@@ -1,5 +1,7 @@
 'use client';
 
+import { toolLink, type ToolLink } from '../components/StudioToolSearch';
+
 import { useMemo, useState } from 'react';
 import { useFontCatalogRevision } from '@/app/lib/useFontCatalog';
 import { DEFAULT_PREVIEW_TEXT } from '../lib/fontLaunch';
@@ -52,10 +54,10 @@ const SHAPE_SIZE_PRESETS: readonly { id: string; displayName: string; targetMm: 
   { id: 'large', displayName: 'L', targetMm: 100 },
 ];
 
-function PanelSection({ title, children, defaultOpen = true }: { title: string; children: React.ReactNode; defaultOpen?: boolean }) {
+function PanelSection({ tool, title, children, defaultOpen = true }: { tool?: ToolLink; title: string; children: React.ReactNode; defaultOpen?: boolean }) {
   return (
     <details open={defaultOpen} className="group rounded-md border border-[var(--studio-border)] bg-[var(--studio-surface)] shadow-sm">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-3 marker:hidden [&::-webkit-details-marker]:hidden">
+      <summary {...tool} className="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-3 marker:hidden [&::-webkit-details-marker]:hidden">
         <h2 className="text-sm font-semibold text-[var(--studio-ink)]">{title}</h2>
         <span className="text-xs font-semibold text-[var(--studio-ink-subtle)] transition group-open:rotate-180">⌄</span>
       </summary>
@@ -73,8 +75,8 @@ export default function HtvInspectorPanel({ state, dispatch, onCombineLayers, on
   const otherPlacementLayerCount = state.layers.filter((l) => l.placementId !== state.garment.placementZone).length;
 
   return (
-    <aside aria-label={t('Inspector')} className="htv-studio-panel flex h-full w-full flex-col gap-3 overflow-y-auto border-l border-[var(--studio-border)] bg-[var(--studio-surface)] p-3 backdrop-blur-xl">
-      <PanelSection title={t('Inspector')}>
+    <aside data-tool-panel="inspect" aria-label={t('Inspector')} className="htv-studio-panel flex h-full w-full flex-col gap-3 overflow-y-auto border-l border-[var(--studio-border)] bg-[var(--studio-surface)] p-3 backdrop-blur-xl">
+      <PanelSection title={t('Inspector')} tool={toolLink('Ändra markeringen', 'Edit selection', 'markerade lager selected layers färg höjd bredd position exakt rotera vinkel svetsa förena kontur offset text font typsnitt spegla duplicera align inspector')}>
         {selectedLayers.length === 0 ? (
           <div className="rounded-md border border-dashed border-[var(--studio-border)] bg-[var(--studio-well)] px-3 py-4 text-xs leading-6 text-[var(--studio-ink-subtle)]">
             {placementLayers.length > 0
@@ -188,7 +190,7 @@ export default function HtvInspectorPanel({ state, dispatch, onCombineLayers, on
         )}
       </PanelSection>
 
-      <PanelSection title={t('Layers')}>
+      <PanelSection title={t('Layers')} tool={toolLink('Hantera lager', 'Manage layers', 'markera lås dölj flytta ordna synlig lock hide')}>
         {placementLayers.length === 0 ? (
           <div className="rounded-md border border-dashed border-[var(--studio-border)] bg-[var(--studio-well)] px-3 py-4 text-xs leading-6 text-[var(--studio-ink-subtle)]">
             {t('No layers yet. Add text or import artwork to get started.')}

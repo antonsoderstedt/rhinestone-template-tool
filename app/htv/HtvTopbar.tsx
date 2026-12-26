@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { ChevronDown, Download, FolderOpen, Menu, RotateCcw, RotateCw, Save, Settings2, Shirt } from 'lucide-react';
 import type { HtvAction } from './HtvState';
@@ -20,6 +21,7 @@ function ToolbarSection({ label, children }: { label: string; children: React.Re
 }
 
 interface HtvTopbarProps {
+  search: ReactNode;
   projectName: string;
   canUndo: boolean;
   canRedo: boolean;
@@ -38,6 +40,7 @@ interface HtvTopbarProps {
 }
 
 export default function HtvTopbar({
+  search,
   projectName,
   canUndo,
   canRedo,
@@ -85,7 +88,7 @@ export default function HtvTopbar({
     <section aria-label={t('Project actions')} className="border-b border-[var(--studio-border)] bg-[var(--studio-surface)] text-[var(--studio-ink)]">
       <div className="flex flex-wrap items-center gap-2 px-3 py-1.5">
         {/* Phones and tablets: menu, project name, undo/redo. The rest is in the menu or the bottom bar. */}
-        <div className="flex w-full items-center gap-1.5 lg:hidden">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 lg:hidden">
           <button
             type="button"
             onClick={() => setMenuOpen(true)}
@@ -137,6 +140,7 @@ export default function HtvTopbar({
           />
         </div>
 
+        {search}
         <div className="contents max-lg:hidden">
         <ToolbarSection label={t('History')}>
           <button

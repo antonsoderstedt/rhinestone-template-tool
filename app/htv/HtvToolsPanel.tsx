@@ -1,5 +1,7 @@
 'use client';
 
+import { toolLink, type ToolLink } from '../components/StudioToolSearch';
+
 import Link from 'next/link';
 import { useMemo, useRef, useState } from 'react';
 import { Download, LibraryBig, Palette, Shapes, Shirt, Sparkles, Type, Upload } from 'lucide-react';
@@ -41,10 +43,10 @@ interface HtvToolsPanelProps {
   onTogglePlacementOverlayMode: (mode: 'active-only' | 'all-active') => void;
 }
 
-function PanelSection({ title, icon, children, defaultOpen = true }: { title: string; icon?: React.ReactNode; children: React.ReactNode; defaultOpen?: boolean }) {
+function PanelSection({ tool, title, icon, children, defaultOpen = true }: { tool?: ToolLink; title: string; icon?: React.ReactNode; children: React.ReactNode; defaultOpen?: boolean }) {
   return (
     <details open={defaultOpen} className="group rounded-md border border-[var(--studio-border)] bg-[var(--studio-surface)] shadow-sm">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-3 marker:hidden [&::-webkit-details-marker]:hidden">
+      <summary {...tool} className="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-3 marker:hidden [&::-webkit-details-marker]:hidden">
         <h2 className="flex items-center gap-2 text-sm font-semibold text-[var(--studio-ink)]">
           {icon}
           {title}
@@ -83,7 +85,7 @@ export default function HtvToolsPanel({ state, dispatch, libraryAssets, onAddTex
   };
 
   return (
-    <aside aria-label={t('Design tools')} className="htv-studio-panel flex h-full w-full flex-col gap-3 overflow-y-auto border-r border-[var(--studio-border)] bg-[var(--studio-surface)] p-3 backdrop-blur-xl">
+    <aside data-tool-panel="add" aria-label={t('Design tools')} className="htv-studio-panel flex h-full w-full flex-col gap-3 overflow-y-auto border-r border-[var(--studio-border)] bg-[var(--studio-surface)] p-3 backdrop-blur-xl">
       <input
         ref={fileInputRef}
         type="file"
@@ -99,6 +101,7 @@ export default function HtvToolsPanel({ state, dispatch, libraryAssets, onAddTex
       <PanelSection title={t('Add to design')}>
         <div className="grid grid-cols-2 gap-2">
           <button
+            {...toolLink('Lägg till text', 'Add text', 'ord namn bokstäver skriva letters')}
             onClick={onAddText}
             className="flex flex-col items-start gap-2 rounded-lg border border-[var(--studio-border)] bg-[var(--studio-well)] px-3 py-3 text-left transition hover:border-[var(--studio-border-strong)] hover:bg-[var(--studio-surface-hover)]"
           >
@@ -107,6 +110,7 @@ export default function HtvToolsPanel({ state, dispatch, libraryAssets, onAddTex
             <span className="text-xs text-[var(--studio-ink-subtle)]">{t('Real cut-ready letterforms')}</span>
           </button>
           <button
+            {...toolLink('Importera bild eller projekt', 'Import image or project', 'egen bild ladda upp silhouette silhuett svg png jpg jpeg htv json öppna fil upload')}
             onClick={() => fileInputRef.current?.click()}
             className="flex flex-col items-start gap-2 rounded-lg border border-[var(--studio-border)] bg-[var(--studio-well)] px-3 py-3 text-left transition hover:border-[var(--studio-border-strong)] hover:bg-[var(--studio-surface-hover)]"
           >
@@ -120,7 +124,7 @@ export default function HtvToolsPanel({ state, dispatch, libraryAssets, onAddTex
         </button>
       </PanelSection>
 
-      <PanelSection title={t('Save the design')} icon={<Download className="h-4 w-4 text-[var(--studio-ink-subtle)]" />} defaultOpen={false}>
+      <PanelSection title={t('Save the design')} tool={toolLink('Spara en designfil', 'Save a design file', 'projekt backup kopia export htv json mall template')} icon={<Download className="h-4 w-4 text-[var(--studio-ink-subtle)]" />} defaultOpen={false}>
         <p className="text-xs text-[var(--studio-ink-subtle)]">{t('A design file (.htv.json) holds every layer, the garment and the placement. Open it again with Import, on any device.')}</p>
         <button
           type="button"
@@ -141,7 +145,7 @@ export default function HtvToolsPanel({ state, dispatch, libraryAssets, onAddTex
         wrap={(content) => <PanelSection title={t('From the catalog')} icon={<LibraryBig className="h-4 w-4 text-[var(--studio-ink-subtle)]" />}>{content}</PanelSection>}
       />
 
-      <PanelSection title={t('Workspace library')} icon={<LibraryBig className="h-4 w-4 text-[var(--studio-ink-subtle)]" />}>
+      <PanelSection title={t('Workspace library')} tool={toolLink('Dina uppladdningar', 'Your uploads', 'bibliotek library bilder')} icon={<LibraryBig className="h-4 w-4 text-[var(--studio-ink-subtle)]" />}>
         {recentLibraryAssets.length === 0 ? (
           <div className="rounded-lg border border-dashed border-[var(--studio-border)] bg-[var(--studio-well)] px-3 py-3 text-xs leading-6 text-[var(--studio-ink-subtle)]">
             {t('No library assets yet. Upload assets in Library and they will appear here.')}
@@ -175,7 +179,7 @@ export default function HtvToolsPanel({ state, dispatch, libraryAssets, onAddTex
         )}
       </PanelSection>
 
-      <PanelSection title={t('Shapes')} icon={<Shapes className="h-4 w-4 text-[var(--studio-ink-subtle)]" />}>
+      <PanelSection title={t('Shapes')} tool={toolLink('Former', 'Shapes', 'hjärta cirkel figur stjärna heart circle star')} icon={<Shapes className="h-4 w-4 text-[var(--studio-ink-subtle)]" />}>
         <div className="grid grid-cols-4 gap-2">
           {HTV_SHAPES.map((shape) => (
             <button
@@ -191,7 +195,7 @@ export default function HtvToolsPanel({ state, dispatch, libraryAssets, onAddTex
         </div>
       </PanelSection>
 
-      <PanelSection title={t('Design templates')} icon={<Sparkles className="h-4 w-4 text-[var(--studio-ink-subtle)]" />}>
+      <PanelSection title={t('Design templates')} tool={toolLink('Designmallar', 'Design templates', 'färdiga förslag mall motif motiv')} icon={<Sparkles className="h-4 w-4 text-[var(--studio-ink-subtle)]" />}>
         <div className="grid gap-2">
           {HTV_DESIGN_TEMPLATES.map((template) => (
             <button
@@ -206,7 +210,7 @@ export default function HtvToolsPanel({ state, dispatch, libraryAssets, onAddTex
         </div>
       </PanelSection>
 
-      <PanelSection title={t('Color palettes')} icon={<Palette className="h-4 w-4 text-[var(--studio-ink-subtle)]" />}>
+      <PanelSection title={t('Color palettes')} tool={toolLink('Färgpaletter', 'Colour palettes', 'färg färgpalett palett folie color vinyl')} icon={<Palette className="h-4 w-4 text-[var(--studio-ink-subtle)]" />}>
         <p className="text-xs text-[var(--studio-ink-subtle)]">{t('Applies across your layers in stack order.')}</p>
         <div className="space-y-2">
           {HTV_COLOR_PALETTES.map((palette) => (
@@ -241,7 +245,7 @@ export default function HtvToolsPanel({ state, dispatch, libraryAssets, onAddTex
         </div>
       </PanelSection>
 
-      <PanelSection title={t('Garment & placement')} icon={<Shirt className="h-4 w-4 text-[var(--studio-ink-subtle)]" />}>
+      <PanelSection title={t('Garment & placement')} tool={toolLink('Plagg och placering', 'Garment and placement', 'modell kläder jeans t-shirt tote hoodie tryckyta')} icon={<Shirt className="h-4 w-4 text-[var(--studio-ink-subtle)]" />}>
         <div className="space-y-3 rounded-lg border border-[var(--studio-border)] bg-[var(--studio-well)] p-3">
           <div className="inline-flex rounded-md border border-[var(--studio-border)] bg-[var(--studio-surface)] p-1">
             {(['canvas', 'garment', '3d'] as const).map((surface) => (
@@ -310,7 +314,7 @@ export default function HtvToolsPanel({ state, dispatch, libraryAssets, onAddTex
         </div>
 
         <div className="space-y-1.5">
-          <span className="text-xs font-medium uppercase tracking-[0.14em] text-[var(--studio-ink-subtle)]">{t('Print placements')}</span>
+          <span tabIndex={-1} {...toolLink('Aktivera tryckytor', 'Enable print areas', 'arm ärm bröst rygg placement neck front sleeve')} className="text-xs font-medium uppercase tracking-[0.14em] text-[var(--studio-ink-subtle)]">{t('Print placements')}</span>
           <div className="space-y-2">
             {placementDefinitions.map((zone) => {
               const enabled = state.garment.activePlacementZones.includes(zone.id);
@@ -337,7 +341,7 @@ export default function HtvToolsPanel({ state, dispatch, libraryAssets, onAddTex
 
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium uppercase tracking-[0.14em] text-[var(--studio-ink-subtle)]">{t('Garment color')}</span>
+            <span tabIndex={-1} {...toolLink('Ändra plaggfärg', 'Change garment colour', 'färg color tröja tyg')} className="text-xs font-medium uppercase tracking-[0.14em] text-[var(--studio-ink-subtle)]">{t('Garment color')}</span>
             <span className="text-xs text-[var(--studio-ink-subtle)]">{activeGarmentColor.name}</span>
           </div>
           <div className="grid grid-cols-6 gap-2">
@@ -361,7 +365,7 @@ export default function HtvToolsPanel({ state, dispatch, libraryAssets, onAddTex
         </div>
 
         <div className="space-y-1.5">
-          <span className="text-xs font-medium uppercase tracking-[0.14em] text-[var(--studio-ink-subtle)]">{t('Size')}</span>
+          <span tabIndex={-1} {...toolLink('Välj plaggstorlek', 'Pick a garment size', 'storlek xs xl storlekar')} className="text-xs font-medium uppercase tracking-[0.14em] text-[var(--studio-ink-subtle)]">{t('Size')}</span>
           <div className="grid grid-cols-5 gap-1">
             {garmentDefinition.availableSizes.map((size) => (
               <button
@@ -376,7 +380,7 @@ export default function HtvToolsPanel({ state, dispatch, libraryAssets, onAddTex
         </div>
 
         <div className="space-y-1.5">
-          <span className="text-xs font-medium uppercase tracking-[0.14em] text-[var(--studio-ink-subtle)]">{t('Placement')}</span>
+          <span tabIndex={-1} {...toolLink('Byt placering', 'Switch print placement', 'aktiv tryckyta rygg bröst sleeve chest back')} className="text-xs font-medium uppercase tracking-[0.14em] text-[var(--studio-ink-subtle)]">{t('Placement')}</span>
           <div className="space-y-1">
             {placementDefinitions.map((zone) => (
               <button

@@ -8,7 +8,8 @@ import { models, fits, sizes, sizeFor } from '../../studio2/wardrobe';
 import { getStoneSizeProfile } from '../../studio2/cutEngine';
 import Protection from './preview/Protection';
 import PortableProfile from './profile/PortableProfile';
-import { ground, type Guard, type Garment } from './preview/ground';
+import MyGarments from './profile/MyGarments';
+import { garmentName, ground, type Guard, type Garment } from './preview/ground';
 import { frame } from './preview/framing';
 import GroundArt from './preview/GroundArt';
 import Preview from './preview/Preview';
@@ -27,6 +28,7 @@ import {
   holes,
   layerBase,
   moveToModel,
+  nice,
   parseProject,
   rose,
   shape,
@@ -268,6 +270,8 @@ export function Wardrobe({
   const begin = useJob(p);
   const photo = useRef<HTMLInputElement>(null);
   const [editing, editPhoto] = useState<GarmentPhoto>();
+  const [personal, openPersonal] = useState(false);
+  const [saving, writing] = useState(false);
   const shot = g.photos?.[g.side];
   function choosePhoto(newPhoto?: GarmentPhoto) {
     const photos = { ...g.photos };
@@ -293,6 +297,31 @@ export function Wardrobe({
   const shown = Object.keys(models).filter((id) => fits(id, who, group));
   return (
     <div className={c.stack}>
+      <button className={c.secondary} onClick={() => openPersonal(true)}>
+        <FolderOpen size={16} /> Mina plagg
+      </button>
+      {g.label && <strong>{garmentName(g)}</strong>}
+      <small>
+        {shot ? 'Mått för fotot' : g.measurement ? 'Egna mått' : 'Uppskattade mått'}
+        {' · '}{nice(face.w, 2)} × {nice(face.h, 2)} mm.
+        {g.label ? ' Ändringar gäller det här projektet.' : ' Spara märke, storlek och egna mått i Mina plagg.'}
+      </small>
+      {personal && (
+        <Modal title="Mina plagg" locked={saving} close={() => openPersonal(false)}>
+          <MyGarments
+            project={p}
+            busy={saving}
+            writing={writing}
+            preview={(garment) => <Thumbnail g={garment} />}
+            apply={(project) => {
+              change(project);
+              setZone('');
+              openPersonal(false);
+              setError('');
+            }}
+          />
+        </Modal>
+      )}
       {rotate && (
         <button className={c.secondary} onClick={rotate}>
           <Box size={16} />
@@ -346,18 +375,19 @@ export function Wardrobe({
         </button>
       )}
       <div className={c.between}>
-        <h3>{models[g.model][0]}</h3>
+        <h3>{g.label && 'Grundmodell · '}{models[g.model][0]}</h3>
         <select
           className={c.size}
-          aria-label="Storlek"
+          aria-label={g.label ? 'Grundmodellens storlek' : 'Storlek'}
           value={g.size}
-          onChange={(e) => change(moveToModel(p, { ...g, size: e.target.value, measurement: undefined }))}
+          onChange={(e) => change(moveToModel(p, { ...g, size: e.target.value, label: undefined, measurement: undefined }))}
         >
           {Object.keys(sizes(g.model)).map((s) => (
             <option key={s}>{s}</option>
           ))}
         </select>
       </div>
+      {g.label && <small>Byter du grundstorlek återställs etikett och grundmått i projektet. Kopian i Mina plagg finns kvar.</small>}
       {g.photos && (
         <small>
           Fotots mått gäller även om du ändrar storlek här. Justera fotots mått för varje sida du har mätt.
@@ -401,7 +431,7 @@ export function Wardrobe({
           {g.measurement && (
             <button
               className={c.link}
-              onClick={() => change(moveToModel(p, { ...g, measurement: undefined }))}
+              onClick={() => change(moveToModel(p, { ...g, measurement: undefined, label: undefined }))}
             >
               Återställ uppskattade mått
             </button>

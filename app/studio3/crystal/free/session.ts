@@ -14,24 +14,41 @@ import { createDesign, guardFor } from './compose';
 import { needsContour, petalDrawing, petalRequest } from './original';
 
 export type Engine = 'local' | 'manual' | 'picture' | 'curves';
-export type Step = { base: Plan; index: number; label: string; idea: string; engine: Engine };
+type Side = Project['garment']['side'];
+export type Step = {
+  base: Plan;
+  index: number;
+  label: string;
+  idea: string;
+  engine: Engine;
+  sourceSide?: Side;
+};
 export type Journey = { source: Context; steps: Step[] };
 // Only the exact, unmodified project may continue a committed proposal. Never
 // overwrite edits made since acceptance, even after a tool or project switch.
 const saved = new WeakMap<Project, Journey>();
 export const lastDrawing = (p: Project) => saved.get(p);
+function fromSide(ctx: Context, side?: Side) {
+  if (!side || ctx.p.garment.side === side) return ctx;
+  const p = { ...ctx.p, garment: { ...ctx.p.garment, side } };
+  return { ...ctx, p, scene: assemble(p) };
+}
 export function saveDrawing(p: Project, journey: Journey) {
   const { source } = journey;
   if (source.p.garment.side === p.garment.side) {
     saved.set(p, journey);
     return;
   }
-  const baseProject = { ...source.p, garment: { ...source.p.garment, side: p.garment.side } };
-  saved.set(p, { ...journey, source: { ...source, p: baseProject, scene: assemble(baseProject) } });
+  // New strokes start on the approved side. Existing steps keep the face on
+  // which "current", a hand-drawn trace or a two-sided allocation was resolved.
+  const steps = journey.steps.map((s) =>
+    s.sourceSide ? s : { ...s, sourceSide: source.p.garment.side }
+  );
+  saved.set(p, { steps, source: fromSide(source, p.garment.side) });
 }
 export function proposeDrawing(ctx: Context, step: Step) {
   const plan = vary(step.base, step.index);
-  const q = createDesign(ctx, plan);
+  const q = createDesign(fromSide(ctx, step.sourceSide), plan);
   const output = productionPlan(q.p);
   if (output.errors.length && !q.blocked) q.blocked = output.errors[0];
   return { q, plan, step, sheets: output.sheets.length };
@@ -66,6 +83,16 @@ type Input = {
   seed: number;
 };
 export async function sketch(input: Input, signal: AbortSignal): Promise<Step> {
+  const prior = input.previous;
+  const side = prior?.step.sourceSide;
+  if (!side || input.trace || input.settings.side !== prior.plan.settings.side || (input.fresh && !prior.plan.trace))
+    return makeStep(input, signal);
+  // A refinement inherits the geometry of its source, including the original
+  // order of sides for a shared stone budget. A new trace uses the current face.
+  const step = await makeStep({ ...input, ctx: fromSide(input.ctx, side) }, signal);
+  return { ...step, sourceSide: side };
+}
+async function makeStep(input: Input, signal: AbortSignal): Promise<Step> {
   const { ctx, taste, engine, seed, zone, fresh } = input;
   const prompt = input.prompt.trim(),
     prior = input.previous;

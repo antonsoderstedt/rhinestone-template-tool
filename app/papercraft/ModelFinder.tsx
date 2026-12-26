@@ -1,5 +1,7 @@
 'use client';
 
+import { toolLink } from '../components/StudioToolSearch';
+
 import { useState } from 'react';
 import { Search, Star } from 'lucide-react';
 import { translate, useLanguage, useT } from '../lib/i18n';
@@ -43,7 +45,7 @@ export default function ModelFinder({ active, choose }: { active: string | null;
     <>
       <label className="flex items-center gap-2 rounded-lg border border-[var(--studio-border)] bg-[var(--studio-well)] px-2.5 focus-within:ring-2 focus-within:ring-violet-400">
         <Search aria-hidden size={15} />
-        <input type="search" className="h-9 min-w-0 flex-1 bg-transparent text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600"
+        <input {...toolLink('Sök bland modeller', 'Search models', 'modellbibliotek favorit djur föremål kub cube template')} type="search" className="h-9 min-w-0 flex-1 bg-transparent text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600"
           value={query} onChange={(event) => setQuery(event.target.value)}
           aria-label={sv ? 'Sök modell' : 'Find a model'} placeholder={sv ? 'Sök bland modeller' : 'Search models'} />
         <span className="text-xs tabular-nums text-[var(--studio-ink-muted)]" aria-live="polite">{matches.length}/{searchable.length}</span>

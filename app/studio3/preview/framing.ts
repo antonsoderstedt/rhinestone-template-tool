@@ -7,6 +7,7 @@ export type Vinyl = { path: string; color: string };
 export type Print = { garment: Garment; dots: Dot[]; vinyl: Vinyl[] };
 export type Frame = { x: number; y: number; w: number; h: number };
 export type View = {
+  drape?: number;
   fabric?: Fabric; lighting?: Lighting;
   zoom: number; panX: number; panY: number;
   yaw: number; pitch: number; angle: number; power: number;

@@ -1157,3 +1157,12 @@ These must hold across all phases:
 - Jämför tre porträttförslag. Kontrollera bildens linjer och öppningar vid olika bredder. Kontrollera att riskmarkeringar följer beskärningen och att användaren kan ange egna fokusområden.
 - Importera en lokal bild med Pinterest-källa, identifiera ringar och jämför tekniker. En föråldrad flik får varken radera en ändrad bild eller skapa en dubblett av samma pin.
 - Be Crystal om ett nytt motiv på plagget och prova sedan en lokal blommandala utan modell. Pröva att återta en oförändrad skiss. En saknad placering på någon av de begärda sidorna ska förklaras före modellkörning.
+
+### Studio 3 · Tygfall, egna plagg och extrakopior (ADR 0198–0203)
+
+- Vrid ett plagg med stenar och byt tyg, ljus och tygfall. Kontrollera att stenarna följer vecken och att Fram + bak visar två olika sidor. Ett saknat tygprov ska lämna PNG tillgänglig.
+- Prova eget märke, storlek och egna mått. Återanvänd och flytta en sparad plaggprofil. Enbart ändrad etikett ska ge identiska skärfiler.
+- Prova en porträttbild med tunna linjer och små öppningar. Kontrollera avstånd, förlorade detaljer och antal stenar mot gränsen och SVG-filen.
+- Jämför en dubbelsidig Crystal-skiss med föregående steg. Kontrollera rätt sida vid tillämpning, återupptagning och återgång. Granska kontrast även med AI avstängd.
+- Öppna verktyg med svenska och engelska sökord i HTV, Plagg och Papercraft. Kontrollera att osparade inställningar överlever navigering.
+- Använd en tom testmapp för externa kopior. Kontrollera läsbar kopia, avbruten anslutning, utbytt mapp och fortsatt lokal lagring. Inga extrakopior får skrivas före aktivt val.

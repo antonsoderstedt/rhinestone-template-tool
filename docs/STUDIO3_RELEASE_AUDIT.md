@@ -2,7 +2,23 @@
 
 Den 26 december 2026 granskades den privata versionen på grenen `codex/rhinestone-studio-3`. [Användarguiden](STUDIO3.md) beskriver hur man öppnar och flyttar ett projekt. [Verktygsguiden](STUDIO3_PARITY.md) visar hur man arbetar utan Crystal.
 
-## Kontroller och resultat
+## Uppföljning av den installerade versionen
+
+Den fullständiga testkörningen gav 5 274 godkända tester i 431 filer. 53 villkorade tester hoppades över. Typkontroll, ESLint, glTF-kontroll, produktionsbygge och kontroll av den lokala appens signatur gick igenom.
+
+Mac-version `QSl_cR_591Pq7qk243tKf` startades via det befintliga skrivbordsaliaset som ligger i Dock. En och samma lokala process svarade på 3031 och 3033 med stöd för arkiv och modeller för text, illustration och bildtolkning. Appen och det tidigare bygget sparades separat före bytet. Start, tygladdning och bildexport kontrollerades med externa förfrågningar blockerade i en separat Chrome-profil.
+
+- Det färdigbyggda paketet klarade 60 valda Chrome-fall på en separat port. I ett fall hittade testet också en kopia av svaret i stängd historik. Testet följde sedan den synliga statusraden och navigerade via knappen i den. För arkivets skrivprov användes en isolerad testkatalog och den riktiga arkivkoden. Provprojektet gick att spara, kopiera till en annan mapp, läsa tillbaka och öppna som ett nytt projekt. Den verkliga serverns arkivstatus kontrollerades separat.
+- Hoodiens 106 221 och T-shirtens 237 938 trianglar lästes lokalt. Inga glTF-fel hittades. Fem kända varningar på hoodien dokumenteras i [beslut 0198](decisions/0198-studio3-tygfall.md). En granskare hittade en SS6 som försvann i ett veck. Med korrigeringen låg alla 180 hörnen i stenens fasetter över tyget i det provade läget vid 0, 35, 60 och 100 procent samt under rörelse. Båda sidorna testades i WebGL med mjukvarurendering. Tvåsidig PNG-export provades för hoodie, jeans och T-shirt.
+- 376 kombinationer av plagg, sida och foton återlästes med bibehållna mått. Exemplet med jeans och egen storlek behöll alla 472 stenar och gick att ångra. En skadad post isolerades så att friska plagg kunde öppnas och flyttas vidare. Profilöverföring av garderoben är ett separat val. Märkesnamnen används som skrivhjälp. Inga produktmått hämtades från butiker.
+- Porträttkontrollen med en svartvit referens, 210 mm och högst 900 SS6 gav 69 procent återgivna linjeprover jämfört med 42 procent före ändringen. Andelen bevarade mellanrum gick från 98 till 95 procent. Resultaten gäller just det provet. En separat körning på 128 konfigurationer med 16 384 stenar gav inga kollisioner eller överskridanden. En redigerbar mall med 1 800 SS6 kunde öppnas i Dock-versionen.
+- Crystal behåller vald sida vid jämförelse och godkännande samt ursprungssidan för sparade steg. En skiss med 862 stenar på en sida och en dubbelsidig ändring kontrollerades även efter omladdning. En äldre journal som redan förlorat sin ursprungssida kan sakna underlag för återställning. 39 kontrastkorrigeringar bevarade positionerna i det separata provet.
+- De installerade modellerna kördes lokalt. Texttolkning gav glesare mönster. En fri skiss av sol och vågor gav först bara tre cirklar. En tydligare instruktion med frihand gav tre egna linjer med sammanlagt 19 kontrollpunkter. Draw Things gav en 768 × 768-pixelsbild som bildmodellen beskrev som en svart stjärna. Resultatet måste granskas visuellt.
+- I de övriga tre studiorna nåddes 44 av 44 testade standardmål på mobil. Svenska och engelska sökningar på sidvy och 3D-modell testades även när pappersstudion var på engelska.
+
+Slutgranskningen av de rättade fallen hittade inga ytterligare blockerande fynd. Extern lagring är valfri. Inga privata projekt eller bildreferenser ingår i källkoden. Verifiering av en synkmapp mot molntjänsten, passform på verkliga plagg och fysisk provskärning ligger utanför denna digitala kontroll.
+
+## Föregående lokala version · kontroller och resultat
 
 Typkontroll, ESLint, produktionsbygge, Mac-paketering och signaturkontroll gick igenom. Vitest rapporterade 5 224 godkända tester i 422 filer och 53 villkorade undantag. Av dessa gäller 38 pappersmodeller med annan konstruktion och 15 särskilda typsnitt. Inget test stängdes av för den här ändringen.
 

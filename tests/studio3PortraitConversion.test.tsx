@@ -40,11 +40,16 @@ it('compares the measured holes, protects the budget and applies only the chosen
   expect(screen.getAllByText(/Fria glipor \d+ %/)).toHaveLength(3);
   fireEvent.change(screen.getByLabelText(/Stengräns per motiv/), { target: { value: '120' } });
   expect(screen.getByText(/hela gränsen på 120/)).toBeDefined();
+  // All samples on this thin line now survive at 120. Reduce the stock
+  // further so the risk map still exercises an actual missing detail.
+  expect(screen.queryByRole('button', { name: 'Visa var detaljer kan försvinna' })).toBeNull();
+  fireEvent.change(screen.getByLabelText(/Stengräns per motiv/), { target: { value: '40' } });
   click('Visa var detaljer kan försvinna');
   expect(screen.getByText(/Kartan visar ett urval/)).toBeDefined();
   expect(screen.getByLabelText('Markera en detalj i bilden').querySelectorAll('i').length).toBeGreaterThan(0);
   click('Dölj riskmarkeringar');
   expect(screen.queryByText(/Kartan visar ett urval/)).toBeNull();
+  fireEvent.change(screen.getByLabelText(/Stengräns per motiv/), { target: { value: '120' } });
   expect(apply).not.toHaveBeenCalled();
   click('Lägg till på plagget');
   const [items, action] = apply.mock.calls[0];

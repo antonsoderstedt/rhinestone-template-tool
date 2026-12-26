@@ -36,6 +36,14 @@ export type Result = Proposal & { added: Layer[]; count: number; stats: Stats; p
 type Side = Layer['side'];
 const turn = (p: Project, side: Side): Project =>
   side === p.garment.side ? p : { ...p, garment: { ...p.garment, side } };
+// Switching the view must not regenerate the pattern or redistribute a shared budget.
+export function resultOnSide(result: Result, side?: Side): Result {
+  if (!side || side === result.p.garment.side) return result;
+  const layer = result.added.find((l) => l.side === side && !l.hidden);
+  if (!layer) return result;
+  const p = turn(result.p, side);
+  return { ...result, p, id: layer.id, scene: assemble(p) };
+}
 const sides: Side[] = ['front', 'back'];
 const split = (limit: number, n: number, i: number) =>
   Math.floor((limit * (i + 1)) / n) - Math.floor((limit * i) / n);

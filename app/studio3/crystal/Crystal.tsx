@@ -39,6 +39,8 @@ export type DraftChange = {
   tracing?: boolean;
   traceMode?: 'lasso' | 'sketch';
 };
+// A different view of a two-sided proposal still has to match the live draft.
+export type ApplyProposal = (result: Proposal, preview?: Proposal) => void | false;
 type Status = { text: boolean; image: boolean; vision?: boolean } | null;
 type Props = Context & {
   projectKey?: string;
@@ -47,7 +49,7 @@ type Props = Context & {
   onThinking: (busy: boolean) => void;
   draft?: DraftChange;
   update: (d?: DraftChange) => void;
-  apply: (q: Proposal) => void;
+  apply: ApplyProposal;
   status: Status;
   navigate: (tool: Destination, prompt?: string, file?: File, style?: IdeaRequest['style']) => void;
   undo: () => void;
@@ -152,7 +154,7 @@ export default function Crystal({
   }
   function submitProposal() {
     if (!q || q.blocked || draft?.source !== p || draft.selected !== id) return;
-    apply(q);
+    if (apply(q) === false) return;
     reset();
     say('Ändringen är på plagget. Du kan ångra eller be mig justera mer.');
   }

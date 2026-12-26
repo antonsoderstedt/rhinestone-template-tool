@@ -10,6 +10,21 @@
 
 Se [den senaste slutkontrollen](STUDIO3_RELEASE_AUDIT.md) för testresultat och begränsningar.
 
+### Spara en extra dagskopia
+
+Högerklicka på **Rhinestone Studio** i Dock och välj **Välj mapp för extrakopior**. Välj en privat mapp i iCloud Drive, Google Drive för datorn eller på en extern disk. Öppna **Projekt → Nattlig säkerhetskopia → Kontrollera extrakopior**. Studion kontrolläser kopian i mappen. Kontrollera att molntjänsten har laddat upp filerna i Finder.
+
+Alla dina lokala Studio 3-profiler omfattas. Även projektbilder följer med. Ändringar efter dagens kopia kommer med nästa sparade dygn. De extra filerna ligger kvar tills du tar bort dem själv. Välj **Stäng av extrakopior** i Dock när du vill avsluta. Läs mer om [lagring och återställning](decisions/0203-studio3-extrakopior.md).
+
+## Utgå från ett plagg du äger
+
+1. Öppna **Plagg** och välj närmaste grundmodell. Lägg gärna till egna foton fram och bak.
+2. Öppna **Mina plagg → Spara aktuellt plagg**. Ange exempelvis *H&M*, modellnamn eller artikelnummer och *W28/L32*. Du kan skriva valfritt märke. Mät plagget plant från ytterkant till ytterkant och ange bredd och höjd i millimeter. Storleken på etiketten ger inga säkra mått.
+3. Välj **Spara och använd**. Nästa gång kan du söka på märke, namn eller storlek och välja **Använd i projekt**. För att flytta hela garderoben, välj **Projekt → Flytta profil → Mina plagg**.
+4. Välj **Förhandsvisa → 3D**, dra för att rotera och prova **Tygfall**. **Fram + bak** sparar båda sidorna bredvid varandra. **Spara PNG** använder din aktuella vy. Kontrollera passform och mått på ditt riktiga plagg före skärning.
+
+Med **Crystal → Skapa på plagget** kan du prova en annan kontrast eller en luftigare fördelning när kontrollen föreslår det. Jämför med föregående steg och välj **Använd förslag** för att ändra projektet. **Hitta verktyg** finns även i HTV, Plagg och Papercraft. Sök på svenska eller engelska med ⌘/ eller Ctrl+/.
+
 ## Arbeta direkt på plagget
 
 1. Välj **Plagg** och filtrera på passform och kategori. Välj framsida eller baksida, storlek och färg. Anpassa måtten om du har plagget framför dig.

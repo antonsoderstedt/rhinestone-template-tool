@@ -127,7 +127,10 @@ it('binds numbered choices to local refinements and never treats answer text as 
 it('does not offer unsupported density edits on vinyl or fades on fixed contours', async () => {
   const current = result('Hjärta · Bakficka');
   await reviewPlan(current, new AbortController().signal);
-  expect(vi.mocked(reviewImage).mock.calls[0][0].choices).toEqual(['20 % färre stenar', 'Gör mönstret tätare']);
+  expect(vi.mocked(reviewImage).mock.calls[0][0].choices).toEqual([
+    '20 % färre stenar',
+    'Gör mönstret tätare',
+  ]);
   const foil = layerBase('shape', 'HTV · Hjärta', { material: 'vinyl', side: 'back' });
   const answer = await reviewPlan({ ...current, count: 0, added: [foil] }, new AbortController().signal);
   expect(answer.options).toEqual([]);
@@ -242,4 +245,41 @@ it('clears a completed review on source change and reports invalid answers witho
   expect(screen.queryByText(/PRIVATE PATH/)).toBeNull();
   expect(onBusy).toHaveBeenLastCalledWith(false);
   expect(onTry).not.toHaveBeenCalled();
+});
+
+it('granskar den sida som visas och avbryter bildanalysen vid sidbyte', async () => {
+  const args = props();
+  const view = render(createElement(Review, { ...args, viewing: 'front' }));
+  open();
+  vi.mocked(reviewImage).mockImplementationOnce(() => new Promise(() => {}));
+  start();
+  await waitFor(() => expect(reviewImage).toHaveBeenCalledOnce());
+  const [p, scene, signal] = vi.mocked(garmentView).mock.calls[0];
+  expect(p.garment.side).toBe('front');
+  expect(scene.entries.map((e) => e.layer.side)).toEqual(['front']);
+  expect(vi.mocked(reviewImage).mock.calls[0][0].context).toContain('framsidan');
+  expect(args.result.p.garment.side).toBe('back');
+  view.rerender(createElement(Review, { ...args, viewing: 'back' }));
+  expect(signal.aborted).toBe(true);
+  expect(onBusy).toHaveBeenLastCalledWith(false);
+  start();
+  await screen.findByText(analysis.advice);
+  expect(vi.mocked(garmentView).mock.calls[1][0]).toBe(args.result.p);
+  expect(vi.mocked(garmentView).mock.calls[1][1]).toBe(args.result.scene);
+  expect(vi.mocked(reviewImage).mock.calls[1][0].context).toContain('baksidan');
+  expect(onTry).not.toHaveBeenCalled();
+});
+
+it('uppmanar till sidbyte om den synliga sidan saknar nytt motiv', () => {
+  const source = result();
+  render(
+    createElement(Review, {
+      ...props({ ...source, added: source.added.slice(0, 1) }),
+      viewing: 'front',
+    })
+  );
+  open();
+  expect(screen.getByText(/Vänd på plagget/)).toBeDefined();
+  expect(screen.queryByRole('button', { name: 'Granska med lokal AI' })).toBeNull();
+  expect(garmentView).not.toHaveBeenCalled();
 });

@@ -1,5 +1,7 @@
 'use client';
 
+import { toolLink } from '../components/StudioToolSearch';
+
 import { useEffect, useState } from 'react';
 import type { Point } from '@/src/lib/rhinestone-engine/index';
 import { WorkspaceSurface } from '../components/workspace/WorkspaceChrome';
@@ -48,7 +50,7 @@ export default function GarmentPhotoPanel({ outline, avoid, points, stoneRadiusM
     <WorkspaceSurface className="p-5">
       <h2 className="text-base font-semibold text-ink">{t('On your own photo')}</h2>
       <p className="mt-1 text-sm text-ink-secondary">{t('Choose a photo of your garment and place the part on it. The photo stays on your computer: it is not uploaded or saved.')}</p>
-      <input type="file" accept="image/*" aria-label={t('Choose a photo of the garment')} className="mt-3 text-sm" onChange={(e) => choose(e.target.files?.[0])} />
+      <input {...toolLink('Förhandsvisa på eget plaggfoto', 'Preview on your own garment photo', 'egen bild foto ladda upp image upload')} type="file" accept="image/*" aria-label={t('Choose a photo of the garment')} className="mt-3 text-sm" onChange={(e) => choose(e.target.files?.[0])} />
       {error ? <p role="alert" className="mt-2 text-sm text-warning-700">{error}</p> : null}
       {url ? (
         <div className="mt-4 grid gap-4 md:grid-cols-[minmax(0,1fr)_14rem]">

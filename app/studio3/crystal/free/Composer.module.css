@@ -233,3 +233,28 @@
   max-width: 100%;
   min-width: 0;
 }
+.checkup,
+.compare {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+}
+.checkup {
+  background: #fff;
+  border: 1px solid #ded9fc;
+  border-radius: 10px;
+  padding: 9px;
+}
+.checkup button,
+.compare button {
+  background: #fff;
+  color: #49389b;
+  border: 1px solid #d7d4e8;
+}
+.compare p {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.box[hidden] {
+  display: none;
+}

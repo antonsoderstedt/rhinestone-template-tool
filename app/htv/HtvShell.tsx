@@ -16,6 +16,7 @@ import {
 } from './HtvState';
 import { combineVectorLayers, offsetVectorLayerPolylines } from './htvFormOps';
 import { useStudioTheme } from '../lib/studioTheme';
+import StudioToolSearch from '../components/StudioToolSearch';
 import HtvTopbar from './HtvTopbar';
 import HtvToolsPanel from './HtvToolsPanel';
 import HtvCanvas from './HtvCanvas';
@@ -622,6 +623,12 @@ export default function HtvShell() {
   }, [state.selectedLayerIds, state.layers, state.garment.placementZone, state.canvas.zoom, handleSaveDesign, handleExport]);
 
   // On a phone, adding something (text, a shape, a file…) moves on to the inspector so it can be edited at once.
+  function showLettering() {
+    setMobilePanel('none');
+    setDesignSurface('canvas');
+    setLettering('open');
+  }
+
   const showInspectorOnPhone = () => {
     setLettering('auto');
     if (isMobile) setMobilePanel('inspect');
@@ -704,9 +711,20 @@ export default function HtvShell() {
   }, [openById, createLayerId, fontCatalogRevision, searchParams, insertWorkspaceAsset, state.garment.placementZone]);
 
   return (
-    <div data-theme={theme} className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[var(--studio-bg)] text-[var(--studio-ink)]">
+    <div data-tool-scope="" data-theme={theme} className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[var(--studio-bg)] text-[var(--studio-ink)]">
       <KeyboardShortcutsHost studio="htv" />
       <HtvTopbar
+        search={<StudioToolSearch
+          examples={sv ? 'namn, lager, tryckyta' : 'name, layers, placement'}
+          revealPanel={panel => { if (panel === 'add' || panel === 'inspect') setMobilePanel(panel); }}
+          views={[
+            ...(canExport ? [{ sv: 'Granska skärfilen', en: 'Review cut file', terms: 'svg exportera download export spegelvänd passmärken skärfiler colour files mirror weed rensa färger', show: handleExport }] : []),
+            { sv: 'Namntryck på mått', en: 'Sized name print', terms: 'text skriva ord båge bågformad bold lettering teckensnitt', show: showLettering },
+            { sv: 'Designa på plagget', en: 'Design on garment', terms: 'tröja förhandsvisning garment preview', show: () => { setMobilePanel('none'); setDesignSurface('garment'); } },
+            { sv: 'Vrid plagget i 3D', en: 'Rotate garment in 3D', terms: 'snurra rotera preview förhandsvisning', show: () => { setMobilePanel('none'); setDesignSurface('3d'); } },
+            { sv: 'Tillbaka till arbetsytan', en: 'Return to canvas', terms: 'yta canvas arbetsyta', show: () => { setMobilePanel('none'); setDesignSurface('canvas'); } },
+          ]}
+        />}
         projectName={projectName}
         canUndo={state.history.past.length > 0}
         canRedo={state.history.future.length > 0}
@@ -760,7 +778,7 @@ export default function HtvShell() {
             state={state}
             dispatch={dispatch}
             libraryAssets={libraryAssets}
-            onLettering={() => { setMobilePanel('none'); setDesignSurface('canvas'); setLettering('open'); }}
+            onLettering={showLettering}
             onAddText={(...args) => { showInspectorOnPhone(); return handleAddText(...args); }}
             onImportFile={(...args) => { showInspectorOnPhone(); return handleImportFile(...args); }}
             onOpenCatalogFile={(file) => { showInspectorOnPhone(); return handleImportFile(file); }}
@@ -789,8 +807,9 @@ export default function HtvShell() {
           ) : (
             <HtvCanvas state={state} dispatch={dispatch} measuredSizes={measuredTextSizes} />
           )}
-          {designSurface === 'canvas' && (lettering === 'open' || (lettering === 'auto' && !state.layers.length)) && (
+          {(lettering === 'open' || (lettering === 'auto' && !state.layers.length)) && (
             <HtvLettering
+              hidden={designSurface !== 'canvas'}
               garment={state.garment}
               onPlace={(layer) => {
                 dispatch({ type: 'ADD_LAYERS', layers: [{ ...layer, id: createLayerId('text') }] });

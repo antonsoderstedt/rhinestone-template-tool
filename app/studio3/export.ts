@@ -1,6 +1,6 @@
 import { zipSync, strToU8 } from 'fflate';
 import { exportSheets } from '../../studio2/studio3Cut';
-import { garmentOrigin, type Face } from './preview/ground';
+import { garmentName, garmentOrigin, type Face } from './preview/ground';
 import { protectedAreas, protects } from './preview/mask';
 import { models } from '../../studio2/wardrobe';
 import { assemble, describePoints, dotBounds, path, type Entry, type Scene } from './scene';
@@ -137,7 +137,7 @@ function guides(p: Project, scene: Scene, plan: SidePlan, sheets: Sheet[]): File
   return [
     { name: prefix + 'placering-ej-skarfil.svg', data: guide },
     { name: prefix + 'placering-mm.json', data: JSON.stringify({
-      garment: models[p.garment.model][0], side, origin: 'x=0 plaggets mittlinje, y=0 plaggets överkant, mm åt höger och nedåt',
+      garment: models[p.garment.model][0], label: p.garment.label, side, origin: 'x=0 plaggets mittlinje, y=0 plaggets överkant, mm åt höger och nedåt',
       face: { ...physical(face), rings: face.rings.map(r => r.map(([x,y]) => {
         const pt = physical({ x, y });
         return [pt.x, pt.y];
@@ -228,7 +228,7 @@ function instructions(p: Project, plan: ProductionPlan, measured: Record<string,
   const dimensions = (b: Box) => nice(b.w, 2) + ' × ' + nice(b.h, 2) + ' mm · mitt X ' +
     nice(b.x, 2) + ', Y ' + nice(b.y, 2) + ' mm';
   return [
-    'Studio 3.0 · PROV', p.name, models[p.garment.model][0] + ' · ' + p.garment.size,
+    'Studio 3.0 · PROV', p.name, garmentName(p.garment),
     ...plan.sides.map(({side}) => {
       const measure = p.garment.photos?.[side] ?? p.garment.measurement;
       return faceLabel(side) + ' · ' + (measure ? 'Egna mått ' + nice(measure.w,2) + ' × ' + nice(measure.h,2) +

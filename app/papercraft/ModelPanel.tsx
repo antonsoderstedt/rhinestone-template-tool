@@ -1,5 +1,7 @@
 'use client';
 
+import { toolLink } from '../components/StudioToolSearch';
+
 import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { Download, FileUp, FlipHorizontal2, PackageCheck, Undo2, Wand2 } from 'lucide-react';
@@ -51,8 +53,8 @@ export default function ModelPanel({ state, dispatch, report, solid, importError
     { value: 'depth', label: t('Depth') },
   ];
   return (
-    <aside aria-label={t('Model')} className="htv-studio-panel flex h-full w-full flex-col gap-3 overflow-y-auto border-r border-[var(--studio-border)] bg-[var(--studio-surface)] p-3">
-      <Section title={t('Size and detail')}>
+    <aside data-tool-panel="model" aria-label={t('Model')} className="htv-studio-panel flex h-full w-full flex-col gap-3 overflow-y-auto border-r border-[var(--studio-border)] bg-[var(--studio-surface)] p-3">
+      <Section title={t('Size and detail')} tool={toolLink('Storlek och detaljnivå', 'Size and detail', 'skala mått bredd höjd djup mm scale dimensions')}>
         <SelectField
           label={t('Set the size by')}
           tip={t('Which measurement you type in. The model keeps its shape: the other measurements follow.')}
@@ -107,7 +109,7 @@ export default function ModelPanel({ state, dispatch, report, solid, importError
         )}
       </Section>
 
-      <Section title={sv ? 'Projektfiler' : 'Project files'}>
+      <Section title={sv ? 'Projektfiler' : 'Project files'} tool={toolLink('Öppna eller hämta projektfil', 'Open or download project file', 'importera fil ladda upp obj glb stl gltf json spara')}>
         <input
           ref={fileRef}
           type="file"
@@ -163,7 +165,7 @@ export default function ModelPanel({ state, dispatch, report, solid, importError
       <BuilderSection source={state.source} dispatch={dispatch} selectedPart={selectedPart} onSelectPart={onSelectPart} />
 
       {state.source.kind === 'file' && solid && (
-        <Section title={t('Check your model')}>
+        <Section title={t('Check your model')} tool={toolLink('Kontrollera modellen', 'Check the model', 'hål fel insida laga täpp reparera repair normals')}>
           {(() => {
             const problems = solid.warnings.filter((w) => w.code === 'open-edges' || w.code === 'non-orientable' || w.code === 'multiple-shells' || w.code === 'non-manifold-edges');
             return problems.length === 0 ? (
@@ -207,7 +209,7 @@ export default function ModelPanel({ state, dispatch, report, solid, importError
       )}
 
       {state.source.kind === 'file' && (
-        <Section title={t('Detail')}>
+        <Section title={t('Detail')} tool={toolLink('Förenkla en stor modell', 'Simplify a large model', 'färre ytor face count detail mesh')}>
           {(() => {
             const source = state.source;
             if (source.kind !== 'file') return null;

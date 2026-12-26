@@ -1,5 +1,5 @@
 'use client';
-import { useState, useRef, useEffect, useEffectEvent } from 'react';
+import { useState, useMemo, useRef, useEffect, useEffectEvent } from 'react';
 import {
   ArrowLeft,
   ArrowUp,
@@ -19,8 +19,9 @@ import { nice, type Project } from '../../project';
 import { CrystalFigure } from '../Companion';
 import type { Taste } from '../styleMemory';
 import { useTaste } from '../styleMemory';
-import type { DraftChange } from '../Crystal';
-import type { Context, Proposal } from '../propose';
+import type { ApplyProposal, DraftChange } from '../Crystal';
+import type { Context } from '../propose';
+import { resultOnSide } from './compose';
 import { defaults, destinations, markNames, type Plan, type Settings } from './brief';
 import {
   proposeDrawing,
@@ -36,6 +37,7 @@ import {
 import References from './References';
 import Collection from './Collection';
 import Review from './Review';
+import { checkSketch } from './checkSketch';
 import Options from './Options';
 import c from './Composer.module.css';
 import { snapshot, type Note } from '../journal';
@@ -66,7 +68,7 @@ type Props = {
   ctx: Context;
   draft?: DraftChange;
   update: (draft?: DraftChange) => void;
-  apply: (proposal: Proposal) => void;
+  apply: ApplyProposal;
   onClose: () => void;
   onThinking: (busy: boolean) => void;
   status: { text: boolean; image: boolean; vision?: boolean } | null;
@@ -94,6 +96,9 @@ export default function Composer({
   const source = start.resume?.source ?? ctx;
   const seedStep = start.resume?.steps.at(-1);
   const [preview, setPreview] = useState<Preview>();
+  const [previous, setPrevious] = useState<Preview>();
+  const latestSide = useRef<DraftChange['viewing']>(undefined);
+  const check = useMemo(() => preview && checkSketch(preview), [preview]);
   const [steps, setSteps] = useState<Step[]>(start.resume?.steps ?? []);
   const [text, write] = useState(start.prompt);
   const [override, choose] = useState<Engine | undefined>(seedStep?.engine);
@@ -115,6 +120,7 @@ export default function Composer({
   const settings: Settings = pending ? { ...custom, target: pending, hand: 'both', side: 'current' } : custom;
   const { q, plan, step } = preview ?? {};
   const showing = !!q && draft?.proposal === q;
+  const comparing = !!previous && draft?.proposal === previous.q;
   const dirty = !!plan && (JSON.stringify(settings) !== JSON.stringify(plan.settings) || !!pending);
   const active = { source: ctx.p, selected: ctx.id };
   const zone = source.zone ? ground(source.p.garment).zones[source.zone]?.[0] : undefined;
@@ -122,8 +128,36 @@ export default function Composer({
     onThinking(busy);
     return () => onThinking(false);
   }, [busy, onThinking]);
-  function display(next: Step, history: Step[], save = true) {
+  function show(proposal: Preview['q'], preferred = draft?.viewing ?? ctx.p.garment.side) {
+    const viewing = proposal.added.some((l) => l.side === preferred && !l.hidden)
+      ? preferred
+      : proposal.p.garment.side;
+    update({ ...active, proposal, viewing, whole: true });
+  }
+  function compare() {
+    const before = steps.at(-2);
+    if (busy || dirty || !before) return;
+    try {
+      // A resumed session stores plans only. Rebuild on demand without AI.
+      const prior = previous ?? proposeDrawing(source, before);
+      latestSide.current = draft?.viewing ?? q?.p.garment.side;
+      setPrevious(prior);
+      show(prior.q);
+      fail('');
+    } catch (err) {
+      problem(err);
+    }
+  }
+  function display(next: Step, history: Step[], { save = true, review = false } = {}) {
     const proposal = proposeDrawing(source, next);
+    if (review && proposal.q.blocked) throw Error(proposal.q.blocked);
+    if (
+      preview &&
+      next === check?.spacing &&
+      (proposal.q.stats.thinned >= preview.q.stats.thinned ||
+        proposal.q.stats.missing.some((part) => !preview.q.stats.missing.includes(part)))
+    )
+      throw Error('En luftigare fördelning gav ingen förbättring. Prova en större yta eller färre delar.');
     if (save)
       onNote?.({
         turn: {
@@ -134,13 +168,22 @@ export default function Composer({
         },
         preview: snapshot(ctx.p, { source, steps: history }),
       });
+    const before = history.at(-2);
+    setPrevious(before === preview?.step ? preview : before === previous?.step ? previous : undefined);
     setPreview(proposal);
     configure(proposal.plan.settings);
     setSteps(history);
-    update({ ...active, proposal: proposal.q, viewing: proposal.q.p.garment.side, whole: true });
+    show(proposal.q);
     fail('');
-    write('');
     requestAnimationFrame(() => head.current?.closest('aside')?.scrollTo({ top: 0 }));
+  }
+  function tryChange(next?: Step) {
+    if (!next || busy || dirty || !showing || draft.original) return;
+    try {
+      display(next, record(steps, next), { review: true });
+    } catch (err) {
+      problem(err);
+    }
   }
   function convert(label: string, change: Pick<Plan, 'tone' | 'process'>) {
     if (!preview || dirty || busy) return;
@@ -153,7 +196,7 @@ export default function Composer({
   }
   function restore(index: number, save = true) {
     try {
-      display(steps[index], steps.slice(0, index + 1), save);
+      display(steps[index], steps.slice(0, index + 1), { save });
       choose(steps[index].engine);
     } catch (e) {
       problem(e);
@@ -168,7 +211,7 @@ export default function Composer({
     report('');
   }
   async function submit(message: string, fresh = false, prior = preview, exactOnly = false, method = engine) {
-    if (task.current || busy) return;
+    if (task.current || busy || comparing) return;
     const job = new AbortController();
     task.current = job;
     fail('');
@@ -195,7 +238,8 @@ export default function Composer({
         job.signal
       );
       job.signal.throwIfAborted();
-      display(next, record(steps, next));
+      display(next, record(steps, next), { review: exactOnly });
+      if (!exactOnly) write('');
       if (method !== engine) choose(method);
     } catch (e) {
       if (!job.signal.aborted) {
@@ -233,9 +277,10 @@ export default function Composer({
   }
   function done() {
     if (!q || !showing || q.blocked || draft?.original || busy || dirty) return;
-    saveDrawing(q.p, { source, steps });
-    onNote?.({ applied: snapshot(q.p, lastDrawing(q.p)!) });
-    apply(q);
+    const approved = resultOnSide(q, draft.viewing);
+    if ((approved === q ? apply(q) : apply(approved, q)) === false) return;
+    saveDrawing(approved.p, { source, steps });
+    onNote?.({ applied: snapshot(approved.p, lastDrawing(approved.p)!) });
     onClose();
   }
   const garment = ctx.p.garment;
@@ -244,8 +289,38 @@ export default function Composer({
     ? 'Ett lyxigt Y2K-mönster med slingor från anklarna, glesare uppåt. Små stjärnor och större fjärilar.'
     : examples[0];
   const title = step && plan ? plan.drawing.title : 'Skapa på plagget';
-  return (
-    <div className={c.box} ref={head} data-testid="crystal-composer">
+  const comparison = comparing && q && (
+    <div className={c.box} data-testid="crystal-composer">
+      <div className={c.result}>
+        <strong>Föregående förslag · {previous.plan.drawing.title}</strong>
+        <p>{previous.q.stats.zones.join(' · ')}</p>
+        <p role="status">
+          {nice(previous.q.count, 0)} nya stenar · {previous.q.added.length} lager · {previous.sheets} skärark
+        </p>
+        <p>Du ser det förra steget på plagget. Projektet är oförändrat.</p>
+        <button type="button" className={c.primary} onClick={() => show(q, latestSide.current)}>
+          Visa senaste förslaget
+        </button>
+        <button type="button" onClick={() => restore(steps.length - 2)}>
+          <Undo2 size={14} /> Återta föregående steg
+        </button>
+        <p>Återta tar bort det senaste steget. Du godkänner skissen separat.</p>
+        {error && (
+          <p className={c.alert} role="alert">
+            {error}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+  // Keep the reference images and any unsent instructions while comparing.
+  const editor = (
+    <div
+      className={c.box}
+      ref={head}
+      hidden={comparing}
+      data-testid={comparing ? undefined : 'crystal-composer'}
+    >
       <div className={c.lead}>
         <button aria-label="Tillbaka till Crystal" onClick={onClose}>
           <ArrowLeft size={17} />
@@ -357,6 +432,24 @@ export default function Composer({
               Förslag
             </button>
           </div>
+          {steps.length > 1 && (
+            <div className={c.compare}>
+              <button type="button" disabled={dirty || busy} onClick={compare}>
+                Jämför med föregående steg
+              </button>
+              {previous && (
+                <p>
+                  {nice(previous.q.count, 0)} → {nice(q.count, 0)} nya stenar · {previous.sheets} →{' '}
+                  {preview.sheets} skärark
+                </p>
+              )}
+              {previous && previous.q.stats.thinned !== q.stats.thinned && (
+                <p>
+                  {nice(previous.q.stats.thinned, 0)} → {nice(q.stats.thinned, 0)} bortvalda placeringar
+                </p>
+              )}
+            </div>
+          )}
           <details className={c.info}>
             <summary>
               {q.blocked
@@ -389,6 +482,43 @@ export default function Composer({
             <p className={c.alert} role="alert">
               {q.blocked}
             </p>
+          )}
+          {!draft.original && !dirty && (
+            <>
+              {check?.colour && (
+                <div className={c.checkup}>
+                  <strong>Svag kontrast mot tyget</strong>
+                  <p>
+                    {nice(check.faint, 0)} av {nice(q.count, 0)} nya stenar kan smälta in i plaggets
+                    grundfärg. Prova nya nyanser på samma platser
+                    {plan.settings.side === 'both' ? ' på båda sidor' : ''}.
+                  </p>
+                  <button type="button" disabled={busy} onClick={() => tryChange(check.colour)}>
+                    Prova tydligare kontrast
+                  </button>
+                </div>
+              )}
+              {check?.spacing && (
+                <div className={c.checkup}>
+                  <strong>Stengränsen påverkar detaljerna</strong>
+                  <p>
+                    {nice(q.stats.thinned, 0)} placeringar togs bort. Prova att sprida stenarna jämnare från
+                    början med samma stengräns.
+                  </p>
+                  <button type="button" disabled={busy} onClick={() => tryChange(check.spacing)}>
+                    Prova luftigare fördelning
+                  </button>
+                </div>
+              )}
+              <Review
+                result={q}
+                viewing={draft.viewing}
+                vision={!!status?.vision}
+                disabled={!!progress || refsBusy}
+                onBusy={reviewing}
+                onTry={(message) => void submit(message, false, preview, true)}
+              />
+            </>
           )}
           <button
             className={c.primary}
@@ -610,20 +740,17 @@ export default function Composer({
         <p>Stilord följer med nästa nya skiss. Uppdatera utan text för att byta till referensens färger.</p>
       )}
       {showing && q && plan && (
-        <>
-          <Review
-            result={q}
-            vision={!!status?.vision}
-            disabled={!!progress || refsBusy}
-            onBusy={reviewing}
-            onTry={(message) => void submit(message, false, preview, true)}
-          />
-          <Collection plan={plan} side={q.p.garment.side} disabled={busy || dirty || !!q.blocked} />
-        </>
+        <Collection plan={plan} side={q.p.garment.side} disabled={busy || dirty || !!q.blocked} />
       )}
       <button className={c.back} onClick={onClose}>
         {preview ? 'Avbryt förslag' : 'Tillbaka'}
       </button>
     </div>
+  );
+  return (
+    <>
+      {comparison}
+      {editor}
+    </>
   );
 }

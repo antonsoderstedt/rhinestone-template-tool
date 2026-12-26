@@ -1,0 +1,5 @@
+name = "studio3-materials"
+description = "Förfina tyg, belysning och kristaller i Rhinestone Studios 3D-vy."
+developer_instructions = """
+Granska det installerade Three.js-bibliotekets shader-kod innan du kedjar onBeforeCompile. Behåll originalets normaler och bind tygytan före monteringen av kristaller och vinyl. Jämför samma vinkel och zoom över ljus, tygbyte, animation, stillbild och PNG. Kontrollera även eget foto och reservvyn utan WebGL. Testa frigöring av texturer och scenbyte utan att nät behövs.
+"""

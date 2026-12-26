@@ -4,6 +4,7 @@ import { ground } from './ground';
 import { loadPictures } from './GroundArt';
 import { artwork, pictureKey } from './art';
 import { dimensions, frame, onImage, type Frame, type Print, type View } from './framing';
+import type { Fabric } from './finishes';
 
 export type Renderer = {
   draw: (canvas: HTMLCanvasElement, view: View) => void;
@@ -14,6 +15,8 @@ export type Renderer = {
   reverseBox?: Frame;
   step?: (dt: number, wind: number, stiffness: number) => void;
   reset?: () => void;
+  canDrape?: boolean;
+  prepareFabric?: (fabric: Fabric, signal: AbortSignal) => Promise<void>;
 };
 export type Materials = Awaited<ReturnType<typeof materials>>;
 

@@ -2,9 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Move3d, Wind, Box, Camera, Download, Focus, Minus, Plus, RotateCcw, Sun } from 'lucide-react';
-import { photoFor } from './ground';
+import { garmentName, photoFor } from './ground';
 import { detailBox, viewSide, wrap, studioModel, textile } from './fit';
-import { models, photographic } from '../../../studio2/wardrobe';
+import { photographic } from '../../../studio2/wardrobe';
 import { clamp, dimensions, focus, initialView, type Print, type View } from './framing';
 import { materials, type Materials, type Renderer } from './materials';
 import { fabrics, lighting, type Fabric, type Lighting } from './finishes';
@@ -12,7 +12,7 @@ import styles from './Preview.module.css';
 
 const unavailable = '3D kunde inte visas. Du kan fortsätta i den plana vyn.';
 const noImage = 'Förhandsvisningen kunde inte laddas. Kontrollera plaggfotot.';
-type Active = { source: Materials; reverse?: Materials; renderer: Renderer; space: boolean };
+type Active = { source: Materials; reverse?: Materials; renderer: Renderer; space: boolean; scene?: symbol };
 
 export default function Preview({
   garment,
@@ -33,8 +33,11 @@ export default function Preview({
   const [view, setView] = useState(initialView);
   const [space, setSpace] = useState(initial3d);
   const [wind, setWind] = useState(false);
+  const [swatch, setSwatch] = useState<{ scene?: symbol; fabric: Fabric; failed: boolean }>();
   const face = space ? viewSide(garment.side, view.yaw) : garment.side;
   const missing = active?.renderer.missingBySide?.[face] ?? active?.renderer.missing ?? 0;
+  const otherFace = face === 'back' ? 'front' : 'back';
+  const otherMissing = active?.renderer.missingBySide?.[otherFace] ?? 0;
   const currentPrint = face === garment.side ? { dots, vinyl } : reverse;
   const custom = !!(photoFor(garment) || photoFor(reverse.garment));
   const [notice, setNotice] = useState('');
@@ -45,6 +48,32 @@ export default function Preview({
   const current =
     source?.print.garment === garment && source.print.dots === dots && source.print.vinyl === vinyl;
   const ready = !!active && current && active.space === space;
+  const fabric = view.fabric ?? textile(garment);
+  const needsSwatch = ready && !!active.renderer.prepareFabric;
+  const sampled = !needsSwatch || (swatch?.scene === active?.scene && swatch?.fabric === fabric);
+
+  useEffect(() => {
+    if (!needsSwatch || !active?.renderer.prepareFabric) return;
+    const { scene } = active;
+    const task = new AbortController();
+    // An unreadable local swatch must never strand the PNG buttons.
+    const timeout = setTimeout(() => {
+      complete(true);
+      task.abort();
+    }, 8000);
+    function complete(failed: boolean) {
+      clearTimeout(timeout);
+      if (!task.signal.aborted) setSwatch({ scene, fabric, failed });
+    }
+    active.renderer.prepareFabric(fabric, task.signal).then(
+      () => complete(false),
+      () => complete(true)
+    );
+    return () => {
+      clearTimeout(timeout);
+      task.abort();
+    };
+  }, [active, fabric, needsSwatch]);
 
   useEffect(() => {
     const task = new AbortController();
@@ -77,7 +106,7 @@ export default function Preview({
         if (done) return;
         scene = await spatialView(source, other, failed, task.signal);
         if (done) return scene.dispose();
-        setActive({ source, reverse: other, renderer: scene, space: true });
+        setActive({ source, reverse: other, renderer: scene, space: true, scene: Symbol() });
       })
       .catch(failed);
     return () => {
@@ -135,7 +164,7 @@ export default function Preview({
       cancelAnimationFrame(raf);
       observer.disconnect();
     };
-  }, [active, ready, space, view, wind, garment]);
+  }, [active, ready, space, view, wind, garment, swatch]);
 
   function update(changes: Partial<View>) {
     setView((prev) => ({ ...prev, ...changes }));
@@ -179,14 +208,30 @@ export default function Preview({
       }
     }
   }
-  async function save() {
-    if (!ready || !active || !canvas.current || saving) return;
+  async function save(both = false) {
+    if (!ready || !sampled || !active || !canvas.current || saving) return;
     setSaving(true);
     try {
       const saved = document.createElement('canvas');
       const area = canvas.current;
-      Object.assign(saved, dimensions(area.clientWidth / area.clientHeight, 2560));
-      active.renderer.draw(saved, view);
+      if (both && space) {
+        // Freeze motion for both exposures. The same frame of the cloth
+        // solver supplies both sides independently of the editing camera.
+        saved.width = 3200;
+        saved.height = 1920;
+        const tile = document.createElement('canvas');
+        tile.width = saved.width / 2;
+        tile.height = saved.height;
+        const ctx = saved.getContext('2d')!;
+        for (const [i, side] of (['front', 'back'] as const).entries()) {
+          const yaw = side === garment.side ? 0 : 180;
+          active.renderer.draw(tile, { ...view, zoom: 1, panX: 0, panY: 0, pitch: 0, yaw });
+          ctx.drawImage(tile, i * tile.width, 0);
+        }
+      } else {
+        Object.assign(saved, dimensions(area.clientWidth / area.clientHeight, 2560));
+        active.renderer.draw(saved, view);
+      }
       const png = await new Promise<Blob | null>((resolve) => saved.toBlob(resolve, 'image/png'));
       if (!png) throw Error();
       const a = document.createElement('a');
@@ -194,7 +239,7 @@ export default function Preview({
       a.download =
         [
           name.replace(/[^\p{L}\p{N}_-]+/gu, '-'),
-          face === 'back' ? 'bak' : 'fram',
+          both ? 'fram-och-bak' : face === 'back' ? 'bak' : 'fram',
           space ? '3d' : 'foto',
         ].join('-') + '.png';
       a.click();
@@ -205,7 +250,7 @@ export default function Preview({
       setSaving(false);
     }
   }
-  const label = models[garment.model][0] + ' · ' + garment.size + ' · ' + (face === 'back' ? 'Bak' : 'Fram');
+  const label = garmentName(garment) + ' · ' + (face === 'back' ? 'Bak' : 'Fram');
   const instructions = space
     ? 'Dra för att rotera 360°. Skift + dra flyttar plagget.'
     : 'Dra för att flytta och skrolla för att zooma.';
@@ -247,7 +292,7 @@ export default function Preview({
           </div>
         )}
         <span className={styles.name}>
-          {models[garment.model][0]} · {garment.size} ·{' '}
+          {garmentName(garment)} ·{' '}
           {currentPrint.dots.length || currentPrint.vinyl.length
             ? currentPrint.dots.length.toLocaleString('sv-SE') +
               ' stenar · ' +
@@ -255,11 +300,22 @@ export default function Preview({
               ' vinyldelar'
             : 'Inga synliga motiv'}
         </span>
+        {space && (
+          <button
+            type="button"
+            className={styles.pair}
+            disabled={!ready || !sampled || saving}
+            title="Spara båda sidorna bredvid varandra i en PNG-bild"
+            onClick={() => save(true)}
+          >
+            <Download size={16} /> Fram + bak
+          </button>
+        )}
         <button
           type="button"
           className={styles.save}
-          disabled={!ready || saving || notice === noImage}
-          onClick={save}
+          disabled={!ready || !sampled || saving || notice === noImage}
+          onClick={() => save()}
         >
           <Download size={16} />
           {saving ? 'Sparar…' : 'Spara PNG'}
@@ -407,6 +463,20 @@ export default function Preview({
             </label>
           </div>
         )}
+        {space && active?.renderer.canDrape && (
+          <label title="Jämför grundformen med förberäknade veck. Skärfilen behåller sina mått.">
+            Tygfall
+            <input
+              type="range"
+              min={0}
+              max={100}
+              aria-label="Tygfall"
+              value={Math.round((view.drape ?? 0.35) * 100)}
+              onChange={(e) => update({ drape: Number(e.target.value) / 100 })}
+            />
+            <output>{Math.round((view.drape ?? 0.35) * 100)} %</output>
+          </label>
+        )}
         <label>
           <Sun size={16} />
           Ljusvinkel
@@ -467,9 +537,20 @@ export default function Preview({
             !currentPrint.vinyl.length &&
             'Inga synliga motiv på den här sidan. '}
           {ready && notice}
+          {needsSwatch &&
+            (!sampled ? ' Hämtar tygprov…' : swatch?.failed ? ' Visar förenklad tygstruktur.' : '')}
           {ready &&
             missing > 0 &&
             (missing === 1 ? ' En sten syns inte i vyn.' : ' ' + missing + ' stenar syns inte i vyn.')}
+          {ready &&
+            space &&
+            otherMissing > 0 &&
+            ' På ' +
+              (otherFace === 'front' ? 'framsidan' : 'baksidan') +
+              ' saknas ' +
+              otherMissing +
+              (otherMissing === 1 ? ' sten' : ' stenar') +
+              ' i 3D-bilden.'}
           {ready && shown && shown.outside > 0 && ' Kontrollera stenar utanför plagget.'}
           {currentPrint.vinyl.length > 0 && ' Vinyl visas bara på tyget.'}
         </span>

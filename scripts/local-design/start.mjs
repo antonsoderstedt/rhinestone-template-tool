@@ -27,10 +27,11 @@ const app = next({ dev: false, hostname, port });
 const release = (await readFile('.next/BUILD_ID', 'utf8')).trim();
 const handle = app.getRequestHandler();
 const imageRoot = path.join(root, 'image');
+const support = path.join(homedir(), 'Library', 'Application Support', 'Rhinestone Studio');
 const archive = localArchive(
   port,
-  process.env.STUDIO_ARCHIVE_DIR ||
-    path.join(homedir(), 'Library', 'Application Support', 'Rhinestone Studio', 'Projektkopior')
+  process.env.STUDIO_ARCHIVE_DIR || path.join(support, 'Projektkopior'),
+  process.env.STUDIO_ARCHIVE_DIR ? undefined : path.join(support, 'Extra.json')
 );
 const bridge = createLocalBridge({
   port,

@@ -7,8 +7,9 @@ import { parseProject, projectName, type Project } from '../project';
 import c from '../Studio.module.css';
 
 type Copy = Pick<Draft, 'key' | 'revision' | 'changed'> & { label: string; name: string };
-type Archive = { rows: Copy[]; healthy: boolean };
-type State = { status: 'off' | 'running' | 'ready' | 'failed'; rows: Copy[] };
+type Extra = { status: 'off' | 'ready' | 'failed'; count?: number; checked?: number };
+type Archive = { rows: Copy[]; healthy: boolean; extra?: Extra };
+type State = { status: 'off' | 'running' | 'ready' | 'failed'; rows: Copy[]; extra?: Extra };
 const saved = 'studio3.copies';
 let state: State = { status: 'off', rows: [] };
 const listeners = new Set<() => void>();
@@ -90,10 +91,11 @@ function sync(row?: Draft) {
           complete = false;
         }
       }
-      const { rows, healthy } = needsRefresh ? await api<Archive>('list') : original;
+      const { rows, healthy, extra } = needsRefresh ? await api<Archive>('list') : original;
       const latest = new Map(rows.filter((r) => r.label === 'latest').map((r) => [r.key, r.revision]));
       const verified = complete && drafts.every((d) => latest.get(d.key) === d.revision);
       broadcast({
+        extra,
         rows: rows.sort((a, b) => b.changed - a.changed || b.label.localeCompare(a.label)),
         status: healthy && verified ? 'ready' : 'failed',
       });
@@ -138,6 +140,7 @@ export function LocalCopies({ p, restore }: { p: Project; restore: (p: Project) 
   const [current, select] = useState('');
   const [error, report] = useState('');
   const [busy, wait] = useState(false);
+  const [message, show] = useState('');
   useEffect(() => {
     const listen = () => set(state);
     listeners.add(listen);
@@ -181,6 +184,50 @@ export function LocalCopies({ p, restore }: { p: Project; restore: (p: Project) 
       >
         Kontrollera kopior nu
       </button>
+      {view.extra && (
+        <>
+          <strong>Extrakopior i en annan mapp</strong>
+          <p>
+            Högerklicka på Rhinestone Studio i Dock och välj <b>Välj mapp för extrakopior</b>. Välj en privat
+            mapp i iCloud Drive, Google Drive för datorn eller på en annan disk.
+          </p>
+          <p>
+            Bara dagskopior följer med. Ändringar efter dagens kopia kommer med nästa dygn. Äldre extrakopior
+            ligger kvar tills du tar bort dem själv.
+          </p>
+          <p role={view.extra.status === 'failed' ? 'alert' : 'status'}>
+            {view.extra.status === 'ready'
+              ? 'Kontrollerade dagskopior i mappen för alla profiler · ' +
+                view.extra.count +
+                (view.extra.checked ? ' · ' + new Date(view.extra.checked).toLocaleString('sv-SE') : '') +
+                '. Kontrollera uppladdningen i Finder.'
+              : view.extra.status === 'off'
+                ? 'Extrakopior är avstängda.'
+                : 'En eller flera extrakopior kunde inte kontrolleras. Kontrollera mappen, åtkomsten och ledigt utrymme.'}
+          </p>
+          <button
+            className={c.secondary}
+            disabled={view.status === 'running' || busy}
+            onClick={async () => {
+              wait(true);
+              show('Kontrollerar mappen…');
+              try {
+                const extra = await api<Extra>('checkExtra');
+                broadcast({ ...state, extra });
+                show(extra.status === 'off' ? 'Välj en mapp i Dock för att aktivera extrakopior.' : '');
+                sync();
+              } catch {
+                show('Kontrollen tog för lång tid eller avbröts. Försök igen.');
+              } finally {
+                wait(false);
+              }
+            }}
+          >
+            Kontrollera extrakopior
+          </button>
+          {message && <p role="status">{message}</p>}
+        </>
+      )}
       {selected && (
         <>
           <label>

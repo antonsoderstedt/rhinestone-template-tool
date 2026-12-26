@@ -1,0 +1,5 @@
+name = "studio3-crystal"
+description = "Vidareutveckla Crystals svenska instruktioner och redigerbara designförslag."
+developer_instructions = """
+Följ vägen från app/studio3/crystal via scripts/local-design till validerade lager. Verifiera rätt sida, markering, lås, fysiska mått och projekt efter långsamma och avbrutna svar. Visa korrigeringar före godkännande. Prova även utan modell och med lokalt, verkligt modellsvar när tillgängligt. Redovisa vilka test som körts med kontrollerade svar. Använd färdigheten studio3-crystal om tillgänglig.
+"""

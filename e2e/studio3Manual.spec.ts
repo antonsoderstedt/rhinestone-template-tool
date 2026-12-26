@@ -32,6 +32,10 @@ test('two-sided preview rotates independently of the physical design and saves a
   await expect(slider).toBeVisible();
   await expect(dialog).toContainText('472 stenar');
   await expect(dialog).not.toContainText(/syns inte i vyn/);
+  const cloth = dialog.getByLabel('Tygfall', { exact: true });
+  await expect(cloth).toHaveValue('35');
+  await cloth.press('End');
+  await expect(cloth).toHaveValue('100');
   await slider.press('Home');
   await expect(dialog.getByRole('button', { name: 'Fram', exact: true })).toHaveAttribute(
     'aria-pressed',
@@ -49,6 +53,24 @@ test('two-sided preview rotates independently of the physical design and saves a
   const [file] = await Promise.all([page.waitForEvent('download'), save.click()]);
   expect(file.suggestedFilename()).toMatch(/-bak-3d\.png$/);
   expect((await sharp(await file.path()).metadata()).width).toBe(2560);
+  await page.route('**/studio3-fabric/crepe_satin.jpg', (route) => route.abort());
+  const textile = dialog.getByLabel('Tyg i 3D');
+  await textile.selectOption('satin');
+  await expect(dialog).toContainText('förenklad tygstruktur');
+  await expect(save).toBeEnabled();
+  await textile.selectOption('denim');
+  await expect(save).toBeEnabled();
+  await expect(dialog).not.toContainText('förenklad tygstruktur');
+  const [pair] = await Promise.all([page.waitForEvent('download'), button(page, 'Fram + bak').click()]);
+  expect(pair.suggestedFilename()).toMatch(/-fram-och-bak-3d\.png$/);
+  const picture = sharp(await pair.path());
+  expect(await picture.metadata()).toMatchObject({ width: 3200, height: 1920 });
+  const side = (left: number) =>
+    picture.clone().extract({ left, top: 0, width: 1600, height: 1920 }).resize(40).raw().toBuffer();
+  const [front, back] = await Promise.all([side(0), side(1600)]);
+  expect(front.equals(back)).toBe(false);
+  for (const pixels of [front, back]) expect(Math.max(...pixels) - Math.min(...pixels)).toBeGreaterThan(60);
+  await expect(dialog).toContainText('472 stenar');
   await button(page, 'Stäng').click();
   await button(page, 'Ångra').click();
   await expect(button(page, 'Jeans · raka')).toHaveAttribute('aria-pressed', 'true');

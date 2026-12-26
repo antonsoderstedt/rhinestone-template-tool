@@ -46,6 +46,9 @@ it('resumes an exact, structured-cloned sketch without duplicating applied layer
   const badImage = structuredClone(preview);
   badImage.steps[0].base.art = { widthPx: 2, heightPx: 2, rgba: new Uint8ClampedArray(8) };
   expect(resumeSketch(badImage, p)).toBeUndefined();
+  const badSide = structuredClone(preview);
+  Object.assign(badSide.steps[0], { sourceSide: 'left' });
+  expect(resumeSketch(badSide, p)).toBeUndefined();
   current.layers[0].locked = true;
   expect(resumeSketch(next.applied, current)).toBeUndefined();
   next.applied!.steps[0].base.drawing.parts.length = 0;

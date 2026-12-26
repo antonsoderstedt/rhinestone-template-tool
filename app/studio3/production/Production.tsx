@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { Check, ClipboardCheck, Download, Shirt, FileDown, Layers2, LocateFixed, PackageOpen, Scissors, Users } from 'lucide-react';
-import { models } from '../../../studio2/wardrobe';
+import { garmentName } from '../preview/ground';
 import { archive, defaultMat, productionPlan, seriesFiles, type Side } from '../export';
 import { MatControls } from './Mat';
 import { nice, type Project } from '../project';
@@ -144,7 +144,7 @@ export default function Review({ p, scene, change, onLocate, onCopy }: Props) {
           <div className={s.lead}>
             <div>
               <h3>{p.name}</h3>
-              <p>{models[p.garment.model][0]} · {p.garment.size} · {p.garment.photos ? 'Sidans mått visas under Placering' : p.garment.measurement ? 'Egna mått' : 'Uppskattade mått'}</p>
+              <p>{garmentName(p.garment)} · {p.garment.photos ? 'Sidans mått visas under Placering' : p.garment.measurement ? 'Egna mått' : 'Uppskattade mått'}</p>
             </div>
             {ready ? <div className={c.good}><Check size={16} />Geometrin kontrollerad · endast prov</div> :
               <div className={c.warn} role="alert">{plan.sides.some(row => row.errors.length) ?

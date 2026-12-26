@@ -176,7 +176,12 @@ export function interpret(value: string, base: Settings = defaults): Settings {
     .toLowerCase()
     .replace(/(\d)[ \u00a0\u202f](?=\d{3}\b)/g, '$1');
   const s = { ...base };
-  if (/(?:inga|utan|inte|ej|undvik) (?:stenar |strass )?(?:på |i )?(?:den |det )?(?:vänst|hög|båda)/.test(t))
+  // "slinga på båda benen" ends in "inga" but does not negate the placement.
+  if (
+    /(?:^|[^\p{L}])(?:inga|utan|inte|ej|undvik) (?:stenar |strass )?(?:på |i )?(?:den |det )?(?:vänst|hög(?:er|ra)|båda)/u.test(
+      t
+    )
+  )
     throw Error('Ange den sida du vill dekorera, till exempel ”bara höger ben”.');
   const choices: [RegExp, Target][] = [
     [/markering|inring|lasso|inom området/, 'lasso'],

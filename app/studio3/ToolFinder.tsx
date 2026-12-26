@@ -116,6 +116,12 @@ const entries: Entry[] = [
   ],
   [
     'garment',
+    'Spara egna plagg med mått',
+    'Välj en grundmodell. Öppna Mina plagg och välj Spara aktuellt plagg. Ange märke, modell, etikettstorlek och uppmätta mått.',
+    'mina plagg egna plaggprofiler märken varumärke återanvänd storlek garderob hm h&m pull&bear bershka zara',
+  ],
+  [
+    'garment',
     'Använd ett eget plaggfoto',
     'Välj Eget plaggfoto. Ange mått och justera konturen för den valda sidan.',
     'foto av plagg egen tröja anpassa egna mått kalibrera',

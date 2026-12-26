@@ -1,5 +1,7 @@
 'use client';
 
+import { toolLink } from '../components/StudioToolSearch';
+
 import { Copy, Plus, Trash2 } from 'lucide-react';
 import {
   defaultPart,
@@ -52,7 +54,7 @@ export default function BuilderSection({ source, dispatch, selectedPart, onSelec
   const setPart = (index: number, patch: Partial<BuildPart>) => setParts((parts ?? []).map((p, i) => (i === index ? { ...p, ...patch } : p)));
 
   return (
-    <Section title={t('Build your own model')} defaultOpen={false}>
+    <Section title={t('Build your own model')} tool={toolLink('Bygg en egen modell', 'Build your own model', 'skapa ny mallar parametrisk låda box parts former')} defaultOpen={false}>
       <p className="text-xs text-[var(--studio-ink-subtle)]">{t('Start from a template (shapes, boxes, trays, tubes, cones) and change its sizes, or put a model together from simple parts.')}</p>
       <div className="grid grid-cols-2 gap-2">
         {PARAMETRIC_TEMPLATES.filter((tpl) => tpl.group !== 'packaging').map((tpl) => {

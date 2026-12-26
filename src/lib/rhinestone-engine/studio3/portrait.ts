@@ -97,11 +97,28 @@ function clean({ mask, cols, rows }: Mask, pitch: number) {
         queue[size++] = next;
       }
     }
-    if (size < 0.105 * pitch * pitch && Math.max(right - left + 1, bottom - top + 1) < 0.72 * pitch)
+    const span = Math.max(right - left + 1, bottom - top + 1);
+    if (size < 0.105 * pitch * pitch && span < 0.72 * pitch)
       for (let j = 0; j < size; j++) mask[queue[j]] = 0;
-    else if (Math.max(right - left, bottom - top) < 1.05 * pitch) {
-      const center = Math.round((right + left) / 2) + Math.round((bottom + top) / 2) * cols;
-      if (mask[center] === 2) isolated.push(center);
+    else if (span - 1 < 1.05 * pitch || span <= 1.65 * pitch) {
+      const x = Math.round((right + left) / 2), y = Math.round((bottom + top) / 2);
+      const center = x + y * cols;
+      if (mask[center] !== 2) continue;
+      if (span - 1 >= 1.05 * pitch) {
+        // A round pupil just wider than the spacing would otherwise turn
+        // into two off-centre stones. Keep long strokes and hollow centres.
+        if (size < 0.55 * span * span) continue;
+        let compact = true;
+        for (let j = 0; j < size; j++) {
+          const i = queue[j];
+          if ((i % cols - x) ** 2 + (Math.floor(i / cols) - y) ** 2 >= (0.98 * pitch) ** 2) {
+            compact = false;
+            break;
+          }
+        }
+        if (!compact) continue;
+      }
+      isolated.push(center);
     }
   }
   return isolated;

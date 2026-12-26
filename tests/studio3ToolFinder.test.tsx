@@ -20,6 +20,8 @@ it('opens the best manual or AI workflow for new and old Swedish tool names', ()
   const examples: Record<string, string> = {
     säkerhetskopia: 'projects',
     placering: 'garment',
+    'mina plagg': 'garment',
+    'Zara': 'garment',
     'egen bild': 'reference',
     'Hur gör jag min bild till strass?': 'reference',
     prickmönster: 'reference',

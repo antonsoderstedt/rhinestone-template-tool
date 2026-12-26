@@ -26,8 +26,8 @@ import {
   getRecommendedHoleDiameter,
 } from '../../../src/lib/rhinestone-engine/profiles/materialProfiles';
 import { traceImageSilhouette } from '../../../src/lib/rhinestone-engine/imageTrace/imageTrace';
-import { portrait, inFocus, type FocusArea } from '../../../src/lib/rhinestone-engine/studio3/portrait';
-import type { portraitStudy } from '../../../src/lib/rhinestone-engine/studio3/portraitStudy';
+import { portrait, type FocusArea } from '../../../src/lib/rhinestone-engine/studio3/portrait';
+import { portraitStudy } from '../../../src/lib/rhinestone-engine/studio3/portraitStudy';
 import { placements } from '../../../src/lib/rhinestone-engine/studio3/spacing';
 import { samples } from '../../../src/lib/rhinestone-engine/studio3/brush';
 import type { Artwork } from './artwork';
@@ -473,6 +473,8 @@ function convert({
     return image.alpha[row * image.widthPx + col] > 0;
   };
   if (contour === 'detail') {
+    if (!Number.isInteger(budget) || budget < 1 || budget > imageLimits.budget)
+      throw Error('Kontrollera stengränsen. Välj ett heltal mellan 1 och 40 000.');
     let dots = portrait(image, {
       focus,
       width,
@@ -486,20 +488,11 @@ function convert({
     const fullCount = dots.length;
     if (density !== undefined && study) {
       dots = study.shade(dots, density, budget);
-    } else if (focus?.length && budget > 0 && Number.isInteger(budget) && dots.length > budget) {
-      // Allocate extra detail before recentring. Keep the rest of the face
-      // recognisable even when the user requests a small stone budget.
-      const height = (width * image.heightPx) / image.widthPx;
-      const near: typeof dots = [],
-        far: typeof dots = [];
-      for (const dot of dots) (inFocus(focus, dot.x / width, dot.y / height) ? near : far).push(dot);
-      const count = Math.min(
-        near.length,
-        Math.max(budget - far.length, Math.ceil((budget * 3 * near.length) / (dots.length + 2 * near.length)))
-      );
-      const take = (points: typeof dots, n: number) =>
-        !n ? [] : n >= points.length ? points : thinStones(points, n).map((i) => points[i]);
-      dots = [...take(near, count), ...take(far, budget - count)];
+    } else if (dots.length > budget) {
+      // Reflows and direct imports may omit the preview study. Match its
+      // stock allocation while the centres are still in source coordinates.
+      const analysis = study ?? portraitStudy(image, { width, d: hole, threshold, invert, focus });
+      dots = analysis.limit(dots, budget);
     }
     if (dots.length > imageLimits.budget)
       throw Error('Fler än 40 000 stenar. Minska bredden eller välj större stenar.');

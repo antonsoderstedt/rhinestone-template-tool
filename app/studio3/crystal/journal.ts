@@ -88,6 +88,7 @@ export function resumeSketch(row: StoredSketch | undefined, p: Project): Journey
           !drawingData(s.base.drawing) ||
           typeof s.label !== 'string' ||
           typeof s.idea !== 'string' ||
+          (s.sourceSide !== undefined && s.sourceSide !== 'front' && s.sourceSide !== 'back') ||
           !usable(s.base) ||
           !Number.isInteger(s.index) ||
           s.index < 0 ||

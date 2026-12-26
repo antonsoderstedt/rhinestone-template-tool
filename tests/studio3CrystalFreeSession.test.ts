@@ -255,3 +255,68 @@ it('requests coordinates for new marks in pen-only mode, including follow-ups', 
     vi.unstubAllGlobals();
   }
 });
+
+it.each(['legs', 'sketch', 'lasso', 'both'] as const)(
+  'bevarar ursprunglig skissyta och stenpositioner i %s efter godkännande på motsatt sida',
+  async (mode) => {
+    const plain = { ...p, layers: [] };
+    const source = { p: plain, scene: assemble(plain), id: '' };
+    const line = [
+      { x: -130, y: 560 },
+      { x: -90, y: 560 },
+      { x: -90, y: 620 },
+      { x: -130, y: 620 },
+    ];
+    const request = {
+      ...input,
+      ctx: source,
+      seed: 1,
+      prompt: 'En svart slinga på båda byxbenen',
+    };
+    const first = await sketch(
+      {
+        ...request,
+        settings: {
+          ...defaults,
+          target: mode === 'both' ? 'legs' : mode,
+          side: mode === 'both' ? 'both' : 'current',
+          budget: mode === 'both' ? 421 : defaults.budget,
+        },
+        trace: mode === 'lasso' || mode === 'sketch' ? line : undefined,
+      },
+      signal
+    );
+    const previous = proposeDrawing(source, first);
+    const next = await sketch(
+      {
+        ...request,
+        previous,
+        prompt: '',
+        settings: { ...defaults, target: 'legs', side: 'front' },
+      },
+      signal
+    );
+    const accepted = proposeDrawing(source, next);
+    expect(accepted.q.p.garment.side).toBe('front');
+    saveDrawing(accepted.q.p, { source, steps: [first, next] });
+    const saved = lastDrawing(accepted.q.p)!;
+    expect(saved.source.p.garment.side).toBe('front');
+    const old = proposeDrawing(saved.source, saved.steps[0]);
+    expect(old.q.p.garment.side).toBe('back');
+    expect(old.q.p.layers).toEqual(previous.q.p.layers);
+    expect(old.q.stats).toEqual(previous.q.stats);
+    const update = await sketch(
+      {
+        ...request,
+        ctx: saved.source,
+        previous: old,
+        prompt: '',
+        settings: old.plan.settings,
+      },
+      signal
+    );
+    expect(proposeDrawing(saved.source, update).q.p.layers).toEqual(previous.q.p.layers);
+    expect(source.p.garment.side).toBe('back');
+    expect(first.sourceSide).toBeUndefined();
+  }
+);

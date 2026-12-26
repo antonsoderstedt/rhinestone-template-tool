@@ -1,5 +1,7 @@
 'use client';
 
+import { toolLink } from '../components/StudioToolSearch';
+
 import { useEffect, useRef, useState } from 'react';
 import { BookmarkPlus, RotateCcw, Trash2 } from 'lucide-react';
 import { useLanguage } from '../lib/i18n';
@@ -78,14 +80,14 @@ export default function PlanShelf({ settings, title, enabled, load }: {
   return (
     <div className="flex flex-col gap-2 text-sm sm:min-w-[325px]">
       <div className="flex flex-wrap gap-2">
-        <input aria-label={sv ? 'Planens namn' : 'Plan name'} value={name} onChange={(e) => { setName(e.target.value); setResult(''); }} maxLength={80}
+        <input {...toolLink('Spara en kopia av planen', 'Save a plan copy', 'mätning säkerhetskopia projekt backup')} aria-label={sv ? 'Planens namn' : 'Plan name'} value={name} onChange={(e) => { setName(e.target.value); setResult(''); }} maxLength={80}
           placeholder={title} className="min-w-0 flex-1 rounded-xl border border-border bg-surface px-3 py-2" />
         <button type="button" disabled={!enabled} onClick={save} className="inline-flex items-center gap-2 rounded-xl bg-accent-600 px-3 py-2 font-semibold text-white hover:bg-accent-700 disabled:opacity-50">
           <BookmarkPlus aria-hidden size={16} />{sv ? 'Spara kopia' : 'Save copy'}
         </button>
       </div>
       {plans.length > 0 && <div className="flex gap-2">
-        <select aria-label={sv ? 'Öppna sparad plan' : 'Open saved plan'} className="min-w-0 flex-1 rounded-xl border border-border bg-surface px-3 py-2"
+        <select {...toolLink('Öppna en sparad plan', 'Open a saved plan', 'återställ tidigare projekt restore')} aria-label={sv ? 'Öppna sparad plan' : 'Open saved plan'} className="min-w-0 flex-1 rounded-xl border border-border bg-surface px-3 py-2"
           value={chosen?.id ?? ''} onChange={(e) => {
             const item = plans.find((p) => p.id === e.target.value);
             if (item) open(item);

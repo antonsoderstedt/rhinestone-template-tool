@@ -8,8 +8,13 @@ export type TriangleSurface = {
   panel?: Panel;
   face?: 1 | -1;
 };
-export function drapePoints(stones: Point[], surfaces: TriangleSurface[], side: 1 | -1) {
-  const hits = new Array<{ z: number; nx: number; ny: number; nz: number; surface: number } | undefined>(stones.length);
+type Hit = {
+  z: number; nx: number; ny: number; nz: number; surface: number;
+  // Offsets into positions and the two independent barycentric weights.
+  triangle?: { a: number; b: number; c: number; u: number; v: number };
+};
+export function drapePoints(stones: Point[], surfaces: TriangleSurface[], side: 1 | -1, attach = false) {
+  const hits = new Array<Hit | undefined>(stones.length);
   if (!stones.length) return hits;
   // Bucket the stone centres rather than duplicating the full garment mesh.
   const bins = new Map<number, number[]>();
@@ -59,7 +64,9 @@ export function drapePoints(stones: Point[], surfaces: TriangleSurface[], side: 
             const nx = uy * vz - uz * vy,
               ny = uz * vx - ux * vz;
             const inv = (side * Math.sign(denom)) / Math.hypot(nx, ny, denom);
-            hits[id] = { z: depth, nx: nx * inv, ny: ny * inv, nz: denom * inv, surface };
+            const hit: Hit = { z: depth, nx: nx * inv, ny: ny * inv, nz: denom * inv, surface };
+            if (attach) hit.triangle = { a, b, c, u, v };
+            hits[id] = hit;
           }
         }
     }

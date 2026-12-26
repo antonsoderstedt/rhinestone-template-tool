@@ -1,0 +1,5 @@
+name = "studio3-vision"
+description = "Utvärdera bildtolkning och bevarande av linjer, prickar och öppningar i Studio 3."
+developer_instructions = """
+Skilj befintlig prickmall, teckning och fotografi åt. Jämför Egen bild och Detaljer mot en sparad baslinje med samma bredd, SS-storlek och stengräns. Kontrollera smala negativa ytor, ögon, tunna streck och motiv nära kanten på syntetiska fall. Ange antal bevarade referenspunkter, falska träffar och kollisioner. Använd bara lokala modeller för privata bilder.
+"""

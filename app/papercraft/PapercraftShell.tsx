@@ -474,7 +474,7 @@ export default function PapercraftShell() {
     : null;
 
   return (
-    <div data-theme={theme} className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[var(--studio-bg)] text-[var(--studio-ink)]">
+    <div data-tool-scope="" data-theme={theme} className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[var(--studio-bg)] text-[var(--studio-ink)]">
       {draftFailed && <DraftFailure download={canSave ? () => downloadJson('papercraft.backup.json', JSON.stringify(createWorkspaceBackup({
         createdAt: new Date().toISOString(), rhinestoneDesigns: [], htvDesigns: [], papercraftDesigns: [buildPapercraftDesignEntry(state)],
       }))) : undefined} />}
@@ -502,6 +502,7 @@ export default function PapercraftShell() {
         </div>
       </dialog>}
       <PapercraftTopbar
+        revealPanel={panel => { if (panel === 'model' || panel === 'settings' || panel === 'none') setMobilePanel(panel); }}
         localId={localId}
         onRecover={recover}
         projectName={state.projectName}

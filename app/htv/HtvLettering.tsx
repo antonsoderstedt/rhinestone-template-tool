@@ -21,6 +21,7 @@ const inks = ['black', 'navy', 'neon-pink', 'red', 'gold', 'purple-glitter'].map
 const colourNames = ['Svart', 'Marinblå', 'Neonrosa', 'Röd', 'Guld', 'Lila glitter'];
 type Preview = { key: string; path: string; width: number; height: number };
 type Props = {
+  hidden?: boolean;
   garment: HtvGarmentState;
   onPlace: (layer: HtvTextLayer) => void;
   onClose: () => void;
@@ -28,7 +29,7 @@ type Props = {
 };
 
 /** The preview uses the same outlines as the final editable vinyl layer. Only the current measurement can be placed. */
-export default function HtvLettering({ garment, onPlace, onClose, onRestore }: Props) {
+export default function HtvLettering({ hidden, garment, onPlace, onClose, onRestore }: Props) {
   const sv = useLanguage() === 'sv';
   const [drafts, setDrafts] = useState<ReturnType<typeof listHtvDrafts>>([]);
   const allowDraft = Boolean(onRestore);
@@ -66,6 +67,8 @@ export default function HtvLettering({ garment, onPlace, onClose, onRestore }: P
     }, 90);
     return () => { cancelled = true; window.clearTimeout(timer); };
   }, [layer, key]);
+  // Keep the user's name, style and width when briefly switching to the garment or 3D.
+  if (hidden) return null;
   const ready = preview?.key === key && preview.width > 0 && preview.height > 0 ? preview : null;
   const scale = ready ? Math.min(target / ready.width, zone.heightMm / ready.height, 30) : 0;
   const valid = scale >= 0.05;

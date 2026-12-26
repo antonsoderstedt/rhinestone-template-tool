@@ -17,6 +17,66 @@
 @end
 
 @implementation Launcher
+- (void)addExtraItems:(NSMenu *)menu {
+    [menu addItemWithTitle:@"Välj mapp för extrakopior…" action:@selector(chooseExtra:) keyEquivalent:@""].target = self;
+    [menu addItemWithTitle:@"Stäng av extrakopior" action:@selector(disableExtra:) keyEquivalent:@""].target = self;
+}
+- (NSMenu *)applicationDockMenu:(NSApplication *)sender {
+    NSMenu *menu = [NSMenu new];
+    [self addExtraItems:menu];
+    return menu;
+}
+- (void)storeExtra:(NSDictionary *)setting {
+    NSFileManager *fm = NSFileManager.defaultManager;
+    NSURL *base = [[fm URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject
+        URLByAppendingPathComponent:@"Rhinestone Studio" isDirectory:YES];
+    NSError *error = nil;
+    NSAlert *alert = [NSAlert new];
+    NSData *json = [NSJSONSerialization dataWithJSONObject:setting options:0 error:&error];
+    if (json && [fm createDirectoryAtURL:base withIntermediateDirectories:YES
+                            attributes:@{NSFilePosixPermissions:@0700} error:&error] &&
+        [json writeToURL:[base URLByAppendingPathComponent:@"Extra.json"] options:NSDataWritingAtomic error:&error]) {
+        NSString *path = setting[@"folder"];
+        alert.messageText = path ? @"Mapp för extrakopior vald" : @"Extrakopior avstängda";
+        alert.informativeText = path ? [NSString stringWithFormat:
+            @"Öppna Projekt → Nattlig säkerhetskopia och välj Kontrollera extrakopior. Studion kontrollerar även mappen var 15:e minut när den körs. Kontrollera molnsynken i Finder.\n\n%@",path]
+            : @"Tidigare filer ligger kvar. De lokala säkerhetskopiorna fortsätter som vanligt.";
+    } else {
+        alert.messageText = @"Kunde inte spara inställningen";
+        alert.informativeText = error.localizedDescription ?: @"Kontrollera behörigheten till mappen.";
+    }
+    [alert runModal];
+}
+- (void)chooseExtra:(id)sender {
+    [NSApp activateIgnoringOtherApps:YES];
+    NSOpenPanel *panel = [NSOpenPanel openPanel];
+    panel.canChooseDirectories = YES;
+    panel.canChooseFiles = NO;
+    panel.allowsMultipleSelection = NO;
+    panel.canCreateDirectories = YES;
+    panel.prompt = @"Spara extrakopior här";
+    panel.message = @"Välj en privat mapp, exempelvis i iCloud Drive eller Google Drive. En ny undermapp får dagskopior från alla dina lokala Studio 3-profiler, inklusive bilder. Filerna sparas utan separat kryptering och ligger kvar tills du raderar dem.";
+    if ([panel runModal] != NSModalResponseOK || !panel.URL.isFileURL) return;
+    NSString *name = [@"Rhinestone Studio " stringByAppendingString:[NSUUID.UUID.UUIDString substringToIndex:8]];
+    NSURL *folder = [panel.URL URLByAppendingPathComponent:name isDirectory:YES];
+    NSError *error = nil;
+    if (![NSFileManager.defaultManager createDirectoryAtURL:folder withIntermediateDirectories:NO
+                                                attributes:@{NSFilePosixPermissions:@0700} error:&error]) {
+        [[NSAlert alertWithError:error] runModal];
+        return;
+    }
+    NSString *marker = NSUUID.UUID.UUIDString;
+    NSURL *receipt = [folder URLByAppendingPathComponent:@".studio3-folder"];
+    if (![marker writeToURL:receipt atomically:YES encoding:NSUTF8StringEncoding error:&error]) {
+        [[NSAlert alertWithError:error] runModal];
+        return;
+    }
+    [self storeExtra:@{@"folder":folder.URLByResolvingSymlinksInPath.path, @"marker":marker}];
+}
+- (void)disableExtra:(id)sender {
+    [NSApp activateIgnoringOtherApps:YES];
+    [self storeExtra:@{}];
+}
 - (void)applicationDidFinishLaunching:(NSNotification *)note {
     self.studioURL = [NSString stringWithFormat:@"http://localhost:%d/workspace", PORT];
     NSURLSessionConfiguration *cfg = [NSURLSessionConfiguration ephemeralSessionConfiguration];
@@ -30,6 +90,7 @@
     [bar addItem:primary];
     primary.submenu = menu;
     [menu addItemWithTitle:@"Öppna studion" action:@selector(showStudio:) keyEquivalent:@"o"].target = self;
+    [self addExtraItems:menu];
     [menu addItem:NSMenuItem.separatorItem];
     [menu addItemWithTitle:@"Avsluta Rhinestone Studio" action:@selector(terminate:) keyEquivalent:@"q"];
     NSApp.mainMenu = bar;

@@ -13,6 +13,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { localHost } from './bridge.mjs';
+import { copyNights } from './extra.mjs';
 
 const uuid = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
 const day = /^\d{4}-\d{2}-\d{2}$/;
@@ -178,13 +179,29 @@ export function createArchive(root) {
   return { put, night, read, list };
 }
 
-export function localArchive(port, root) {
+export function localArchive(port, root, config) {
   const store = createArchive(root);
+  let extra = { status: 'off' };
+  let exporting;
+  const cache = new Map();
+  function updateExtra() {
+    if (!config) return Promise.resolve(extra);
+    if (!exporting) {
+      exporting = copyNights(root, config, cache).then((result) => {
+        exporting = undefined;
+        extra = result;
+        return result;
+      });
+    }
+    return exporting;
+  }
   let healthy = true;
   const tick = () =>
     store.night().then(
       () => {
         healthy = true;
+        // An unavailable volume must never block the local queue.
+        void updateExtra();
       },
       () => {
         healthy = false;
@@ -226,7 +243,12 @@ export function localArchive(port, root) {
         chunks.push(piece);
       }
       const data = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-      if (data.action === 'list') return send(200, { rows: await store.list(data.profile), healthy });
+      if (data.action === 'list') return send(200, { rows: await store.list(data.profile), healthy, extra });
+      if (data.action === 'checkExtra' && config) {
+        id(data.profile);
+        await store.night();
+        return send(200, await updateExtra());
+      }
       if (data.action === 'open')
         return send(200, { project: await store.read(data.profile, data.key, data.label) });
       if (data.action === 'save') return send(200, await store.put(data));

@@ -49,8 +49,10 @@ test('Crystal gives the user a next step for text on a path even when both model
   const field = page.locator('#crystal-message');
   await field.fill('Hur skriver jag text längs en kurva?');
   await field.press('Enter');
-  await expect(page.getByText(/Dra en mjuk linje/)).toBeVisible();
-  await page.getByRole('button', { name: 'Öppna Text', exact: true }).click();
+  // The closed history can already contain a copy of the same reply.
+  const reply = page.getByRole('status').filter({ hasText: 'Dra en mjuk linje' });
+  await expect(reply).toBeVisible();
+  await reply.getByRole('button', { name: 'Öppna Text', exact: true }).click();
   await expect(page.getByText('Rita en textbana', { exact: true }).first()).toBeVisible();
 });
 

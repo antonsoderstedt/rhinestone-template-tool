@@ -1,6 +1,7 @@
 import { parseStyleProfile, type StyleProfile } from '../ideas/styleProfile';
 import { parseBoards, pinterestLink, type BoardLink } from '../ideas/pinterest';
 import { parseTechniques } from './collections';
+import { readOwnGarment, type OwnGarment } from './garments';
 import { readTechnique, type Technique } from '../ideas/techniques';
 import { parseProject, profile, type Project } from '../project';
 import { validateWorkshop } from '../production/local';
@@ -18,6 +19,7 @@ export type Portable = {
   style?:StyleProfile;
   favorites?:string[];
   projects?:Project[];
+  garments?:OwnGarment[];
   references?:PhotoCard[];
   boards?:BoardLink[];
   techniques?:Technique[];
@@ -79,6 +81,10 @@ export function parseProfile(raw:string):Portable {
     }};
   }
   if(value.style!==undefined) out.style=parseStyleProfile(value.style);
+  if(value.garments!==undefined) {
+    check(Array.isArray(value.garments) && value.garments.length>0 && value.garments.length<=maxEntries);
+    out.garments=value.garments.map(readOwnGarment);
+  }
   if(value.projects!==undefined) {
     check(Array.isArray(value.projects) && value.projects.length>0 && value.projects.length<=maxEntries);
     out.projects=value.projects.map(p=>{
