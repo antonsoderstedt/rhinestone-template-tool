@@ -70,6 +70,7 @@ type Props = {
   ask?: (id?: string) => void;
   lasso?: (points: Point[]) => void;
   region?: Point[];
+  traceMode?: 'lasso' | 'sketch';
   preview?: 'original' | 'proposal';
   overview?: Project;
 };
@@ -150,10 +151,12 @@ export default function Canvas({
   ask,
   companion,
   lasso,
+  traceMode,
   region,
   preview,
   overview,
 }: Props) {
+  const TracePath = traceMode === 'sketch' ? 'polyline' : 'polygon';
   const area = useRef<SVGSVGElement>(null),
     material = useRef<HTMLCanvasElement>(null);
   const gesture = useRef<Gesture | null>(null);
@@ -401,8 +404,8 @@ export default function Canvas({
     setSnap('');
     if (e.type === 'pointercancel') return;
     if (g.type === 'lasso') {
-      if (g.trace.length > 2) lasso?.(g.trace);
-      else notice('Håll ned och rita runt stenarna på det valda lagret.');
+      if (g.trace.length >= (traceMode === 'sketch' ? 2 : 3)) lasso?.(g.trace);
+      else notice(traceMode === 'sketch' ? 'Håll ned och dra en längre linje över plagget.' : traceMode ? 'Håll ned och ringa in en yta på plagget.' : 'Håll ned och rita runt stenarna på det valda lagret.');
       return;
     }
     if (preview || lasso || region) return;
@@ -548,12 +551,12 @@ export default function Canvas({
         }}
       >
         {(lasso || region) && (
-          <polygon
+          <TracePath
             pointerEvents="none"
             points={(lasso ? trace : (region ?? []))
               .map((q) => dx + q.x * z + ',' + (dy + q.y * z))
               .join(' ')}
-            fill="rgba(131,112,252,.18)"
+            fill={traceMode === 'sketch' ? 'none' : 'rgba(131,112,252,.18)'}
             stroke="#8564ff"
             strokeWidth="2.5"
             strokeDasharray="6 3"
@@ -648,7 +651,7 @@ export default function Canvas({
         </div>
         {(lasso || preview) && (
           <span className={c.editBadge}>
-            {lasso ? 'Ringa in stenar' : preview === 'proposal' ? 'Förslag' : 'Original'}
+            {lasso ? (traceMode === 'sketch' ? 'Rita en linje' : traceMode ? 'Ringa in tyget' : 'Ringa in stenar') : preview === 'proposal' ? 'Förslag' : 'Original'}
           </span>
         )}
         <div className={c.floating}>

@@ -7,6 +7,7 @@ import {
   textStatus,
   interpret,
   crystalIntent,
+  crystalCompose,
   crystalVision,
   visionStatus,
 } from './text.mjs';
@@ -30,6 +31,7 @@ const bridge = createLocalBridge({
   interpret,
   generateImage,
   crystalIntent,
+  crystalCompose,
   crystalVision,
   visionStatus,
   findLandmarks,

@@ -182,7 +182,7 @@ function place(l: Layer, face: Face, obstacles: Stone[]): Entry {
 function vinylCheck(v: Foil) {
   return vinylClearance(v, gap);
 }
-function vinylClearance(v: Foil, clearance: number) {
+export function vinylClearance(v: Foil, clearance: number) {
   const b = bounds(v.rings.flat());
   return (p: Stone) => {
     const dist = p.d / 2 + clearance;
@@ -244,6 +244,13 @@ export function assemble(p: Project) {
         entry.dots = entry.dots
           .filter((d) => !skip.has(d.source))
           .map((d, i) => ({ ...d, source: i % remaining }));
+      }
+      if (l.kind === 'dots' && l.protection) {
+        const mask = protectedAreas(p.garment, l.protection);
+        if (entry.dots.some(d => protects(mask, d))) {
+          issueIds.add(l.id);
+          errors.push('Stenar når en skyddad söm eller ficka. Flytta motivet eller minska ytan.');
+        }
       }
       if (dots.length + entry.dots.length > 80000) throw Error('Högst 80 000 stenar per sida.');
       dots = dots.concat(entry.dots);

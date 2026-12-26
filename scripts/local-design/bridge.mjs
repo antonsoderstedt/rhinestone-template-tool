@@ -1,5 +1,6 @@
 import { failure } from './errors.mjs';
 import { visionInput } from './vision.mjs';
+import { composeInput } from '../../app/studio3/crystal/free/schema.mjs';
 
 // Deliberately separate from Next routes and the deployed Worker. Only the
 // local launcher mounts these commands, and never proxies arbitrary URLs.
@@ -31,6 +32,7 @@ export function createLocalBridge({
   visionStatus = /** @type {typeof import('./text.mjs').visionStatus | undefined} */ (undefined),
   crystalVision = /** @type {typeof import('./text.mjs').crystalVision | undefined} */ (undefined),
   crystalIntent = /** @type {typeof import('./text.mjs').crystalIntent | undefined} */ (undefined),
+  crystalCompose = /** @type {typeof import('./text.mjs').crystalCompose | undefined} */ (undefined),
 }) {
   let active;
   return async function localBridge(req, res) {
@@ -67,9 +69,10 @@ export function createLocalBridge({
     }
     const image = req.url === '/_atelier/image';
     const crystal = req.url === '/_atelier/crystal' && port === 3033 && typeof crystalIntent === 'function';
+    const compose = req.url === '/_atelier/compose' && port === 3033 && typeof crystalCompose === 'function';
     const face = req.url === '/_atelier/landmarks' && port === 3033 && typeof findLandmarks === 'function';
     const vision = req.url === '/_atelier/vision' && port === 3033 && typeof crystalVision === 'function';
-    if (!vision && !image && !crystal && !face && req.url !== '/_atelier/text')
+    if (!vision && !image && !crystal && !compose && !face && req.url !== '/_atelier/text')
       return error(404, 'Okänt kommando.', 'not_found');
     if (
       req.method !== 'POST' ||
@@ -99,8 +102,11 @@ export function createLocalBridge({
     const { prompt, recipe = {}, profile = '', imagePrompt, reference, seed } = input;
     const valid = (value, max) => typeof value === 'string' && value.trim().length > 0 && value.length <= max;
     const visionData = vision ? visionInput(input) : undefined;
+    const composeData = compose ? composeInput(input) : undefined;
     if (vision && !visionData) return error(400, 'Kontrollera frågan och välj bilden igen.');
-    if (face || vision) {
+    if (compose) {
+      if (!composeData) return error(400, 'Kontrollera din beskrivning, stil och tidigare skiss.');
+    } else if (face || vision) {
       if (!reference || !validReference(reference)) return error(400, 'Välj en bild i studion.');
     } else if (image) {
       if (
@@ -135,6 +141,11 @@ export function createLocalBridge({
       image ? 240000 : 90000
     );
     try {
+      if (compose) {
+        const data = await crystalCompose(composeData, controller.signal);
+        controller.signal.throwIfAborted();
+        return reply(200, data);
+      }
       if (vision) {
         const data = await crystalVision(visionData, controller.signal);
         controller.signal.throwIfAborted();

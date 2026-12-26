@@ -28,7 +28,28 @@ Vill du ha hjälp att hitta rätt verktyg? Prova ”Hur bevarar jag ögon?” oc
 
 Direktkommandona fungerar utan AI. För mer öppna frågor kan **Tolka med lokal AI** föreslå en åtgärd med hjälp av textmodellen. Vill du att Crystal ska se ditt plagg? Öppna **Granska min design** och välj **Analysera med lokal AI**.
 
-### Skapa med Crystal
+### Skapa på plagget
+
+Välj först plagg och sida. Klicka på **Crystal** eller tryck **⌘K** och välj **Skapa på plagget**. Skriv till exempel ”Låt två silverrankor slingra sig från anklarna upp mot höfterna på båda byxbenen. Lägg till små stjärnor och stora fjärilar. Glesare uppåt.” Välj **Skapa mönster** eller tryck Enter. Förslaget visas direkt på plagget.
+
+| Vad vill du göra? | Välj under **Skapa med** | Vad händer? |
+| --- | --- | --- |
+| Beskriva ett eget mönster | Lokal AI · fri skiss | Crystal kan kombinera egna kurvor, former, upprepningar, färger och tomrum. Jämför 1–5. |
+| Rita nya linjer utan formbiblioteket | Lokal AI · bara frihand | Modellen anger egna punkter för öppna linjer och slutna konturer. Komplexa figurer kan bli svåra att känna igen. |
+| Göra ett bildmotiv till strass | Draw Things · illustration | Välj **Rita och gör till strass**. Efter en frihandsskiss kan du också välja **Prova som illustration**. Välj **Visa bilden före strass**. Du kan byta mellan kontur, detaljer och silhuett. Under **Placera stenar på** kan du växla mellan ljusa och mörka partier utan att generera en ny bild. Välj en stenstorlek och materialet strass. |
+| Arbeta utan modeller | Lokal geometri | Placera slingor, glitter, upprepningar och kända former. Du kan styra placeringen med en linje eller ett inringat område. |
+
+**Styr placeringen.** Välj **Ringa in yta** och dra runt den del av plagget där mönstret ska vara. Med **Rita linje** kan du styra en slinga längs en söm. Vänster och höger följer bilden. Under **Placering, stenar och material** kan du begränsa bredd och antal, blanda storlekar eller välja HTV. För vinyl behövs en sluten form. Markeringen gäller den sida du ritade på.
+
+**Prova en ändring i taget.** Skriv ”Byt fjärilarna mot små kors”, sedan ”Gör korsen röda” eller ”Gör bara högra benet rosa. Behåll resten.”. Uppdatera med Enter. Jämför **Original** och **Förslag** och gå tillbaka med **Ångra steg**. **Ny skiss** ger en ny tolkning. ”Max 800 nya stenar” gäller förslaget. ”Jag har 2 000 stenar hemma” räknar även befintliga stenar på båda sidor. Det är ett gemensamt tak för antalet stenar. Kontrollera åtgången per färg och storlek i produktionen.
+
+**Ta hjälp av bilder.** Under **Referensbilder och stil** kan du ange vad Crystal ska hämta från upp till tre bilder. Välj **Placering**, **Stämning** eller **Färg** för varje bild. Granska stilorden och färgerna och ändra dem fritt. Du väljer själv om du vill spara dem i stilminnet. Vill du återskapa en befintlig prickmall punkt för punkt, välj i stället **Egen bild**.
+
+**Granska och spara.** Klicka på raden med skärark och stenantal för att kontrollera resultatet. Under **Visuell granskning** kan du välja **Granska med lokal AI**. Crystal bedömer en bild av den visade sidan. Du bestämmer om du vill prova ett ändringsförslag. **Skapa matchande plagg** gör separata redigerbara projekt med ny placering på varje plagg. Separata benfärger följer med till jeans. Övriga plagg i kollektionen använder grundpaletten. Kontrollera måtten på det fysiska plagget, i synnerhet runt fickor och sömmar.
+
+**Använd förslag** lägger in de nya lagren. Du kan välja **Fortsätt med mönstret** så länge det godkända projektet är oförändrat i samma session. Spara projektfilen för att behålla lagren. Skisshistoriken stannar i sessionen. Se [testerna för fri skiss](STUDIO3_CRYSTAL_FREE_AUDIT.md).
+
+### Fler sätt att skapa med Crystal
 
 Se [verifiering och omtest](STUDIO3_CRYSTAL_AUDIT.md) för testresultat och begränsningar.
 

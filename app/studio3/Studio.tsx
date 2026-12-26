@@ -705,7 +705,7 @@ export default function Studio() {
         <Canvas
           key={[session, p.garment.model, p.garment.side, p.garment.size].join()}
           project={projected}
-          overview={candidate?.whole ? proposal?.p : undefined}
+          overview={candidate?.traceMode ? p : candidate?.whole ? proposal?.p : undefined}
           frame={
             frame &&
             frame.garment.model === p.garment.model &&
@@ -728,7 +728,8 @@ export default function Studio() {
             />
           }
           region={candidate?.region}
-          lasso={candidate?.tracing ? (region) => setDraftChange({ source: p, selected, region }) : undefined}
+          traceMode={candidate?.traceMode}
+          lasso={candidate?.tracing ? (region) => setDraftChange({ source: p, selected, region, traceMode: candidate.traceMode }) : undefined}
           preview={proposal ? (show ? 'proposal' : 'original') : undefined}
           select={select}
           change={change}

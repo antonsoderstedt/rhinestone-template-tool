@@ -24,6 +24,9 @@ import { marked, propose, versions, type Context, type Proposal } from './propos
 import { CrystalFigure } from './Companion';
 import Variants from './Variants';
 import c from './Crystal.module.css';
+import Composer, { type Start } from './free/Composer';
+import { wantsDrawing } from './free/brief';
+import { lastDrawing } from './free/session';
 
 export type DraftChange = {
   source: Project;
@@ -34,6 +37,7 @@ export type DraftChange = {
   whole?: boolean;
   region?: Point[];
   tracing?: boolean;
+  traceMode?: 'lasso' | 'sketch';
 };
 type Status = { text: boolean; image: boolean; vision?: boolean } | null;
 type Props = Context & {
@@ -83,6 +87,7 @@ export default function Crystal({
   const layer = p.layers.find((l) => l.id === id && l.side === p.garment.side);
   const entry = scene.entries.find((e) => e.layer.id === id);
   const [message, say] = useState('');
+  const [creator, create] = useState<Start>();
   const [lab, work] = useState<{ task: Task; prompt: string; project: Project }>();
   const context = useMemo(() => ({ p, id, scene, zone }), [p, id, scene, zone]);
   const currentLab = lab?.project === p ? lab : undefined;
@@ -123,6 +128,7 @@ export default function Crystal({
     guideTo(undefined);
     remember('');
     work(undefined);
+    create(undefined);
   }
   function openLab(next: { task: Task; prompt: string }) {
     reset();
@@ -149,6 +155,15 @@ export default function Crystal({
   async function run(raw: string, useModel = false, fromBase = false) {
     const value = raw.trim();
     if (!value || busy) return;
+    const resume = /^(?:gör (?:den|det|högra|vänstra)|ta bort .+och ersätt|ersätt |byt .+ mot |jag har (?:bara )?\d)|behåll resten|anpassa designen/i.test(value)
+      ? lastDrawing(p) : undefined;
+    if (!q && !area && !currentLab && (resume || wantsDrawing(value, !!status?.text))) {
+      reset();
+      log(value);
+      write('');
+      create({ project:p, prompt:value, auto:true,resume });
+      return;
+    }
     const task = new AbortController();
     controller.current?.abort();
     controller.current = task;
@@ -320,6 +335,11 @@ export default function Crystal({
               : layer.kind === 'dots' || layer.kind === 'stroke'
                 ? ['Rensa ensamma stenar', '20 % färre stenar', 'Gör den guld', 'Visa fem varianter']
                 : ['Fyll med ringar', 'Fyll i spiral', 'Fyll luckor', 'Visa fem varianter'];
+  if (creator && creator.project !== p) create(undefined);
+  if (creator?.project === p) return (
+    <Composer start={creator} ctx={context} draft={draft} status={status} update={update}
+      apply={apply} onThinking={onThinking} onClose={reset} />
+  );
   if (draft?.tracing)
     return (
       <div className={c.box}>
@@ -356,6 +376,16 @@ export default function Crystal({
         </div>
         <kbd>⌘ K</kbd>
       </div>
+      {!q && !area && !currentLab && (
+        <div className={c.launch}>
+          <button className={c.submit} disabled={busy} onClick={() => {
+            reset(); create({ project:p, prompt:text, auto:false }); write('');
+          }}><Sparkles size={16}/>Skapa på plagget</button>
+          {lastDrawing(p) && <button className={c.link} disabled={busy} onClick={() => {
+            reset(); create({ project:p, prompt:'', auto:false, resume:lastDrawing(p) });
+          }}>Fortsätt med mönstret</button>}
+        </div>
+      )}
       {area && (
         <div className={c.selection}>
           <span>

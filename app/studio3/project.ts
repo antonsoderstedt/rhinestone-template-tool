@@ -328,7 +328,7 @@ function validateProject(p: Project, editing = false): Project {
         ['stone', 'vinyl'].includes(l.material)
     );
     check([l.locked, l.hidden, l.pair, l.flip].every((v) => typeof v === 'boolean'));
-    if (l.protection !== undefined) check(l.kind === 'fabric' && validProtection(l.protection));
+    if (l.protection !== undefined) check((l.kind === 'fabric' || l.kind === 'dots') && validProtection(l.protection));
     if (l.textPath !== undefined) {
       check(l.kind === 'text' && !l.curve && validTextPath(l.textPath));
       count += l.textPath.length;

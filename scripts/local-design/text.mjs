@@ -5,6 +5,7 @@ import {
 } from '../../studio2/atelierDimensions.mjs';
 import { requestedInstructions } from '../../studio2/atelierInstructions.mjs';
 import { ModelError } from './errors.mjs';
+import { compose } from './compose.mjs';
 import { VISION_DIGEST, visionModel, analyse } from './vision.mjs';
 import { suggestions, instruction } from '../../app/studio3/crystal/intents.mjs';
 // Local inference only. Installation and downloads live in setup-text.mjs.
@@ -66,6 +67,11 @@ export async function crystalVision(input, signal) {
   if (!(await checkText(signal, true)))
     throw new ModelError('Bildanalysen är inte installerad eller redo på den här datorn.', 'unavailable');
   return analyse(local, input, signal);
+}
+
+export async function crystalCompose(input, signal) {
+  if (!(await checkText(signal))) throw new ModelError(offline, 'unavailable');
+  return compose(local, model, input, signal);
 }
 
 export async function textStatus() {

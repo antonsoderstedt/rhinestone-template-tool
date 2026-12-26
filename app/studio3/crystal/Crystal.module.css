@@ -241,3 +241,5 @@
   color: var(--muted);
   font-size: 11.5px;
 }
+
+.launch { display: grid; gap: 5px; }

@@ -469,7 +469,7 @@ function convert(
 export const onMac = () =>
   typeof location !== 'undefined' && ['localhost', '127.0.0.1'].includes(location.hostname);
 export async function localCall(
-  endpoint: 'status' | 'text' | 'image' | 'crystal' | 'landmarks' | 'vision',
+  endpoint: 'status' | 'text' | 'image' | 'crystal' | 'landmarks' | 'vision' | 'compose',
   signal: AbortSignal,
   data?: object
 ) {
@@ -501,6 +501,7 @@ export async function localCall(
     imagePrompt?: string;
     vision?: boolean;
     analysis?: unknown;
+    drawing?: unknown;
     intent?: string;
     areas?: unknown;
   };

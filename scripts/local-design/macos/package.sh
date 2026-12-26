@@ -12,7 +12,7 @@ models="${STUDIO_MODEL_DIR:-../work/local-design}"
 web="$target/web"
 runtime="$target/work/local-design"
 [[ ! -e "$target" ]] || { echo "Already packaged at $target. Use a fresh build for another version." >&2; exit 1; }
-mkdir -p "$web/app/studio3/crystal" "$web/scripts/local-design" "$web/studio2" "$runtime"
+mkdir -p "$web/app/studio3/crystal/free" "$web/scripts/local-design" "$web/studio2" "$runtime"
 # APFS clones are separate files. Rebuilding the checkout leaves this copy intact.
 # The press image directory under public is a relative symlink in the repo.
 cp -cR .next node_modules public PRESS-STUDIO-mockups "$web/"
@@ -22,7 +22,9 @@ done
 cp package.json next.config.ts "$web/"
 cp app/studio3/crystal/intents.mjs "$web/app/studio3/crystal/"
 cmp app/studio3/crystal/intents.mjs "$web/app/studio3/crystal/intents.mjs"
-cp scripts/local-design/{bridge,errors,image,landmarks,setup-image,start,text,vision}.mjs "$web/scripts/local-design/"
+cp app/studio3/crystal/free/schema.mjs "$web/app/studio3/crystal/free/"
+cmp app/studio3/crystal/free/schema.mjs "$web/app/studio3/crystal/free/schema.mjs"
+cp scripts/local-design/{bridge,compose,errors,image,landmarks,setup-image,start,text,vision}.mjs "$web/scripts/local-design/"
 cp scripts/local-design/landmarks.swift "$web/scripts/local-design/"
 cp studio2/atelier{Dimensions,Instructions}.mjs "$web/studio2/"
 if [[ -x "$models/text/bin/ollama" && -d "$models/text/models" ]]; then
