@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import {
   AlignStartVertical,
   AlertTriangle,
+  Blocks,
   Check,
   ChevronRight,
   Download,
@@ -63,12 +64,25 @@ import { assemble, dotBounds, renderLayer } from './scene';
 import { keyOf, listDrafts, saveDraft, type Draft } from './storage';
 import { copyDraft, useArchive } from './profile/LocalCopies';
 import c from './Studio.module.css';
+import w from './Workshop.module.css';
+import RepeatPanel from './repeat/RepeatPanel';
+import AlphabetPanel from './alphabets/AlphabetPanel';
+import RegistrationPanel from './registration/RegistrationPanel';
+import PartsPanel from './parts/PartsPanel';
+import SourcesPanel from './sources/SourcesPanel';
+import CurvedPanel from './curved/CurvedPanel';
 
 const tools = {
   crystal: ['Crystal', Jewel, 'Fråga Crystal'],
   projects: ['Projekt', FolderOpen, 'Mina projekt'],
   garment: ['Plagg', Shirt, 'Garderob'],
   reference: ['Egen bild', ImagePlus, 'Bild till strass'],
+  repeat: ['Mönsterdel', Blocks, 'Mönsterdelar & rader'],
+  alphabets: ['Alfabet', Type, 'Strasstypsnitt'],
+  parts: ['Plaggdelar', Shirt, 'Plaggdelar'],
+  registration: ['Passning', AlignStartVertical, 'Strass & vinyl'],
+  sources: ['Tekniker', LibraryBig, 'Teknikbibliotek'],
+  curved: ['Välvda ytor', Orbit, 'Välvda ytor & pärlor'],
   image: ['AI-bild', Sparkles, 'Motivateljén'],
   library: ['Bibliotek', LibraryBig, 'Motivbibliotek'],
   text: ['Text', Type, 'Text på plagget'],
@@ -80,6 +94,8 @@ const tools = {
   fabric: ['All-over', Grid2X2, 'Heltäckande strass'],
 } as const;
 type Tool = keyof typeof tools;
+const workshop = ['repeat', 'alphabets', 'parts', 'registration', 'sources', 'curved'] as const;
+const inWorkshop = (t: Tool | null) => workshop.some(k => k === t);
 type Transfer = { candidate: Project; separate?: Project; id: string; reason: string };
 const getSelected = (p: Project) => p.layers.find((l) => l.side === p.garment.side && !l.hidden)?.id ?? '';
 const statusError = 'Kunde inte spara · hämta projektfil';
@@ -221,7 +237,8 @@ export default function Studio() {
       tell('Högst 160 lager i ett projekt. Spara en kopia och dela upp arbetet.');
       return;
     }
-    if (p.layers !== result.layers || p.garment !== result.garment) {
+    if (p.layers !== result.layers || p.garment !== result.garment || p.panels !== result.panels ||
+      p.registration !== result.registration || p.curved !== result.curved) {
       try {
         checkEditableProject(result);
       } catch (error) {
@@ -473,6 +490,8 @@ export default function Studio() {
       {
         ...l,
         name: l.name.slice(0, 270) + ' · kopia',
+        neckLabel: undefined,
+        sleeveArc: undefined,
         hidden: false,
         locked: false,
         y: l.kind === 'fabric' ? l.y : l.y + height + 8,
@@ -759,17 +778,19 @@ export default function Studio() {
         <nav className={c.tools} aria-label="Verktyg">
           {(Object.keys(tools) as Tool[]).map((key) => {
             if (key === 'crystal' && !showCrystal) return null;
+            if (inWorkshop(key) && key !== 'repeat') return null;
+            const current = key === 'repeat' ? inWorkshop(tool) : tool === key;
             const [label, Icon] = tools[key];
             return (
               <button
                 key={key}
                 title={key === 'crystal' ? 'Fråga Crystal · ⌘K' : undefined}
                 data-crystal={key === 'crystal'}
-                aria-pressed={tool === key}
-                onClick={() => choose(tool === key ? null : key)}
+                aria-pressed={current}
+                onClick={() => choose(current ? null : key)}
               >
                 <Icon size={20} />
-                {label}
+                {key === 'repeat' ? 'Verkstad' : label}
               </button>
             );
           })}
@@ -795,6 +816,17 @@ export default function Studio() {
               <X />
             </button>
           </div>
+          {inWorkshop(tool) && (
+            <nav className={w.menu} aria-label="Verkstad">
+              {workshop.map(k => <button key={k} aria-pressed={tool===k} onClick={()=>choose(k)}>{tools[k][0]}</button>)}
+            </nav>
+          )}
+          {tool === 'repeat' && <RepeatPanel key={[session, selected, p.garment.side].join()} p={p} id={selected} change={change}/>}
+          {tool === 'alphabets' && <AlphabetPanel key={[session, selected, p.garment.side, active?.width, active?.color, JSON.stringify(active?.letterDesign)].join()} p={p} id={selected} change={(next,id)=>!!change(next,id)}/>}
+          {tool === 'registration' && <RegistrationPanel key={session} p={p} id={selected} projectKey={projectKey} change={change}/>}
+          {tool === 'parts' && <PartsPanel key={[session, selected, p.garment.side, JSON.stringify(p.panels), JSON.stringify(active?.punch)].join()} p={p} id={selected} change={change}/>}
+          {tool === 'sources' && <SourcesPanel key={session} place={place} onReference={()=>openFromCrystal('inspiration')}/>}
+          {tool === 'curved' && <CurvedPanel key={[session,JSON.stringify(p.curved)].join()} p={p} change={change}/>}
           {tool === 'crystal' && (
             <>
               {proposal && (
@@ -881,6 +913,11 @@ export default function Studio() {
               />
             </>
           )}
+          {tool === 'garment' && <button className={w.jump} onClick={()=>choose('parts')}>Plaggdelar · passpunkter och ärmbåge</button>}
+          {tool === 'library' && <button className={w.jump} onClick={()=>choose('sources')}>Teknikbibliotek · Pinterest och egna källor</button>}
+          {tool === 'patterns' && <button className={w.jump} onClick={()=>choose('repeat')}>Egen mönsterdel och rader längs en kurva</button>}
+          {tool === 'fabric' && <button className={w.jump} onClick={()=>choose('parts')}>Dela upp fram, bak och ben</button>}
+          {tool === 'arrange' && active?.punch && <button className={w.jump} onClick={()=>choose('parts')}>Redigera skyddsytan</button>}
           {tool === 'garment' && (
             <Wardrobe
               rotate={() => setDialog('rotate')}
@@ -891,7 +928,14 @@ export default function Studio() {
             />
           )}
           {tool === 'shapes' && <ShapeChooser place={place} />}
-          {tool === 'text' && <TextForm project={p} done={place} />}
+          {tool === 'text' && <>
+            <button className={w.jump} onClick={()=>choose('alphabets')}>
+              <strong>Strasstypsnitt</strong>
+              <span>Studio 2, SVG-schabloner, egna alfabet och klippark →</span>
+            </button>
+            <h3 className={w.sub}>Vanliga typsnitt</h3>
+            <TextForm project={p} done={place} />
+          </>}
           {tool === 'draw' && (
             <>
               <Draw
@@ -1032,6 +1076,7 @@ export default function Studio() {
         )}
         <div className={c.inspector} data-show={drawer} inert={!!candidate}>
           <Inspector
+            openAlphabet={()=>choose('alphabets')}
             key={session}
             p={candidate?.whole ? projected : p}
             scene={candidate?.whole ? projectedScene : scene}

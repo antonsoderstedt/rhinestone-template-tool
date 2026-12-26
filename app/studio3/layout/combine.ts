@@ -19,6 +19,7 @@ import {
 } from '../project';
 import { assemble, dotBounds, type Entry } from '../scene';
 import { lockedFillError } from '../changeGuard';
+import type {Punch} from '../parts/data';
 
 export const combineLabels = {
   unite: 'Förena',
@@ -101,9 +102,11 @@ function stencil(entries: Entry[], mode: 'mask' | 'punch', axis: number, reach: 
   if (entries.length !== 2 || !base.dots.length || !Number.isFinite(reach) || reach < 0 || reach > 20)
     throw Error('Välj ett strasslager underst och en mask överst. Räckvidden kan vara 0–20 mm.');
   const punch = mode === 'punch';
+  let saved: Punch | undefined;
   let hit: (p: Stone) => boolean;
   if (top.rings.length && !top.layer.dots) {
     const [shape] = contours([top], axis);
+    if(punch)saved={x:0,y:0,rings:shape,reach:0};
     if (shape.reduce((n, r) => n + r.length, 0) * base.dots.length > 50_000_000)
       throw Error('Maskens kontur är för komplex. Dela upp den i mindre delar.');
     const parts = shape.map((r) => ({ r, b: bounds(r) }));
@@ -122,6 +125,7 @@ function stencil(entries: Entry[], mode: 'mask' | 'punch', axis: number, reach: 
   } else {
     if (!top.dots.length) throw Error('Den övre masken saknar stenar.');
     const disk = (p: Stone) => ({ x: p.x, y: p.y, ss: p.ss, d: punchDiameter(p) });
+    if(punch)saved={x:0,y:0,disks:top.dots.map(p=>({x:p.x,y:p.y,d:punchDiameter(p)})),reach:gap+reach};
     const d = base.dots.reduce((n, p) => Math.max(n, punch ? punchDiameter(p) : p.d), 1.5);
     const index = placements({
       ss: base.layer.ss,
@@ -134,7 +138,7 @@ function stencil(entries: Entry[], mode: 'mask' | 'punch', axis: number, reach: 
   }
   const dots = base.dots.filter((p) => hit(p) === (mode === 'mask'));
   if (!dots.length) throw Error('Resultatet är tomt. Flytta masken eller välj motsatt läge.');
-  return { ...flatten([{ ...base, dots }]), name: punch ? 'Utstansade stenar' : combineLabels[mode] };
+  return { ...flatten([{ ...base, dots }]), punch:saved, name: punch ? 'Utstansade stenar' : combineLabels[mode] };
 }
 
 function pieces(entries: Entry[], mode: CombineMode, axis: number, reach: number) {
@@ -182,7 +186,7 @@ export function combineLayers(
     layers.some((l) => l.locked || l.hidden || l.side !== p.garment.side)
   )
     throw Error('Välj minst två synliga och olåsta lager på den här sidan.');
-  if (layers.some((l) => l.protection || l.kind === 'fabric' || l.font === arabicFont))
+  if (layers.some((l) => l.protection || l.punch || l.kind === 'fabric' || l.font === arabicFont))
     throw Error('Skyddade motiv, arabisk text och All-over måste behålla sina egna kontroller.');
   const scene = assemble(p);
   const entries = scene.entries.filter((e) => chosen.has(e.layer.id));

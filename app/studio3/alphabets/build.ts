@@ -1,0 +1,239 @@
+import {
+  createLetterStencilTemplate,
+  type LetterStencilSource,
+} from '@/src/lib/rhinestone-engine/letterStencil/letterStencilTemplate';
+import { loadRhinestoneFont } from '@/src/lib/rhinestone-engine/rhinestoneFont/rhinestoneFontLoader';
+import {
+  bendLetters,
+  buildLetterCards,
+  adjustWord,
+  nordicMarks,
+  fitLetterWidth,
+  type LetterGlyph,
+  type LetterDot,
+  type WordPart,
+} from '@/src/lib/rhinestone-engine/studio3/alphabet';
+import { closest } from '@/src/lib/rhinestone-engine/studio3/dotPattern';
+import { defaultSvgAlphabetGlyphLoader } from '@/src/lib/rhinestone-engine/svgAlphabet/svgAlphabetLoader';
+import type { SvgAlphabetGlyphLoader } from '@/src/lib/rhinestone-engine/svgAlphabet/svgAlphabetTemplate';
+import type { StoneSizeId } from '@/src/lib/rhinestone-engine/types/index';
+import { checkLetterSource } from '../../lib/letterAvailability';
+import { applyIdeas } from '../apply';
+import { checkedPlacement } from '../changeGuard';
+import { makeText } from '../lettering';
+import { gap, holes, type Project } from '../project';
+import { assemble } from '../scene';
+import { type LetterDesign, validateLetterDesign } from './data';
+
+import { studioColor, studioGlyphs } from './studioFonts';
+
+const withoutSpaces = (s: string) => Array.from(s.normalize('NFC')).filter((c) => c !== ' ' && c !== '\n');
+function requireLetters(missing: string[]) {
+  if (missing.length)
+    throw Error(
+      'Alfabetet saknar ' +
+        [...new Set(missing)].join(' ') +
+        '. Prova versaler, byt alfabet eller ändra ordet.',
+    );
+}
+async function verifiedText(design: LetterDesign, loader: SvgAlphabetGlyphLoader) {
+  const [kind, id] = design.source.split(':');
+  const original = design.word.normalize('NFC');
+  const check = (s: string) =>
+    checkLetterSource(
+      kind === 'svg' ? 'svg-alphabet' : 'rhinestone-font',
+      id,
+      design.ss as StoneSizeId,
+      s,
+      loader,
+    );
+  const availability = await check(original);
+  const nordic = /[åäöÅÄÖ]/u;
+  const missing = [...availability.missing];
+  requireLetters(missing.filter((c) => !nordic.test(c)));
+  // Some fonts map Å and Ä to the very same glyph as A. The character
+  // exists in the font map, but its ring or dots still need to be composed.
+  if (kind === 'font' && availability.stones && nordic.test(original)) {
+    const { font } = await loadRhinestoneFont(id, design.ss as StoneSizeId);
+    for (const c of new Set(original)) {
+      if (!nordic.test(c) || missing.includes(c)) continue;
+      const index = font.charToGlyphIndex(c);
+      if (index && index === font.charToGlyphIndex(c.normalize('NFD')[0])) missing.push(c);
+    }
+  }
+  const text = Array.from(original, (c) => (missing.includes(c) ? c.normalize('NFD')[0] : c)).join('');
+  const base = text === original ? availability : await check(text);
+  requireLetters(base.missing);
+  if (!base.stones)
+    throw Error('Kunde inte läsa alfabetet här. Prova ett annat alfabet eller en annan stenstorlek.');
+  return { text, missing };
+}
+
+// Share the exact same writing baseline and native advances across both
+// layouts. Expand each letter before applying tracking and leading in mm.
+async function registeredGlyphs(design: LetterDesign, loader: SvgAlphabetGlyphLoader) {
+  const [kind, id] = design.source.split(':');
+  const source: LetterStencilSource =
+    kind === 'svg'
+      ? { type: 'svg-alphabet', alphabetId: id, glyphLoader: loader }
+      : { type: 'rhinestone-font', rhinestoneFontId: id };
+  const targetStoneSizeId = design.ss as StoneSizeId;
+  const d = holes[design.ss];
+  const { text, missing } = await verifiedText(design, loader);
+  const { template, cards, unsupportedCharacters } = await createLetterStencilTemplate({
+    text,
+    source,
+    targetStoneSizeId,
+    targetStoneSizeMm: d,
+    cardPaddingMm: 0,
+    minCardWidthMm: 0,
+    layoutMode: 'cut-sheet',
+  });
+  requireLetters(unsupportedCharacters);
+  // Retain each source's true baseline and advance before packing the cards.
+  const glyphs = new Map<string, LetterGlyph>();
+  const letters = withoutSpaces(design.word);
+  let factor = design.factor;
+  for (const [i, card] of cards.entries()) {
+    const character = letters[i];
+    if (glyphs.has(character)) continue;
+    const frame = template.cutShapes?.find((a) => a.id === card.cardId);
+    if (!frame) throw Error('Kortet saknar ram.');
+    const raw = template.stones
+      .filter((s) => s.metadata?.cardId === card.cardId)
+      .map((s) => ({ x: s.center.x - frame.x, y: s.center.y - frame.y - card.baselineMm }));
+    if (!raw.length) throw Error('Ett kort saknar hål.');
+    const points = missing.includes(character) ? nordicMarks(raw, character, d) : raw;
+    if (points.length > 1) factor = Math.max(factor, (d + gap + 0.008) / closest(points));
+    glyphs.set(character, { character, points, advance: card.widthMm });
+  }
+  if (!Number.isFinite(factor) || factor > 3)
+    throw Error('Stenarna ligger för tätt i alfabetet. Välj ett annat alfabet.');
+  for (const glyph of glyphs.values()) {
+    if (glyph.advance) glyph.advance = (glyph.advance - d) * factor + d;
+    for (const p of glyph.points) {
+      p.x = (p.x - d / 2) * factor + d / 2;
+      p.y *= factor;
+    }
+  }
+  return { glyphs: [...glyphs.values()], factor, missing };
+}
+
+function wordGeometry(d: LetterDesign, parts: WordPart[], points: LetterDot[]) {
+  return fitLetterWidth(adjustWord(d.word, parts, points, d.pairs, d.bend), d.widthOverride);
+}
+
+export async function planLetters(
+  d: LetterDesign,
+  loader: SvgAlphabetGlyphLoader = defaultSvgAlphabetGlyphLoader,
+) {
+  if (!d.word.trim() || (d.mode === 'warp' && d.paired && !d.second.trim()))
+    throw Error('Skriv ett ord på varje rad.');
+  if (d.mode === 'own' && !d.glyphs.length)
+    throw Error('Börja med en rad bokstäver från en bild eller öppna ett sparat alfabet.');
+  validateLetterDesign(d);
+  const size = { ss: d.ss, d: holes[d.ss] };
+  if (d.mode === 'warp') {
+    const outline = async (word: string) =>
+      (await makeText(word.normalize('NFC'), d.width, d.face, 0, d.ss)).rings!;
+    const top = await outline(d.word),
+      bottom = d.paired ? await outline(d.second) : [];
+    const preview = bendLetters(top, bottom, {
+      ...size,
+      width: d.width,
+      height: d.height,
+      upper: d.upper,
+      lower: d.lower,
+      opening: d.opening,
+    });
+    if (d.widthOverride)
+      for (const variant of [preview.stroke, preview.outline])
+        variant.dots = fitLetterWidth(variant.dots, d.widthOverride);
+    return { kind: 'warp' as const, preview };
+  }
+  const studio = d.mode === 'registered' && d.source.startsWith('studio:');
+  const { glyphs, factor, missing } = studio
+    ? { glyphs: await studioGlyphs(d), factor: d.factor, missing: [] }
+    : d.mode === 'own'
+      ? {
+          glyphs: d.glyphs.map((g) => ({
+            ...g,
+            points: g.points.map((p) => ({ ...p, x: p.x * d.factor, y: p.y * d.factor })),
+          })),
+          factor: d.factor,
+          missing: [],
+        }
+      : await registeredGlyphs(d, loader);
+  const cards = buildLetterCards(d.word, glyphs, {
+    ...size,
+    pad: d.pad,
+    tracking: d.tracking,
+    lineSpacing: d.lineSpacing,
+    extraHeight: d.extraHeight,
+    radius: d.radius,
+    minWidth: d.minWidth,
+    cardGap: d.cardGap,
+    layout: d.layout,
+  });
+  const parts = cards.cards.map((c) => ({ character: c.character, count: c.points.length }));
+  if (d.layout === 'word') cards.dots = wordGeometry(d, parts, cards.dots);
+  return { kind: 'cards' as const, factor, parts, missing, ...cards };
+}
+export type LetterPlan = Awaited<ReturnType<typeof planLetters>>;
+
+export function wordDots(plan: LetterPlan, design: LetterDesign): LetterDot[] {
+  return plan.kind === 'warp' ? plan.preview[design.variant].dots : plan.dots;
+}
+
+// Width through the outermost hole edges. Every centre, including those
+// on a descender or a composed mark, moves by one uniform scale.
+export function minimumWordWidth(points: LetterDot[]) {
+  const d = points[0].d;
+  let left = Infinity,
+    right = -Infinity;
+  for (const p of points) {
+    left = Math.min(left, p.x);
+    right = Math.max(right, p.x);
+  }
+  if (right - left < 1e-8) return d;
+  const ratio = (d + gap + 0.005) / closest(points);
+  return Math.ceil((d + (right - left) * ratio) * 10) / 10;
+}
+
+export async function placeLetters(
+  p: Project,
+  targetId: string | undefined,
+  design: LetterDesign,
+  plan: LetterPlan,
+) {
+  validateLetterDesign(design);
+  const target = targetId ? p.layers.find((l) => l.id === targetId) : undefined;
+  if (targetId && (!target?.letterDesign || target.hidden || target.side !== p.garment.side))
+    throw Error('Markera ett synligt bokstavslager på den här sidan.');
+  if (design.budget && wordDots(plan, design).length > design.budget)
+    throw Error('Texten går över stenbudgeten. Ändra budget eller text.');
+  const dots = wordDots(plan, design).map((dot) => ({
+    x: dot.x,
+    y: dot.y,
+    d: dot.d,
+    ss: dot.ss,
+    color: studioColor(dot, design.color),
+  }));
+  const name =
+    design.mode === 'warp' && design.paired
+      ? design.word + ' / ' + design.second
+      : design.word.replaceAll('\n', ' / ');
+  const next = await applyIdeas(p, [{ name, dots, showColors: true }], target);
+  const id = target?.id ?? next.layers.at(-1)!.id;
+  const stored = { ...design };
+  delete stored.seam;
+  const project = {
+    ...next,
+    layers: next.layers.map((l) => (l.id === id ? {
+      ...l, letterDesign: stored, color: design.color, neckLabel: target?.neckLabel, punch: target?.punch,
+    } : l)),
+  };
+  const scene = assemble(project);
+  if (scene.errors.length) throw Error(scene.errors[0] + ' Ändra mått eller frigör plats på plagget.');
+  return { id, project: checkedPlacement(p, project, scene) };
+}

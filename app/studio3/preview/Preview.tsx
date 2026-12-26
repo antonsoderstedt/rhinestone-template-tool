@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Move3d, Wind, Box, Camera, Download, Focus, Minus, Plus, RotateCcw, Sun } from 'lucide-react';
 import { garmentName, photoFor } from './ground';
+import {measureText} from '../parts/data';
 import { detailBox, viewSide, wrap, studioModel, textile } from './fit';
 import { photographic } from '../../../studio2/wardrobe';
 import { clamp, dimensions, focus, initialView, type Print, type View } from './framing';
@@ -503,7 +504,7 @@ export default function Preview({
       </div>
       <div className={styles.hint}>
         <span>
-          {instructions} {illustrated && !space ? 'Tygmodell. ' : ''}
+          <strong>{measureText({...garment,side:face})}</strong> · {instructions} {illustrated && !space ? 'Tygmodell. ' : ''}
           {garment.photos?.[face]
             ? 'Eget foto med mått för vald sida. '
             : garment.photo && 'Samma egna foto används som bakgrund på båda sidor. '}

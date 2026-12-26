@@ -6,6 +6,7 @@ import { profile, type Project } from '../project';
 import { filename, restoreDrafts } from '../storage';
 import { checkSize, encodeProfile, maxEntries, mergeFavorites, profileFormat, type Portable } from './file';
 import { boardStorageKey } from '../ideas/pinterest';
+import { loadSources, mergeSources, portableSources, writeSources, type SourceNote } from '../sources/data';
 import { combineBoards, combineTechniques, savedBoards, savedTechniques, techniqueKey } from './collections';
 import { saveOwnGarments, type OwnGarment } from './garments';
 
@@ -15,8 +16,8 @@ export const snapshot=()=>({
   raw:localStorage.getItem(workshopKey),
   style:JSON.stringify(readStyleProfile()),
 });
-export type Sections = Record<Exclude<keyof Portable,'format'|'boards'|'techniques'|'garments'>,boolean> &
-  Partial<Record<'boards'|'techniques'|'garments',boolean>>;
+export type Sections = Record<Exclude<keyof Portable,'format'|'boards'|'techniques'|'garments'|'sources'>,boolean> &
+  Partial<Record<'boards'|'techniques'|'garments'|'sources',boolean>>;
 
 const dataURL = (file:File)=>new Promise<string>((resolve,reject)=>{
   const reader=new FileReader();
@@ -25,7 +26,7 @@ const dataURL = (file:File)=>new Promise<string>((resolve,reject)=>{
   reader.readAsDataURL(file);
 });
 
-export async function createBackup(selected:Sections,projects:Project[],cards:Reference[],current:()=>boolean,garments:OwnGarment[]=[]) {
+export async function createBackup(selected:Sections,projects:Project[],cards:Reference[],current:()=>boolean,garments:OwnGarment[]=[],shown?:SourceNote[]) {
   const data:Portable={format:profileFormat};
   if(selected.workshop) data.workshop={material:profile.id,data:loadWorkshop(localStorage).value};
   if(selected.style) {
@@ -35,6 +36,11 @@ export async function createBackup(selected:Sections,projects:Project[],cards:Re
   }
   if(selected.favorites) data.favorites=favoriteIds();
   if(selected.boards) data.boards=savedBoards();
+  if(selected.sources) {
+    const snapshot=portableSources(loadSources());
+    if(shown && JSON.stringify(snapshot)!==JSON.stringify(shown)) throw Error('Teknikbiblioteket har ändrats. Öppna Flytta profil igen och kontrollera vilka källor du vill skicka med.');
+    data.sources=snapshot;
+  }
   if(selected.techniques) data.techniques=savedTechniques();
   if((selected.projects && projects.length>maxEntries) || (selected.references && cards.length>maxEntries))
     throw Error('Välj upp till '+maxEntries+' projekt och '+maxEntries+' bilder per fil.');
@@ -89,6 +95,7 @@ export async function restore(
   // Check capacity before writing any project. Merge with the latest local
   // values again after an asynchronous IndexedDB write in another section.
   if(selected.boards && data.boards) combineBoards(data.boards);
+  if(selected.sources && data.sources) mergeSources(loadSources(),data.sources);
   if(selected.techniques && data.techniques) combineTechniques(data.techniques);
   // Decoding can still be cancelled. Keep the dialog open from the first
   // write until it can report precisely which groups were committed.
@@ -109,6 +116,11 @@ export async function restore(
   if(selected.boards && data.boards) {
     localStorage.setItem(boardStorageKey,JSON.stringify(combineBoards(data.boards)));
     done('boards');
+  }
+  if(selected.sources && data.sources) {
+    const existing=loadSources();
+    writeSources(mergeSources(existing,data.sources),existing);
+    done('sources');
   }
   if(selected.techniques && data.techniques) {
     localStorage.setItem(techniqueKey,JSON.stringify(combineTechniques(data.techniques)));

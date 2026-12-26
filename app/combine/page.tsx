@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { hasVisibleArtwork } from '../htv/htvGeometry';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BookmarkPlus, Download, Gem, Move, Shirt, SwatchBook, Undo2 } from 'lucide-react';
@@ -19,6 +20,7 @@ import styles from './combine.module.css';
 import { coversVinyl, garmentLabel } from './garment';
 
 const zero = { w: 0, h: 0 };
+const Studio3Combine = dynamic(() => import('./Studio3Combine'));
 const round = (n: number) => Math.round(n * 100) / 100;
 type Vinyl = Awaited<ReturnType<typeof cutVinyl>>;
 
@@ -48,6 +50,7 @@ function normalize(p: Layout) {
 }
 
 export default function CombinePage() {
+  const [modern, setModern] = useState<{ projectKey: string; revision: string }>();
   const sv = useLanguage() === 'sv';
   const t = useT();
   const tr = (a: string, b: string) => (sv ? a : b);
@@ -83,6 +86,7 @@ export default function CombinePage() {
       if (used.current) return;
       used.current = true;
       const args = new URLSearchParams(location.search);
+      if (args.has('studio3')) setModern({ projectKey: args.get('studio3') ?? '', revision: args.get('revision') ?? '' });
       const id = args.get('layout');
       const item = readLayouts().find((a) => a.id === id);
       if (item) {
@@ -361,10 +365,18 @@ export default function CombinePage() {
   const viewport = closeup
     ? [cx - w * 0.59, cy - h * 0.59, w * 1.18, h * 1.18]
     : [-dim.w * 0.525, -dim.h * 0.025, dim.w * 1.05, dim.h * 1.05];
+  if (modern) return <Studio3Combine {...modern} htv={p.htv} close={() => {
+    const url = new URL(location.href);
+    url.searchParams.delete('studio3');
+    url.searchParams.delete('revision');
+    window.history.replaceState(window.history.state, '', url);
+    setModern(undefined);
+  }}/>;
   return (
     <div className={styles.page} data-no-translate="">
       <header className={styles.head}>
         <h1>{t('Vinyl and stones')}</h1>
+        <button onClick={() => setModern({ projectKey: '', revision: '' })}>{tr('Studio 3 · fram och bak', 'Studio 3 · front and back')}</button>
         <input
           aria-label={tr('Projektnamn', 'Project name')}
           value={name}

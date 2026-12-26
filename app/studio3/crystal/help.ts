@@ -3,6 +3,12 @@ import type { Destination } from './commands';
 type Guide = { match: RegExp; tool: Destination; button: string; steps: string };
 const guides: Guide[] = [
   {
+    match: /rhinestone[- ]?(typsnitt|font)|strasstypsnitt|schabloner|stencils?|klippark|strassalfabet/,
+    tool: 'alphabets',
+    button: 'Visa strasstypsnitt',
+    steps: 'Öppna Text → Strasstypsnitt. Sök i alla alfabet eller välj Studio 2 för äldre varianter. Skriv ditt ord och välj Helt ord för plagget eller Klippark för separata bokstavskort.',
+  },
+  {
     match: /ögon|bevara detaljer|fler detaljer i bilden/,
     tool: 'reference',
     button: 'Öppna Egen bild',

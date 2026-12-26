@@ -41,13 +41,15 @@ it('explains whole-hole clearance before punching and keeps centre selection dis
   expect(assemble(change.mock.calls[0][0]).dots.map(d => d.x)).toEqual([-36, 36]);
 });
 
-it('warns before export of old flattened punches without modifying or blocking them', () => {
+it.each(['Stansa ut med övre lagret', 'Utstansade stenar'])('warns before export of old %s without modifying or blocking the layer', name => {
   vi.stubGlobal('localStorage', { getItem: () => null });
   const p = fixture();
   const current = combineLayers(p, ['l1', 'l2'], 'punch').p;
   const old = parseProject(JSON.stringify(current));
+  // Files made before editable masks only retained the result and its name.
+  delete old.layers[2].punch;
   const dots = p.layers[0].dots!.filter(d => d.x !== 0);
-  old.layers[2] = { ...old.layers[2], name: 'Stansa ut med övre lagret', dots, limit: dots.length };
+  old.layers[2] = { ...old.layers[2], name, dots, limit: dots.length };
   const original = structuredClone(old);
   const change = vi.fn();
   const panel = (project: typeof p) => <Review p={project} scene={assemble(project)} change={change} />;

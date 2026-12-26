@@ -44,6 +44,11 @@ function conversionFrame() {
           hidden: !!o.hidden,
           locked: !!o.locked,
           group: o.group || undefined,
+          // Pass only the selected face and text settings. The original
+          // world-space holes remain authoritative until an explicit edit.
+          legacyText: isStoneText(o) && !o.baseline4 && !o.flip && !o.a && !o.mirror && !o.pair
+            ? { source: 'studio:' + o.font, word: o.text, tracking: o.tracking, bend: o.arc, color: o.color }
+            : undefined,
           dots,
         });
       }

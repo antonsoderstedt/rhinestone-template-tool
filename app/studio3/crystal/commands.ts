@@ -1,6 +1,12 @@
 import { shapes, swatches, holes, type Layer } from '../project';
 
 export type Destination =
+  | 'alphabets'
+  | 'parts'
+  | 'registration'
+  | 'sources'
+  | 'curved'
+  | 'repeat'
   | 'review'
   | 'lettering'
   | 'preview'
@@ -94,6 +100,14 @@ export function parseCommand(raw: string): Command {
     .replace(/[?!]+$/, '');
   if (!t || /^(hjälp|tips|visa tips|vad kan du.*|hur fungerar.*)$/.test(t)) return { kind: 'help' };
   if (/^(ångra|undo)( senaste)?$/.test(t)) return { kind: 'undo' };
+  const workshop = t.replace(/^(?:öppna|visa|hitta|var finns|var hittar jag) (?:mina )?/, '');
+  if (/^(?:strasstypsnitt(?:en)?|rhinestone[- ]?(?:typsnitt(?:en)?|fonts?)|stencils?|schabloner(?:na)?|klippark|strassalfabet(?:en)?|formbar text)$/.test(workshop))
+    return {kind:'open',tool:'alphabets'};
+  if (/^(?:plaggdelar|passpunkter|ärmbåge|nacketikett)$/.test(workshop)) return {kind:'open',tool:'parts'};
+  if (/^(?:passning|strass och vinyl|htv-passning)$/.test(workshop)) return {kind:'open',tool:'registration'};
+  if (/^(?:pinterest|tekniker|teknikbibliotek(?:et)?)$/.test(workshop)) return {kind:'open',tool:'sources'};
+  if (/^(?:välvda ytor|pärlmönster|spegelbitar|hattbrätte|häl)$/.test(workshop)) return {kind:'open',tool:'curved'};
+  if (/^(?:mönsterdel(?:ar)?|upprepning|stenrad|schackmönster)$/.test(workshop)) return {kind:'open',tool:'repeat'};
   if (/^(avbryt|släng förslag(et)?|börja om)$/.test(t)) return { kind: 'cancel' };
   if (/^(markera område|lasso|ringa in.*)$/.test(t)) return { kind: 'region' };
   const sizes = Array.from(new Set(Array.from(t.matchAll(/\bss\s*(\d+)/g), (m) => 'SS' + m[1])));

@@ -1177,3 +1177,15 @@ These must hold across all phases:
 - Importera en SVG med kända marginaler. Jämför skala från hela sidan och hålfältet. Kontrollera oförändrade provdiametrar och avstånd samt avvisning av för täta, förvrängda och osäkra filer.
 - Stansa ut en kvadrat på 60 mm. SS6-centrum på ±30,5 mm ska tas bort. Kontrollera efter återöppning att inga hål skär in i kvadraten för diametrarna 2,44, 2,49, 2,54, 2,59 och 2,64 mm. Prova även öppningar, punktmask och äldre lager.
 - Redovisa fysisk provskärning, borstning, lyft och passning separat från de digitala kontrollerna.
+
+## Studio 3 · Verkstad och strasstypsnitt (0205–0211)
+
+- [x] Kontrollera en V-ringning med en mittfigur, åtta sektorer i en krans och en förskjuten ruta. En frigjord kopia ska behålla sina koordinater och sin plats ska förbli ledig efter ett tillfälligt byte av bana, ångra och återöppning.
+- [x] Lägg en SS6-rad med 2 mm extra mellanrum runt en cirkel på 120 mm samt samma ritade ellips. Kontrollera minst 2,51 mm mellan hålkanterna även vid skarven. Prova med korsningsfunktionen på och av. Visa verklig storleksfördelning när bara 95 av 100 strösselstenar får plats.
+- [x] Sök i de fyra alfabetssamlingarna via Text. Granska ÅÄÖ och åäö, saknade tecken, flera förekomster av L, två färger, teckenpar och egna bildtecken. Kontrollera fem ramar för LILLY och oförändrade håldiametrar efter skalning. Kontrollera att stenbudget aldrig tar bort hål ur bokstäver.
+- [x] Jämför alla centrum för samma ord via namnlista efter flytt, skalning, rotation och spegling av en sparad söm. Spärra alltför täta ord. Behåll äldre projekts hålmått vid import.
+- [x] Kontrollera fram och bak, delskarvar, nacketikett på eget ark, dolda textbågar vid ompassning och bevarade egna fria områden vid märkesbyte. Kontrollera skyddsytor efter ny fyllning, rensning, suddning, filöppning och provdiametrar.
+- [x] Passa två vinylfärger med en utskärning och strass i två storlekar. Ändra en HTV-källa och kontrollera spärren i Passning, Kombinera och Skärark. Kontrollera för stor vinyl och ändrad konturbredd.
+- [x] Importera en lista två gånger utan extra poster. Kontrollera dubbletter, fel, lokala källor, bevarade tekniker, ändringar i annan flik och valfri överföring av privata uppgifter.
+- [x] Separera pappersmallar och runda provhål för häl och hattbrätte. Kontrollera att monteringsritningar för pärlor, spegelbitar och fjäll saknar skärhål.
+- [ ] Fysisk kontroll på vald maskin och material. Mät utskriften och provskär. Kontrollera borstning, lyft, vändning, passning på plagg och anpassning till det välvda föremålet.

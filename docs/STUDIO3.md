@@ -2,10 +2,22 @@
 
 Öppna **Rhinestone Studio** i Dock. [Startsidan](http://localhost:3031/workspace) samlar [Studio 3](http://localhost:3031/studio3), HTV, plagg, papper, senaste projekt och lokal AI-status. Välj **Hitta verktyg** eller tryck ⌘/ i Studio 3 och sök på till exempel *söm*, *stansa* eller *Pinterest*. Verktygen går att använda med Crystal dold.
 
+## Hitta strasstypsnitt och schabloner
+
+1. Öppna [Text → Strasstypsnitt](http://localhost:3031/studio3?tool=alphabets). Skriv ditt ord i **Din text**. På en liten skärm kan du rulla verktygsraden i sidled eller öppna förstoringsglaset och söka på *stencils*.
+2. Välj **Strasstypsnitt**, **SVG-schabloner**, **Studio 2 · Typsnitt** eller **Studio 2 · Schabloner**. Sökfältet söker i alla fyra samlingarna. Markera **Jämför med min text**. Prova siffror om du valt ett nummeralfabet.
+3. Välj **Helt ord** för att placera texten på plagget. Kontrollera stenstorlek, total bredd och förhandsvisning. Använd **Lägg ordet på plagget**. Markera lagret och välj **Redigera strasstext** för att ändra ordet. På en söm väljer du **Sparad söm** för att följa samma bana igen.
+4. Välj **Kort i rad** för att jämföra bokstäver eller **Klippark** för att få skärramar. Skriv exempelvis LILLY och välj **Hämta klippark som SVG**. Du får fem kort med en ram per bokstav. Flera ark hämtas som ZIP. Knappen för att lägga ordet på plagget sparar texten och inställningarna där.
+5. Under **Formbar text** formar du en eller två rader mellan kurvor. Under **Eget alfabet** kan du dela upp en bild med egna tecken, sätta baslinjen och granska varje tecken innan du använder det.
+
+Välj **Exportera → Namnlista** för att prova flera namn från ett textlager. Raka ord följer lagrets bredd. På en söm varierar ordets längd med namnet. Om ett namn blir för tätt får du ett meddelande vid den raden. Öka bredden eller välj mindre stenar.
+
+De lokala samlingarna kan innehålla samma familj i flera varianter. Privata typsnitt och schabloner kräver att biblioteket finns installerat på datorn. Studio Block, Studio Mix och Studio Bold följer med programmet.
+
 ## Hitta tidigare projekt
 
 - Fortsätt på samma adress och i samma webbläsarprofil som när du sparade. Dock använder port 3031. Om du arbetade på 3033, öppna [Spara profil på 3033](http://localhost:3033/studio3?tool=profile-export), markera **Projekt** och önskade samlingar och välj **Hämta profilfil**. Öppna sedan [Läs profil i Dock](http://localhost:3031/studio3?tool=profile-import), välj filen, markera delarna och välj **Importera valda delar**. Det räcker att göra detta en gång. Originalen finns kvar på 3033.
-- För Studio 2, välj **Projekt → Öppna Studio 2-projekt**. Välj från arkivet eller läs en projektfil, granska resultatet och välj **Öppna som Studio 3-kopia**. Du kan arbeta vidare med stenarna. Äldre text behåller sina stenar och behöver skrivas om för att ändra stavningen.
+- För Studio 2, välj **Projekt → Öppna Studio 2-projekt**. Välj från arkivet eller läs en projektfil, granska resultatet och välj **Öppna som Studio 3-kopia**. Du kan arbeta vidare med stenarna. Raka, ospeglade strassord från kända alfabet kan få **Redigera strasstext** i Lager. En uppdatering räknar om bokstäverna med aktuella hålmått. Om knappen saknas kan du fortfarande redigera enskilda stenar eller lägga ett nytt ord ovanpå och jämföra med originalet.
 - Under **Projekt → Nattlig säkerhetskopia** finns senaste kopian och upp till 14 sparade dagar. Dagskopian tas vid första kontrollen från klockan 02 lokal tid eller när appen startar igen. Kontrollera status efter en ändring. Om webbläsarprofilen försvinner kan du fortfarande öppna en projektfil från `~/Library/Application Support/Rhinestone Studio/Projektkopior/` via **Gå till mapp** i Finder. Kopiorna ligger på samma dator. Spara en separat kopia på annan lagring för skydd vid diskfel.
 
 Se [den senaste slutkontrollen](STUDIO3_RELEASE_AUDIT.md) för testresultat och begränsningar.
@@ -137,7 +149,7 @@ För ett porträtt, börja med en bredd som ryms på den tänkta tryckytan. Prov
 
 Tillgängliga förslag beror på motivet och stenstorleken. Alla behåller de upptäckta prickarna. Om prickar ligger ihop kan två ha lästs som en. Jämför med originalet.
 
-**Stansa ut** lämnar plats för det största av de fem provhålen per stenstorlek. En färdig utstansning sparas som lösa stenar. Gör om utstansningen om du flyttat stenarna eller öppnar ett äldre resultat. Studion kan inte återskapa skyddsytan från enbart stenarna.
+**Stansa ut** lämnar plats för det största av de fem provhålen per stenstorlek. Nya utstansningar sparar skyddsytan på plagget. Markera lagret och öppna **Verkstad → Plaggdelar** för att flytta eller frigöra ytan. Kontrollera äldre utstansningar efter förflyttning. Om skyddsytan saknas behöver du göra om utstansningen.
 
 ### När detaljer försvinner
 
@@ -159,6 +171,14 @@ Testa **Förstärk svaga detaljer** och jämför med originalet. Titta på mått
 - **Egen bild** utgår från bilden du väljer. **Förenkla med lokal AI** kan ge en annan teckning när originalet har för många detaljer.
 
 Spara en egen kopia under **Projekt → Spara projektfil**. Använd **Öppna Studio 3-fil** för att läsa in den igen. Webbläsarens automatiskt sparade utkast kan försvinna om du rensar webbplatsdata.
+
+## Verkstad
+
+- **Mönsterdel** upprepar ett eller flera lager längs en bana, i en krans eller på en yta. Frigör en kopia för att ändra bara den. Välj **Stenrad** för storlek, färg och mellanrum längs samma bana.
+- **Plaggdelar** visar måttkällan. Granska passpunkterna, markera fria områden och kontrollera förslaget för båda sidor. Du kan prova ärmtext och separat nacketikett på en överdel eller heltäckande jeans.
+- **Passning** hjälper dig att kombinera vinyl och strass. Granska färger och placering på passmallen. Kontrollera att vinylen vänds en gång och att stenarna ligger rättvända. Om en HTV-källa har ändrats behöver du hämta den nya versionen eller frigöra kopian.
+- **Tekniker → Läs Pins.csv** visar nya källor, dubbletter och fel innan du sparar. Välj en källa, lägg till en egen anteckning eller en stillbild från Inspiration och välj **Spara egna inställningar**. Prova en ny form och spara tekniken. För att flytta den, välj **Projekt → Flytta profil → Teknikbibliotek**. Då följer privata länkar och texter med. Bilder har ett separat val.
+- **Välvda ytor** ger en pappersmall för häl och hattbrätte. Skriv ut i 100 procent och mät kontrollstrecket på 50 mm. Prova passformen före skärning. Spegelbitar, fjäll och pärlor ger monteringsritningar med färgnyckel.
 
 ## Fler arbetsflöden
 

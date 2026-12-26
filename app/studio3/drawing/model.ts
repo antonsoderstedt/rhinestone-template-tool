@@ -3,7 +3,6 @@ import { placements, reserve } from '@/src/lib/rhinestone-engine/studio3/spacing
 import {
   add,
   alter,
-  arabicFont,
   centered,
   gap,
   holes,
@@ -14,7 +13,7 @@ import {
   type Project,
   type Stone,
 } from '../project';
-import { dotBounds, toStoneLayer, vinylClearance, type Scene } from '../scene';
+import { dotBounds, remainingLayer, vinylClearance, type Scene } from '../scene';
 import { validDrawing, type Drawing } from './recipe';
 
 export type Draft = { points: Point[]; original?: Point[]; guards: Guard[]; source?: Layer };
@@ -311,7 +310,7 @@ export function eraseTrace(scene: Scene, p: Project, pen: Pen, trace: Point[], s
     for (const d of e.dots)
       if (trace.some((pt) => Math.hypot(pt.x - d.x, pt.y - d.y) <= pen.radius + d.d / 2)) skip.add(d.source);
     if (!skip.size) continue;
-    const kept = skip.size === e.local.length && e.layer.font !== arabicFont ? null : toStoneLayer(e, skip);
+    const kept = remainingLayer(e, skip);
     if (kept && e.layer.drawing) {
       // Keep erased positions local to the new centre, so they remain empty
       // when editing the same curve again after a move, rotation or file save.

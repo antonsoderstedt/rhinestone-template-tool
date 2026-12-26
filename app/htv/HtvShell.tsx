@@ -762,9 +762,14 @@ export default function HtvShell() {
           {sv ? 'Anpassa till tryckytan' : 'Fit to the print area'}
         </button>}
         {opened ? (
+          <>
+          <Link className="text-xs font-semibold underline" href={`/studio3?tool=registration&htv=${encodeURIComponent(opened.id)}`}>
+            {sv ? 'Passning i Studio 3 · senast sparade version' : 'Align in Studio 3 · last saved version'}
+          </Link>
           <Link className="text-xs underline" href={`/combine?htv=${encodeURIComponent(opened.id)}`}>
             {sv ? 'Kombinera med strass · senast sparade version' : 'Combine with rhinestones · last saved version'}
           </Link>
+          </>
         ) : (
           <button className="text-xs underline" onClick={handleSaveDesign}>
             {sv ? 'Spara först för att kombinera med strass' : 'Save first to combine with rhinestones'}

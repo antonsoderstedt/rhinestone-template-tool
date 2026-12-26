@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, Download, FileUp, Users } from 'lucide-react';
 import { faceLabel } from '../export';
 import { fontName } from '../lettering/fonts';
+import { sources } from '../alphabets/data';
 import { bounds, nice, parseProject, type Project } from '../project';
 import { path } from '../scene';
 import { download, filename } from '../storage';
@@ -13,7 +14,16 @@ type Props = { p: Project; onCopy?: (variant: Project) => void };
 const message = (error: unknown) => error instanceof Error ? error.message : 'Kunde inte läsa namnlistan.';
 
 function Outline({ row, id }: { row: Variant; id: string }) {
-  const rings = row.project?.layers.find(l => l.id === id)?.rings;
+  const layer = row.project?.layers.find(l=>l.id===id);
+  if (layer?.letterDesign && layer.dots?.length) {
+    const box = bounds(layer.dots);
+    const margin = Math.max(...layer.dots.map(d=>d.d));
+    return <svg role="img" className={s.outline} aria-label={'Strassord för '+row.name}
+      viewBox={[box.x-box.w/2-margin,box.y-box.h/2-margin,box.w+2*margin,box.h+2*margin].join(' ')}>
+      {layer.dots.map((pt,i)=><circle key={i} cx={pt.x} cy={pt.y} r={pt.d/2} fill="currentColor" />)}
+    </svg>;
+  }
+  const rings = layer?.rings;
   if (!rings?.length) return null;
   const box = bounds(rings.flat());
   return (
@@ -85,8 +95,13 @@ export function Names({ p, onCopy }: Props) {
             {layers.map(l => <option key={l.id} value={l.id}>{faceLabel(l.side)} · {l.name}</option>)}
           </select>
         </label>
-        <p>{fontName(layer.font)} · {nice(layer.width)} mm · {
-          layer.material === 'stone' ? 'Strass ' + layer.ss : 'Vinyl'}. Placering och bredd följer textlagret.</p>
+        <p>{layer.letterDesign
+          ? layer.letterDesign.mode === 'own' ? 'Eget alfabet' : layer.letterDesign.mode === 'warp'
+            ? fontName(layer.letterDesign.face) : sources.find(f => f.id === layer.letterDesign?.source)?.label
+          : fontName(layer.font)} · {nice(layer.width)} mm · {
+          layer.material === 'stone' ? 'Strass ' + layer.ss : 'Vinyl'}. {layer.letterDesign?.seam
+            ? 'Namnen följer den sparade sömmen. Bredden beror på namnet.'
+            : 'Placering och bredd följer textlagret.'}</p>
         <label className={s.field}>Namn eller CSV
           <textarea value={input} rows={5} placeholder={'Anna\nLouise\nKim'} disabled={!!pending}
             onChange={e => { clear(); setInput(e.target.value); }} />

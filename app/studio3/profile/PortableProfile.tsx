@@ -8,17 +8,19 @@ import { download, listDrafts, readableDraft, type Draft } from '../storage';
 import { checkSize, parseProfile, type Portable } from './file';
 import { createBackup, favoriteIds, restore, snapshot, type Sections } from './transfer';
 import { savedBoards, savedTechniques } from './collections';
+import { loadSources, portableSources, type SourceNote } from '../sources/data';
 import { garmentName } from '../preview/ground';
 import { listOwnGarments, type OwnGarment } from './garments';
 import c from '../Studio.module.css';
 import s from './Profile.module.css';
 
 const labels = {
+  sources:'Teknikbibliotek',
   workshop:'Lager, priser och provmått', style:'Personlig stil', favorites:'Biblioteksfavoriter',
   projects:'Projekt', garments:'Mina plagg', references:'Inspirationsbilder', boards:'Pinterest-tavlor', techniques:'Teknikfavoriter',
 };
 const keys=Object.keys(labels) as (keyof Sections)[];
-const empty:Sections={workshop:false,style:false,favorites:false,projects:false,garments:false,references:false,boards:false,techniques:false};
+const empty:Sections={workshop:false,style:false,favorites:false,projects:false,garments:false,references:false,boards:false,techniques:false,sources:false};
 const names=(a:(keyof Sections)[])=>a.map(key=>labels[key].toLowerCase()).join(', ');
 const failure=(e:unknown)=>e instanceof Error && !(e instanceof DOMException) ? e.message :
   'Kontrollera filen, ledigt utrymme och webbläsarens behörighet för lokal lagring.';
@@ -41,7 +43,7 @@ function Selection({items,chosen,toggle,busy}:{items:string[];chosen:number[];to
 }
 
 type Props={p:Project; refresh:(d:Draft[])=>void; onWriting:(active:boolean)=>void;initialRead?:boolean};
-type Source={projects:Project[];garments:OwnGarment[];references:Reference[];favorites:number;style:boolean;boards:number;techniques:number};
+type Source={projects:Project[];garments:OwnGarment[];references:Reference[];favorites:number;style:boolean;boards:number;techniques:number;sources:number;shown:SourceNote[]};
 type Import={data:Portable;local:ReturnType<typeof snapshot>};
 
 const subscribe=()=>()=>{};
@@ -109,6 +111,8 @@ export default function PortableProfile({p,refresh,onWriting,initialRead=false}:
       if(board.status==='rejected') unavailable.push('inspirationsbilder');
       if(wardrobe.status==='rejected') unavailable.push('Mina plagg');
       let favorites=0,boards=0,techniques=0;
+      let shown:SourceNote[]=[];
+      try { shown=portableSources(loadSources()); } catch { unavailable.push('teknikbiblioteket'); }
       try { favorites=favoriteIds().length; } catch { unavailable.push('biblioteksfavoriter'); }
       try { boards=savedBoards().length; } catch { unavailable.push('Pinterest-tavlor'); }
       try { techniques=savedTechniques().length; } catch { unavailable.push('teknikfavoriter'); }
@@ -117,7 +121,7 @@ export default function PortableProfile({p,refresh,onWriting,initialRead=false}:
       chooseProjects(projects.map((_,i)=>i));
       chooseGarments(garments.map((_,i)=>i));
       chooseCards(references.map((_,i)=>i));
-      setSource({projects,garments,references,favorites,style:!!readStyleProfile(),boards,techniques});
+      setSource({projects,garments,references,favorites,style:!!readStyleProfile(),boards,techniques,sources:shown.length,shown});
       warn([unavailable.length ? 'Kunde inte läsa '+unavailable.join(' och ')+'.' : '',
         wardrobe.status==='fulfilled' ? wardrobe.value.warning : ''].filter(Boolean).join(' '));
     });
@@ -162,7 +166,7 @@ export default function PortableProfile({p,refresh,onWriting,initialRead=false}:
         if(current()) report('Importen är klar. Ditt öppna projekt är kvar.');
       } else if(!reading && source) {
         const data=await createBackup(selected,projects.map(i=>source.projects[i]),cards.map(i=>source.references[i]),current,
-          garments.map(i=>source.garments[i]));
+          garments.map(i=>source.garments[i]),source.shown);
         if(data && current()){
           download(data,'application/json','Studio 3.studio3-profile.json');
           report('Profilfilen är hämtad. På nästa enhet väljer du Projekt → Flytta profil → Läs profil.');
@@ -190,6 +194,7 @@ export default function PortableProfile({p,refresh,onWriting,initialRead=false}:
     garments:(incoming?.data.garments?.length ?? 0)+' nya plaggkopior. Befintliga plagg och projekt bevaras.',
     references:(incoming?.data.references?.length ?? 0)+' nya kopior med samlingar, källänkar och kopplade tekniker.',
     boards:(incoming?.data.boards?.length ?? 0)+' länkar. Befintliga namn på samma tavla behålls.',
+    sources:(incoming?.data.sources?.length ?? 0)+' källor. Dina befintliga anteckningar på samma tavla behålls.',
     techniques:(incoming?.data.techniques?.length ?? 0)+' tekniker. Dubbletter hoppas över.',
   }:{
     workshop:'Alla färger, storlekar, materialpriser och sparade kalibreringar.',
@@ -199,6 +204,7 @@ export default function PortableProfile({p,refresh,onWriting,initialRead=false}:
     garments:'Tar med valda plagg, mått, etiketter och privata plaggfoton.',
     references:'Inkluderar privata originalbilder, bildtexter, taggar, samlingar, källänkar och kopplade tekniker.',
     boards:(source?.boards ?? 0)+' sparade tavellänkar med namn. Inga bilder hämtas.',
+    sources:(source?.sources ?? 0)+' källor med privata länkar, tavlor, texter, bildnamn, tidsangivelser och inställningar. Bildfiler och lokala bildkopplingar ingår inte.',
     techniques:(source?.techniques ?? 0)+' egna tekniker med form, fyllning, storlek och färg.',
   };
 
@@ -238,6 +244,12 @@ export default function PortableProfile({p,refresh,onWriting,initialRead=false}:
       {reading && (key==='projects' || key==='references') && <details className={s.list}>
         <summary>Granska innehåll</summary>
         {incoming?.data[key]?.map((item,i)=><p key={i}>{item.name}</p>)}
+      </details>}
+      {key==='sources' && <details className={s.list}>
+        <summary>Granska källor</summary>
+        {(reading?incoming?.data.sources:source?.shown)?.map((note,i)=><p key={i}>{note.board} · {note.url} · {note.title} · {note.format} · {note.tags} · {note.notes}
+          {note.frames.map((f,j)=><span key={j}> · {f.index} · {f.seconds} s · {f.title}</span>)}
+          {note.technique&&<span> · {shapes[note.technique.shape]} · {fills[note.technique.style]} · {note.technique.ss} · {note.technique.width} mm · {note.technique.extra} mm · {note.technique.color} · {note.technique.accent}</span>}</p>)}
       </details>}
       {reading && (key==='boards' || key==='techniques') && <details className={s.list}>
         <summary>Granska innehåll</summary>

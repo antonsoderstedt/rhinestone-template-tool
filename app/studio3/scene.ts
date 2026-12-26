@@ -1,4 +1,5 @@
 import { offsetPattern, validPattern } from './pattern/spec';
+import { outlineVersion, staleOutline } from './registration/data';
 import { brush, fill, collisions, segmentDistance, vinylEnvelope } from '@/src/lib/rhinestone-engine/studio3';
 import { vinylConflicts } from '@/src/lib/rhinestone-engine/studio3/vinyl';
 import { thinStones } from '@/src/lib/rhinestone-engine/project/studioGeometry';
@@ -23,6 +24,7 @@ import {
 } from './project';
 import { ground } from './preview/ground';
 import { protectedAreas, protects } from './preview/mask';
+import {cutGuard,needsFit,pointBounds,reserveArea} from './parts/data';
 
 export function path(rings: Point[][]) {
   return rings
@@ -32,7 +34,7 @@ export function path(rings: Point[][]) {
 }
 export type Placed = Stone & { id: string; owner: string; source: number };
 export type Foil = { owner: string; path: string; color: string; rings: Point[][] };
-export function dotBounds(dots: Stone[]) {
+export function dotBounds(dots: ReadonlyArray<Pick<Stone,'x'|'y'|'d'>>) {
   let x = Infinity,
     y = Infinity,
     r = -Infinity,
@@ -88,6 +90,8 @@ export function renderLayer(l: Layer, face?: Face, obstacles: Stone[] = []) {
     // coordinate frame. Apply the same scale, without recentering the mask.
     if (l.font === arabicFont && l.rings)
       rings = l.rings.map((r) => r.map(({ x, y }) => ({ x: x * scale, y: y * scale })));
+    if (l.letterDesign && (local.length > l.limit || (l.letterDesign.budget && local.length > l.letterDesign.budget)))
+      throw Error('Strassordet överskrider stenbudgeten. Redigera ordet eller höj budgeten i Strasstypsnitt.');
     if (local.length > l.limit) local = thinStones(local, l.limit).map((i) => local[i]);
     const size = dotBounds(local);
     width = size.w;
@@ -142,6 +146,15 @@ function checkArabic(entry: Entry, kept = entry.local) {
       );
   }
 }
+export function remainingLayer(entry: Entry, remove: Set<number>): Layer | null {
+  if (remove.size === entry.local.length) {
+    if (entry.layer.punch)
+      throw Error('Sista stenen håller kvar en skyddad utstansning. Frigör skyddsytan i Plaggdelar först.');
+    if (entry.layer.font !== arabicFont) return null;
+  }
+  return toStoneLayer(entry, remove);
+}
+
 export function toStoneLayer(entry: Entry, remove = new Set<number>()): Layer {
   const l = entry.layer,
     dots = entry.local.filter((_, i) => !remove.has(i)),
@@ -162,6 +175,8 @@ export function toStoneLayer(entry: Entry, remove = new Set<number>()): Layer {
     ...centre,
     kind: 'dots',
     drawing: undefined,
+    repeat: undefined,
+    letterDesign: undefined,
     pattern,
     protection: l.kind === 'dots' ? l.protection : undefined,
     textPath: undefined,
@@ -196,9 +211,6 @@ function place(l: Layer, face: Face, obstacles: Stone[]): Entry {
   }
   return { layer: l, ...geometry, dots, vinyl };
 }
-function vinylCheck(v: Foil) {
-  return vinylClearance(v, gap);
-}
 export function vinylClearance(v: Foil, clearance: number) {
   const b = bounds(v.rings.flat());
   return (p: Stone) => {
@@ -207,7 +219,7 @@ export function vinylClearance(v: Foil, clearance: number) {
     let inside = false;
     for (const r of v.rings) {
       if (pointInPolygon(p, r)) inside = !inside;
-      if (r.some((a, i) => segmentDistance(p, a, r[(i + 1) % r.length]) < dist)) return true;
+      if (r.some((a, i) => segmentDistance(p, a, r[(i + 1) % r.length]) < dist - 1e-8)) return true;
     }
     return inside;
   };
@@ -236,19 +248,37 @@ function fitsVinyl(v: Foil, face: Face) {
 }
 export function assemble(p: Project) {
   const { face } = ground(p.garment);
+  const required = Math.max(gap, p.registration?.gap ?? 0);
   const entries: Entry[] = [],
     errors: string[] = [],
     issueIds = new Set<string>(),
     bad = new Set<string>();
   const visible = p.layers.filter((l) => l.side === p.garment.side && !l.hidden);
+  const free=p.panels && reserveArea(p.panels,p.garment.side,face);
+  const punches = visible.flatMap(l => l.punch ? [l.punch] : []);
+  const guards = punches.map(mask => cutGuard(mask, 0));
+  const edges = punches.reduce((sum,mask)=>sum+(mask.rings?.reduce((n,r)=>n+r.length,0)??0),0);
+  let remainingChecks = 50000000;
+  if(p.panels){
+    const issue=needsFit(p.panels,p.garment)?'Plagget har ändrats. Kontrollera passpunkterna i Verkstad → Plaggdelar.':pointBounds(p.panels,p.garment);
+    if(issue)errors.push(issue);
+  }
+  for(const l of visible) if(staleOutline(l,visible)){
+    issueIds.add(l.id);
+    errors.push('Inaktuell strasskontur · '+l.name+'. Räkna om eller frigör konturen i Passning.');
+  }
   const ordered = [...visible].sort((a, b) => Number(a.kind === 'fabric') - Number(b.kind === 'fabric'));
   let dots: Placed[] = [];
   const vinyl: Foil[] = [];
   for (const l of ordered) {
     try {
       const entry = place(l, face, dots);
-      if (l.kind === 'fabric' && (vinyl.length || l.protection)) {
-        const blocked = vinyl.map(vinylCheck);
+      remainingChecks -= edges * entry.dots.length;
+      if (remainingChecks<0) throw Error('För komplex utstansning. Dela upp skyddsytan.');
+      if (l.kind === 'fabric' && (vinyl.length || l.protection || free || guards.length)) {
+        const blocked = vinyl.map(v=>vinylClearance(v,required));
+        blocked.push(...guards);
+        if(free)blocked.push(free);
         if (l.protection) {
           const mask = protectedAreas(p.garment, l.protection);
           blocked.push((dot) => protects(mask, dot));
@@ -261,6 +291,14 @@ export function assemble(p: Project) {
         entry.dots = entry.dots
           .filter((d) => !skip.has(d.source))
           .map((d, i) => ({ ...d, source: i % remaining }));
+      }
+      if(free&&l.kind!=='fabric'&&entry.dots.some(free)){
+        issueIds.add(l.id);
+        errors.push(l.name+' · Stenar når en fri yta. Kontrollera Plaggdelar.');
+      }
+      if(l.kind!=='fabric' && guards.some(blocked => entry.dots.some(blocked))){
+        issueIds.add(l.id);
+        errors.push(l.name+' · Stenar går in i utstansningen. Kontrollera skyddsytan i Plaggdelar.');
       }
       if (l.kind === 'dots' && l.protection) {
         const mask = protectedAreas(p.garment, l.protection);
@@ -299,7 +337,10 @@ export function assemble(p: Project) {
       issueIds.add(v.owner);
       errors.push('Vinyl utanför tyget. Flytta eller förminska.');
     } else onFabric.push(v);
-    const conflict = dots.filter(vinylCheck(v));
+    const links = new Map(visible.filter(l=>l.outlineLink?.source===v.owner && l.outlineLink.gap>required)
+      .map(l=>[l.id,vinylClearance(v,l.outlineLink!.gap)]));
+    const standard = vinylClearance(v,required);
+    const conflict = dots.filter(d=>(links.get(d.owner)??standard)(d));
     if (conflict.length) {
       issueIds.add(v.owner);
       errors.push(conflict.length + ' stenar för nära vinylen.');
@@ -347,6 +388,7 @@ export function outlineVinyl(p: Project, id: string, ss = 'SS6', clearance = 1) 
     ss,
     limit: 40000,
   });
+  outline.outlineLink = { source: source.id, gap: clearance, geometry: outlineVersion(source,outline) };
   const project = add(p, [outline]);
   const added = project.layers[project.layers.length - 1];
   try {
@@ -379,7 +421,7 @@ export function describePoints(dots: Stone[]) {
 export function reduceConflicts(project: Project) {
   const scene = assemble(project);
   if (!scene.bad.size) return project;
-  const checks = scene.vinyl.map(vinylCheck);
+  const checks = scene.vinyl.map(v=>vinylClearance(v, Math.max(gap,project.registration?.gap??0)));
   const edits = new Map<string, Layer | null>();
   const bins = new Map<string, Stone[]>();
   const key = (p: Point, i = 0, j = 0) => Math.floor(p.x / 14) + i + ',' + (Math.floor(p.y / 14) + j);
@@ -416,11 +458,7 @@ export function reduceConflicts(project: Project) {
         bins.set(key(d), bucket);
       }
     }
-    if (remove.size)
-      edits.set(
-        l.id,
-        remove.size === entry.local.length && l.font !== arabicFont ? null : toStoneLayer(entry, remove)
-      );
+    if (remove.size) edits.set(l.id, remainingLayer(entry, remove));
   }
   return {
     ...project,

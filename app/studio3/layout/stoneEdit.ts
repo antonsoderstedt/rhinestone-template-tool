@@ -12,7 +12,7 @@ export function pickedStones(entry: Entry, region?: Point[], index?: number) {
   return region ? marked(entry, region) : index === undefined ? undefined : new Set([index]);
 }
 
-export const needsCopy = ({ layer }: Entry) => layer.kind !== 'dots' || !!layer.pattern || !!layer.drawing;
+export const needsCopy = ({ layer }: Entry) => layer.kind !== 'dots' || !!layer.pattern || !!layer.drawing || !!layer.repeat || !!layer.letterDesign;
 
 function nudge(entry: Entry, chosen: ReadonlySet<number>, offset: Point) {
   const angle = (Math.PI * entry.layer.rotation) / 180;
@@ -52,6 +52,9 @@ export function stoneChange(
   const changed = editStones(source, edit, selected);
   changed.protection = entry.layer.protection;
   changed.pattern = undefined;
+  changed.repeat = undefined;
+  changed.letterDesign = undefined;
+  changed.punch = entry.layer.punch;
   const copy = needsCopy(entry);
   let next = copy
     ? add(alter(p, id, { hidden: true }), [{ ...changed, name: changed.name.slice(0, 270) + ' · stenar' }])

@@ -1,6 +1,7 @@
 import { parseStyleProfile, type StyleProfile } from '../ideas/styleProfile';
 import { parseBoards, pinterestLink, type BoardLink } from '../ideas/pinterest';
 import { parseTechniques } from './collections';
+import { readSources, type SourceNote } from '../sources/data';
 import { readOwnGarment, type OwnGarment } from './garments';
 import { readTechnique, type Technique } from '../ideas/techniques';
 import { parseProject, profile, type Project } from '../project';
@@ -22,6 +23,7 @@ export type Portable = {
   garments?:OwnGarment[];
   references?:PhotoCard[];
   boards?:BoardLink[];
+  sources?:SourceNote[];
   techniques?:Technique[];
 };
 
@@ -63,6 +65,10 @@ export function parseProfile(raw:string):Portable {
   check(value?.format===profileFormat);
   const out:Portable={format:profileFormat};
   if(value.favorites!==undefined) out.favorites=mergeFavorites([],value.favorites);
+  if(value.sources!==undefined) {
+    out.sources=readSources(value.sources,false);
+    check(out.sources.length);
+  }
   if(value.boards!==undefined) {
     out.boards=parseBoards(value.boards);
     check(out.boards.length);

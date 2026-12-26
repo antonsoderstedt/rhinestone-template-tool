@@ -1,5 +1,25 @@
 # Studio 3 · slutkontroll av den lokala Mac-versionen
 
+## Verkstad och strasstypsnitt · 27 december 2026
+
+Bygge `hBHtGZZE1r2xju8J1v_1n` startades via den befintliga skrivbordsgenvägen efter säkerhetskopiering av föregående startapp. Lokal signatur godkänd. Appen behöll samma plats och filidentitet. Port 3031 och 3033 svarade med samma byggnummer, HTTP 200 för arbetsytan och Studio 3, aktivt arkiv och tillgänglig lokal text-, bild- och bildtolkningstjänst efter uppstart. Det här är en kontroll av tjänsternas status. Verkstadsproven kördes utan generering eller avgiftsbelagda anrop.
+
+### Digitala kontroller
+
+- Typkontroll, ESLint, produktionsbygge och 5 513 tester i 457 filer godkända. 46 villkorade tester överhoppade. Den lokala typsnittskatalogen användes för tester med tillgängliga privata filer. Modellkontrollen rapporterade noll fel. Den befintliga hoodien har fortfarande fyra varningar om tangentberäkning och en om bildformat.
+- Båda lokala adresserna provades från separata Chrome-profiler. Vid test av text och klippark blockerades externa adresser, API-anrop och skrivning till användarens lokala arkiv. Test av **Text → Strasstypsnitt**, sökning, Åsa, LILLY, fem skärramar, två textkurvor, eget alfabet med ÅÄÖЖ, saknat Q, tillägg och uppdatering. Visuell kontroll i bred och smal vy.
+- 73 katalogposter, varav 10 registrerade strasstypsnitt, 17 SVG-alfabet, 13 äldre typsnittsval och 33 äldre schablonval. Flera poster kan tillhöra samma familj. För samtliga 316 valbara kombinationer per adress kontrollerades exempelord, antal bokstavsförekomster, skärramar och SVG-cirklar. Kontrollen omfattar exempelord per storlek. Full teckentäckning varierar mellan källor.
+- I en tillfällig profil gav 970 rader 970 nya källor och en andra läsning 970 dubbletter. Sökning fungerade lokalt. Inga privata register eller typsnitt lades i Git. Teknikerna finns kvar utan bildfil. Överföring av källor är valfri.
+- Chrome på testservern verifierade mönster, frigjord kopia, strössel med 95 platser, V-söm med fem bokstavslager samt HTV → Studio 3 → Kombinera med fram, bak, två vinylfärger och två stenstorlekar. Två ZIP-paket kontrollerades före och efter ändring. På de installerade adresserna provades dubbelsidiga jeans, pappersmall och runda provark för häl och hattbrätte samt tre monteringsritningar.
+
+### Oberoende omprov
+
+- En ritad cirkel på 120 mm med 74 SS6-hål fick samma första och sista glipa på 2,552768 mm i återläst SVG. Frigjorda kopior förblev fria efter banbyte. Kontrollen omfattade 240 fall med transform, ångra och återöppning samt 288 vinylark i 72 dubbelsidiga prov.
+- Låsta lager kunde tidigare få en skyddsyta att försvinna vid rensning. Rensning och suddning stoppar nu om masken skulle försvinna. Vid ompassning bevarades nio fria områden och 16 ark efter märkesbyte. Dold ärmtext räknades om. En kopia av nacketiketten kunde flyttas oberoende. Ändrad HTV-källa stoppade enskilda hämtningar även utan fönsterhändelse.
+- Både registrerad och äldre Cheer Block kompletterar saknade markeringar på ÅÄÖåäö. Blandade SVG-enheter i Big Bold gav efter rättning 433 cirklar för LILLY och fem ramar. Sju flerfärgade källor behöll sina färger. Åsa på en skalad söm gav 111 stenar, 67,9085 mm och mindre än 0,000001 mm lägesavvikelse genom namnlistan.
+
+Fysisk provskärning, borstning, lyft, pressning och passform återstår. [Teknikplanen](STUDIO3_TEKNIKPLAN.md) skiljer på det genomförda försöket med välvda ytor och den planerade serien egna alfabet.
+
 ## Bild till hålmall · 27 december 2026
 
 Första leveransen i [teknikplanen](STUDIO3_TEKNIKPLAN.md) kördes på samma gren som tidigare. Bygge `OegAczNiA5xQQrdrnQ0As` startades via den befintliga genvägen efter säkerhetskopiering av föregående startapp. Signaturen verifierades lokalt. Portarna 3031 och 3033 svarade med samma byggnummer och HTTP 200 för arbetsytan och Studio 3. Webbläsarens utkast hör till respektive adress. Arkivtjänstens separata läskontroll gav godkänd status på båda portarna. De tre lokala AI-funktionerna rapporterade tillgänglighet. De manuella proven krävde ingen modellkörning.

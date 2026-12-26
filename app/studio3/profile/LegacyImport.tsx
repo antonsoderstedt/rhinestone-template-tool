@@ -172,9 +172,12 @@ export default function LegacyImport({ p, restore }: { p: Project; restore: (val
             {review.project.layers.reduce((a, l) => a + (l.dots?.length ?? 0), 0)} stenar totalt
           </p>
           <p>
-            Text och former blir enskilda stenar i sina lager. Kontrollera placering, skyddade ytor och
-            hålmått på nytt före skärning.
+            Alla lager behåller sina stenar. Kontrollera placering, skyddsytor och hålmått före skärning.
           </p>
+          {review.project.layers.some(l => l.letterDesign) && <p>
+            För igenkända textlager finns <strong>Redigera strasstext</strong>. När du uppdaterar
+            räknas hålen om med aktuella mått. Jämför med originalet innan du skär.
+          </p>}
           {review.notice && <p>{review.notice}</p>}
           {review.warnings.length > 0 && (
             <p role="status" className={c.warn}>

@@ -1,8 +1,9 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useReducer, useState } from 'react';
 import { Check, ClipboardCheck, Download, Shirt, FileDown, Layers2, LocateFixed, PackageOpen, Scissors, Users } from 'lucide-react';
 import { garmentName } from '../preview/ground';
+import { savedHtv,sourceWarnings } from '../registration/handoff';
 import { archive, defaultMat, productionPlan, seriesFiles, type Side } from '../export';
 import { MatControls } from './Mat';
 import { nice, type Project } from '../project';
@@ -84,6 +85,19 @@ export default function Review({ p, scene, change, onLocate, onCopy }: Props) {
   const [notice, setNotice] = useState('');
   const shop = state.value;
   const original = useMemo(() => productionPlan(p), [p]);
+  const linked = !!p.registration?.sources.length;
+  const [, refresh] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    if (!linked) return;
+    const recheck = () => refresh();
+    window.addEventListener('storage', recheck);
+    window.addEventListener('focus', recheck);
+    return () => {
+      window.removeEventListener('storage', recheck);
+      window.removeEventListener('focus', recheck);
+    };
+  }, [linked]);
+  const stale = linked ? sourceWarnings(p, savedHtv()) : [];
   const sizes = useMemo(() => Array.from(new Set(original.stock.map(row => row.ss))), [original]);
   const overrides = useMemo(() => {
     const picked: Record<string, number> = {};
@@ -106,7 +120,7 @@ export default function Review({ p, scene, change, onLocate, onCopy }: Props) {
   // Old punches are unlinked dot layers. The original name is a hint only,
   // never a reason to change existing geometry or block its export.
   const legacyPunch = p.layers.some(l =>
-    !l.hidden && l.kind === 'dots' && l.name.startsWith('Stansa ut med övre lagret'));
+    !l.hidden && !l.punch && l.kind === 'dots' && /^(Utstansade stenar|Stansa ut med övre lagret)/.test(l.name));
   const missing = quote.lines.reduce((sum, row) => sum + (row.missing ?? 0), 0);
   const unknown = quote.lines.filter(row => row.available === undefined).length;
 
@@ -125,6 +139,10 @@ export default function Review({ p, scene, change, onLocate, onCopy }: Props) {
   }
   function exportZip() {
     try {
+      if (p.registration?.sources.length && sourceWarnings(p,savedHtv()).length) {
+        setNotice('Öppna Passning och kontrollera den ändrade HTV-källan före export.');
+        return;
+      }
       download(archive(batch.files), 'application/zip', filename(p.name) + (series && copies > 1 ? '-serie-' + copies : '') + '-prov.zip');
       setNotice('');
     } catch {
@@ -132,10 +150,19 @@ export default function Review({ p, scene, change, onLocate, onCopy }: Props) {
     }
   }
 
+  if(stale.length) return <div className={s.panel}><div className={s.content}>
+    <p role="alert" className={c.warn}>{stale[0]} Öppna Verkstad → Passning och välj en ny version eller frigör kopian.</p>
+    <button className={c.secondary} onClick={()=>download(JSON.stringify(p), 'application/json', filename(p.name) + '.studio3.json')}>Hämta projektfil</button>
+  </div></div>;
   return (
-    <div className={s.panel}>
+    <div className={s.panel} onClickCapture={event => {
+      if (!linked || !sourceWarnings(p, savedHtv()).length) return;
+      event.preventDefault();
+      event.stopPropagation();
+      refresh();
+    }}>
       <nav className={s.tabs} aria-label="Produktion">
-        {tabs.filter(([label]) => label !== 'Namnlista' || p.layers.some(l => l.kind === 'text')).map(([label, Icon]) => <button key={label} aria-pressed={tab === label} onClick={() => open(label)}>
+        {tabs.filter(([label]) => label !== 'Namnlista' || p.layers.some(l => l.kind === 'text' || l.letterDesign)).map(([label, Icon]) => <button key={label} aria-pressed={tab === label} onClick={() => open(label)}>
           <Icon size={16} />{label}
         </button>)}
       </nav>

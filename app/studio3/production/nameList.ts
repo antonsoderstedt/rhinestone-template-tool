@@ -1,5 +1,8 @@
 import { archive, productionPlan } from '../export';
 import { makeText } from '../lettering';
+import { placeLetters, planLetters } from '../alphabets/build';
+import { seamProposal } from '../alphabets/wordModel';
+import { centreScale, dotBounds } from '../scene';
 import { parseProject, type Layer, type Project } from '../project';
 import { filename } from '../storage';
 
@@ -65,7 +68,8 @@ export function readNames(input: string) {
 }
 
 export function usable(layer: Layer) {
-  return layer.kind === 'text' && !layer.hidden && !layer.locked && !!layer.font && !layer.dots;
+  return !layer.hidden && !layer.locked &&
+    ((layer.kind === 'text' && !!layer.font && !layer.dots) || !!layer.letterDesign);
 }
 
 export async function prepareNames(
@@ -82,6 +86,29 @@ export async function prepareNames(
     try {
       if (!name.trim() || name.length > 64 || /[\p{Cc}\p{Cf}]/u.test(name))
         throw Error('Använd 1–64 tecken utan styrtecken.');
+      let replacement: Layer;
+      if (layer.letterDesign) {
+        const saved = layer.letterDesign;
+        const design = {
+          ...saved, word: name, layout: 'word' as const,
+          pairs: saved.word === name ? saved.pairs : [],
+          widthOverride: saved.seam ? saved.widthOverride : layer.width,
+        };
+        const page = { ...original, garment: { ...original.garment, side: layer.side } };
+        const letters = await planLetters(design);
+        if (saved.seam && letters.kind === 'cards') {
+          const raw = layer.dots!;
+          const scale = centreScale(layer.width, dotBounds(raw).w, raw.reduce((d,p) => Math.max(d,p.d),0));
+          const review = seamProposal({
+            p: page, id: layer.id, design, parts: letters.parts, dots: letters.dots,
+          }, saved.seam, { x: layer.x, y: layer.y }, undefined, scale);
+          if (review.blocked) throw Error(review.blocked);
+          replacement = review.p.layers.find(l => l.id === layer.id)!;
+        } else {
+          const next = await placeLetters(page, layer.id, design, letters);
+          replacement = next.project.layers.find(l => l.id === layer.id)!;
+        }
+      } else {
       const generated = layer.textPath
         ? await makeText(name, layer.width, layer.font, 0, layer.ss, layer.textPath)
         : await makeText(name, layer.width, layer.font, layer.curve, layer.ss);
@@ -89,7 +116,9 @@ export async function prepareNames(
       // Keep the resolved font with its contours, including script-specific
       // substitutions. The template still owns the placement and material.
       const text = generated.text ?? name;
-      const replacement = { ...layer, name: text, text, font: generated.font ?? layer.font, rings: generated.rings };
+      replacement = { ...layer, name: text, text, font: generated.font ?? layer.font, rings: generated.rings };
+      }
+      signal.throwIfAborted();
       const variant: Project = {
         ...original,
         name: (name + ' · ' + original.name).slice(0, 72),

@@ -11,6 +11,12 @@ const panel = {
   image: 'AI-bild',
   library: 'Bibliotek',
   text: 'Text',
+  alphabets: 'Text → Strasstypsnitt',
+  repeat: 'Verkstad → Mönsterdel',
+  parts: 'Verkstad → Plaggdelar',
+  registration: 'Verkstad → Passning',
+  sources: 'Verkstad → Tekniker',
+  curved: 'Verkstad → Välvda ytor',
   shapes: 'Former',
   draw: 'Rita',
   patterns: 'Mönster',
@@ -360,6 +366,12 @@ const entries: Entry[] = [
     'Ändra Visa Crystal. Verktygen i sidolisten fungerar även när hon är dold.',
     'crystal stäng av assistent manuellt utan crystal',
   ],
+  ['alphabets','Strasstypsnitt och schabloner','Skriv ordet och välj alfabet. Behåll ordet eller dela upp det i kort.','mina rhinestone typsnitt font fonts stencil stencils schablon stentypsnitt stenfont strassalfabet svg bride script atletico real formbar text skrivstil klippark studio 2'],
+  ['repeat','Egen mönsterdel och rader','Välj lager och jämför förslaget innan du lägger till det.','upprepa skarv kurva storlekar krans schack strössel'],
+  ['parts','Plaggdelar och fria områden','Kontrollera passpunkter före uppdelning i ark.','ärm rygg byxben jeans söm nitar nacketikett utstansning skyddsyta'],
+  ['registration','Passning av strass och vinyl','Granska båda materialen med samma nollpunkt.','htv kontur glipa passmärken'],
+  ['sources','Spara och hitta en teknik','Importera en lista eller spara egna källor.','pinterest pins csv teknikbibliotek video tavla inspiration'],
+  ['curved','Pappersmallar och pärlor','Prova platta delar och en separat monteringsritning.','häl hatt brätte skor färgnyckel pärlmönster spegel'],
 ];
 
 function normalize(value: string) {

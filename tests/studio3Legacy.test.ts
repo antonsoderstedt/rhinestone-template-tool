@@ -36,6 +36,19 @@ const projection: Projection = {
   name: 'Äldre',
   layers: [one, { ...one, hidden: true }, { ...one, side: 'front', locked: false }],
 };
+it('keeps same-size Studio 2 text editable while preserving calibrated original holes', () => {
+  const original = { ...one, dots: one.dots.map(dot => ({ ...dot, d: 2.39, ss: 'SS6' })) };
+  const legacyText = { source: 'studio:studio-block', word: 'Åsa', bend: 20 };
+  const convert = (source: string) => parseProject(JSON.stringify(legacyCopy({
+    ...projection, layers: [{ ...original, legacyText: { ...legacyText, source } }],
+  }))).layers[0];
+  const copy = convert(legacyText.source);
+  expect(copy.letterDesign).toMatchObject({ ...legacyText, widthOverride: copy.width });
+  const unknown = convert('studio:unknown');
+  expect(unknown.letterDesign).toBeUndefined();
+  expect(unknown.dots).toEqual(copy.dots);
+  expect(copy.dots?.[0].d).toBe(2.39);
+});
 it('converts an independent two-sided copy with the same physical locations, diameters and layer links', () => {
   const backup = JSON.stringify(projection);
   const p = parseProject(JSON.stringify(legacyCopy(projection)));

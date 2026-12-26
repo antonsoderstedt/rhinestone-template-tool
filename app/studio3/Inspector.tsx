@@ -340,6 +340,7 @@ type Props = {
   copy: () => void;
   remove: () => void;
   review: () => void;
+  openAlphabet?: () => void;
 };
 
 function LayerQuality({ entry, scene }: { entry: Entry; scene: Scene }) {
@@ -428,7 +429,7 @@ function VinylContour({ p, id, change }: Pick<Props, 'p' | 'id' | 'change'>) {
   );
 }
 
-export default function Inspector({ p, scene, id, select, change, close, copy, remove, review }: Props) {
+export default function Inspector({ p, scene, id, select, change, close, copy, remove, review,openAlphabet }: Props) {
   const layers = p.layers.filter((l) => l.side === p.garment.side);
   const l = layers.find((l) => l.id === id),
     e = scene.entries.find((entry) => entry.layer.id === id);
@@ -597,6 +598,7 @@ export default function Inspector({ p, scene, id, select, change, close, copy, r
                 <small>Öppna Rita och välj Redigera ritning för att ändra kurvor och avstånd.</small>
               )}
               {l.pattern && !l.hidden && <PatternEditor p={p} l={l} scene={scene} change={change} />}
+              {l.letterDesign && openAlphabet && <button className={c.primary} onClick={openAlphabet}>Redigera strasstext</button>}
               {l.kind === 'text' && (
                 <details>
                   <summary>
@@ -854,11 +856,12 @@ export default function Inspector({ p, scene, id, select, change, close, copy, r
                 </>
               )}
               <Palette
-                value={l.color}
+                value={l.letterDesign?.color ?? l.color}
                 set={(color) =>
-                  patch({ color, ...(l.dots ? { dots: l.dots.map((d) => ({ ...d, color })) } : {}) })
+                  patch({ color, ...(l.dots ? { dots: l.dots.map((d) =>
+                    l.letterDesign && d.color !== l.letterDesign.color ? d : { ...d, color }) } : {}) })
                 }
-                label={l.dots ? 'Färga alla stenar' : l.material === 'vinyl' ? 'Vinylfärg' : 'Stenfärg'}
+                label={l.letterDesign ? 'Textens grundfärg' : l.dots ? 'Färga alla stenar' : l.material === 'vinyl' ? 'Vinylfärg' : 'Stenfärg'}
               />
               {l.material === 'stone' &&
                 !l.dots &&
@@ -866,7 +869,7 @@ export default function Inspector({ p, scene, id, select, change, close, copy, r
                 (l.recipe || ['pave', 'mixed', 'infill'].includes(l.style)) && (
                   <Palette label="Accent" value={l.accent} set={(accent) => patch({ accent })} />
                 )}
-              {l.material === 'stone' && (
+              {l.material === 'stone' && !l.letterDesign && (
                 <NumberBox
                   label={'Max stenar' + (l.pair ? ' per sida' : '')}
                   value={l.limit}
@@ -876,7 +879,7 @@ export default function Inspector({ p, scene, id, select, change, close, copy, r
                   onChange={(limit) => patch({ limit })}
                 />
               )}
-              {l.dots && !l.pattern && !l.drawing && (
+              {l.dots && !l.pattern && !l.drawing && !l.letterDesign && !l.repeat && (
                 <p>
                   Fasta stenar · storleken på hålen bevaras. För en ny detaljnivå, byt storlek under Egen bild
                   före placering.

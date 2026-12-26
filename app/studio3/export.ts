@@ -1,7 +1,10 @@
 import { zipSync, strToU8 } from 'fflate';
+import { vinylOrder } from '@/src/lib/rhinestone-engine/studio3/registration';
 import { exportSheets } from '../../studio2/studio3Cut';
 import { garmentName, garmentOrigin, type Face } from './preview/ground';
 import { protectedAreas, protects } from './preview/mask';
+import {partName,type PanelLayout} from './parts/data';
+import { outlineVersion } from './registration/data';
 import { models } from '../../studio2/wardrobe';
 import { assemble, describePoints, dotBounds, path, type Entry, type Scene } from './scene';
 import { bounds, nice, parseProject, profile, type Layer, type Project } from './project';
@@ -84,6 +87,12 @@ function trialScene(p: Project, measured: Record<string, number>) {
     const dots = local.map(dot => ({ ...dot, d: measured[dot.ss] ?? dot.d }));
     return { ...layer, kind: 'dots' as const, protection: undefined, dots, width: dotBounds(dots).w, limit: dots.length };
   });
+  // The original links passed preflight. Only trial diameters and the enclosing
+  // boxes have changed. Preserve their clearances on the frozen copies.
+  for (const layer of layers) if (layer.outlineLink) {
+    const source = layers.find(l => l.id === layer.outlineLink!.source);
+    if (source) layer.outlineLink = { ...layer.outlineLink, geometry: outlineVersion(source, layer) };
+  }
   const scene = assemble({ ...p, layers });
   if (scene.dots.length !== original.dots.length || scene.dots.some((dot, i) => {
     const other = original.dots[i];
@@ -124,6 +133,9 @@ function guides(p: Project, scene: Scene, plan: SidePlan, sheets: Sheet[]): File
   const { side, placements } = plan;
   const physical = physicalCoordinates(face);
   const prefix = faceLabel(side) + '/guide/';
+  const marks=p.panels?.marks.filter(m=>m.side===side)??[];
+  const keep=p.panels?.keep.filter(m=>m.side===side)??[];
+  const origin=garmentOrigin(face);
   const box = [face.x - face.w / 2, face.y - face.h / 2, face.w, face.h];
   const fabric = path(face.rings.map(r => r.map(([x, y]) => ({ x, y }))));
   const guide = [
@@ -132,6 +144,7 @@ function guides(p: Project, scene: Scene, plan: SidePlan, sheets: Sheet[]): File
     '<path d="' + fabric + '" fill-rule="evenodd" fill="' + p.garment.tone + '"/>',
     ...vinyl.map(v => '<path d="' + v.path + '" fill="' + v.color + '" fill-rule="evenodd"/>'),
     ...dots.map(d => '<circle cx="' + d.x + '" cy="' + d.y + '" r="' + d.d / 2 + '" fill="' + d.color + '"/>'),
+    ...marks.map((m,i)=>'<g transform="translate('+(m.x+origin.x)+' '+(m.y+origin.y)+')"><path d="M-5 0H5M0 -5V5" stroke="#ef4894" stroke-width="1"/><text x="5" y="-5" font-size="9" fill="#ef4894">'+(i+1)+'</text></g>'),
     '</svg>',
   ].join('');
   return [
@@ -142,6 +155,7 @@ function guides(p: Project, scene: Scene, plan: SidePlan, sheets: Sheet[]): File
         const pt = physical({ x, y });
         return [pt.x, pt.y];
       })) },
+      ...(p.panels&&{marks,keep,split:p.panels.split}),
       placements, sheets, dots: dots.map(physical), vinyl: vinyl.map(v => {
         const rings = v.rings.map(r => r.map(physical));
         return { ...v, rings, path: path(rings) };
@@ -150,7 +164,7 @@ function guides(p: Project, scene: Scene, plan: SidePlan, sheets: Sheet[]): File
   ];
 }
 
-function sideSheets(scene: Scene, plan: SidePlan, mat: Mat) {
+function sideSheets(scene: Scene, plan: SidePlan, mat: Mat, layout?:PanelLayout) {
   const sheets: Sheet[] = [], files: FileEntry[] = [];
   const { side } = plan;
   const root = faceLabel(side) + '/';
@@ -175,11 +189,21 @@ function sideSheets(scene: Scene, plan: SidePlan, mat: Mat) {
           return 'joined/' + id;
         })
       : undefined;
-    const result = exportSheets(scene.dots, { height: mat.height, pad: mat.pad, groups });
+    const byPart=new Map<string,Scene['dots']>();
+    const neck=new Set(scene.entries.filter(e=>e.layer.neckLabel).map(e=>e.layer.id));
+    if (mat.pack && (layout?.split || neck.size))
+      throw Error(neck.size ? 'Stäng av packning för att hålla nacketiketten på eget ark.' : 'Stäng av packning eller uppdelning per plaggdel.');
+    for(const dot of scene.dots){
+      const part=neck.has(dot.owner)?'nacke':layout?.split?partName(layout,side,dot,scene.face):'';
+      if(!byPart.has(part))byPart.set(part,[]);
+      byPart.get(part)!.push(dot);
+    }
+    for(const [part,points] of byPart){
+    const result = exportSheets(points, { height: mat.height, pad: mat.pad, groups });
     if (result.errors.length || !result.files.length)
       throw Error(result.errors.join(' ') || 'Inga strassark skapades.');
     for (const f of result.files) {
-      const name = root + 'strass/' + f.name;
+      const name = root + 'strass/' + (part?part+'/':'') + f.name;
       const meta = readSheet(f.svg);
       if (f.parts) {
         const transfers = f.parts.map(({ indices, dx, dy }) => {
@@ -201,13 +225,27 @@ function sideSheets(scene: Scene, plan: SidePlan, mat: Mat) {
       } else sheets.push({ side, name, material: 'flock', ...meta });
       files.push({ name, data: f.svg });
     }
+    // The planner verifies the physical round trip per file. A partition must
+    // also contain a complete, disjoint set of the original centres.
+    if(part){
+      const found=new Set<number>();
+      for(const file of result.files)for(const m of file.svg.matchAll(/<circle\b[^>]*?\bcx="([^"]+)" cy="([^"]+)" r="([^"]+)"[^>]*?data-stone-id="p(\d+)"/g)){
+        const i=Number(m[4]),d=points[i];
+        if(!d||found.has(i)||Math.abs(d.x-Number(m[1]))>.001||Math.abs(d.y-Number(m[2]))>.001||Math.abs(d.d/2-Number(m[3]))>.001)throw Error('Passningen på plaggdelen stämmer inte med originalet.');
+        found.add(i);
+      }
+      if(found.size!==points.length)throw Error('Alla hål kunde inte återmonteras på plaggdelen.');
+    }
+    }
   }
-  for (const color of new Set(scene.vinyl.map(v => v.color.toLowerCase()))) {
+  for (const color of vinylOrder(scene.vinyl)) {
     const pieces = scene.vinyl.filter(v => v.color.toLowerCase() === color);
     const box = bounds(pieces.flatMap(v => v.rings.flat()));
     if (box.w > 287 || box.h > 577) {
       plan.issueIds.push(...new Set(pieces.map(v => v.owner)));
-      plan.errors.push('Vinylmotivet är för stort för ett ark på 29 × 58 cm. Minska bredden eller avståndet mellan delarna.');
+      const names = [...new Set(pieces.map(v => scene.entries.find(e=>e.layer.id===v.owner)?.layer.name))];
+      plan.errors.push('Vinylmotivet är för stort · ' + color + ' · ' + nice(box.w, 2) + ' × ' + nice(box.h, 2) +
+        ' mm. Högst 287 × 577 mm per färg och sida. Minska bredden eller avståndet mellan ' + names.join(', ') + '.');
       continue;
     }
     const w = +(box.w + 2).toFixed(4), h = +(box.h + 2).toFixed(4);
@@ -238,6 +276,7 @@ function instructions(p: Project, plan: ProductionPlan, measured: Record<string,
     'Vinylen är redan spegelvänd. Stenmallarna är rättvända. Fäst varje ark som en enhet.',
     'Placering visar motivet som det ska bäras. Den filen är endast en guide.',
     'X mäts från mittlinjen, negativt åt vänster i bilden. Y mäts nedåt från plaggets överkant.',
+    ...(p.panels?plan.sides.flatMap(({side})=>p.panels!.marks.filter(m=>m.side===side).map((m,i)=>faceLabel(side)+' · passpunkt '+(i+1)+' · '+m.label+' · X '+nice(m.x,2)+' Y '+nice(m.y,2)+' mm')):[]),
     'Prova först material, håldiameter och passning på din maskin.',
     ...Object.entries(measured).map(([ss, d]) => 'Valt provmått ' + ss + ' · ' + nice(d, 2) + ' mm'),
     ...(plan.sheets.some(s => s.transfers) ? [
@@ -287,7 +326,7 @@ export function productionPlan(project: Project, measured: Record<string, number
           else stock.set(key, { ...group, color });
         }
         if (!row.errors.length) {
-          const batch = sideSheets(scene, row, mat);
+          const batch = sideSheets(scene, row, mat,p.panels);
           // For packed files the physical location belongs to each transfer.
           const sheets = batch.sheets.map(s => s.transfers
             ? { ...physical(s), transfers: s.transfers.map(physical) }

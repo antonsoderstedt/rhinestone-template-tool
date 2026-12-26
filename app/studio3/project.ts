@@ -1,4 +1,9 @@
 import { validDrawing, type Drawing } from './drawing/recipe';
+import { validatePattern, type PaperPattern } from '@/src/lib/rhinestone-engine/studio3/curved';
+import {validateRepeat, type RepeatSpec} from './repeat/data';
+import { validateLetterDesign, type LetterDesign } from './alphabets/data';
+import {validateRegistration,validateOutlineLink,type Registration,type OutlineLink} from './registration/data';
+import {validateLayout,validatePunch,type PanelLayout,type Punch} from './parts/data';
 import { validPattern, type Pattern } from './pattern/spec';
 import { cleanRecipe, kinds } from '../../studio2/atelierRecipes';
 import { models, measured, sizeFor } from '../../studio2/wardrobe';
@@ -85,12 +90,18 @@ export type Layer = Point & {
   text?: string;
   textPath?: Point[];
   protection?: Guard;
+  punch?: Punch;
+  repeat?: RepeatSpec;
+  letterDesign?: LetterDesign;
+  outlineLink?: OutlineLink;
+  neckLabel?: boolean;
+  sleeveArc?: boolean;
   font?: string;
   curve?: number;
   exclusions?: Point[];
   drawing?: Drawing;
 };
-export type Project = { format: 'studio3.1'; name: string; garment: Garment; layers: Layer[] };
+export type Project = { format: 'studio3.1'; name: string; garment: Garment; layers: Layer[]; panels?:PanelLayout; registration?: Registration; curved?:PaperPattern };
 export const nice = (n: number, precision = 1) =>
   (Math.abs(n) < 0.5 * 10 ** -precision ? 0 : n).toLocaleString('sv-SE', {
     maximumFractionDigits: precision,
@@ -233,6 +244,8 @@ export function resize(l: Layer, w: number) {
 }
 export function add(p: Project, items: Layer[]): Project {
   const ids = new Set(p.layers.map((l) => l.id));
+  for (const source of p.registration?.sources ?? []) for (const id of source.ids) ids.add(id);
+  for (const l of p.layers) if (l.outlineLink) ids.add(l.outlineLink.source);
   let i = 1;
   const fresh = items.map((l) => {
     while (ids.has('l' + i)) i++;
@@ -247,6 +260,9 @@ export function alter(p: Project, id: string, edit: Partial<Layer>): Project {
   const l = p.layers.find((item) => item.id === id);
   if (!l || (l.locked && Object.keys(edit).some((k) => k !== 'locked' && k !== 'hidden'))) return p;
   const updated = { ...l, ...edit, id };
+  if (l.letterDesign && updated.letterDesign && edit.color && !edit.letterDesign) {
+    updated.letterDesign = { ...l.letterDesign, color: edit.color };
+  }
   if (updated.side !== l.side) delete updated.group;
   const move =
     l.group &&
@@ -348,6 +364,9 @@ function validateProject(p: Project, editing = false): Project {
       (typeof g.photo === 'string' && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(g.photo))
   );
   check(validGarmentExtras(g));
+  if(p.panels!==undefined)validateLayout(p.panels);
+  if(p.curved!==undefined)validatePattern(p.curved);
+  if(p.registration!==undefined)validateRegistration(p.registration);
   const ids = new Set<string>();
   let count = 0;
   for (const l of p.layers) {
@@ -373,6 +392,23 @@ function validateProject(p: Project, editing = false): Project {
         (typeof l.group === 'string' && /^g[0-9]{1,8}$/.test(l.group) && l.kind !== 'fabric')
     );
     check([l.locked, l.hidden, l.pair, l.flip].every((v) => typeof v === 'boolean'));
+    if(l.neckLabel!==undefined)check(typeof l.neckLabel==='boolean');
+    if(l.sleeveArc!==undefined)check(typeof l.sleeveArc==='boolean');
+    if (l.letterDesign !== undefined) {
+      check(l.kind === 'dots' && l.material === 'stone' && !l.repeat);
+      validateLetterDesign(l.letterDesign);
+      count += l.letterDesign.glyphs.reduce((n, g) => n + g.points.length, 0);
+    }
+    if(l.repeat!==undefined){
+      check(l.kind==='dots'&&l.material==='stone');
+      validateRepeat(l.repeat);
+      count+=l.repeat.master.length+l.repeat.guide.length;
+    }
+    if(l.outlineLink!==undefined)validateOutlineLink(l.outlineLink);
+    if(l.punch!==undefined){
+      check(l.kind==='dots'&&l.material==='stone');
+      count+=validatePunch(l.punch);
+    }
     if (l.protection !== undefined)
       check((l.kind === 'fabric' || l.kind === 'dots') && validProtection(l.protection));
     if (l.drawing !== undefined) {

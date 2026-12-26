@@ -31,7 +31,7 @@ function bufferToArrayBuffer(buffer: Uint8Array): ArrayBuffer {
   return copy.buffer;
 }
 
-async function readFontArrayBuffer(definition: RhinestoneFontDefinition, targetStoneSizeId?: StoneSizeId): Promise<ArrayBuffer> {
+async function readFont(definition: RhinestoneFontDefinition, targetStoneSizeId: StoneSizeId): Promise<opentype.Font> {
   if (!definition.assetUrl && !definition.nodeFilePath && !definition.libraryRelativePath && !definition.libraryRelativePathBySize) {
     throw new Error(`Rhinestone font "${definition.displayName}" has no loadable asset.`);
   }
@@ -54,22 +54,32 @@ async function readFontArrayBuffer(definition: RhinestoneFontDefinition, targetS
     }
     
     const fileBuffer = await readFile(resolvedPath);
-    return bufferToArrayBuffer(fileBuffer);
+    return opentype.parse(bufferToArrayBuffer(fileBuffer));
   }
 
   if (!definition.assetUrl) {
     throw new Error(`Rhinestone font "${definition.displayName}" has no browser asset URL.`);
   }
 
-  const sizeId = targetStoneSizeId ?? getPreferredRhinestoneFontStoneSize(definition.fontId);
-  const response = await fetch(`${definition.assetUrl}?size=${encodeURIComponent(sizeId)}`);
-  if (response.ok) return await response.arrayBuffer();
-  // A static deployment has no font route: the deploy script puts the files under /font-library/rhinestone/ (one per stone size, or "any").
-  for (const name of [staticRhinestoneFontFileName(definition.fontId, sizeId), staticRhinestoneFontFileName(definition.fontId)]) {
-    const fallback = await fetch(withBasePath(`/font-library/rhinestone/${name}`));
-    if (fallback.ok) return await fallback.arrayBuffer();
+  // Static hosts may reject the API request or return an HTML page with status 200.
+  // Only a parsed font counts as a successful response.
+  const staticUrl = (size?: StoneSizeId) => withBasePath(`/font-library/rhinestone/${staticRhinestoneFontFileName(definition.fontId, size)}`);
+  const urls = [
+    `${definition.assetUrl}?size=${encodeURIComponent(targetStoneSizeId)}`,
+    staticUrl(targetStoneSizeId),
+    staticUrl(),
+  ];
+  let firstFailure: string | undefined;
+  for (const url of urls) {
+    try {
+      const response = await fetch(url);
+      if (response.ok) return opentype.parse(await response.arrayBuffer());
+      firstFailure ??= String(response.status);
+    } catch (error) {
+      firstFailure ??= error instanceof Error ? error.message : 'unavailable';
+    }
   }
-  throw new Error(`Failed to load rhinestone font asset for ${definition.displayName}: ${response.status}`);
+  throw new Error(`Failed to load rhinestone font asset for ${definition.displayName}: ${firstFailure}`);
 }
 
 export async function loadRhinestoneFont(fontId: string | undefined | null, targetStoneSizeId?: StoneSizeId): Promise<LoadedRhinestoneFont> {
@@ -81,14 +91,14 @@ export async function loadRhinestoneFont(fontId: string | undefined | null, targ
   const existing = parsedFontCache.get(cacheKey);
   if (existing) return existing;
 
-  const promise = (async () => {
-    const arrayBuffer = await readFontArrayBuffer(definition, resolvedSizeId);
-    const font = opentype.parse(arrayBuffer);
-    return { definition, font };
-  })();
-
+  const promise = readFont(definition, resolvedSizeId).then(font => ({ definition, font }));
   parsedFontCache.set(cacheKey, promise);
-  return promise;
+  try {
+    return await promise;
+  } catch (error) {
+    if (parsedFontCache.get(cacheKey) === promise) parsedFontCache.delete(cacheKey);
+    throw error;
+  }
 }
 
 export function clearRhinestoneFontCacheForTests() {
@@ -96,7 +106,6 @@ export function clearRhinestoneFontCacheForTests() {
 }
 
 export function listCachedRhinestoneFontIds(): RhinestoneFontId[] {
-  return Array.from(parsedFontCache.keys()).filter((fontId): fontId is RhinestoneFontId =>
-    isKnownRhinestoneFontId(fontId)
-  );
+  const ids = Array.from(parsedFontCache.keys(), key => key.split('::')[0]);
+  return [...new Set(ids.filter(isKnownRhinestoneFontId))];
 }
