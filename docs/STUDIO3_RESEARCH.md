@@ -1,5 +1,7 @@
 # Studio 3 · Underlag för prototypen
 
+[Teknikplanen för Studio 3](STUDIO3_TEKNIKPLAN.md) följer upp prototypen med prioriterade förbättringar och mätbara kontroller för bildtolkning, kurvor, återanvändbara motiv, text, plagg och tillverkning.
+
 Ett användartest visade tre återkommande problem. Det var svårt att hitta vägen från en idé till en helt ny bild. En uppladdad bild kunde få en orelaterad beskrivning. Ett detaljrikt motiv öppnades med samma lilla bredd och stengräns som en enkel symbol. Slutsatserna nedan bygger på det testet, dokumentationen som länkas här och egna försök i studion. Vi har inte jämfört produkterna i ett praktiskt prestandatest.
 
 ## Arbetsytan och plagget

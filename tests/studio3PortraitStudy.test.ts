@@ -45,6 +45,10 @@ describe('portrait tone and physical comparison', () => {
     expect(study.shade(source, 60, 40000)).toEqual(result);
     expect(source).toEqual(snapshot);
     const quality = study.inspect(result);
+    expect(quality.lines!.lost).toBeLessThanOrEqual(quality.lines!.samples);
+    const blank = study.inspect([]);
+    expect(blank.lines!.lost).toBe(blank.lines!.samples);
+    expect(blank.open!.lost).toBe(0);
     expect(quality.lines!.percent).toBeGreaterThan(90);
     expect(quality.open!.percent).toBeGreaterThan(90);
     const missing = study.inspect(result.filter((p) => p.y > 40)).lines!;

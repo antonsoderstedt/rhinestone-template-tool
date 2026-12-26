@@ -36,6 +36,7 @@ export function compose(a: IdeaItem, b: IdeaItem, layout: Layout) {
     height,
     dots,
     displayDiameter: a.displayDiameter === b.displayDiameter ? a.displayDiameter : undefined,
+    displaySizes: a.displaySizes || b.displaySizes ? { ...a.displaySizes, ...b.displaySizes } : undefined,
     showColors: a.showColors || b.showColors,
   };
   const items: IdeaItem[] = [{ ...a, pairLayout: layout }, b];

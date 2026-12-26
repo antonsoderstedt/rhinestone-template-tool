@@ -1,6 +1,6 @@
 import { combineOutlines } from '@/src/lib/rhinestone-engine/combine/outlineBoolean';
 import { collisions, segmentDistance } from '@/src/lib/rhinestone-engine/studio3';
-import { placements } from '@/src/lib/rhinestone-engine/studio3/spacing';
+import { placements, reserve } from '@/src/lib/rhinestone-engine/studio3/spacing';
 import { pointInPolygon } from '@/src/lib/rhinestone-engine/fill/polygonFill';
 import {
   add,
@@ -11,6 +11,7 @@ import {
   gap,
   layerBase,
   matrixPoint,
+  profile,
   type Layer,
   type Point,
   type Stone,
@@ -88,12 +89,18 @@ function shapeLayer(first: Layer, name: string, outline: Point[][]): Layer {
   });
 }
 
-// Test actual stone centres against closed paths (even-odd, including
-// counters) or use the original hole diameters to compare two dot layers.
+// A punch is saved as independent dots. Reserve room now for every trial
+// diameter available at export, without changing the actual hole or its SS.
+const maxHole = new Map<string, number>(
+  (profile.holePresets ?? []).map((p) => [p.stoneSize, Math.max(p.holeDiameterMm, ...p.calibrationValuesMm)])
+);
+const punchDiameter = (p: Stone) => Math.max(p.d, maxHole.get(p.ss) ?? 0);
+
 function stencil(entries: Entry[], mode: 'mask' | 'punch', axis: number, reach: number) {
   const [base, top] = entries;
   if (entries.length !== 2 || !base.dots.length || !Number.isFinite(reach) || reach < 0 || reach > 20)
     throw Error('Välj ett strasslager underst och en mask överst. Räckvidden kan vara 0–20 mm.');
+  const punch = mode === 'punch';
   let hit: (p: Stone) => boolean;
   if (top.rings.length && !top.layer.dots) {
     const [shape] = contours([top], axis);
@@ -101,30 +108,33 @@ function stencil(entries: Entry[], mode: 'mask' | 'punch', axis: number, reach: 
       throw Error('Maskens kontur är för komplex. Dela upp den i mindre delar.');
     const parts = shape.map((r) => ({ r, b: bounds(r) }));
     hit = (p) => {
+      // Selection is centre-based. Punching clears the entire disk on
+      // both outer edges and inner openings, including rounded SVG output.
+      const clearance = punch ? punchDiameter(p) / 2 + reserve : 1e-8;
       let inside = false;
       for (const { b, r } of parts) {
-        const epsilon = 1e-8;
-        if (Math.abs(p.x - b.x) > b.w / 2 + epsilon || Math.abs(p.y - b.y) > b.h / 2 + epsilon) continue;
-        if (r.some((a, i) => segmentDistance(p, a, r[(i + 1) % r.length]) <= epsilon)) return true;
+        if (Math.abs(p.x - b.x) > b.w / 2 + clearance || Math.abs(p.y - b.y) > b.h / 2 + clearance) continue;
+        if (r.some((a, i) => segmentDistance(p, a, r[(i + 1) % r.length]) <= clearance)) return true;
         if (pointInPolygon(p, r)) inside = !inside;
       }
       return inside;
     };
   } else {
     if (!top.dots.length) throw Error('Den övre masken saknar stenar.');
-    const d = base.dots.reduce((n, p) => Math.max(n, p.d), 1.5);
+    const disk = (p: Stone) => ({ x: p.x, y: p.y, ss: p.ss, d: punchDiameter(p) });
+    const d = base.dots.reduce((n, p) => Math.max(n, punch ? punchDiameter(p) : p.d), 1.5);
     const index = placements({
       ss: base.layer.ss,
       d,
       style: base.layer.style,
       gap: gap + reach,
-      obstacles: top.dots,
+      obstacles: punch ? top.dots.map(disk) : top.dots,
     });
-    hit = (p) => !index.available(p);
+    hit = (p) => !index.available(punch ? disk(p) : p);
   }
   const dots = base.dots.filter((p) => hit(p) === (mode === 'mask'));
   if (!dots.length) throw Error('Resultatet är tomt. Flytta masken eller välj motsatt läge.');
-  return { ...flatten([{ ...base, dots }]), name: combineLabels[mode] };
+  return { ...flatten([{ ...base, dots }]), name: punch ? 'Utstansade stenar' : combineLabels[mode] };
 }
 
 function pieces(entries: Entry[], mode: CombineMode, axis: number, reach: number) {

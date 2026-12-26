@@ -6,7 +6,10 @@ import {
 import { getStoneSizeProfile } from '../../../src/lib/rhinestone-engine/profiles/stoneSizes';
 import { fitDotPattern, type DotPattern } from '../../../src/lib/rhinestone-engine/studio3/dotPattern';
 import { collisions } from '../../../src/lib/rhinestone-engine/studio3/spacing';
-import type { Recipe } from './ideas';
+import { fitGroups, type DotGroup } from '@/src/lib/rhinestone-engine/studio3/dotGroups';
+import type { DotCandidate } from '@/src/lib/rhinestone-engine/studio3/dotPattern';
+import type { StoneSizeId } from '@/src/lib/rhinestone-engine/types';
+import type { IdeaItem } from './ideas';
 
 const gap = getDefaultMaterialProfile().minimumEdgeSpacingMm;
 type Fit = ReturnType<typeof fitDotPattern>;
@@ -19,7 +22,7 @@ const labels = {
   measured: 'Uppmätt',
 };
 
-export function planDots(pattern: DotPattern, name: string, ss: Recipe['ss'], measuredWidth?: number) {
+export function planDots(pattern: DotPattern, name: string, ss: StoneSizeId, measuredWidth?: number) {
   const displayDiameter = getStoneSizeProfile(ss).stoneDiameterMm;
   const d = getRecommendedHoleDiameter(ss);
   const settings = { ss, d, gap: gap + 0.005 };
@@ -30,9 +33,12 @@ export function planDots(pattern: DotPattern, name: string, ss: Recipe['ss'], me
       : null;
   // Preserve the visual weight of a physical stone relative to the artwork,
   // independently of the larger hole used to cut the flock.
-  const visualWidth = d + ((exact.width - d) * displayDiameter) / exact.faithfulDiameter;
-  const faithful = visualWidth > exact.width + 1;
-  const largeWidth = faithful ? visualWidth : exact.width * 1.25;
+  const factor = displayDiameter / exact.faithfulDiameter;
+  const longest = Math.max(exact.width, exact.height);
+  const faithful = (longest - d) * (factor - 1) > 1;
+  const multiplier = faithful ? factor : 1.25;
+  const largeWidth = d + (exact.width - d) * multiplier;
+  const largeHeight = d + (exact.height - d) * multiplier;
   const fits = (fit: Fit) => Math.max(fit.width, fit.height) <= imageLimits.width;
   function option(id: Scale, fit: Fit) {
     if (
@@ -62,11 +68,73 @@ export function planDots(pattern: DotPattern, name: string, ss: Recipe['ss'], me
   }
   if (sheet?.compact && fits(sheet)) choices.push(option('compact', sheet));
   if (fits(exact)) choices.push(option('exact', exact));
-  if (largeWidth <= imageLimits.width) {
-    const large = fitDotPattern(pattern, { ...settings, width: largeWidth });
+  if (Math.max(largeWidth, largeHeight) <= imageLimits.width) {
+    const large = fitDotPattern(pattern, { ...settings, width: largeWidth, maxHeight: largeHeight });
     if (fits(large)) choices.push(option(faithful ? 'faithful' : 'light', large));
   }
   if (!choices.length)
     throw Error('Mönstret kräver mer än 1 200 mm. Prova en mindre sten eller dela upp bilden.');
+  return choices;
+}
+
+type ReviewedPlan = {
+  id: Scale;
+  label: string;
+  maxMove: number;
+  item: IdeaItem & { width: number; height: number; dots: NonNullable<IdeaItem['dots']> };
+};
+
+export function reviewPlans(
+  samples: DotCandidate[],
+  indices: number[],
+  groups: DotGroup[],
+  source: { widthPx: number; heightPx: number; name: string; measure?: { width: number; height: number } },
+  measured?: number,
+): ReviewedPlan[] {
+  const { widthPx, heightPx, name, measure } = source;
+  if (samples.some((p) => !(p.y >= 0 && p.y <= heightPx)))
+    throw Error('En prick ligger utanför bildens höjd.');
+  // Rectification rounds the sample grid to whole rows and columns.
+  // Honour the two measured spans even when that grid is not exactly proportional.
+  const yRatio = measure ? (measure.height * widthPx) / (measure.width * heightPx) : 1;
+  const points = measure ? samples.map((p) => ({ ...p, y: p.y * yRatio })) : samples;
+  const sizes = new Set(groups.map((g) => g.ss));
+  const ss = sizes.size === 1 ? groups[0].ss : undefined;
+  const displaySizes = Object.fromEntries(
+    groups.map((g) => [g.ss, getStoneSizeProfile(g.ss).stoneDiameterMm]),
+  );
+  const common = { name, ss, showColors: true, displaySizes };
+  const choices: ReviewedPlan[] = [];
+  const add = (id: Scale, fit: ReturnType<typeof fitGroups>) => {
+    const { width, height, dots } = fit;
+    if (Math.max(width, height) <= imageLimits.width)
+      choices.push({ id, label: labels[id], maxMove: 0, item: { ...common, dots, width, height } });
+  };
+  if (measured !== undefined) {
+    add('measured', fitGroups(points, indices, groups, widthPx, measured));
+  } else if (ss) {
+    const diameters = points.map((p) => p.diameter).sort((a, b) => a - b);
+    const diameter = diameters[Math.floor(diameters.length / 2)];
+    for (const plan of planDots(
+      { widthPx, heightPx: Math.ceil(heightPx * yRatio), points, diameter, inverted: false },
+      name,
+      ss,
+    )) {
+      const dots = plan.item.dots.map((p, i) => ({ ...p, color: groups[indices[i]].color }));
+      choices.push({ ...plan, item: { ...common, width: plan.item.width, height: plan.item.height, dots } });
+    }
+  } else {
+    const exact = fitGroups(points, indices, groups, widthPx);
+    add('exact', exact);
+    const visual = points
+      .map((p, i) => displaySizes[groups[indices[i]].ss] / p.diameter)
+      .sort((a, b) => a - b);
+    const typical = visual[Math.floor(visual.length / 2)];
+    const faithful = typical > exact.scale * 1.01;
+    const factor = faithful ? typical / exact.scale : 1.25;
+    add(faithful ? 'faithful' : 'light', fitGroups(points, indices, groups, widthPx, { factor }));
+  }
+  if (!choices.length)
+    throw Error('Motivet blir större än 1 200 mm. Välj mindre stenar eller kontrollera prickarna.');
   return choices;
 }

@@ -103,6 +103,10 @@ export default function Review({ p, scene, change, onLocate, onCopy }: Props) {
   const quote = useMemo(() => estimate(plan, shop, copies, reuse), [plan, shop, copies, reuse]);
   const count = plan.stock.reduce((sum, row) => sum + row.count, 0);
   const ready = !plan.errors.length && !!plan.sheets.length;
+  // Old punches are unlinked dot layers. The original name is a hint only,
+  // never a reason to change existing geometry or block its export.
+  const legacyPunch = p.layers.some(l =>
+    !l.hidden && l.kind === 'dots' && l.name.startsWith('Stansa ut med övre lagret'));
   const missing = quote.lines.reduce((sum, row) => sum + (row.missing ?? 0), 0);
   const unknown = quote.lines.filter(row => row.available === undefined).length;
 
@@ -136,6 +140,10 @@ export default function Review({ p, scene, change, onLocate, onCopy }: Props) {
         </button>)}
       </nav>
       <div className={s.content} key={tab}>
+        {legacyPunch && <p className={c.warn} role="status">
+          Äldre utstansning kan ha hål som går över maskens kant. Kontrollera öppningen före export.
+          Vid behov kan du dölja resultatet, visa originallagren och stansa ut igen.
+        </p>}
         {state.warning && <div role="alert" className={c.warn}>
           {state.warning}
           <button className={c.link} onClick={() => { setUsing(false); update(load()); }}>Läs om</button>

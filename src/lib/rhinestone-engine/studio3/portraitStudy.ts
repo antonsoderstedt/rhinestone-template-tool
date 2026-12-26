@@ -159,6 +159,7 @@ export function portraitStudy(image: Source, { width, d, threshold, invert, focu
       }
       return {
         samples: samples.length,
+        lost: samples.length - hits,
         percent: Math.round((100 * hits) / samples.length),
         missed: missed.list,
       };

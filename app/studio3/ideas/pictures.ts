@@ -1,5 +1,10 @@
 import { validImage } from '../../../studio2/atelierRecipes';
-import { detectDotPattern, type DotPattern } from '../../../src/lib/rhinestone-engine/studio3/dotPattern';
+import {
+  analyzeDotPattern,
+  type DotAnalysis,
+  type DotCandidate,
+  type DotPattern,
+} from '../../../src/lib/rhinestone-engine/studio3/dotPattern';
 import { prepareArtwork } from './artwork';
 import { localCall } from './ideas';
 import { fitRasterHeight, rectifiedImage, type Bow, type Corner, type Measurement } from './rectify';
@@ -11,11 +16,131 @@ export type Picture = {
   image: { widthPx: number; heightPx: number; rgba: Uint8ClampedArray };
   raw?: Picture['image'];
   pattern?: DotPattern;
+  scan?: DotScan;
   id?: string;
   file?: File;
   correction?: { original: Picture; corners: Corner[]; measure?: Measurement; bow?: Bow };
   initial?: { invert: boolean; threshold: number; transparent: boolean };
 };
+
+export type DotScan = DotAnalysis & { widthPx: number; heightPx: number };
+function scanDots(pixels: Picture['image'], sensitivity = 50): DotScan {
+  const { widthPx, heightPx } = pixels;
+  return { ...analyzeDotPattern(pixels, sensitivity), widthPx, heightPx };
+}
+
+export type ScanBox = { left: number; top: number; right: number; bottom: number };
+export const inside = (box: ScanBox, p: { x: number; y: number }) =>
+  p.x >= box.left && p.x < box.right && p.y >= box.top && p.y < box.bottom;
+
+// A different sensitivity can shift the centre of the same component over
+// the border. Do not count it twice or lose it from both halves.
+function checkBorder(box: ScanBox, before: DotCandidate[], after: DotCandidate[]) {
+  const cells = new Map<number, DotCandidate[]>();
+  const largest = (d: number, p: DotCandidate) => Math.max(d, p.diameter / 2);
+  const side = Math.max(before.reduce(largest, 4), after.reduce(largest, 4));
+  const key = (p: DotCandidate) => Math.floor(p.x / side) + 4096 * Math.floor(p.y / side);
+  for (const p of before) {
+    if (
+      Math.min(
+        Math.abs(p.x - box.left),
+        Math.abs(p.x - box.right),
+        Math.abs(p.y - box.top),
+        Math.abs(p.y - box.bottom),
+      ) > side
+    )
+      continue;
+    const list = cells.get(key(p));
+    if (list) list.push(p);
+    else cells.set(key(p), [p]);
+  }
+  if (!cells.size) return;
+  for (const p of after) {
+    const id = key(p);
+    for (let y = -1; y <= 1; y++)
+      for (let x = -1; x <= 1; x++) {
+        const list = cells.get(id + x + 4096 * y);
+        if (
+          list?.some(
+            (q) =>
+              inside(box, p) !== inside(box, q) &&
+              Math.hypot(p.x - q.x, p.y - q.y) < Math.max(p.diameter, q.diameter) / 2,
+          )
+        )
+          throw Error(
+            'En prick har flyttat sig över utsnittets gräns. Flytta kanten en bit från pricken och försök igen.',
+          );
+      }
+  }
+}
+
+// Only replace observations within the selected rectangle. Keep the coordinate
+// system of the whole image so a page measurement still means the same thing.
+export function scanRegion(
+  pixels: Picture['image'],
+  sensitivity: number,
+  previous: DotScan,
+  box?: ScanBox,
+): DotScan {
+  if (!box) return scanDots(pixels, sensitivity);
+  const { widthPx, heightPx } = pixels;
+  const { left, right, top, bottom } = box;
+  if (
+    widthPx !== previous.widthPx ||
+    heightPx !== previous.heightPx ||
+    ![left, top, right, bottom].every(Number.isInteger) ||
+    left < 0 ||
+    top < 0 ||
+    right > widthPx ||
+    bottom > heightPx ||
+    right - left < 3 ||
+    bottom - top < 3
+  )
+    throw Error('Välj ett större utsnitt inom bilden.');
+  // Scan past the border to avoid splitting a dot into a second centre.
+  const pad = Math.ceil(previous.candidates.reduce((largest, p) => Math.max(largest, p.diameter), 16));
+  const x0 = Math.max(0, left - pad),
+    y0 = Math.max(0, top - pad);
+  const w = Math.min(widthPx, right + pad) - x0,
+    h = Math.min(heightPx, bottom + pad) - y0;
+  const rgba = new Uint8ClampedArray(w * h * 4);
+  for (let row = 0; row < h; row++) {
+    const offset = ((row + y0) * widthPx + x0) * 4;
+    rgba.set(pixels.rgba.subarray(offset, offset + 4 * w), row * w * 4);
+  }
+  const crop = analyzeDotPattern({ widthPx: w, heightPx: h, rgba }, sensitivity);
+  const points = crop.candidates.map((p) => ({
+    ...p,
+    x: p.x + x0,
+    y: p.y + y0,
+    uncertain: p.uncertain || !!crop.reason,
+  }));
+  checkBorder(box, previous.candidates, points);
+  const hits = points.filter((p) => inside(box, p));
+  if (!hits.length) throw Error('Inga prickar i utsnittet. De tidigare markeringarna finns kvar.');
+  const candidates = previous.candidates.filter((p) => !inside(box, p)).concat(hits);
+  if (candidates.length > 40000) throw Error('Utsnittet ger fler än 40 000 prickar.');
+  return {
+    widthPx,
+    heightPx,
+    candidates,
+    reason: candidates.length < 8 ? 'few' : previous.reason === 'ambiguous' ? 'ambiguous' : null,
+    pattern: null,
+  };
+}
+export async function rescan(picture: Picture, sensitivity: number, previous: DotScan, box?: ScanBox) {
+  if (!picture.file) return scanRegion(picture.raw ?? picture.image, sensitivity, previous, box);
+  const url = URL.createObjectURL(picture.file);
+  try {
+    const image = await readImage(url);
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) throw Error('Kunde inte läsa bildens pixlar.');
+    return scanRegion(inspectPixels(image, canvas, ctx), sensitivity, previous, box);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 
 // A 1024px conversion is sufficient for ordinary stencils. Tiny individual
 // dots disappear at that scale, so inspect the upload before downsampling.
@@ -50,7 +175,7 @@ async function decode(url: string, name: string, inspect = false, measure?: Meas
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) throw Error('Kunde inte läsa bildens pixlar.');
-  const pattern = inspect ? (detectDotPattern(inspectPixels(image, canvas, ctx)) ?? undefined) : undefined;
+  const scan = inspect ? scanDots(inspectPixels(image, canvas, ctx)) : undefined;
   const ratio = Math.min(1, 1024 / Math.max(w, h));
   canvas.width = Math.max(1, Math.round(w * ratio));
   const heightPx = Math.max(1, Math.round(h * ratio));
@@ -77,7 +202,8 @@ async function decode(url: string, name: string, inspect = false, measure?: Meas
   return {
     name: name.slice(0, 120),
     preview,
-    pattern,
+    scan,
+    pattern: scan?.pattern ?? undefined,
     reference: canvas.toDataURL('image/png'),
     raw,
     image: prepared,
@@ -99,7 +225,7 @@ export async function generate(
   imagePrompt: string,
   render: string,
   strength: number,
-  source?: Picture
+  source?: Picture,
 ) {
   const result = await localCall('image', signal, {
     imagePrompt,
@@ -157,7 +283,7 @@ export async function correctedPicture(
   source: Picture,
   corners: Corner[],
   measure?: Measurement,
-  bow?: Bow
+  bow?: Bow,
 ): Promise<Picture> {
   const original = source.correction?.original ?? source;
   const file = await correctedFile(original, corners, measure, bow);

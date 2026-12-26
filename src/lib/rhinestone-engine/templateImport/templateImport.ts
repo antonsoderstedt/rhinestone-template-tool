@@ -27,6 +27,8 @@ export interface ImportedStone {
   center: Point;
   diameterMm: number;
   declaredSize?: StoneSizeId;
+  /** Untrusted until it matches the hole after the user's final calibration. */
+  sourceLabel?: { ss: StoneSizeId; diameterMm: number };
   unidentifiedDiameter?: boolean;
   /** Physical colour, independent of the paint used for a cut line. */
   stoneColour?: string;
@@ -37,6 +39,8 @@ export interface ImportedStone {
 }
 
 export interface TemplateImportResult {
+  /** Drawing coordinates before normalization, for checking a source page. */
+  sourceBounds?: { minX: number; minY: number; maxX: number; maxY: number; scale: number };
   needsScaleConfirmation: boolean;
   duplicates: Array<{
     kind: 'exact' | 'near' | 'conflict' | 'review';
@@ -56,6 +60,8 @@ export interface TemplateImportResult {
 export interface TemplateImportOptions {
   svgText: string;
   deduplicateTolerance?: number;
+  /** An exact hole sheet must not approximate ovals or artwork as round holes. */
+  exactCirclesOnly?: boolean;
   /**
    * Scale the drawing to the page width the file states (`width="300mm"` with a viewBox in other units, as CorelDRAW writes
    * it). Off by default: the alphabet readers are built on viewBox units being taken as mm. On for templates a user imports.
@@ -119,16 +125,20 @@ const CSS_MM = 25.4 / 96;
 
 // Relative positions are normalised after import, so the page's translation
 // cancels out. Apply its scale to paths, circles and group translations alike.
-function pageScale(root: Record<string, string>, box: ReturnType<typeof parseViewBox>) {
+function pageScale(root: Record<string, string>, box: ReturnType<typeof parseViewBox>, exact = false) {
   const dimension = (value: string | undefined) => {
-    if (!value || !/[a-z]\s*$/i.test(value)) return null;
+    // Unitless page dimensions are CSS lengths. They affect the aspect ratio,
+    // but cannot independently confirm a physical width for cutting.
+    if (!value || (!exact && !/[a-z]\s*$/i.test(value))) return null;
     const mm = lengthMm(value);
     if (mm !== null && (!Number.isFinite(mm) || mm <= 0)) throw new Error('Invalid SVG page size.');
     return mm;
   };
   const w = dimension(root.width);
   const h = dimension(root.height);
-  const needsScaleConfirmation = w === null && h === null;
+  const needsScaleConfirmation = exact
+    ? ![root.width, root.height].some(value => /(?:mm|cm|in|pt|pc|q)\s*$/i.test(value ?? ''))
+    : w === null && h === null;
   if (!box) return { scale: CSS_MM, needsScaleConfirmation };
   if (box.width <= 0 || box.height <= 0) throw new Error('Invalid SVG viewBox.');
   const sx = w === null ? null : w / box.width;
@@ -159,10 +169,11 @@ function isCircularEllipse(rx: number, ry: number): boolean {
 
 // Singular values of the transformed radius vectors. A non-uniform transform
 // can turn an ellipse into a circle, or a circle into an oval.
-function diskDiameter(rx: number, ry: number, t: SvgTransform): number | null {
+function diskDiameter(rx: number, ry: number, t: SvgTransform, exact = false): number | null {
   if (!(rx > 0 && ry > 0)) return null;
   const u = Math.hypot(t.a * rx + t.d * ry, t.b * rx - t.c * ry);
   const v = Math.hypot(t.a * rx - t.d * ry, t.b * rx + t.c * ry);
+  if (exact && Math.min(u, v) > Math.max(u, v) * 1e-8) return null;
   return isCircularEllipse((u + v) / 2, Math.abs(u - v) / 2) ? Math.max(u, v) : null;
 }
 
@@ -226,7 +237,7 @@ export function importRhinestoneTemplate(options: TemplateImportOptions): Templa
   const viewBox = parseViewBox(root.viewbox);
   if (applyPageScale && root.viewbox && !viewBox) throw new Error('Invalid SVG viewBox.');
   const { scale: rootScale, needsScaleConfirmation } = applyPageScale
-    ? pageScale(root, viewBox)
+    ? pageScale(root, viewBox, options.exactCirclesOnly)
     : { scale: viewBox ? 1 : CSS_MM, needsScaleConfirmation: false };
   if (needsScaleConfirmation) warnings.push('Confirm the physical size. This SVG has no explicit page scale.');
 
@@ -235,6 +246,8 @@ export function importRhinestoneTemplate(options: TemplateImportOptions): Templa
   const paints = [resolvePaint('svg', root, {})];
   const groupStack: string[] = [];
   const tagPattern = /<\s*(\/?)\s*(g|circle|ellipse|path|polygon)\b[^>]*>/gi;
+  const transformOf = (raw: string | undefined) => !raw ? IDENTITY_TRANSFORM
+    : parseSvgTransform(options.exactCirclesOnly ? raw.replace(/\(\s+/g, '(').replace(/\s+\)/g, ')') : raw);
 
   for (const match of sanitizedSvgText.matchAll(tagPattern)) {
     const rawTag = match[0]!;
@@ -258,7 +271,7 @@ export function importRhinestoneTemplate(options: TemplateImportOptions): Templa
       const attrs = parseSvgAttributes(rawTag);
       if (groupStack.length >= 128) throw new Error('Too many nested groups');
       paints.push(resolvePaint(tag, attrs, paints.at(-1)!));
-      const groupTransform = attrs.transform ? parseSvgTransform(attrs.transform) : IDENTITY_TRANSFORM;
+      const groupTransform = transformOf(attrs.transform);
       const parentTransform = transformStack[transformStack.length - 1]!;
       transformStack.push(combineTransforms(parentTransform, groupTransform));
       groupStack.push(attrs.id || `group-${groupStack.length}`);
@@ -273,10 +286,12 @@ export function importRhinestoneTemplate(options: TemplateImportOptions): Templa
     delete attrs.fill;
     delete attrs.stroke;
     Object.assign(attrs, paint);
-    const elementTransform = attrs.transform ? parseSvgTransform(attrs.transform) : IDENTITY_TRANSFORM;
+    const elementTransform = transformOf(attrs.transform);
     const parentTransform = transformStack[transformStack.length - 1]!;
     const combinedTransform = combineTransforms(parentTransform, elementTransform);
-    const groupPath = groupStack.length > 0 ? groupStack.join('/') : null;
+    // Exact sheets flatten groups onto one layer. Avoid duplicating potentially
+    // very long, user-supplied group paths for every circle on that sheet.
+    const groupPath = !options.exactCirclesOnly && groupStack.length > 0 ? groupStack.join('/') : null;
 
     const start = stones.length;
     if (attrs.fill === 'none' && (!attrs.stroke || attrs.stroke === 'none')) {
@@ -297,17 +312,21 @@ export function importRhinestoneTemplate(options: TemplateImportOptions): Templa
     };
     if (tag === 'circle' || tag === 'ellipse') {
       const length = (key: string) => localLength(attrs[key] ?? '0');
-      const diameterMm = tag === 'circle' ? diskDiameter(length('r'), length('r'), combinedTransform)
-        : diskDiameter(length('rx'), length('ry'), combinedTransform);
+      const diameterMm = tag === 'circle' ? diskDiameter(length('r'), length('r'), combinedTransform, options.exactCirclesOnly)
+        : diskDiameter(length('rx'), length('ry'), combinedTransform, options.exactCirclesOnly);
       const center = applySvgTransform({ x: length('cx'), y: length('cy') }, combinedTransform);
       if (diameterMm && [center.x, center.y, diameterMm].every(Number.isFinite)) {
         const label = STONE_SIZE_TARGETS.find(t => t.id === declared);
-        const exact = Math.abs(Number(attrs['data-hole-diameter-mm']) - diameterMm) < 1e-6;
+        const sourceDiameter = Number(attrs['data-hole-diameter-mm']);
+        const exact = Math.abs(sourceDiameter - diameterMm) < 1e-6;
         stones.push({ ...source, center, diameterMm,
           ...(label && exact ? {declaredSize:label.id} : {}),
+          ...(options.exactCirclesOnly && label && Number.isFinite(sourceDiameter) && sourceDiameter > 0
+            ? { sourceLabel: { ss: label.id, diameterMm: sourceDiameter } }
+            : {}),
           ...(attrs['data-stone-unidentified'] === 'true' ? {unidentifiedDiameter:true} : {}) });
-      }
-    } else {
+      } else if (options.exactCirclesOnly) throw new Error('Invalid or non-circular hole.');
+    } else if (!options.exactCirclesOnly) {
       const path = attrs.d ?? '';
       if (path.length > 2_000_000 || (path.match(/[a-z]/gi)?.length ?? 0) > 100_000) throw new Error('Path too complex');
       const contours = tag === 'polygon' ? [{ points: pointsAttr(attrs.points), closed: true }] : parsePath(path, 6, 6);
@@ -408,6 +427,9 @@ export function importRhinestoneTemplate(options: TemplateImportOptions): Templa
   }
 
   return {
+    ...(options.exactCirclesOnly && uniqueStones.length
+      ? { sourceBounds: { minX, minY, maxX, maxY, scale: rootScale } }
+      : {}),
     needsScaleConfirmation,
     stones: uniqueStones,
     duplicates,

@@ -1,6 +1,6 @@
 # Product Roadmap — Rhinestone Template Tool
 
-> Last updated: 2026-08-30
+> [Studio 3 · Plan efter referensgranskningen](STUDIO3_TEKNIKPLAN.md) prioriterar detaljåtergivning, egna mönsterdelar och passning mellan plaggdelar och material. Modultabellerna nedan beskriver den äldre studion och uppdaterades senast 2026-08-30.
 
 > **Note on scope (added 2026-08-30):** This document predates HTV Studio (`/htv`) entirely — a second, fully separate studio for heat-transfer-vinyl garment design, with its own state, canvas, garment mockup photos (tee/oversized/cropped tee/hoodie/tote, front/back/left/right), placement zones, and image-trace engine. See `docs/PROJECT_HANDOFF.md` and `app/htv/` directly; this roadmap only tracks Rhinestone Studio's modules below. Sections G and C were also corrected during this pass — check the module tables directly rather than assuming parity with this date.
 

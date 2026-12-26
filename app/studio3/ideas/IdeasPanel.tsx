@@ -33,6 +33,7 @@ import { generate, upload, type Picture } from './pictures';
 import { Apply, Preview, Result, type Actions, type Props, type IdeaRequest, type Readiness } from './Preview';
 import Perspective from './Perspective';
 import PairDesigner, { type Staged } from './PairDesigner';
+import SvgTemplate from './SvgTemplate';
 import Conversion from './Conversion';
 import Library from './Library';
 import Inspiration, { SavePicture } from './Inspiration';
@@ -52,7 +53,7 @@ const choices = {
   motif: { title: 'Strassmotiv', hint: 'Redigerbara former', icon: Gem },
   text: { title: 'Exakt text', hint: 'Namn och ord', icon: Type },
   image: { title: 'Fri AI-bild', hint: 'Rita något nytt', icon: ImagePlus },
-  reference: { title: 'Egen bild', hint: 'Från foto till strass', icon: ImageUp },
+  reference: { title: 'Egen bild', hint: 'Bild eller SVG', icon: ImageUp },
 };
 type Mode = keyof typeof choices;
 const prompts = ['Två fjärilar på bakfickorna', 'Ett hjärta med texten ”Luna”', 'Byt stjärnor mot hjärtan'];
@@ -145,6 +146,8 @@ function Create({
   const heldSlot = replaceSlot === 1 ? 2 : 1;
   const panel = useRef<HTMLDivElement>(null);
   const [source, setSource] = useState<Picture>();
+  const [svgFile, setSvgFile] = useState<File>();
+  const svgInput = useRef<HTMLInputElement>(null);
   const [picture, setPicture] = useState<Picture & { settings?: ImageSettings }>();
   const [blending, setBlending] = useState(false);
   const [mix, setMix] = useState<Fusion>();
@@ -212,6 +215,7 @@ function Create({
   }
   function reset() {
     cancel();
+    setSvgFile(undefined);
     setPicture(undefined);
     setTranslation('');
     setOptions([]);
@@ -331,9 +335,20 @@ function Create({
   function read(file?: File) {
     if (!file) return;
     if (!imageMode) choose('reference');
-    loadFile(file, undefined, fusing);
+    loadFile(file, undefined, fusing, !imageMode);
   }
-  function loadFile(file: File, prompt?: string, replaceFirst = false) {
+  function loadFile(file: File, prompt?: string, replaceFirst = false, allowTemplate = false) {
+    if (file.type === 'image/svg+xml' || /\.svg$/i.test(file.name)) {
+      cancel();
+      if (!allowTemplate || pair.length || pendingSecond) {
+        setError('Öppna SVG som en egen hålmall under Egen bild. Avsluta först eventuella bildpar.');
+        return;
+      }
+      setSvgFile(file);
+      panel.current?.scrollIntoView?.({ block: 'start' });
+      return;
+    }
+    setSvgFile(undefined);
     run(
       'Läser din bild…',
       async (signal) => {
@@ -404,7 +419,7 @@ function Create({
         }
       }
     }
-    if (file && (next === 'image' || next === 'reference')) loadFile(file, next === 'image' ? prompt : undefined);
+    if (file && (next === 'image' || next === 'reference')) loadFile(file, next === 'image' ? prompt : undefined, false, next === 'reference');
   });
   const requested = menuRequest?.mode;
   useEffect(() => {
@@ -753,6 +768,16 @@ function Create({
             e.target.value = '';
           }}
         />
+        {direct && !pair.length && !pendingSecond && (
+          <>
+            <input type="file" ref={svgInput} aria-label="Välj SVG med hål" hidden accept="image/svg+xml,.svg"
+              onChange={e => { read(e.target.files?.[0]); e.target.value = ''; }} />
+            <button type="button" className={c.secondary} onClick={() => svgInput.current?.click()}>
+              Färdig hålmall (SVG)
+            </button>
+            <small>Behåll runda skärhål och kontrollera måtten. För foton och prickbilder väljer du bild nedan.</small>
+          </>
+        )}
         {source ? (
           <div className={c.source}>
             <Image unoptimized src={source.preview} alt="Din uppladdade bild" width={78} height={78} />
@@ -842,6 +867,9 @@ function Create({
             Hittade {source.pattern.points.length.toLocaleString('sv-SE')} prickar. Du får en sten per prick och
             kan jämföra storlekar.
           </small>
+        )}
+        {source?.scan && !source.pattern && direct && !hasResult && (
+          <small>Studion börjar med linjer och ytor. Om motivet redan består av prickar kan du välja Befintliga prickar i nästa steg och rätta träffarna.</small>
         )}
         {source && direct && !hasResult && !busy && (
           <button type="button" className={c.primary} onClick={generateResult}>
@@ -1079,7 +1107,9 @@ function Create({
           );
         })}
       </div>
-      {(direct || imageMode) && pair.length === 2 && !busy && !error ? (
+      {direct && svgFile ? (
+        <SvgTemplate key={svgFile.name + svgFile.lastModified + svgFile.size} file={svgFile} onClose={() => setSvgFile(undefined)} {...actions} />
+      ) : (direct || imageMode) && pair.length === 2 && !busy && !error ? (
         <PairDesigner pair={pair} {...actions} blend={openBlend} cancel={cancelPair} keep={keepLayer} />
       ) : (
         <>

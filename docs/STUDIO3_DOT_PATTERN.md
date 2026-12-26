@@ -10,10 +10,16 @@ Use this path for an image of separate filled dots on a contrasting or transpare
 
 The result contains `widthPx`, `heightPx`, `inverted` (light marks), `points` and `diameter`. These observations are expressed in source samples. The upper-left sample has centre (0.5, 0.5). Detection does not depend on DPI or alter the RGBA buffer.
 
-1. Measure luminance tails and the image border to infer the background. On transparent, single-colour art, use the alpha channel as ink coverage.
-2. Find eight-connected components. Compute each centroid with contrast as weight and inspect the shape, coverage and material at its centre.
-3. Estimate typical ink area from the median of the compact components. Exclude single-sample noise, implausible sizes and punctuation adjacent to rejected letter strokes. Estimate the typical diameter from a filled disk with the median retained area.
-4. Require 8–40,000 retained dots accounting for at least 65% of the segmented foreground. Return `null` for ambiguous artwork, including excessive component counts or large solid masses. Invalid dimensions and channels throw. Touching dots and small text remain ambiguous. Confirm the detected count and preview before using the result.
+1. Estimate the background from the most frequent coarse colour on the border. Fall back to a dominant interior colour if the frame occupies very little of the image. Use alpha on a transparent background and the strongest alpha-weighted RGB channel difference elsewhere.
+2. Remove weak fringes. For each eight-connected component, estimate a contrast-weighted centre, disk-equivalent diameter and solid core colour. Check the bounds, coverage and filled centre. Treat tiny, weak, clipped or distorted dots with caution.
+3. Keep repeated sizes. Flag isolated size outliers and discount them when estimating support. Exclude incidental dots around rejected strokes from the automatic fit. Require 8–40,000 points with at least 65% support for automatic recognition.
+4. Use `analyzeDotPattern` for review. An ambiguous or sparse image may still have editable candidates. Invalid dimensions and channels throw. Touching dots, tiny text and compression can still cause errors. Inspect the overlay and correct the count before fitting. A regional rescan uses a padded source, replaces centres only inside the box and rejects a shift across its edge when either estimated disk contains the other centre.
+
+## Colour and size review
+
+The editor scans up to 4096 samples along the long side before making the smaller illustration preview. Grouping proposes up to eight colours and the profile's supported sizes. Normal grouping requires a break in the sorted diameters. Fine grouping is more sensitive and single-size grouping ignores diameter variation. The user can change colour and SS per group. Multiple groups and uncertain observations require explicit review. Changing the observations resets these choices.
+
+A known raster width includes the full source margins. For mixed diameters, compute the minimum uniform scale over relevant pairs using the sum of their radii and the profile gap plus reserve. Report bounds from the outer edges of the actual holes. Reject a known width that would violate spacing. Only a separate compact option may shift individual centres.
 
 ## Physical placement
 
@@ -23,7 +29,7 @@ The result contains `widthPx`, `heightPx`, `inverted` (light marks), `points` an
 | --- | --- |
 | `dots` | One hole per recognised centre, in the same order. The origin is the top-left of the cropped artwork and positive Y runs down. |
 | `width`, `height` | Actual outer dimensions including the cutting diameter. Compare both against the working area and allow for separate production margins. |
-| `minWidth` | Minimum width at the original relative positions, rounded up to 0.01 mm. It equals one hole diameter plus the horizontal centre span times the pitch divided by the closest pair distance. This is the default width. |
+| `minWidth` | Minimum width at the original relative positions. It equals one hole diameter plus the horizontal centre span times the pitch divided by the closest pair distance. Keep full precision when scaling nearly vertical rows. |
 | `faithfulWidth` | Width at which a **cutting hole** matches the typical source dot relative to the design. The lower bound is `minWidth`. |
 | `faithfulDiameter` | Typical source dot size at the applied scale. This describes the image. The calibrated cutting diameter remains unchanged. |
 | `compact`, `maxMove` | Whether the solver shifted any centre and the largest shift from the uniformly scaled positions, in mm. |

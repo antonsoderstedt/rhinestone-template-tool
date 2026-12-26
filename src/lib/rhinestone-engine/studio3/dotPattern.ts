@@ -10,9 +10,21 @@ export type DotPattern = {
   inverted: boolean;
 };
 type FitOptions = Size & { gap: number; width?: number; maxHeight?: number; compact?: boolean };
+/** Source observations, in image samples. A diameter here is never a cut size. */
+export type DotCandidate = Point & {
+  rgb: [number, number, number];
+  diameter: number;
+  uncertain: boolean;
+};
+export type DotAnalysis = {
+  pattern: DotPattern | null;
+  candidates: DotCandidate[];
+  reason: 'empty' | 'few' | 'ambiguous' | 'limit' | null;
+};
 type Component = Point & {
   left: number; right: number; top: number; bottom: number;
   count: number; area: number; round: boolean;
+  rgb: DotCandidate['rgb']; uncertain: boolean;
 };
 
 const maxPixels = 4096 * 4096;
@@ -22,55 +34,89 @@ function checkDimensions(w: number, h: number) {
       Math.max(w, h) > 8192 || w * h > maxPixels) throw new RangeError('Kontrollera bildens storlek.');
 }
 
-/** Choose the foreground from opposing luminance tails and the frame.
- * Transparent artwork can also have only one visible colour. */
-function foreground({ widthPx: w, heightPx: h, rgba }: Raster) {
+/** Estimate the matte from the most frequent coarse RGB bin on the frame.
+ * A thin, differently coloured border should not become the whole matte.
+ * Keep the actual channel means, not the quantised colour, for contrast. */
+function foreground({ widthPx: w, heightPx: h, rgba }: Raster, sensitivity: number) {
   checkDimensions(w, h);
   if (rgba.length !== 4 * w * h) throw new RangeError('Fel antal bildpunkter.');
-  const bins = new Uint32Array(256);
-  const stride = w + 2;
-  const mask = new Uint8Array(stride * (h + 2));
-  let visible = 0, frame = 0, frameCount = 0, sum = 0;
+  if (!(sensitivity >= 0 && sensitivity <= 100)) throw new RangeError('Kontrollera känsligheten.');
+  const clear = 4096;
+  const bins = new Uint32Array(clear + 1), frame = new Uint32Array(clear + 1);
+  const reds = new Float64Array(clear + 1), greens = new Float64Array(clear + 1), blues = new Float64Array(clear + 1);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const j = (y * w + x) * 4;
     const r = rgba[j], g = rgba[j + 1], b = rgba[j + 2], a = rgba[j + 3];
     if (!(r >= 0 && r <= 255 && g >= 0 && g <= 255 && b >= 0 && b <= 255 && a >= 0 && a <= 255))
       throw new RangeError('Ogiltiga bildpunkter.');
-    if (a < 128) continue;
-    const tone = (54 * r + 183 * g + 19 * b + 128) >> 8;
-    mask[(y + 1) * stride + x + 1] = tone;
-    bins[tone]++;
-    visible++;
-    sum += tone;
-    if (!y || y === h - 1 || !x || x === w - 1) {
-      frame += tone;
-      frameCount++;
+    const key = a < 128 ? clear : (r >> 4) * 256 + (g >> 4) * 16 + (b >> 4);
+    bins[key]++;
+    if (!y || y === h - 1 || !x || x === w - 1) frame[key]++;
+    if (key !== clear) {
+      reds[key] += r;
+      greens[key] += g;
+      blues[key] += b;
     }
   }
-  if (visible < minimumCount * 2) return null;
-  const tail = Math.min(100, Math.ceil(visible / 10000));
-  let dark = 0, light = 255;
-  for (let n = 0; n + bins[dark] < tail; dark++) n += bins[dark];
-  for (let n = 0; n + bins[light] < tail; light--) n += bins[light];
-  const transparent = visible < 0.9 * w * h && light - dark < 80;
-  if (!transparent && light - dark < 100) return null;
-  const inverted = transparent ? sum / visible >= 128 :
-    (frameCount ? frame / frameCount : sum / visible) < (dark + light) / 2;
-  let ink = 0;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const i = (y + 1) * stride + x + 1;
-    const alpha = rgba[(y * w + x) * 4 + 3];
-    const strength = transparent ? alpha :
-      (inverted ? mask[i] - dark : light - mask[i]) * alpha / (light - dark);
-    mask[i] = alpha >= 128 && strength >= 127.5 ? Math.min(255, Math.round(strength)) : 0;
-    if (mask[i]) ink++;
+  let key = 0, most = 0;
+  for (let k = 1; k <= clear; k++) {
+    if (frame[k] > frame[key]) key = k;
+    if (bins[k] > bins[most]) most = k;
   }
-  return ink >= minimumCount * 2 && ink < w * h * 0.8 ? { mask, stride, ink, inverted } : null;
+  if (bins[key] < 0.03 * w * h && bins[most] > 0.35 * w * h) key = most;
+  const transparent = key === clear;
+  const r = reds[key] / bins[key], g = greens[key] / bins[key], b = blues[key] / bins[key];
+  const stride = w + 2;
+  const mask = new Uint8Array(stride * (h + 2));
+  // One local contrast scale per component lets equally bright hues coexist.
+  // Raising sensitivity lowers the noise floor without changing the shape tests.
+  const threshold = Math.round(16 + 32 * ((100 - sensitivity) / 50) ** 2);
+  let ink = 0, light = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const j = (y * w + x) * 4, alpha = rgba[j + 3];
+    const strength = transparent ? alpha : alpha / 255 *
+      Math.max(Math.abs(rgba[j] - r), Math.abs(rgba[j + 1] - g), Math.abs(rgba[j + 2] - b));
+    if (strength < threshold) continue;
+    mask[(y + 1) * stride + x + 1] = Math.round(strength);
+    light += 54 * rgba[j] + 183 * rgba[j + 1] + 19 * rgba[j + 2];
+    ink++;
+  }
+  const inverted = light >= ink * (transparent ? 128 * 256 : 54 * r + 183 * g + 19 * b);
+  return { mask, stride, ink: ink && removeFringe(mask, stride, ink), inverted, threshold };
+}
+
+// Ignore soft edges below 60% of the local peak. Look up to two samples
+// along a coloured fringe, never across a blank gap. A global threshold
+// relative to the strongest colour would also hide genuine fainter dots.
+function removeFringe(mask: Uint8Array, stride: number, ink: number) {
+  const above = new Uint8Array(stride), farAbove = new Uint8Array(stride);
+  for (let row = stride; row < mask.length - stride; row += stride) {
+    let left = 0, farLeft = 0;
+    for (let x = 1; x < stride - 1; x++) {
+      const i = row + x, weight = mask[i];
+      if (weight && weight < 153 && weight < 0.6 * Math.max(
+        above[x - 1], above[x], above[x + 1], left, mask[i + 1],
+        mask[i + stride - 1], mask[i + stride], mask[i + stride + 1],
+        left && farLeft, mask[i + 1] && mask[i + 2],
+        above[x] && farAbove[x], mask[i + stride] && mask[i + 2 * stride],
+      )) {
+        mask[i] = 0;
+        ink--;
+      }
+      // Preserve unfiltered neighbours until their last comparison.
+      farAbove[x] = above[x];
+      above[x - 1] = left;
+      farLeft = left;
+      left = weight;
+    }
+    above[stride - 2] = left;
+  }
+  return ink;
 }
 
 // An empty one-sample border avoids wrapping from one row to another.
 // Weight centroids by contrast to reduce rounding artefacts in tiny dots.
-function components(mask: Uint8Array, stride: number) {
+function components(mask: Uint8Array, stride: number, threshold: number, { rgba, widthPx, heightPx }: Raster) {
   const queue = new Uint32Array(Math.min(mask.length, 262144));
   const weights = new Uint8Array(queue.length);
   const offsets = [-stride - 1, -stride, 1 - stride, -1, 1, stride - 1, stride, stride + 1];
@@ -95,23 +141,50 @@ function components(mask: Uint8Array, stride: number) {
       bottom = Math.max(bottom, y);
       for (const offset of offsets) {
         const neighbour = k + offset;
-        if (mask[neighbour] < 128) continue;
+        if (!mask[neighbour]) continue;
         if (count >= queue.length) return null;
         weights[count] = mask[neighbour];
         mask[neighbour] = 0;
         queue[count++] = neighbour;
       }
     }
-    if (count < 2) continue;
+    // Small colour specks around compressed edges need stronger evidence.
+    if (count < 2 || (count < 5 && peak < threshold * 1.5)) continue;
     if (found.length >= 100000) return null;
     const w = right - left + 1, h = bottom - top + 1;
     const ratio = Math.max(w, h) / Math.min(w, h), coverage = count / (w * h);
     // Thick rings and hollow letters can share a filled circle's coverage.
     const centre = (Math.floor(sy / mass) + 1) * stride + Math.floor(sx / mass) + 1;
     const filled = count < 8 || queue.subarray(0, count).includes(centre);
-    const round = peak >= 190 && filled && (count === 2 && w * h === 2 ||
+    let round = filled && (count === 2 && w * h === 2 ||
       ratio <= 1.55 && coverage >= (count <= 32 ? 0.5 : 0.6) && (count <= 32 || coverage < 0.94));
-    found.push({ x: sx / mass, y: sy / mass, left, right, top, bottom, count, area: mass / 255, round });
+    // A thick glyph can cross its own centroid. Check the inscribed central
+    // rectangle as well, leaving a generous rim for antialiasing.
+    if (round && count > 32) {
+      const insetX = Math.ceil(w * 0.24), insetY = Math.ceil(h * 0.24);
+      const required = (w - 2 * insetX) * (h - 2 * insetY);
+      let inner = 0;
+      for (let j = 0; j < count; j++) {
+        const x = queue[j] % stride - 1, y = Math.floor(queue[j] / stride) - 1;
+        if (x >= left + insetX && x <= right - insetX && y >= top + insetY && y <= bottom - insetY) inner++;
+      }
+      round = inner >= 0.9 * required;
+    }
+    // Sample the solid core so a soft edge does not tint the proposed colour.
+    let r = 0, g = 0, b = 0, core = 0;
+    if (round) for (let j = 0; j < count; j++) {
+      if (weights[j] < 0.9 * peak) continue;
+      const k = queue[j], offset = 4 * ((Math.floor(k / stride) - 1) * widthPx + k % stride - 1);
+      r += rgba[offset];
+      g += rgba[offset + 1];
+      b += rgba[offset + 2];
+      core++;
+    }
+    const rgb: DotCandidate['rgb'] = core ? [Math.round(r / core), Math.round(g / core), Math.round(b / core)] : [0, 0, 0];
+    // A clean five-sample-wide disk occupies just 13/25 of its bounding box.
+    const uncertain = !left || !top || right === widthPx - 1 || bottom === heightPx - 1 ||
+      count < 5 || peak < 80 || ratio > 1.3 || (count > 32 && coverage < 0.65);
+    found.push({ x: sx / mass, y: sy / mass, left, right, top, bottom, count, area: mass / peak, round, rgb, uncertain });
   }
   return found;
 }
@@ -121,42 +194,69 @@ function median(a: number[]) {
   return (a[Math.floor((a.length - 1) / 2)] + a[Math.floor(a.length / 2)]) / 2;
 }
 
-export function detectDotPattern(image: Raster): DotPattern | null {
-  const field = foreground(image);
-  if (!field) return null;
-  const { mask, stride, inverted, ink } = field;
-  const items = components(mask, stride);
-  if (!items) return null;
-  const candidates = items.filter(p => p.round);
-  if (candidates.length < minimumCount) return null;
-  const typical = median(candidates.map(p => p.area));
-  const keep = (p: Component) => p.round && p.area >= typical * 0.12 && p.area <= typical * 2.3;
-  const pad = Math.ceil(Math.sqrt(typical) * 0.7);
+function reject(reason: NonNullable<DotAnalysis['reason']>, candidates: DotCandidate[] = []): DotAnalysis {
+  return { pattern: null, candidates, reason };
+}
+
+/** A rejected layout can still have useful evidence for manual correction.
+ * For accepted layouts the candidate ordering always matches pattern.points. */
+export function analyzeDotPattern(image: Raster, sensitivity = 50): DotAnalysis {
+  const { mask, stride, inverted, ink, threshold } = foreground(image, sensitivity);
   const { widthPx, heightPx } = image;
+  if (!ink) return reject('empty');
+  if (ink >= widthPx * heightPx * 0.8) return reject('ambiguous');
+  const items = components(mask, stride, threshold, image);
+  if (!items) return reject('limit');
+  const round = items.filter(p => p.round).sort((a, b) => a.area - b.area);
+  if (!round.length) return reject('ambiguous');
+  if (round.length > ALL_OVER_MAX_STONES) return reject('limit');
+  const typical = median(round.map(p => p.area));
+  // Repeated small and large dots form their own populations. The old single
+  // median gate would discard an entire second size, even on a perfect grid.
+  const outliers = new Set<Component>();
+  for (const [i, p] of round.entries()) {
+    const repeated = round[i - 1]?.area >= p.area * 0.75 || round[i + 1]?.area <= p.area / 0.75;
+    if (!repeated && (p.area < typical * 0.12 || p.area > typical * 2.3)) {
+      p.uncertain = true;
+      outliers.add(p);
+    }
+  }
+  const pad = Math.ceil(Math.sqrt(typical) * 0.7);
   // Reject punctuation immediately next to rejected type. Reuse the drained
   // flood-fill buffer as an exclusion map, bounding total work on noisy art.
   let marked = 0;
   for (const p of items) {
-    if (keep(p) || p.count < typical * 0.65) continue;
+    if (p.round || p.count < typical * 0.65) continue;
     const left = Math.max(0, p.left - pad), right = Math.min(widthPx, p.right + pad + 1);
     for (let y = Math.max(0, p.top - pad); y <= Math.min(heightPx - 1, p.bottom + pad); y++) {
       marked += right - left;
-      if (marked > mask.length * 4) return null;
+      if (marked > mask.length * 4) return reject('limit');
       const row = (y + 1) * stride + 1;
       mask.fill(1, row + left, row + right);
     }
   }
-  const selected = candidates.filter(p => keep(p) &&
-    !mask[(Math.floor(p.y) + 1) * stride + Math.floor(p.x) + 1]);
-  if (selected.length < minimumCount || selected.length > ALL_OVER_MAX_STONES ||
-      selected.reduce((s, p) => s + p.count, 0) < ink * 0.65) return null;
-  const points = selected.map(({ x, y }) => ({ x, y })).sort((a, b) => a.y - b.y || a.x - b.x);
-  return { widthPx, heightPx, inverted, points, diameter: Math.sqrt(4 * median(selected.map(p => p.area)) / Math.PI) };
+  round.sort((a, b) => a.y - b.y || a.x - b.x);
+  const selected = round.filter(p => !mask[(Math.floor(p.y) + 1) * stride + Math.floor(p.x) + 1]);
+  // Preserve a lone accent for review but never let it justify accepting
+  // an illustration containing a single large disk and incidental dots.
+  const ambiguous = selected.reduce((s, p) => outliers.has(p) ? s : s + p.count, 0) < ink * 0.65;
+  const reason = ambiguous ? 'ambiguous' : selected.length < minimumCount ? 'few' : null;
+  const candidates = (reason ? round : selected).map(({ x, y, rgb, area, uncertain }) => ({
+    x, y, rgb, diameter: Math.sqrt(4 * area / Math.PI), uncertain: uncertain || ambiguous,
+  }));
+  if (reason) return reject(reason, candidates);
+  const points = candidates.map(({ x, y }) => ({ x, y }));
+  const diameter = Math.sqrt(4 * median(selected.map(p => p.area)) / Math.PI);
+  return { pattern: { widthPx, heightPx, inverted, points, diameter }, candidates, reason };
+}
+
+export function detectDotPattern(image: Raster): DotPattern | null {
+  return analyzeDotPattern(image).pattern;
 }
 
 // Find the closest pair even in a nonuniform design. The two halves need
 // only be compared in a strip as wide as the closest pair found so far.
-function closest(points: readonly Point[]) {
+export function closest(points: readonly Point[]) {
   const byX = points.slice().sort((a, b) => a.x - b.x || a.y - b.y);
   function between(lo: number, hi: number): number {
     if (hi - lo < 2) return Infinity;
@@ -246,10 +346,12 @@ export function fitDotPattern(pattern: DotPattern, options: FitOptions) {
   if (nearest < 1e-4) throw new RangeError('Två prickar ligger på samma plats.');
   const span = x1 - x0, rise = y1 - y0;
   const safeScale = pitch / nearest;
-  const minWidth = Math.ceil((d + span * safeScale) * 100) / 100;
+  // Rounding a near-zero horizontal span before scaling can turn a short
+  // vertical seam into metres. Round only when formatting for display.
+  const minWidth = d + span * safeScale;
   const faithfulWidth = Math.max(minWidth, d + span * d / diameter);
-  const exact = span ? (minWidth - d) / span : safeScale;
-  const requested = Math.min(width === undefined || !span ? exact : (width - d) / span,
+  const exact = safeScale;
+  const requested = Math.min(width === undefined || !span ? (!span && maxHeight !== undefined ? Infinity : exact) : (width - d) / span,
     maxHeight === undefined || !rise ? Infinity : (maxHeight - d) / rise);
 
   function fit(scale: number, compact: boolean) {

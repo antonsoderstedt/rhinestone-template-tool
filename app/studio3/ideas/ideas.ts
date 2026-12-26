@@ -43,6 +43,8 @@ export type IdeaItem = {
   review?: { omitted: number; total: number };
   pairLayout?: 'row' | 'stack';
   displayDiameter?: number;
+  displaySizes?: Record<string,number>;
+  displayHoles?: boolean;
   showColors?: boolean;
   ss?: string;
   dots?: Dot[];

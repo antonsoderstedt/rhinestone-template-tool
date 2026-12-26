@@ -1166,3 +1166,14 @@ These must hold across all phases:
 - Jämför en dubbelsidig Crystal-skiss med föregående steg. Kontrollera rätt sida vid tillämpning, återupptagning och återgång. Granska kontrast även med AI avstängd.
 - Öppna verktyg med svenska och engelska sökord i HTV, Plagg och Papercraft. Kontrollera att osparade inställningar överlever navigering.
 - Använd en tom testmapp för externa kopior. Kontrollera läsbar kopia, avbruten anslutning, utbytt mapp och fortsatt lokal lagring. Inga extrakopior får skrivas före aktivt val.
+
+## Studio 3 · bild till hålmall (0204)
+
+- Öppna Egen bild med Crystal dold och externa anrop blockerade. Växla mellan Befintliga prickar och Tolka om bilden med bibehållna korrigeringar. En tom bild får aldrig skapa ett motiv.
+- Kontrollera fyra rutnät med 100 centrum vardera och åtta färgprov med 196 centrum vardera. Jämför även 120 varianter med mjuka kanter, inklusive JPG. Kräv noll saknade och noll extra centrum inom en bildpunkts tolerans för dessa varianter.
+- Prova ett fel mitt i ett utsnitt och en reflex precis på kanten. Bevara ändringar utanför utsnittet. Stoppa tvetydig förflyttning över kanten. Kontrollera ångra, gruppernas godkännande och ett för litet känt mått.
+- Importera 378 centrum med marginaler, två färger och två storlekar. Jämför relativa lägen, färger, håldiametrar, återöppning och 378 exporterade cirklar. Kontrollera även en nästan lodrät rad.
+- Jämför metod och bredd var för sig. Kontrollera ögon, mun, tunna streck och glipor. Visa förlust, stenantal, mått och minsta mellanrum. Verifiera ett trångt område på 100 × 50 mm och ett för litet område. Kräv aktivt val vid begränsat urval, förstoring av bildpar med ärvd gräns och placering utanför vald yta.
+- Importera en SVG med kända marginaler. Jämför skala från hela sidan och hålfältet. Kontrollera oförändrade provdiametrar och avstånd samt avvisning av för täta, förvrängda och osäkra filer.
+- Stansa ut en kvadrat på 60 mm. SS6-centrum på ±30,5 mm ska tas bort. Kontrollera efter återöppning att inga hål skär in i kvadraten för diametrarna 2,44, 2,49, 2,54, 2,59 och 2,64 mm. Prova även öppningar, punktmask och äldre lager.
+- Redovisa fysisk provskärning, borstning, lyft och passning separat från de digitala kontrollerna.

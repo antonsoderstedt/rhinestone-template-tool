@@ -24,6 +24,7 @@ import {
   ZoomIn,
 } from 'lucide-react';
 import { holdShape } from '@/src/lib/rhinestone-engine/studio3/drawing';
+import { STONE_SIZE_PROFILES } from '@/src/lib/rhinestone-engine/profiles/stoneSizes';
 import { dragGuide, eraseTrace, makeDrawing, storeDrawing, title, type Pen } from './drawing/model';
 import { Guides } from './drawing/Guides';
 import { Alignment, Shortcuts, useCanvasOptions } from './drawing/ViewAids';
@@ -102,7 +103,8 @@ function find(entry: Entry, p: Point, z: number, axis: number) {
   }
 }
 function sparkle(ctx: CanvasRenderingContext2D, p: Stone, z: number, i: number) {
-  const r = Math.max(0.78 / z, p.d * 0.425);
+  const physical = STONE_SIZE_PROFILES[p.ss as keyof typeof STONE_SIZE_PROFILES]?.stoneDiameterMm;
+  const r = Math.max(0.78 / z, physical ? physical/2 : p.d * 0.425);
   ctx.beginPath();
   ctx.arc(p.x, p.y, r, 0, 2 * Math.PI);
   ctx.fillStyle = p.color;

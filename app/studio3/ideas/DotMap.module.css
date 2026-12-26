@@ -1,0 +1,66 @@
+.viewport {
+  background: #25293e;
+  border-radius: 12px;
+  max-height: min(42vh, 390px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.map {
+  display: block;
+  height: auto;
+  max-width: none;
+  background-color: #838499;
+  background-position: center;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+.map[data-edit='true'] {
+  cursor: crosshair;
+}
+.map:focus-visible {
+  outline: 3px solid var(--ai);
+  outline-offset: -4px;
+}
+.legend::before,
+.legend b::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 4px;
+  border: 1px solid #175a51;
+  background: #48ffcf;
+}
+.legend b::before {
+  background: #ffc83b;
+  border-color: #9a5900;
+}
+.group {
+  display: grid;
+  grid-template-columns: 42px 1fr minmax(76px, 32%);
+  align-items: center;
+  gap: 8px;
+  padding: 9px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.group label input[type='color'] {
+  height: 38px;
+  padding: 3px;
+  cursor: pointer;
+}
+.group small {
+  font-variant-numeric: tabular-nums;
+}
+.group .full {
+  grid-column: 1 / -1;
+}
+.review {
+  padding: 10px;
+  background: #f4f2ff;
+  border-radius: 10px;
+}
+.review label input {
+  flex: none;
+}

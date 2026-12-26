@@ -30,9 +30,9 @@ it.each([true, false])('keeps every detected dot with physical SS6 holes (light=
     expect(item.dots).toHaveLength(18 * 21);
     expect(item.ss).toBe('SS6');
     expect(item.displayDiameter).toBe(2);
-    expect(item.dots.every((dot) => dot.color === '#ffffff' && dot.d === getRecommendedHoleDiameter('SS6'))).toBe(
-      true,
-    );
+    expect(
+      item.dots.every((dot) => dot.color === '#ffffff' && dot.d === getRecommendedHoleDiameter('SS6')),
+    ).toBe(true);
     expect(collisions(item.dots, getDefaultMaterialProfile().minimumEdgeSpacingMm)).toEqual([]);
     expect(item.height).toBeGreaterThan(item.width);
   }
@@ -76,4 +76,11 @@ it('keeps crowded points in the compact option and shows a faithful physical alt
     expect(item.dots.length).toBe(points.length);
     expect(collisions(item.dots, getDefaultMaterialProfile().minimumEdgeSpacingMm)).toEqual([]);
   }
+});
+
+it.each([0, 0.0001, 0.001])('keeps nearly vertical seams at a safe physical scale (%s)', (dx) => {
+  const points = Array.from({ length: 10 }, (_, i) => ({ x: 50 + (i % 2) * dx, y: 12 + i * 10 }));
+  const plans = planDots({ widthPx: 100, heightPx: 120, diameter: 5, inverted: false, points }, 'Söm', 'SS6');
+  expect(plans[0].item.height).toBeCloseTo(30.035, 2);
+  expect(plans[1].item.height).toBeCloseTo(38.54, 2);
 });

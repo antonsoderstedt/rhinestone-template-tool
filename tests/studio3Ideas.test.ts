@@ -1,4 +1,4 @@
-import { assess, recommend } from '../app/studio3/ideas/recommend';
+import { assess, recommend, widthChoices } from '../app/studio3/ideas/recommend';
 import { expect, it, vi } from 'vitest';
 import {
   plan,
@@ -163,11 +163,17 @@ it('compares one sheet and more detailed sizing with the available garment place
   expect(narrow.sheet).toBe(210);
   expect(narrow.large).toBeGreaterThan(narrow.sheet);
   expect(narrow.fit).toBe(68);
-  expect(narrow.suggested).toBe(narrow.sheet);
+  expect(narrow.suggested).toBe(narrow.fit);
+  expect(widthChoices(narrow)).toHaveLength(3);
+  expect(widthChoices(narrow).every(v=>v<=68 && v/info.aspect<=89)).toBe(true);
+  expect(widthChoices({...narrow,fit:40})).toEqual([40]);
+  expect(widthChoices({...narrow,fit:39})).toEqual([]);
   expect(narrow.fine).toBe(true);
   const wide = recommend(info, 'SS6', { width: 360, height: 470, label: 'Rygg' });
   expect(wide.suggested).toBeGreaterThan(narrow.sheet);
   expect(wide.suggested).toBeLessThanOrEqual(360);
+  expect(widthChoices(wide)).toContain(360);
+  expect(widthChoices(wide)).toContain(wide.sheet);
 });
 it('never carries pair count into a new single motif or substitutes an edit for an unknown object', () => {
   const pair = { ...plan('Fjäril')[0].recipe!, pair: true };

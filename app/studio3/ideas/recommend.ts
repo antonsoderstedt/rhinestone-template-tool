@@ -54,12 +54,28 @@ export function assess(
   return { aspect: w / h, thinFraction: stroke / w, coverage: inside / ink.length };
 }
 
-export function recommend(info: ReturnType<typeof assess>, ss: Recipe['ss'], available?: Available) {
+export function recommend(
+  info: ReturnType<typeof assess>,
+  ss: Recipe['ss'],
+  available?: Available,
+  inset = false,
+) {
   const { aspect, thinFraction, coverage } = info;
-  const pitch = getRecommendedHoleDiameter(ss) + getDefaultMaterialProfile().minimumEdgeSpacingMm + 0.01;
+  const diameter = getRecommendedHoleDiameter(ss);
+  const pitch = diameter + getDefaultMaterialProfile().minimumEdgeSpacingMm + 0.01;
   const maxWidth = Math.floor(Math.min(imageLimits.width, imageLimits.width * aspect));
   const sheet = imageSheet(1 / aspect, { pad: 8, height: 290 }, pitch).fit;
-  const fit = available ? Math.floor(Math.min(available.width, available.height * aspect, maxWidth)) : undefined;
+  const fit = available
+    ? Math.floor(
+        Math.min(
+          available.width,
+          available.height * aspect,
+          maxWidth,
+          // Fill and contour scale the centre span, then add a radius at each end.
+          inset ? (available.height - diameter) * aspect + diameter : Infinity,
+        ),
+      )
+    : undefined;
   // Estimate the full-fill budget on a hexagonal lattice. The preview is the
   // authority on count and the final planner checks actual sheet boundaries.
   const budget = Math.floor(pitch * Math.sqrt((37000 * 0.866 * aspect) / Math.max(0.05, coverage)));
@@ -71,9 +87,16 @@ export function recommend(info: ReturnType<typeof assess>, ss: Recipe['ss'], ava
     Math.round(sheet * 1.85),
     Math.max(Math.round(sheet * 1.3), detailTarget),
   );
-  const suggested = Math.max(
-    40,
-    Math.min(fine ? Math.max(fit ?? sheet, sheet) : (fit ?? sheet), fine ? large : sheet, budget),
-  );
-  return { fit, sheet, large, suggested, fine, pitch, maxWidth };
+  const suggested = Math.max(40, Math.min(fit ?? sheet, fine ? large : sheet, budget, maxWidth));
+  return { fit, sheet, large, suggested, fine, pitch, maxWidth, aspectInverse: 1 / aspect };
+}
+
+// The fit already bounds both axes of the full, aspect-locked image.
+export function widthChoices(rec: ReturnType<typeof recommend>) {
+  const largest = Math.min(rec.fit ?? rec.large, rec.maxWidth);
+  if (largest < 40) return [];
+  const smaller = [rec.suggested, rec.sheet, rec.large].filter((n) => n >= 40 && n < largest);
+  for (const fraction of [0.65, 0.85]) smaller.push(Math.max(40, Math.floor(largest * fraction)));
+  const alternatives = [...new Set(smaller)].filter((n) => n < largest).slice(0, 2);
+  return [...alternatives, largest].sort((a, b) => a - b);
 }

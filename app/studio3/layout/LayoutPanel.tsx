@@ -13,6 +13,26 @@ type Props = {
   id: string;
   change: (project: Project, id?: string) => boolean | void;
 };
+
+function combineHint(mode: CombineMode, count: number, closed: boolean) {
+  if (mode === 'flatten') return 'Samlar stenarna i ett lager.';
+  if (mode !== 'mask' && mode !== 'punch') return 'Välj text eller former av samma material.';
+  if (count !== 2) return 'Välj två lager med strass underst.';
+  if (mode === 'punch') {
+    const rule = closed
+      ? 'Bara stenar med hela skärhålet utanför masken blir kvar.'
+      : 'Stenar för nära maskens skärhål tas bort. Öka räckvidden för mer luft.';
+    return (
+      rule +
+      ' Vi räknar med det största provmåttet för varje stenstorlek.' +
+      ' Kontrollera öppningen om du flyttar eller förstorar stenarna efteråt.'
+    );
+  }
+  return closed
+    ? 'Masken följer den övre konturen. Stenens mitt avgör om den ligger inuti.'
+    : 'Stenar som skulle ligga för tätt mot det övre lagret räknas in i masken. Öka räckvidden för en bredare mask.';
+}
+
 export default function LayoutPanel({ p, scene, id, change }: Props) {
   const layers = p.layers.filter((l) => movable(p, l));
   const [picks, set] = useState(() => groupMembers(p, id));
@@ -257,16 +277,8 @@ export default function LayoutPanel({ p, scene, id, change }: Props) {
                   )}
                 </>
               )}
-              <small>
-                {masking
-                  ? ids.length !== 2
-                    ? 'Välj två lager med strass underst.'
-                    : closed
-                      ? 'Masken följer den övre konturen. Stenens mitt avgör om den ligger inuti.'
-                      : 'Stenar som skulle ligga för tätt mot det övre lagret räknas in i masken. Öka räckvidden för en bredare mask.'
-                  : mode === 'flatten'
-                    ? 'Samlar stenarna i ett lager.'
-                    : 'Välj text eller former av samma material.'}{' '}
+              <small role="status">
+                {combineHint(mode, ids.length, closed)}{' '}
                 {mode === 'subtract' && 'Övre lager skär bort delar av det understa. '}Originalen sparas som
                 dolda lager.
               </small>

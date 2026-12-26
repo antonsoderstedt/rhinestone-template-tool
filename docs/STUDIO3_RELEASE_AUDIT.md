@@ -1,5 +1,19 @@
 # Studio 3 · slutkontroll av den lokala Mac-versionen
 
+## Bild till hålmall · 27 december 2026
+
+Första leveransen i [teknikplanen](STUDIO3_TEKNIKPLAN.md) kördes på samma gren som tidigare. Bygge `OegAczNiA5xQQrdrnQ0As` startades via den befintliga genvägen efter säkerhetskopiering av föregående startapp. Signaturen verifierades lokalt. Portarna 3031 och 3033 svarade med samma byggnummer och HTTP 200 för arbetsytan och Studio 3. Webbläsarens utkast hör till respektive adress. Arkivtjänstens separata läskontroll gav godkänd status på båda portarna. De tre lokala AI-funktionerna rapporterade tillgänglighet. De manuella proven krävde ingen modellkörning.
+
+- 5 393 tester godkända i 440 filer och 53 villkorade tester överhoppade. ESLint, typkontroll och produktionsbygge godkända. glTF-kontrollen gav noll fel och de fem befintliga varningarna för hoodien.
+- Fyra 10 × 10-rutnät gav alla 100 centrum per prov och rätt mönsterklass. Åtta 14 × 14-prov gav alla 196 centrum per prov. Ytterligare 120 varianter med mjuka kanter gav 23 520 träffar inom en bildpunkts tolerans, inga bortfall och inga extra markeringar. Proven omfattade okomprimerat original och två JPEG-kvaliteter.
+- En separat serie med 1 920 gränsfall kring reflexer gav 640 avsedda stopp vid flytt över kanten och 1 280 omläsningar med rätt antal. Ett tvåfärgsprov behöll 378 stenar, två SS-storlekar och rätt lägen efter återöppning. SVG-filerna hade totalt 378 cirklar.
+- Chrome på båda adresserna med Crystal dold, externa anrop blockerade och testprofilens arkivskrivning avstängd. Kontroll av prickredigering, omläsning, för trång skala, byte av läge, godkännande, återöppning, breddjämförelse, stengräns, färdig SVG och 390 px smal vy. Inga externa anrop, inga AI-jobb och inga sidfel.
+- För **Stansa ut** kontrollerades hålkanterna mot en fri kvadrat på 60 mm i exporterad SVG efter återöppning vid fem SS6-provdiametrar. Äldre och omdöpta resultat kan kräva ny utstansning. En fristående stenlista saknar masken för senare förflyttningar.
+
+Digital kontroll avslutad. Fysisk provskärning, borstning, lyft, pressning och passning på plagg återstår.
+
+## Tidigare kontroll · 26 december 2026
+
 Den 26 december 2026 granskades den privata versionen på grenen `codex/rhinestone-studio-3`. [Användarguiden](STUDIO3.md) beskriver hur man öppnar och flyttar ett projekt. [Verktygsguiden](STUDIO3_PARITY.md) visar hur man arbetar utan Crystal.
 
 ## Uppföljning av den installerade versionen

@@ -67,9 +67,8 @@ export function Preview({
     for (const p of dots) {
       const x = W / 2 + scale * (p.x - w * (pair ? 1.1 : 0.5)),
         y = H / 2 + scale * (p.y - h / 2);
-      const r = item.displayDiameter
-        ? (item.displayDiameter * scale) / 2
-        : Math.max(small ? 1.5 : 1, p.d * scale * 0.43);
+      const diameter = item.displayHoles ? p.d : (item.displaySizes?.[p.ss] ?? item.displayDiameter);
+      const r = diameter ? (diameter * scale) / 2 : Math.max(small ? 1.5 : 1, p.d * scale * 0.43);
       const color = parseInt(p.color.slice(1), 16);
       ctx.fillStyle = item.showColors
         ? p.color
@@ -89,11 +88,15 @@ export function Preview({
     <canvas
       ref={ref}
       style={
-        background ? { background } : item.displayDiameter
-          ? { background: '#000' }
-          : item.showColors
-            ? { background: '#d6d9e3' }
-            : undefined
+        background
+          ? { background }
+          : item.displayDiameter
+            ? { background: '#000' }
+            : item.displaySizes || item.displayHoles
+              ? { background: '#636579' }
+              : item.showColors
+                ? { background: '#d6d9e3' }
+                : undefined
       }
       className={small ? c.thumb : c.preview}
       width={large ? 2200 : small ? 320 : 800}
@@ -112,14 +115,31 @@ const places = {
   edges: 'Båda kanterna',
   center: 'Centrerad',
 };
-export function Inspect({ item, original, compact, background }: {
-  item: IdeaItem; original?: string; compact?: boolean; background?: string;
+export function Inspect({
+  item,
+  original,
+  originalFile,
+  compact,
+  background,
+}: {
+  item: IdeaItem;
+  original?: string;
+  originalFile?: File;
+  compact?: boolean;
+  background?: string;
 }) {
   const modal = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [offset, move] = useState({ x: 0, y: 0 });
   const [source, setSource] = useState(false);
+  const photo = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    if (!open || !source || !photo.current || !originalFile) return;
+    const url = URL.createObjectURL(originalFile);
+    photo.current.src = url;
+    return () => URL.revokeObjectURL(url);
+  }, [open, source, originalFile]);
   const drag = useRef<{ x: number; y: number } | null>(null);
   function magnify(value: number) {
     setZoom(value);
@@ -138,7 +158,12 @@ export function Inspect({ item, original, compact, background }: {
           modal.current?.showModal();
         }}
       >
-        {compact ? <><Expand size={14} />Granska vald teknik</> : (
+        {compact ? (
+          <>
+            <Expand size={14} />
+            Granska vald teknik
+          </>
+        ) : (
           <>
             <Preview item={item} />
             <span>
@@ -215,8 +240,10 @@ export function Inspect({ item, original, compact, background }: {
           }}
         >
           <div style={{ transform: 'translate(' + offset.x + 'px,' + offset.y + 'px) scale(' + zoom + ')' }}>
-            {source && original ? (
+            {open && source && original ? (
               <Image
+                ref={photo}
+                style={originalFile ? { backgroundColor: '#838499' } : undefined}
                 unoptimized
                 draggable={false}
                 alt="Bild före konvertering"
@@ -233,7 +260,15 @@ export function Inspect({ item, original, compact, background }: {
     </>
   );
 }
-export function Result({ item, original }: { item: IdeaItem; original?: string }) {
+export function Result({
+  item,
+  original,
+  originalFile,
+}: {
+  item: IdeaItem;
+  original?: string;
+  originalFile?: File;
+}) {
   const { width, height, dots } = item.recipe ? drawRecipe(item.recipe) : item;
   const spacing = useMemo(() => {
     if (!original || !dots || dots.length < 2) return;
@@ -251,11 +286,12 @@ export function Result({ item, original }: { item: IdeaItem; original?: string }
         <strong>{item.name}</strong>
         {item.placement && <span>{places[item.placement]}</span>}
       </div>
-      <Inspect item={item} original={original} />
+      <Inspect item={item} original={original} originalFile={originalFile} />
       <small>
         {count.toLocaleString('sv-SE')} {count === 1 ? 'sten' : 'stenar'} {item.ss ?? item.recipe?.ss ?? ''} ·{' '}
         {item.placement === 'pair' || item.placement === 'edges' ? 'per sida ' : ''}
-        {Math.round(width ?? 0)} × {Math.round(height ?? 0)} mm
+        {(width ?? 0).toLocaleString('sv-SE', { maximumFractionDigits: 2 })} ×{' '}
+        {(height ?? 0).toLocaleString('sv-SE', { maximumFractionDigits: 2 })} mm
       </small>
       {spacing && <small>{spacing}</small>}
     </section>
@@ -269,7 +305,15 @@ export function Apply({
   pairing,
   stageLabel,
   reflow,
-}: Actions & { items: IdeaItem[]; reflow?: Reflow }) {
+  outside,
+}: Actions & { items: IdeaItem[]; reflow?: Reflow; outside?: boolean }) {
+  const [accepted, accept] = useState<IdeaItem>();
+  if (outside && accepted !== items[0])
+    return (
+      <button type="button" className={c.secondary} onClick={() => accept(items[0])}>
+        Fortsätt utanför vald yta
+      </button>
+    );
   if (onStage && pairing)
     return (
       <button type="button" className={c.primary} onClick={() => onStage(items[0], reflow)}>

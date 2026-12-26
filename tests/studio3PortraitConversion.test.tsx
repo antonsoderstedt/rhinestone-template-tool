@@ -106,7 +106,92 @@ it.each([
         credentials: 'omit',
         redirect: 'error',
         body: JSON.stringify({ reference: picture.reference }),
-      })
+      }),
     );
   else expect(request).not.toHaveBeenCalled();
+});
+
+it('compares within both measured edges, and asks before applying an inherited stone budget', () => {
+  const apply = vi.fn();
+  render(
+    <Conversion
+      picture={{ ...picture, settings: { ss: 'SS6', budget: 40 } }}
+      generated={false}
+      onApply={apply}
+      available={{ width: 200, height: 165, label: 'Bakstycke' }}
+    />,
+  );
+  click('Jämför bredder');
+  const choices = screen.getAllByRole('button', { name: /Välj bildbredd/ });
+  expect(choices).toHaveLength(3);
+  for (const option of choices) {
+    const width = Number(option.getAttribute('aria-label')!.split(' ')[2]);
+    expect((width * 240) / 220).toBeLessThanOrEqual(165);
+    expect(option.textContent).toContain('Kantavstånd minst');
+    expect(option.textContent).toContain('SS6');
+    expect(option.textContent).toContain('Linjer utan sten');
+  }
+  fireEvent.click(choices[0]);
+  expect(screen.queryByRole('button', { name: 'Lägg till på plagget' })).toBeNull();
+  click('Godkänn urvalet av 40 stenar');
+  click('Lägg till på plagget');
+  expect(apply.mock.calls[0][0][0].dots).toHaveLength(40);
+  expect(fetch).not.toHaveBeenCalled();
+});
+it('explains a placement that is too small for a 40 mm image', () => {
+  render(
+    <Conversion
+      picture={picture}
+      generated={false}
+      onApply={vi.fn()}
+      available={{ width: 80, height: 18, label: 'Söm' }}
+    />,
+  );
+  expect(screen.getByText(/Ingen bredd ryms/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Jämför bredder' })).toBeNull();
+});
+
+it.each(['Fylld', 'Kontur'])(
+  'checks the actual hole field for %s before offering a smaller width',
+  (mode) => {
+    const apply = vi.fn();
+    const pixels = new Uint8ClampedArray(200 * 100 * 4);
+    for (let i = 3; i < pixels.length; i += 4) pixels[i] = 255;
+    render(
+      <Conversion
+        picture={{
+          ...picture,
+          image: { widthPx: 200, heightPx: 100, rgba: pixels },
+          settings: { ss: 'SS6', width: 100 },
+        }}
+        generated={false}
+        onApply={apply}
+        available={{ label: 'Ficka', width: 100, height: 50 }}
+      />,
+    );
+    click(mode);
+    expect(screen.queryByRole('button', { name: 'Lägg till på plagget' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Fortsätt utanför vald yta' })).toBeTruthy();
+    click('Anpassa till placeringen');
+    click('Lägg till på plagget');
+    const item = apply.mock.calls[0][0][0];
+    expect(item.height).toBeLessThanOrEqual(50);
+    expect(item.width).toBeLessThanOrEqual(100);
+  },
+);
+
+it('asks before carrying an inherited limit into a resizable pair, even below the limit', () => {
+  const stage = vi.fn();
+  render(
+    <Conversion
+      picture={{ ...picture, settings: { ...picture.settings, budget: 3000 } }}
+      generated
+      onApply={vi.fn()}
+      onStage={stage}
+    />,
+  );
+  expect(screen.queryByRole('button', { name: 'Kombinera med en annan bild' })).toBeNull();
+  click(/Använd stengränsen på/);
+  click('Kombinera med en annan bild');
+  expect(stage).toHaveBeenCalledTimes(1);
 });

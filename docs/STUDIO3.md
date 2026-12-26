@@ -108,11 +108,23 @@ För en befintlig lokal utvecklingsinstallation med Ollama och textmodellen kan 
 
 ## Från bild till mall
 
+Öppna **Egen bild** på arbetsytan. Du kan göra alla tre momenten nedan med Crystal dold och utan internet.
+
+| Du har | Välj | Granska innan du lägger till |
+| --- | --- | --- |
+| En bild med prickar på färgad, svart, vit eller genomskinlig botten | **Välj bild → Gör om min bild till strass → Befintliga prickar** | Zooma in och jämför gröna och orange markeringar med originalet. Använd **Rätta prickar** för att lägga till eller ta bort en prick. För flera fel, välj **Välj utsnitt**, markera två hörn, ändra känsligheten och välj **Läs om utsnittet**. Håll kanten fri från prickar. Du kan ångra den senaste rättningen. |
+| Ett foto, en teckning eller en logotyp | **Välj bild → Gör om min bild till strass → Tolka om bilden** | **Jämför tre förslag** visar metoderna Detaljer, Fylld och Kontur. **Jämför bredder** provar upp till tre mått med samma metod och stenstorlek. Jämför hålfält, stenantal, minsta kantavstånd och hur många mätpunkter som tappar en linje eller en glipa. |
+| En färdig SVG med runda hål | **Färdig hålmall (SVG)** | Behåll filens mått om de stämmer. Annars anger du hela sidans bredd med marginaler eller avståndet från det vänstra hålets ytterkant till det högra hålets ytterkant. Skalan påverkar både hål och avstånd. Bara hålfältet följer med till plagget. Granska eventuella utelämnade objekt. |
+
+Du kan byta mellan de två bildlägena även om studion föreslår fel läge. Kontrollera osäkra prickar och godkänn varje färg- och storleksgrupp när du blir ombedd. En komprimerad bild kan ge skenbara storleksskillnader. Prova **En storleksgrupp per färg** om alla prickar i samma färg ska ha samma storlek. Om du känner till hela bildens bredd anger du den inklusive marginaler. Utan känt mått får du förslag utifrån stenarna.
+
+Om bildramen är för stor kan hålfältet ändå få plats. Kontrollera måtten eller beskär tomma kanter. **Anpassa till placeringen** visas när studion har hittat ett mindre förslag som ryms. **Fortsätt utanför vald yta** kräver att du ordnar placeringen själv. Vid en ärvd stengräns kan du godkänna urvalet eller prova utan gräns.
+
 För ett porträtt, börja med en bredd som ryms på den tänkta tryckytan. Prova **Detaljer → Porträtt · linjer och skuggor** och **Jämför tre förslag**. **Visa var detaljer kan försvinna** visar tunna linjer i orange och mellanrum som riskerar att täppas igen i blått. Öppna **Prioritera ögon och små detaljer**, använd **Hitta ögon och mun** eller markera själv. Kontrollera både linjer och mellanrum när du justerar bredd, storlek och antal stenar.
 
 1. Välj **Egen bild → Välj bild** och öppna originalfilen.
 2. Klicka på **Gör om min bild till strass**. Du behöver varken en bildbeskrivning eller en AI-modell.
-3. Om bilden redan består av prickar, kontrollera antalet i **Befintliga prickar**. Jämför alternativen i tabellen. Om bilden är ett porträtt, prova **Detaljer**. Förstora ögon och tunna linjer innan du bestämmer storlek.
+3. För ett porträtt väljer du **Tolka om bilden → Detaljer**. Förstora ögon och tunna linjer innan du bestämmer storlek.
 4. Välj **Lägg till på plagget** och kontrollera måtten. Om motivet är för stort för din placering kan du välja en annan storlek eller, när det erbjuds, öppna det på en ny T-shirt.
 5. Använd **Förhandsvisa** för att se plagget. Öppna **Exportera → Hämta provmallar och guide** för skärfilerna. Kontrollera måtten i skärprogrammet och provskär med ditt material. Om du ändrar storlek i skärprogrammet ändras även håldiametern.
 
@@ -124,6 +136,8 @@ För ett porträtt, börja med en bredd som ryms på den tänkta tryckytan. Prov
 | Luftigare | Ökar mellanrummen när den ursprungliga tätheten redan kräver mer plats än bilden antyder. |
 
 Tillgängliga förslag beror på motivet och stenstorleken. Alla behåller de upptäckta prickarna. Om prickar ligger ihop kan två ha lästs som en. Jämför med originalet.
+
+**Stansa ut** lämnar plats för det största av de fem provhålen per stenstorlek. En färdig utstansning sparas som lösa stenar. Gör om utstansningen om du flyttat stenarna eller öppnar ett äldre resultat. Studion kan inte återskapa skyddsytan från enbart stenarna.
 
 ### När detaljer försvinner
 
