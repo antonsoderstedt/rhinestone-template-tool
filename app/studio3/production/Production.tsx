@@ -3,7 +3,8 @@
 import { useMemo, useState } from 'react';
 import { Check, ClipboardCheck, Download, Shirt, FileDown, Layers2, LocateFixed, PackageOpen, Scissors, Users } from 'lucide-react';
 import { models } from '../../../studio2/wardrobe';
-import { archive, productionPlan, type Side } from '../export';
+import { archive, defaultMat, productionPlan, seriesFiles, type Side } from '../export';
+import { MatControls } from './Mat';
 import { nice, type Project } from '../project';
 import { assemble, reduceConflicts, type Scene } from '../scene';
 import { download, filename } from '../storage';
@@ -75,6 +76,8 @@ export default function Review({ p, scene, change, onLocate, onCopy }: Props) {
   const [side, select] = useState<Side>(p.garment.side);
   const [state, update] = useState(load);
   const [previous, remember] = useState<Withdrawal>();
+  const [mat, setMat] = useState(defaultMat);
+  const [series, setSeries] = useState(false);
   const [copies, setCopies] = useState(1);
   const [reuse, setReuse] = useState(true);
   const [using, setUsing] = useState(false);
@@ -90,8 +93,13 @@ export default function Review({ p, scene, change, onLocate, onCopy }: Props) {
     }
     return picked;
   }, [using, shop.samples, sizes]);
-  const plan = useMemo(() => Object.keys(overrides).length ? productionPlan(p, overrides) : original,
-    [p, overrides, original]);
+  const plan = useMemo(() => Object.keys(overrides).length || mat !== defaultMat
+    ? productionPlan(p, overrides, mat) : original, [p, overrides, original, mat]);
+  const batch = useMemo(() => {
+    if (!series || copies === 1 || plan.errors.length) return { files: plan.files };
+    try { return { files: seriesFiles(plan, copies, reuse) }; }
+    catch (error) { return { files: [], error: error instanceof Error ? error.message : 'Välj en mindre serie.' }; }
+  }, [series, copies, plan, reuse]);
   const quote = useMemo(() => estimate(plan, shop, copies, reuse), [plan, shop, copies, reuse]);
   const count = plan.stock.reduce((sum, row) => sum + row.count, 0);
   const ready = !plan.errors.length && !!plan.sheets.length;
@@ -113,7 +121,7 @@ export default function Review({ p, scene, change, onLocate, onCopy }: Props) {
   }
   function exportZip() {
     try {
-      download(archive(plan.files), 'application/zip', filename(p.name) + '-prov.zip');
+      download(archive(batch.files), 'application/zip', filename(p.name) + (series && copies > 1 ? '-serie-' + copies : '') + '-prov.zip');
       setNotice('');
     } catch {
       setNotice('ZIP-filen kunde inte skapas. Öppna Skärark för att hämta varje SVG separat.');
@@ -170,7 +178,11 @@ export default function Review({ p, scene, change, onLocate, onCopy }: Props) {
           previous={previous} remember={remember} />}
         {tab === 'Placering' && <Placement p={p} scene={scene} plan={plan} select={select}
           row={plan.sides.find(r => r.side === side)!} onLocate={onLocate} />}
-        {tab === 'Skärark' && <Sheets p={p} scene={scene} plan={plan} />}
+        {tab === 'Skärark' && <>
+          <MatControls p={p} mat={mat} setMat={setMat} plan={plan} copies={copies} setCopies={setCopies}
+            series={series} setSeries={setSeries} reuse={reuse} setReuse={setReuse}/>
+          <Sheets p={p} scene={scene} plan={plan} />
+        </>}
         {tab === 'Kollektion' && <CollectionPanel p={p} onCopy={onCopy}/>}
         {tab === 'Namnlista' && <Names p={p} onCopy={onCopy} />}
         {tab === 'Provskärning' && <Trials sizes={sizes} shop={shop} save={next => {
@@ -178,7 +190,7 @@ export default function Review({ p, scene, change, onLocate, onCopy }: Props) {
           return save(next);
         }} using={using} setUsing={setUsing} />}
       </div>
-      {plan !== original && <div className={s.bar}>
+      {Object.keys(overrides).length > 0 && <div className={s.bar}>
         <strong>Provmått · {Object.entries(overrides).map(([ss, d]) => ss + ' ' + nice(d, 2) + ' mm').join(' · ')}</strong>
         <button className={c.link} onClick={() => setUsing(false)}>Återgå till projektets mått</button>
       </div>}
@@ -186,6 +198,10 @@ export default function Review({ p, scene, change, onLocate, onCopy }: Props) {
         {plan.errors[0]} Visa översikt
       </button>}
       {notice && <p role="alert" className={s.danger}>{notice}</p>}
+      {batch.error && <div className={s.bar}>
+        <span className={s.danger} role="alert">{batch.error}</span>
+        <button className={c.link} onClick={() => setSeries(false)}>En uppsättning</button>
+      </div>}
       {tab === 'Namnlista' || tab === 'Kollektion' ? <div className={s.actions}>
         <p>Originalprojektet ändras inte. Hämta kopiorna innan du lämnar fliken.</p>
         <button className={c.secondary} onClick={() => open('Översikt')}>Till översikt</button>
@@ -194,8 +210,8 @@ export default function Review({ p, scene, change, onLocate, onCopy }: Props) {
           download(JSON.stringify(p), 'application/json', filename(p.name) + '.studio3.json')}>
           <FileDown size={16} />Spara redigerbart projekt
         </button>
-        <button className={c.primary} disabled={!ready} onClick={exportZip}>
-          <Download size={16} />Hämta provmallar och guide · ZIP
+        <button className={c.primary} disabled={!ready || !!batch.error} onClick={exportZip}>
+          <Download size={16} />Hämta provmallar och guide · ZIP{series && copies > 1 ? ' · ' + copies + ' plagg' : ''}
         </button>
       </div>}
     </div>

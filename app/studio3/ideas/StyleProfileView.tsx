@@ -26,7 +26,7 @@ const empty = () => 'null';
 export function useSavedStyle(): StyleProfile | null {
   return JSON.parse(useSyncExternalStore(listen, snapshot, empty));
 }
-async function thumbnailPixels(thumb: string) {
+export async function thumbnailPixels(thumb: string) {
   if (!/^data:image\/(?:png|webp|jpeg);base64,/.test(thumb)) throw Error();
   const bitmap = new window.Image();
   bitmap.src = thumb;

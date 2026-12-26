@@ -128,6 +128,13 @@ test('Ollama sends one bounded intent. A late answer cannot alter another layer'
   await button(page, 'Tolka med lokal AI').click();
   await expect(page.getByText(/0 → 292 stenar/)).toBeVisible();
   await button(page, 'Avbryt').click();
+  // The model's fixed vocabulary has no colour commands. Preserve the user's
+  // actual colour on either entry point, even when the model is available.
+  await page.locator('#crystal-message').fill('Gör den rosa');
+  await button(page, 'Tolka med lokal AI').click();
+  await expect(button(page, 'Använd förslag')).toBeEnabled();
+  await expect(page.getByText(/Jag behöll dina exakta uppgifter/)).toBeVisible();
+  await button(page, 'Avbryt').click();
   expect(requests).toEqual([]);
   await type(page, 'Det känns lite plottrigt här');
   await expect(page.getByText(/Lokal AI föreslår/)).toBeVisible();

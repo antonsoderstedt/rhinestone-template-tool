@@ -1,3 +1,4 @@
+import { offsetPattern, validPattern } from './pattern/spec';
 import { brush, fill, collisions, segmentDistance, vinylEnvelope } from '@/src/lib/rhinestone-engine/studio3';
 import { vinylConflicts } from '@/src/lib/rhinestone-engine/studio3/vinyl';
 import { thinStones } from '@/src/lib/rhinestone-engine/project/studioGeometry';
@@ -142,11 +143,21 @@ export function toStoneLayer(entry: Entry, remove = new Set<number>()): Layer {
   checkArabic(entry, dots);
   const protect = l.font === arabicFont;
   const centre = matrixPoint(l, b);
+  let pattern = l.pattern;
+  if (pattern) {
+    const source = l.dots ? dotBounds(l.dots) : bounds(l.rings!.flat());
+    const d = l.dots?.reduce((n, d) => Math.max(n, d.d), 0) ?? 0;
+    const ratio = source.w > d ? Math.max(0.001, (l.width - d) / (source.w - d)) : 1;
+    const next = offsetPattern(offsetPattern(pattern, { x: 0, y: 0 }, ratio), b);
+    pattern = validPattern(next, holes) ? next : undefined;
+  }
   return {
     ...l,
     ...centre,
     kind: 'dots',
-    protection: undefined,
+    drawing: undefined,
+    pattern,
+    protection: l.kind === 'dots' ? l.protection : undefined,
     textPath: undefined,
     material: 'stone',
     dots: dots.map((p) => ({ ...p, x: p.x - b.x, y: p.y - b.y })),

@@ -8,6 +8,9 @@ import { ground } from './preview/ground';
 
 export async function ideaLayer(item: IdeaItem): Promise<Layer> {
   if (item.text) return makeText(item.text, item.width, undefined, 0, item.ss);
+  return libraryLayer(item);
+}
+export function libraryLayer(item: IdeaItem): Layer {
   if (item.recipe) return motif(item.recipe, { accent: hues[item.recipe.hue][1], name: item.name });
   if (!item.dots?.length) throw Error('Förslaget saknar stenar.');
   const box = dotBounds(item.dots);
@@ -117,6 +120,12 @@ export async function applyIdeas(p: Project, items: IdeaItem[], target?: Layer, 
   const [first, ...rest] = result;
   return checkedPlacement(
     p,
-    add({ ...p, layers: p.layers.map((l) => (l.id === target.id ? { ...first, id: l.id } : l)) }, rest)
+    add(
+      {
+        ...p,
+        layers: p.layers.map((l) => (l.id === target.id ? { ...first, id: l.id, group: l.group } : l)),
+      },
+      rest
+    )
   );
 }

@@ -1,7 +1,7 @@
 import { seededRandom } from '../allOver/allOverShapes';
 import { ALL_OVER_MAX_STONES } from '../allOver/allOverTemplate';
 import { samples } from './brush';
-import { marks, type Paint, type Painted, type XY } from './composition';
+import { marks, type Layout, type Paint, type Painted, type XY } from './composition';
 import { fill } from './fill';
 import { paintPaths } from './paintPaths';
 import { placements, reserve } from './spacing';
@@ -11,8 +11,23 @@ const within = (n: number, max = 100) => Number.isFinite(n) && n >= 0 && n <= ma
 const finite = ({ x, y }: XY) => Math.max(Math.abs(x), Math.abs(y)) <= 10000;
 const unit = (t: number) => Math.max(0, Math.min(1, t));
 
-function validate({ part: p, frame, sizes, limit, gap, seed, fade }: Paint) {
+export function validLayout(layout: Layout) {
+  const step = (n: number) => within(n, 120) && n >= 1.5;
+  return (
+    !!layout &&
+    typeof layout === 'object' &&
+    !Array.isArray(layout) &&
+    (layout.ringStep === undefined || step(layout.ringStep)) &&
+    (layout.centreStone === undefined || typeof layout.centreStone === 'boolean') &&
+    (layout.rows === undefined || (Number.isInteger(layout.rows) && layout.rows >= 1 && layout.rows <= 8)) &&
+    (layout.rowStep === undefined || step(layout.rowStep)) &&
+    (layout.wave === undefined || within(layout.wave, 200))
+  );
+}
+
+function validate({ part: p, frame, sizes, limit, gap, seed, fade, layout }: Paint) {
   if (
+    (layout !== undefined && !validLayout(layout)) ||
     !marks.includes(p.kind) ||
     !['outline', 'solid', 'double'].includes(p.fill) ||
     !['none', 'up', 'down', 'radial'].includes(fade) ||
@@ -123,7 +138,9 @@ function sampleTracks(rings: XY[][], lines: XY[][], pitch: number, limit: number
     const previous = used;
     used += counts[i];
     const quota =
-      total <= limit ? counts[i] : Math.round((used * limit) / total) - Math.round((previous * limit) / total);
+      total <= limit
+        ? counts[i]
+        : Math.round((used * limit) / total) - Math.round((previous * limit) / total);
     return samples(track, i < rings.length, pitch, quota);
   });
 }
@@ -138,7 +155,7 @@ function retention(fade: Paint['fade'], x: number, y: number) {
  * responsible for garment, vinyl, negative space and cross-part obstacles. */
 export function paint(input: Paint): Painted {
   validate(input);
-  const { frame, part, seed, sizes, limit, gap, color, fade } = input;
+  const { frame, part, seed, sizes, limit, gap, color, fade, layout } = input;
   const { kind, count } = part;
   const guide = frame.guide && measureGuide(frame.guide);
   const largest = sizes.reduce((a, b) => (a.d >= b.d ? a : b));
@@ -146,6 +163,14 @@ export function paint(input: Paint): Painted {
   const index = placements({ ...settings, maxCount: Math.max(1, limit) });
   const diameter = largest.d,
     pitch = diameter + index.gap + reserve;
+  const radial = kind === 'radial' && layout?.ringStep;
+  const stepped = (kind === 'flow' || kind === 'path') && layout?.rows;
+  if ((radial && radial < pitch) || (stepped && stepped > 1 && (layout?.rowStep ?? pitch) < pitch))
+    throw new RangeError(
+      'Öka radavståndet till minst ' +
+        (Math.ceil(100 * pitch) / 100).toFixed(2).replace('.', ',') +
+        ' mm eller välj mindre stenar.'
+    );
   const randomFade = seededRandom(seed + 723);
   const randomSize = seededRandom(seed + 1103);
   const pending: typeof sizes = [];
@@ -229,6 +254,32 @@ export function paint(input: Paint): Painted {
       continue;
     }
 
+    // A circular track closes with the same physical clearance as its other
+    // chords. Distribute a small budget across the whole radius before placing.
+    if (radial) {
+      const phase = random() * 2 * Math.PI;
+      const counts = Array.from({ length: part.turns }, (_, i) =>
+        Math.floor(Math.PI / Math.asin(pitch / (2 * radial * (i + 1))))
+      );
+      const total = counts.reduce((sum, n) => sum + n, 0);
+      const centreStone = Number(!!layout?.centreStone && allowance > 0);
+      const budget = Math.min(total, allowance - centreStone);
+      if (centreStone) commit([centre]);
+      let used = 0;
+      counts.forEach((n, i) => {
+        const radius = (i + 1) * radial;
+        const quota = Math.round(((used + n) * budget) / total) - Math.round((used * budget) / total);
+        used += n;
+        const circle = (steps: number, r: number) =>
+          Array.from({ length: steps }, (_, j) => {
+            const a = phase + (2 * Math.PI * (j + (i % 2) / 2)) / steps;
+            return transform({ x: r * Math.sin(a), y: -r * Math.cos(a) });
+          });
+        rings.push(circle(192, radius + diameter / 2));
+        commit(circle(quota, radius));
+      });
+      continue;
+    }
     const art = paintPaths(part, random);
     const b = artBounds(art.rings, !!part.points || !art.rings.length);
     const scaled = (inset: number) => (p: XY) => ({
@@ -246,7 +297,19 @@ export function paint(input: Paint): Painted {
       const span = guide.span(unit(fraction - half), unit(fraction + half));
       lines = [shift ? parallel(span, () => shift) : span];
     }
-    if (stroke && (part.fill !== 'outline' || (kind === 'flow' && !guide))) {
+    if (stepped) {
+      const step = layout?.rowStep ?? pitch;
+      const axis = samples(lines[0], false, pitch / 3, 12000, false, 0);
+      if (axis.length > 1) {
+        const centre =
+          guide && layout?.wave
+            ? parallel(axis, (t) => layout.wave! * Math.sin(t * Math.PI * 2 * part.turns))
+            : axis;
+        lines = Array.from({ length: stepped }, (_, k) =>
+          parallel(centre, () => (k - (stepped - 1) / 2) * step)
+        );
+      }
+    } else if (stroke && (part.fill !== 'outline' || (kind === 'flow' && !guide))) {
       const axis = samples(lines[0], false, pitch / 3, 12000, false, 0);
       if (axis.length > 1) {
         const phase = random() * Math.PI;
@@ -257,7 +320,9 @@ export function paint(input: Paint): Painted {
               (t) =>
                 direction *
                 pitch *
-                (part.fill === 'double' ? 1.025 : 1.16 + 0.55 * Math.sin(phase + t * Math.PI * part.turns) ** 2)
+                (part.fill === 'double'
+                  ? 1.025
+                  : 1.16 + 0.55 * Math.sin(phase + t * Math.PI * part.turns) ** 2)
             )
           );
         }

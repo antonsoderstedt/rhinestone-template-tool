@@ -7,6 +7,7 @@ import {
   ideaMode,
   kinds,
   styles,
+  sizes,
   typeRequest,
   variations,
 } from '../../../studio2/atelierRecipes';
@@ -155,12 +156,12 @@ export function variants(items: IdeaItem[]) {
   }
   return result;
 }
-function fromPoints(name: string, points: CatalogPoint[]): IdeaItem {
+function fromPoints(name: string, points: CatalogPoint[], compact = false): IdeaItem {
   if (!points.length) throw Error('Inga stenar hittades. Prova ett tydligare motiv.');
   const { scale } = measureCatalog(points);
   if (!scale) throw Error('Mallen innehåller överlappande hål.');
   // Increase spacing if required, never scale the physical holes.
-  const factor = Math.max(1, scale);
+  const factor = compact ? scale : Math.max(1, scale);
   const dots = points.map(([x, y, color, ss, d]) => ({
     x: x * factor,
     y: y * factor,
@@ -176,12 +177,38 @@ function fromPoints(name: string, points: CatalogPoint[]): IdeaItem {
   }
   return { name, dots, width: ow, height: oh };
 }
+export function libraryOption(item: IdeaItem, ss: string, compact: boolean): IdeaItem {
+  if (!ss && !compact) return item;
+  if (item.recipe) {
+    if (!ss || !Object.hasOwn(sizes, ss)) throw Error('Välj en storlek för motivet.');
+    const recipe = cleanRecipe({ ...item.recipe, ss });
+    if (!drawRecipe(recipe).dots.length) throw Error('Prova mindre stenar.');
+    return { ...item, recipe };
+  }
+  if (!item.dots || (ss && !profile.supportedStoneSizes.some((x) => x === ss)))
+    throw Error('Kontrollera vald storlek.');
+  const diameter = ss ? getRecommendedHoleDiameter(ss as Recipe['ss']) : undefined;
+  const next = fromPoints(
+    item.name,
+    item.dots.map((d) => [d.x, d.y, d.color, ss || d.ss, diameter ?? d.d]),
+    compact
+  );
+  return { ...item, ...next, ss: ss || item.ss };
+}
+export type BrowseInfo = {
+  count: number;
+  sizes: Record<string, number>;
+  quality: 'original' | 'copy' | 'review' | 'unknown';
+  width?: number;
+  height?: number;
+};
 export type Entry = {
   id: string;
   name: string;
   group: string;
   source: 'Studio' | 'Mallpaket' | 'Uppladdat';
   tags: string;
+  info?: BrowseInfo;
   create: () => IdeaItem;
 };
 const groups = { denim: 'Denim', repeat: 'Mönster', bandana: 'Bandana', trim: 'Bårder', pocket: 'Fickor' };
@@ -254,8 +281,33 @@ type BundleRow = {
   category: string;
   data: string;
   count: number;
+  group?: string;
+  source?: string;
+  metrics?: ReturnType<typeof measureCatalog>;
   styles: [string | null, string, number][];
 };
+// Index the install-time hints only. Decoding every source point on each
+// keystroke would block drawing. A selected card still recomputes its geometry.
+function bundleInfo(r: BundleRow): BrowseInfo {
+  const m = r.metrics;
+  const sizes: Record<string, number> = {};
+  if (m?.sizes) {
+    for (const ss of profile.supportedStoneSizes)
+      if (Number.isSafeInteger(m.sizes[ss]) && m.sizes[ss] > 0 && m.sizes[ss] <= r.count)
+        sizes[ss] = m.sizes[ss];
+  }
+  const quality = r.group === 'original' || r.group === 'copy' || r.group === 'review' ? r.group : 'unknown';
+  const valid =
+    quality !== 'review' &&
+    m &&
+    [m.minW, m.minH, m.ow, m.oh].every((n) => Number.isFinite(n) && Number(n) > 0);
+  return {
+    count: r.count,
+    quality,
+    sizes,
+    ...(valid && { width: Math.max(m.ow, m.minW!), height: Math.max(m.oh, m.minH!) }),
+  };
+}
 function decode(row: BundleRow): IdeaItem {
   const binary = atob(row.data);
   const b = (i: number) => binary.charCodeAt(i);
@@ -320,7 +372,12 @@ export function loadBundle(value: unknown): Entry[] {
       name: r.title,
       group: r.category,
       source: r.id.startsWith('upload-') ? 'Uppladdat' : 'Mallpaket',
-      tags: 'bundle ' + r.title,
+      tags: [
+        'bundle',
+        r.title,
+        typeof r.source === 'string' ? r.source.slice(-260).split(/[\\/]/).at(-1) : '',
+      ].join(' '),
+      info: bundleInfo(r),
       create: () => decode(r),
     }));
 }

@@ -2,6 +2,18 @@
 
 Öppna **Starta Studio 3.command** i projektmappen. Genvägen startar [Studio 3](http://localhost:3033/studio3) på datorn. Studio 2 har kvar sin egen start och sina projekt. Behåll samma webbläsare och adress när du vill fortsätta på ett lokalt utkast.
 
+Se [slutkontrollen av plagg och manuella verktyg](STUDIO3_MANUAL_AUDIT.md) för testresultat och begränsningar.
+
+## Arbeta direkt på plagget
+
+1. Välj **Plagg** och filtrera på passform och kategori. Välj framsida eller baksida, storlek och färg. Anpassa måtten om du har plagget framför dig.
+2. Välj **Rita** för att lägga en linje eller en rad längs en söm. **Mönster** ger dig kontroll över bland annat ringar, kurvor, upprepning och blandade stenstorlekar. **Stenar** ändrar enstaka stenar eller ett inringat område.
+3. Välj **Ordna** för att gruppera, justera kanter och mellanrum eller kombinera former. Du hittar koordinaterna i **Lager → Exakt position**. Håll ned Alt eller Option för att tillfälligt dra fritt utan magnet.
+4. Öppna **Plagg → Vrid plagget i 3D** eller **Foto & 3D → 3D**. Dra i sidled ett helt varv, använd reglaget eller välj **Fram** och **Bak**. Prova **Detalj**, **Tyg i rörelse** och ljusvinkeln. **Spara PNG** ger en bild av den aktuella vyn. Skärfilerna finns under **Exportera**.
+5. Kontrollera mått och placering på båda sidor efter ett plaggbyte. Standardplaggen är uppskattningar. T-shirt och hoodie använder modeller i 3D, andra modeller bygger på plaggkonturer och tyg. Ett eget foto visas med uppskattat djup. Den plana arbetsytan är underlaget för skärmallen.
+
+Öppna **Bibliotek → Inspiration → Pinterest** för att spara tavellänkar. Arbeta med en lokalt sparad bild för att jämföra två placeringstekniker. **Projekt → Visa Crystal på arbetsytan** döljer eller visar assistenten. Se [verktyg och manuella arbetsvägar](STUDIO3_PARITY.md).
+
 ## Prova ett färdigt exempel
 
 Välj **Projekt → Prova sex stenfyllningar**. Sex cirklar med samma bredd ligger på en T-shirt. Den översta raden visar koncentriska ringar, spiral och rader som följer formen. Den nedre raden visar tät fyllning, toning från mitten och luckfyllning med två storlekar. Klicka på en cirkel och jämför stenantal i Lager. Varje cirkel är redigerbar.

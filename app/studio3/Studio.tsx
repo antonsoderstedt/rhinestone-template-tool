@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import {
+  AlignStartVertical,
   AlertTriangle,
   Check,
   ChevronRight,
@@ -20,8 +21,12 @@ import {
   Undo2,
   X,
   Grid2X2,
+  Orbit,
 } from 'lucide-react';
 import { models } from '../../studio2/wardrobe';
+import LayoutPanel from './layout/LayoutPanel';
+import StoneTools from './layout/StoneTools';
+import PatternPanel from './pattern/PatternPanel';
 import Canvas, { type Pen } from './Canvas';
 import Inspector, { TextForm } from './Inspector';
 import { Draw, Fabric, Look, Modal, Projects, Review, Shapes as ShapeChooser, Wardrobe } from './Panels';
@@ -48,6 +53,7 @@ import {
   projectName,
   type Layer,
   type Project,
+  type Point,
 } from './project';
 import { assemble, dotBounds, renderLayer } from './scene';
 import { keyOf, listDrafts, saveDraft, type Draft } from './storage';
@@ -63,6 +69,9 @@ const tools = {
   text: ['Text', Type, 'Text på plagget'],
   shapes: ['Former', Shapes, 'Former'],
   draw: ['Rita', Paintbrush, 'Stenpensel'],
+  patterns: ['Mönster', Orbit, 'Bygg mönster'],
+  stones: ['Stenar', Gem, 'Redigera stenar'],
+  arrange: ['Ordna', AlignStartVertical, 'Ordna lager'],
   fabric: ['All-over', Grid2X2, 'Heltäckande strass'],
 } as const;
 type Tool = keyof typeof tools;
@@ -90,6 +99,27 @@ export default function Studio() {
   const p = history.present;
   const [selected, select] = useState('l1');
   const [tool, setTool] = useState<Tool | null>('reference');
+  const [manual, trace] = useState<{
+    project: Project;
+    id: string;
+    tool: Tool | null;
+    mode?: 'lasso' | 'sketch';
+    points?: Point[];
+  }>();
+  const mark = manual?.project === p && manual.id === selected && manual.tool === tool ? manual : undefined;
+  const tracing = !!mark && !mark.points;
+  function beginTrace(mode?: 'lasso' | 'sketch') {
+    trace({ project: p, id: selected, tool, mode });
+  }
+  const [showCrystal, showAssistant] = useState(true);
+  function toggleCrystal(enabled: boolean) {
+    showAssistant(enabled);
+    try {
+      localStorage.setItem('studio3.showCrystal', String(enabled));
+    } catch {
+      tell('Valet gäller tills du stänger sidan.');
+    }
+  }
   const [request, menu] = useState<IdeaRequest>();
   const [readiness, setReadiness] = useState<{ text: boolean; image: boolean; vision?: boolean } | null>(
     null
@@ -116,7 +146,7 @@ export default function Studio() {
   const messageKey = p.garment.side + '/' + selected;
   const [minimized, minimize] = useState(false);
   const [drawer, showDrawer] = useState(false);
-  const [dialog, setDialog] = useState<'look' | 'review'>();
+  const [dialog, setDialog] = useState<'look' | 'rotate' | 'review'>();
   const [transfer, offer] = useState<Transfer>();
   const [pen, setPen] = useState<Pen>({
     style: 'smooth',
@@ -173,6 +203,9 @@ export default function Studio() {
     const t = setTimeout(() => tell(''), 4800);
     return () => clearTimeout(t);
   }, [notice]);
+  function clearDrawing() {
+    setPen((old) => ({ ...old, draft: undefined, protect: false, batch: undefined, axis: 0 }));
+  }
   function change(result: Project, id?: string) {
     if (result === p) return;
     if (result.layers.length > 160) {
@@ -192,9 +225,11 @@ export default function Studio() {
         return;
       }
     }
+    trace(undefined);
     setDraftChange(undefined);
     work.current++;
     edited.current = true;
+    if (p.garment !== result.garment) clearDrawing();
     setHistory((h) => commit(h, result));
     if (id !== undefined) select(id);
     else if (!result.layers.find((item) => item.id === selected)) select('');
@@ -202,6 +237,7 @@ export default function Studio() {
   }
   function open(result: Project, d?: Draft, frameArtwork = false) {
     setFrame(frameArtwork ? { area: dotBounds(assemble(result).dots), garment: result.garment } : undefined);
+    trace(undefined);
     setDraftChange(undefined);
     work.current++;
     edited.current = true;
@@ -212,6 +248,7 @@ export default function Studio() {
       pending: 0,
       saved: d?.project,
     };
+    clearDrawing();
     setHistory(historyOf(result));
     setMessages({});
     select(getSelected(result));
@@ -252,6 +289,11 @@ export default function Studio() {
   }
   const resume = useEffectEvent((d?: Draft) => {
     if (edited.current) return;
+    try {
+      showAssistant(localStorage.getItem('studio3.showCrystal') !== 'false');
+    } catch {
+      /* Storage unavailable. */
+    }
     if (d) {
       open(d.project, d);
       if (!narrow()) setTool('reference');
@@ -312,6 +354,8 @@ export default function Studio() {
     return () => window.removeEventListener('beforeunload', pending);
   }, [p]);
   function choose(t: Tool | null) {
+    trace(undefined);
+    if (drawing && t !== 'draw') clearDrawing();
     setDraftChange(undefined);
     minimize(false);
     setTool(t);
@@ -321,6 +365,7 @@ export default function Studio() {
     if (panel.current) panel.current.scrollTop = 0;
   }
   function ask(id?: string) {
+    if (!showCrystal) return;
     if (id) select(id);
     if (tool === 'crystal' && (!id || id === selected) && !candidate?.tracing) {
       minimize(false);
@@ -357,6 +402,7 @@ export default function Studio() {
     } else choose(dest as Tool);
   }
   function inspect() {
+    if (drawing) clearDrawing();
     showDrawer(true);
     if (narrow()) setTool(null);
     draw(false);
@@ -379,10 +425,12 @@ export default function Studio() {
     change(result, result.layers.at(-1)!.id);
   }
   function travel(back: boolean) {
+    trace(undefined);
     setDraftChange(undefined);
     const h = back ? past(history) : next(history);
     if (h === history) return;
     work.current++;
+    clearDrawing();
     setHistory(h);
     if (!h.present.layers.some((layer) => layer.id === selected && layer.side === h.present.garment.side))
       select(getSelected(h.present));
@@ -392,6 +440,7 @@ export default function Studio() {
       !e.defaultPrevented &&
       !document.querySelector('dialog[open]') &&
       (e.metaKey || e.ctrlKey) &&
+      showCrystal &&
       e.key.toLowerCase() === 'k'
     ) {
       e.preventDefault();
@@ -406,6 +455,13 @@ export default function Studio() {
       return;
     const mod = e.metaKey || e.ctrlKey;
     const key = e.key.toLowerCase();
+    if (mark && e.key === 'Escape') {
+      e.preventDefault();
+      trace(undefined);
+      return;
+    }
+    if (mark && ['arrowleft', 'arrowup', 'arrowright', 'arrowdown', 'backspace', 'delete'].includes(key))
+      return;
     if (candidate && e.key === 'Escape') {
       e.preventDefault();
       setDraftChange(undefined);
@@ -415,6 +471,23 @@ export default function Studio() {
     if (candidate) {
       if (['delete', 'backspace', 'arrowup', 'arrowright', 'arrowdown', 'arrowleft'].includes(key))
         e.preventDefault();
+      return;
+    }
+    if (drawing && (pen.draft || pen.tool === 'seam')) {
+      if (key === 'escape') {
+        e.preventDefault();
+        if (pen.draft) clearDrawing();
+        else choose(null);
+      } else if (
+        ['delete', 'backspace', 'arrowup', 'arrowright', 'arrowdown', 'arrowleft'].includes(key) ||
+        (mod && key === 'd')
+      ) {
+        e.preventDefault();
+      } else if (mod && key === 'z') {
+        e.preventDefault();
+        if (pen.draft) clearDrawing();
+        else travel(!e.shiftKey);
+      }
       return;
     }
     if (mod && key === 'z') {
@@ -567,9 +640,14 @@ export default function Studio() {
           <Sparkles size={17} />
           <span>Skapa med AI</span>
         </button>
-        <button className={c.secondary} aria-label="Förhandsvisa" onClick={() => openFromCrystal('preview')}>
+        <button
+          className={c.secondary}
+          aria-label="Förhandsvisa"
+          title="Förhandsvisa i foto eller 3D"
+          onClick={() => openFromCrystal('preview')}
+        >
           <Eye size={17} />
-          <span>Förhandsvisa</span>
+          <span>Foto & 3D</span>
         </button>
         <button className={c.primary} aria-label="Exportera" onClick={review}>
           <Download size={16} />
@@ -579,6 +657,7 @@ export default function Studio() {
       <div className={c.body} data-open={!!tool}>
         <nav className={c.tools} aria-label="Verktyg">
           {(Object.keys(tools) as Tool[]).map((key) => {
+            if (key === 'crystal' && !showCrystal) return null;
             const [label, Icon] = tools[key];
             return (
               <button
@@ -600,7 +679,9 @@ export default function Studio() {
         </nav>
         <aside
           data-pen={tool === 'draw'}
-          data-minimized={tool === 'crystal' && (candidate?.tracing || (!!proposal && minimized))}
+          data-minimized={
+            tracing || (tool === 'crystal' && (candidate?.tracing || (!!proposal && minimized)))
+          }
           ref={panel}
           className={c.panel}
           hidden={!tool}
@@ -663,11 +744,21 @@ export default function Studio() {
               available={available}
               selected={active?.name}
               selectedRecipe={currentRecipe}
+              libraryContext={{ p, active, zone }}
+              onTechnique={place}
               onApply={apply}
             />
           </div>
           {tool === 'projects' && (
             <>
+              <label className={c.assistantToggle}>
+                <input
+                  type="checkbox"
+                  checked={showCrystal}
+                  onChange={(e) => toggleCrystal(e.target.checked)}
+                />
+                Visa Crystal på arbetsytan
+              </label>
               <div className={c.demo}>
                 <button className={c.secondary} onClick={() => void openCopy(techniqueProject(), true)}>
                   <Jewel size={17} />
@@ -681,16 +772,82 @@ export default function Studio() {
               <Projects p={p} open={open} />
             </>
           )}
-          {tool === 'garment' && <Wardrobe p={p} change={change} zone={zone} setZone={setZone} />}
+          {tool === 'garment' && (
+            <Wardrobe
+              rotate={() => setDialog('rotate')}
+              p={p}
+              change={change}
+              zone={zone}
+              setZone={setZone}
+            />
+          )}
           {tool === 'shapes' && <ShapeChooser place={place} />}
           {tool === 'text' && <TextForm project={p} done={place} />}
           {tool === 'draw' && (
             <>
-              <Draw pen={pen} set={setPen} finish={() => choose(null)} />
-              <button className={c.paint} onClick={() => setTool(null)}>
-                Rita på plagget
-              </button>
+              <Draw
+                pen={pen}
+                set={setPen}
+                finish={() => choose(null)}
+                paint={() => setTool(null)}
+                p={p}
+                scene={scene}
+                selected={selected}
+                change={change}
+                notice={tell}
+                describeSeam={
+                  !showCrystal
+                    ? undefined
+                    : () => {
+                        setMessages((m) => ({
+                          ...m,
+                          [messageKey]: m[messageKey] || 'Skapa två rader kristaller längs yttersömmen',
+                        }));
+                        ask();
+                      }
+                }
+              />
             </>
+          )}
+          {tool === 'arrange' && (
+            <LayoutPanel
+              key={[session, selected, p.garment.side].join()}
+              p={p}
+              scene={scene}
+              id={selected}
+              change={change}
+            />
+          )}
+          {tool === 'stones' && (
+            <StoneTools
+              key={[session, selected, p.garment.side].join()}
+              p={p}
+              scene={scene}
+              id={selected}
+              change={change}
+              region={mark?.points}
+              tracing={tracing}
+              onTrace={() => beginTrace()}
+              clearTrace={() => trace(undefined)}
+            />
+          )}
+          {tool === 'patterns' && (
+            <PatternPanel
+              key={[session, selected, p.garment.side].join()}
+              p={p}
+              id={selected}
+              zone={zone}
+              change={(project, id) => {
+                const ok = change(project, id);
+                if (ok) setFrame(undefined);
+                return ok;
+              }}
+              region={mark?.points}
+              tracing={tracing}
+              traceMode={mark?.mode}
+              onTrace={beginTrace}
+              clearTrace={() => trace(undefined)}
+            />
           )}
           {tool === 'fabric' && (
             <Fabric
@@ -703,6 +860,7 @@ export default function Studio() {
           )}
         </aside>
         <Canvas
+          wardrobe={tool === 'garment'}
           key={[session, p.garment.model, p.garment.side, p.garment.size].join()}
           project={projected}
           overview={candidate?.traceMode ? p : candidate?.whole ? proposal?.p : undefined}
@@ -716,29 +874,43 @@ export default function Studio() {
           }
           scene={projectedScene}
           selected={otherFace ? '' : (show?.id ?? selected)}
-          ask={ask}
+          ask={showCrystal ? ask : undefined}
           companion={
-            <Companion
-              open={tool === 'crystal' && !minimized}
-              busy={thinking}
-              blocked={!!proposal?.blocked}
-              review={!!proposal}
-              compact={drawing || minimized}
-              activate={() => ask()}
-            />
+            showCrystal && (
+              <Companion
+                open={tool === 'crystal' && !minimized}
+                busy={thinking}
+                blocked={!!proposal?.blocked}
+                review={!!proposal}
+                compact={drawing || minimized}
+                activate={() => ask()}
+              />
+            )
           }
-          region={candidate?.region}
-          traceMode={candidate?.traceMode}
-          lasso={candidate?.tracing ? (region) => setDraftChange({ source: p, selected, region, traceMode: candidate.traceMode }) : undefined}
+          region={mark?.points ?? candidate?.region}
+          traceMode={mark?.mode ?? candidate?.traceMode}
+          lasso={
+            tracing && mark
+              ? (points) => trace({ ...mark, points })
+              : candidate?.tracing
+                ? (region) => setDraftChange({ source: p, selected, region, traceMode: candidate.traceMode })
+                : undefined
+          }
           preview={proposal ? (show ? 'proposal' : 'original') : undefined}
           select={select}
           change={change}
           side={proposal && candidate ? (viewing) => setDraftChange({ ...candidate, viewing }) : side}
           pen={drawing ? pen : undefined}
+          setPen={setPen}
           zone={zone}
           notice={tell}
           inspect={inspect}
         />
+        {tracing && (
+          <button className={c.miniAction} onClick={() => trace(undefined)}>
+            Avbryt markering
+          </button>
+        )}
         {candidate?.tracing && (
           <button className={c.miniAction} onClick={() => setDraftChange(undefined)}>
             Avbryt markering
@@ -765,8 +937,8 @@ export default function Studio() {
         </div>
       </div>
       {drawing && !tool && (
-        <button className={c.finish} onClick={() => choose(null)}>
-          Klar med penseln
+        <button className={c.finish} onClick={() => choose(pen.draft ? 'draw' : null)}>
+          {pen.draft ? 'Visa ritverktygen' : 'Klar med penseln'}
         </button>
       )}
       <footer className={c.foot}>
@@ -810,12 +982,12 @@ export default function Studio() {
         <Modal
           wide
           title={
-            dialog === 'look' ? 'Förhandsvisning · ' + models[p.garment.model][0] : 'Kontroll och export'
+            dialog !== 'review' ? 'Förhandsvisning · ' + models[p.garment.model][0] : 'Kontroll och export'
           }
           close={() => setDialog(undefined)}
         >
-          {dialog === 'look' ? (
-            <Look p={p} scene={scene} />
+          {dialog !== 'review' ? (
+            <Look p={p} scene={scene} initial3d={dialog === 'rotate'} />
           ) : (
             <Review p={p} scene={scene} change={change} onLocate={locate} onCopy={openCopy} />
           )}

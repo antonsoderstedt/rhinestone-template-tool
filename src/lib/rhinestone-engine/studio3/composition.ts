@@ -36,7 +36,16 @@ export type Part = {
 export type Drawing = { title: string; palette: string[]; parts: Part[] };
 export type XY = { x: number; y: number };
 export type Frame = XY & { w: number; h: number; guide?: XY[] };
+// Explicit workshop dimensions in mm, separate from the model's normalized drawing.
+export type Layout = {
+  ringStep?: number;
+  centreStone?: boolean;
+  rows?: number;
+  rowStep?: number;
+  wave?: number;
+};
 export type Paint = {
+  layout?: Layout;
   part: Part;
   frame: Frame;
   seed: number;

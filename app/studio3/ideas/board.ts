@@ -1,9 +1,15 @@
+import { fills, shapes } from '../project';
+import { pinterestLink } from './pinterest';
+import { readTechnique, type Technique } from './techniques';
+
 export type EntryFields = {
   name: string;
   group: string;
   tags: string;
   favorite?: boolean;
   prompt?: string;
+  pin?: string;
+  technique?: Technique;
 };
 export type Reference = Omit<EntryFields, 'tags' | 'favorite'> & {
   id: string;
@@ -19,6 +25,8 @@ export function boardEntry(fields: EntryFields, thumbnail: string): Reference {
   const name = fields.name.trim().slice(0, 100),
     group = fields.group.trim().slice(0, 60) || 'Mina bilder';
   if (!name) throw Error('Ge bilden ett namn.');
+  const pin = fields.pin ? pinterestLink(fields.pin) : undefined;
+  if (fields.pin && !pin) throw Error('Ange en giltig Pinterest-länk till en pin eller tavla.');
   if (!thumbnailOK(thumbnail)) throw Error('Kunde inte skapa en lokal miniatyr.');
   const tags: string[] = [];
   for (const tag of fields.tags.split(',').map((t) => t.trim().slice(0, 48))) {
@@ -33,6 +41,8 @@ export function boardEntry(fields: EntryFields, thumbnail: string): Reference {
     thumbnail,
     favorite: fields.favorite === true,
     ...(fields.prompt && { prompt: fields.prompt.trim().slice(0, 600) }),
+    ...(pin && { pin }),
+    ...(fields.technique && { technique: readTechnique(fields.technique) }),
   };
 }
 
@@ -40,7 +50,8 @@ export function filterBoard(entries: Reference[], query: string, group: string, 
   const terms = fold(query).trim().split(/\s+/);
   return entries.filter((entry) => {
     if ((group && entry.group !== group) || (favorites && !entry.favorite)) return false;
-    const text = fold([entry.name, entry.group, entry.prompt, ...entry.tags].join(' '));
+    const labels = entry.technique ? [fills[entry.technique.style], shapes[entry.technique.shape], 'teknik'] : [];
+    const text = fold([entry.name, entry.group, entry.prompt, ...entry.tags, ...labels].join(' '));
     return terms.every((term) => text.includes(term));
   });
 }
@@ -92,6 +103,10 @@ async function transaction<T>(
 }
 
 function isReference(card: Reference) {
+  if (card?.pin !== undefined && (!card.pin || pinterestLink(card.pin) !== card.pin)) return false;
+  if (card?.technique !== undefined) {
+    try { readTechnique(card.technique); } catch { return false; }
+  }
   return (
     card &&
     typeof card.id === 'string' &&

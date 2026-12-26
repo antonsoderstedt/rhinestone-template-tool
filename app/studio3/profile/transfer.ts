@@ -40,11 +40,11 @@ export async function createBackup(selected:Sections,projects:Project[],cards:Re
   }
   if(selected.references){
     data.references=[];
-    for(const {id,name,group,tags,favorite,prompt} of cards) {
+    for(const {id,name,group,tags,favorite,prompt,pin,technique} of cards) {
       if(!current()) return;
       const file=await originalFile(id);
       checkSize(bytes+=4*Math.ceil(file.size/3));
-      data.references.push({name,group,tags,favorite,prompt,file:await dataURL(file)});
+      data.references.push({name,group,tags,favorite,prompt,pin,technique,file:await dataURL(file)});
     }
   }
   if(current()) return encodeProfile(data);

@@ -4,6 +4,7 @@ import { faceLabel, type ProductionPlan, type Side, type SidePlan } from '../exp
 import { nice, type Project } from '../project';
 import { assemble, type Scene } from '../scene';
 import { download } from '../storage';
+import { Transfers } from './Mat';
 import GroundArt from '../preview/GroundArt';
 import c from '../Studio.module.css';
 import s from './Production.module.css';
@@ -118,27 +119,33 @@ export function Placement({ p, scene, row, plan, select, onLocate }: Base & {
 export function Sheets({ p, scene, plan }: Base & { plan: ProductionPlan }) {
   const [index, select] = useState(0);
   const active = plan.sheets[index] ?? plan.sheets[0];
+  const [transfer, focus] = useState(0);
+  const part = active?.transfers?.[transfer] ? transfer : 0;
   if (!active) return <p>Skärarken blir tillgängliga när alla synliga lager klarar kontrollen.</p>;
   return (
     <div className={s.grid}>
-      <MapView p={p} scene={scene} side={active.side} focus={active} />
+      <MapView p={p} scene={scene} side={active.side} focus={active.transfers?.[part] ?? active} />
       <div className={s.flow}>
         <h3>Skärark för ett plagg</h3>
-        <p>Välj ett ark för att se placeringen efter överföring. Fäst varje ark som en enhet i skärprogrammet.
-          X mäts från plaggets mitt och Y från överkanten till arkets mitt. Kontrollera måtten efter import. Behåll strassmallarna rättvända. Vinylen är redan speglad.</p>
+        <p>Fäst varje ark som en enhet i skärprogrammet. Kontrollera måtten efter import.
+          Behåll strassmallarna rättvända. Vinylen är redan speglad.</p>
+        {!active.transfers && <p>X mäts från plaggets mitt och Y från överkanten till arkets mitt.</p>}
         {plan.sheets.map((item, i) => {
           const file = plan.files.find(f => f.name === item.name)!;
           return (
-            <div className={s.line} key={item.name}>
-              <button className={s.select} aria-pressed={item === active} onClick={() => select(i)}>
+            <div className={s.flow} key={item.name}>
+            <div className={s.line}>
+              <button className={s.select} aria-pressed={item === active} onClick={() => { select(i); focus(0); }}>
                 <strong><i style={{ background: item.color }} />{i + 1} · {faceLabel(item.side)} · {item.ss ?? 'Vinyl'} · {item.color}</strong>
                 <span>{size(item)} · {item.count} {item.ss ? 'hål' : 'delar'}</span>
-                <span>{centre(item)}</span>
+                <span>{item.transfers ? item.transfers.length + ' packade delar' : centre(item)}</span>
               </button>
               <button className={c.secondary} aria-label={'Hämta SVG · ark ' + (i + 1)} onClick={() =>
                 download(file.data, 'image/svg+xml', item.name.replaceAll('/', '-'))}>
                 <Download size={14} /> SVG
               </button>
+            </div>
+            {item === active && item.transfers && <Transfers sheet={item} active={part} focus={focus}/>}
             </div>
           );
         })}

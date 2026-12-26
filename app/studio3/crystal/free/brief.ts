@@ -1,3 +1,4 @@
+import type { Pattern } from '../../pattern/spec';
 import { holes, type Stone, type Point } from '../../project';
 import type { Drawing, Mark, Part, Paint } from '@/src/lib/rhinestone-engine/studio3/composition';
 import type { Target, AreaIntent } from './areas';
@@ -32,8 +33,11 @@ export type Settings = {
   material: 'stone' | 'hybrid' | 'vinyl';
   foil: string;
 };
-export type Preserved = { key: string; dots: Stone[]; right: boolean };
+export type Preserved = { key: string; dots: Stone[]; right: boolean; pattern?: Pattern };
 export type Plan = {
+  layout?: Paint['layout'];
+  extraGap?: number;
+  manual?: 'regular' | 'spots';
   keep?: Preserved[];
   accents?: Partial<Record<'left' | 'right', Partial<Record<Mark, string>>>>;
   drawing: Drawing;

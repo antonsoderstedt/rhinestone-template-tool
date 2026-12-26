@@ -1,3 +1,5 @@
+import { validDrawing, type Drawing } from './drawing/recipe';
+import { validPattern, type Pattern } from './pattern/spec';
 import { cleanRecipe, kinds } from '../../studio2/atelierRecipes';
 import { models, measured, sizeFor } from '../../studio2/wardrobe';
 import { getDefaultMaterialProfile } from '../../studio2/cutEngine';
@@ -65,6 +67,7 @@ export type Layer = Point & {
   width: number;
   rotation: number;
   pair: boolean;
+  group?: string;
   flip: boolean;
   locked: boolean;
   hidden: boolean;
@@ -76,6 +79,7 @@ export type Layer = Point & {
   limit: number;
   seed: number;
   recipe?: Recipe;
+  pattern?: Pattern;
   dots?: Stone[];
   rings?: Point[][];
   text?: string;
@@ -84,10 +88,13 @@ export type Layer = Point & {
   font?: string;
   curve?: number;
   exclusions?: Point[];
+  drawing?: Drawing;
 };
 export type Project = { format: 'studio3.1'; name: string; garment: Garment; layers: Layer[] };
 export const nice = (n: number, precision = 1) =>
-  (Math.abs(n) < 0.5 * 10 ** -precision ? 0 : n).toLocaleString('sv-SE', { maximumFractionDigits: precision });
+  (Math.abs(n) < 0.5 * 10 ** -precision ? 0 : n).toLocaleString('sv-SE', {
+    maximumFractionDigits: precision,
+  });
 export const clamp = (value: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, value));
 export const projectName = (s: string) => s.trim().slice(0, 72) || 'Utan titel';
 export function layerBase(kind: LayerKind, name: string, extra: Partial<Layer> = {}): Layer {
@@ -230,14 +237,46 @@ export function add(p: Project, items: Layer[]): Project {
   const fresh = items.map((l) => {
     while (ids.has('l' + i)) i++;
     const id = 'l' + i++;
-    return { ...l, id };
+    const copy = { ...l, id };
+    delete copy.group;
+    return copy;
   });
   return { ...p, layers: [...p.layers, ...fresh] };
 }
 export function alter(p: Project, id: string, edit: Partial<Layer>): Project {
   const l = p.layers.find((item) => item.id === id);
   if (!l || (l.locked && Object.keys(edit).some((k) => k !== 'locked' && k !== 'hidden'))) return p;
-  return { ...p, layers: p.layers.map((item) => (item !== l ? item : { ...l, ...edit, id })) };
+  const updated = { ...l, ...edit, id };
+  if (updated.side !== l.side) delete updated.group;
+  const move =
+    l.group &&
+    (updated.x !== l.x || updated.y !== l.y) &&
+    (Object.keys(edit) as (keyof Layer)[]).every((k) => k === 'x' || k === 'y' || l[k] === edit[k]);
+  return {
+    ...p,
+    layers: p.layers.map((item) => {
+      if (item === l) return updated;
+      if (!move || item.group !== l.group || item.hidden || item.locked || item.side !== l.side) return item;
+      return { ...item, x: item.x + updated.x - l.x, y: item.y + updated.y - l.y };
+    }),
+  };
+}
+// A shirt's full bounding box includes its sleeves. When moving a design
+// between a trouser panel and a top, use the torso as the coordinate frame.
+// Scale positions only, retaining every physical motif dimension.
+function transferPanel(g: Garment, other: Garment, face: ReturnType<typeof ground>['face']) {
+  const kind = models[g.model][1],
+    target = models[other.model][1];
+  if (
+    (kind !== 'tee' && kind !== 'hoodie') ||
+    (target !== 'bottom' && target !== 'jeans') ||
+    g.photo ||
+    g.photos?.[g.side]
+  )
+    return face;
+  const [, , , , , , , style] = models[g.model];
+  const noSleeves = style === 'tank' || style === 'strap';
+  return { x: face.x, y: face.y + 0.08 * face.h, w: face.w * (noSleeves ? 0.8 : 0.54), h: face.h * 0.78 };
 }
 export function moveToModel(p: Project, garment: Garment): Project {
   const layers = p.layers.map((l) => {
@@ -245,7 +284,9 @@ export function moveToModel(p: Project, garment: Garment): Project {
     const b = ground({ ...garment, side: l.side }).face;
     if (l.kind === 'fabric') return { ...l, x: b.x, y: b.y, width: b.w };
     if (l.locked || a === b) return l;
-    return { ...l, x: b.x + ((l.x - a.x) * b.w) / a.w, y: b.y + ((l.y - a.y) * b.h) / a.h };
+    const from = transferPanel({ ...p.garment, side: l.side }, garment, a);
+    const to = transferPanel({ ...garment, side: l.side }, p.garment, b);
+    return { ...l, x: to.x + ((l.x - from.x) * to.w) / from.w, y: to.y + ((l.y - from.y) * to.h) / from.h };
   });
   return { ...p, garment, layers };
 }
@@ -327,8 +368,17 @@ function validateProject(p: Project, editing = false): Project {
         num(l.limit, 1, 40000) &&
         ['stone', 'vinyl'].includes(l.material)
     );
+    check(
+      l.group === undefined ||
+        (typeof l.group === 'string' && /^g[0-9]{1,8}$/.test(l.group) && l.kind !== 'fabric')
+    );
     check([l.locked, l.hidden, l.pair, l.flip].every((v) => typeof v === 'boolean'));
-    if (l.protection !== undefined) check((l.kind === 'fabric' || l.kind === 'dots') && validProtection(l.protection));
+    if (l.protection !== undefined)
+      check((l.kind === 'fabric' || l.kind === 'dots') && validProtection(l.protection));
+    if (l.drawing !== undefined) {
+      check((l.kind === 'stroke' || l.kind === 'dots') && validDrawing(l.drawing));
+      count += l.drawing.points.length + l.drawing.guards.length + (l.drawing.original?.length ?? 0);
+    }
     if (l.textPath !== undefined) {
       check(l.kind === 'text' && !l.curve && validTextPath(l.textPath));
       count += l.textPath.length;
@@ -367,6 +417,10 @@ function validateProject(p: Project, editing = false): Project {
     }
     if (l.exclusions)
       check(Array.isArray(l.exclusions) && l.exclusions.length <= 40000 && l.exclusions.every(xy));
+    if (l.pattern !== undefined) {
+      check((l.kind === 'dots' || l.kind === 'shape') && validPattern(l.pattern, holes));
+      count += (l.pattern.frame.guide?.length ?? 0) + (l.pattern.boundary?.length ?? 0);
+    }
     if (l.dots) {
       check(
         Array.isArray(l.dots) &&

@@ -1,4 +1,6 @@
 import { parseStyleProfile, type StyleProfile } from '../ideas/styleProfile';
+import { pinterestLink } from '../ideas/pinterest';
+import { readTechnique, type Technique } from '../ideas/techniques';
 import { parseProject, profile, type Project } from '../project';
 import { validateWorkshop } from '../production/local';
 import type { Workshop } from '../production/materials';
@@ -7,7 +9,7 @@ export const profileFormat = 'studio3.profile.1';
 export const maxBytes = 64 * 1024 ** 2;
 export const maxEntries = 300;
 export type PhotoCard = {
-  file:string; name:string; group:string; tags:string[]; favorite:boolean; prompt?:string;
+  file:string; name:string; group:string; tags:string[]; favorite:boolean; prompt?:string; pin?:string; technique?:Technique;
 };
 export type Portable = {
   format: typeof profileFormat;
@@ -40,7 +42,10 @@ export function cleanReference(card:PhotoCard) {
   check(typeof file==='string' && /^data:image\/(?:png|jpeg|webp);base64,/.test(file));
   const encoded=file.slice(file.indexOf(',')+1);
   check(encoded.length>0 && encoded.length<=16*1024**2 && encoded.length%4===0 && /^[a-zA-Z0-9+/]+={0,2}$/.test(encoded));
-  return {name,group,tags,favorite,prompt,file};
+  const pin=pinterestLink(card.pin);
+  check(card.pin===undefined || !!pin);
+  const technique=card.technique===undefined ? undefined : readTechnique(card.technique);
+  return {name,group,tags,favorite,prompt,file,...(pin && {pin}),...(technique && {technique})};
 }
 
 // Only supported fields cross devices. Never assign keys, browser settings or

@@ -1,3 +1,4 @@
+import { offsetPattern, type Pattern } from '../../pattern/spec';
 import { combineOutlines } from '@/src/lib/rhinestone-engine/combine/outlineBoolean';
 import { paint } from '@/src/lib/rhinestone-engine/studio3/paint';
 import type { Part, Paint } from '@/src/lib/rhinestone-engine/studio3/composition';
@@ -175,8 +176,16 @@ export function createDesign(ctx: Context, plan: Plan): Result {
         (area.hand === 'both' ? undefined : plan.accents?.[area.hand]?.[part.kind]) ??
         palette[part.ink % palette.length];
       function settings(part: Part, i: number): Paint {
+        const fitted = fitPart(part, frame, asym, !!s.width && parts.length === 1);
+        if (plan.manual) {
+          // Keep manual anchors and angles, including near the edge. The
+          // regular garment/obstacle mask still checks every candidate.
+          Object.assign(fitted, { x: part.x, y: part.y, tilt: part.tilt });
+          if (plan.manual === 'spots' && part.kind === 'loop')
+            fitted.h = Math.max(1, Math.min(part.h, (1.3 * part.w * frame.w) / frame.h));
+        }
         return {
-          part: fitPart(part, frame, asym, !!s.width && parts.length === 1),
+          part: fitted,
           frame,
           sizes,
           seed:
@@ -184,19 +193,38 @@ export function createDesign(ctx: Context, plan: Plan): Result {
               parts.slice(0, i).filter((o) => o.kind === part.kind).length * 8191 +
               (asym ? 9011 : 0)) >>>
             0,
-          gap: gap + Math.max(0, 1.8 / s.density - 1),
+          gap: gap + (plan.extraGap ?? Math.max(0, 1.8 / s.density - 1)),
+          layout: plan.layout,
           color: colorFor(part),
           limit: Math.min(16000, Math.max(1600, remaining * 2)),
-          fade: broad(part) ? s.fade : 'none',
+          fade: broad(part) || plan.manual ? s.fade : 'none',
         };
       }
       function draw(input: Paint) {
         const raw = paint(input);
         return mirrored && !asym ? mirrorShape(raw, frame.x) : raw;
       }
-      const holesInPattern = parts
-        .filter((part) => part.kind === 'void')
-        .map((part) => draw(settings(part, 0)).rings);
+      const openings = parts.filter((part) => part.kind === 'void').map((part) => settings(part, 0));
+      const holesInPattern = openings.map((input) => draw(input).rings);
+      function patternFor(input: Paint, origin: Layer, budget: number): Pattern {
+        const { x, y, w, h, guide } = frame;
+        return offsetPattern(
+          {
+            frame: { x, y, w, h, guide },
+            part: input.part,
+            seed: input.seed,
+            sizes: sizes.map((v) => v.ss),
+            extra: input.gap - gap,
+            layout: input.layout,
+            budget,
+            fade: input.fade,
+            mirror: mirrored && !asym,
+            mask: openings.map((v) => v.part),
+            boundary: s.target === 'lasso' ? (plan.trace ?? ctx.region) : undefined,
+          },
+          origin
+        );
+      }
       const mask = holesInPattern.map((rings) => blank(rings, 0));
       const blocks = [...vinyl, ...mask];
       const safe = (dot: Stone) =>
@@ -226,7 +254,7 @@ export function createDesign(ctx: Context, plan: Plan): Result {
             scene.dots,
             vinyl
           );
-          layers.push(l);
+          layers.push({ ...l, pattern: patternFor(input, l, Math.max(1, s.budget)) });
           const hit = blank(rings, gap);
           blocks.push(hit);
           vinyl.push(hit);
@@ -239,6 +267,7 @@ export function createDesign(ctx: Context, plan: Plan): Result {
       for (const [j, { part, i, key, prior }] of ordered.entries()) {
         const name = (art ? 'Illustration' : markNames[part.kind]) + suffix;
         let dots: Stone[];
+        let fitted: Paint | undefined;
         if (prior) {
           dots = prior.dots.map((d) => ({ ...d, color: colorFor(part) }));
           if (remaining < dots.length || !dots.every(safe))
@@ -252,7 +281,9 @@ export function createDesign(ctx: Context, plan: Plan): Result {
           if (dots.length < all * 0.88)
             throw Error('För mycket av bilden hamnar utanför den fria ytan. Prova mindre bredd.');
         } else {
-          const fit = placePart(settings(part, i), mirrored && !asym, safe, !!s.width);
+          const input = settings(part, i);
+          const fit = placePart(input, mirrored && !asym, safe, !!s.width, !!plan.manual);
+          fitted = { ...input, part: fit.part };
           stats.adjusted += Number(fit.adjusted);
           stats.skipped += fit.skipped;
           dots = fit.shape.dots;
@@ -268,9 +299,11 @@ export function createDesign(ctx: Context, plan: Plan): Result {
           return index.dots.length > n;
         });
         if (kept.length) {
-          positions.push({ key, dots: kept, right: area.hand === 'right' });
+          const layer = stoneLayer(kept, side, name);
+          const pattern = fitted ? patternFor(fitted, layer, cap) : prior?.pattern;
+          positions.push({ key, dots: kept, right: area.hand === 'right', pattern });
           remaining -= kept.length;
-          layers.push({ ...stoneLayer(kept, side, name), protection: guardFor(s, zone) });
+          layers.push({ ...layer, pattern, protection: guardFor(s, zone) });
         } else stats.missing.push(name);
         if (art) break;
       }

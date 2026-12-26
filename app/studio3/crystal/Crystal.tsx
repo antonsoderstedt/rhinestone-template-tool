@@ -211,8 +211,12 @@ export default function Crystal({
       const literal = /["“”'«]|\d\s*(?:cm|mm|%|grader|°)|\bss\s*\d|#[0-9a-f]{6}|^(?:skriv|generera)\s/iu.test(
         value
       );
-      let command = useModel && !literal ? { kind: 'unknown' as const } : parseCommand(value);
-      let via = useModel && literal ? 'Jag behöll dina exakta uppgifter. ' : '';
+      const direct = parseCommand(value);
+      // The intent vocabulary has no colour parameter. Preserve explicit
+      // palette choices the same way we preserve a hex value or a measurement.
+      const exact = literal || (direct.kind === 'edit' && !!direct.edit.color);
+      let command = useModel && !exact ? { kind: 'unknown' as const } : direct;
+      let via = useModel && exact ? 'Jag behöll dina exakta uppgifter. ' : '';
       if (command.kind === 'unknown') {
         if (!status?.text) {
           offer(value);

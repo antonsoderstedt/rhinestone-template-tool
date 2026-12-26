@@ -18,6 +18,8 @@ export type IdeaRequest = {
 export type Readiness = { text: boolean; image: boolean; vision?: boolean } | null;
 export type Props = {
   mode: 'ideas' | 'library';
+  libraryContext?: import('./TryOn').LibraryContext;
+  onTechnique?: import('./TechniqueLab').PlaceTechnique;
   onModeChange?: (mode: IdeaMode) => void;
   onStatus?: (status: Readiness) => void;
   menuRequest?: IdeaRequest;
@@ -37,10 +39,14 @@ export function Preview({
   item,
   small = false,
   large = false,
+  square = false,
+  background,
 }: {
   item: IdeaItem;
   small?: boolean;
   large?: boolean;
+  square?: boolean;
+  background?: string;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const pair = item.placement === 'pair' || item.placement === 'edges';
@@ -78,12 +84,12 @@ export function Preview({
       }
       ctx.fill();
     }
-  }, [item, pair, small]);
+  }, [item, pair, small, large, square]);
   return (
     <canvas
       ref={ref}
       style={
-        item.displayDiameter
+        background ? { background } : item.displayDiameter
           ? { background: '#000' }
           : item.showColors
             ? { background: '#d6d9e3' }
@@ -91,7 +97,7 @@ export function Preview({
       }
       className={small ? c.thumb : c.preview}
       width={large ? 2200 : small ? 320 : 800}
-      height={large ? 2200 : small ? 218 : 600}
+      height={large ? 2200 : small ? (square ? 320 : 218) : 600}
       role="img"
       aria-hidden={small}
       aria-label={'Strassförslag · ' + item.name}
@@ -106,7 +112,9 @@ const places = {
   edges: 'Båda kanterna',
   center: 'Centrerad',
 };
-function Inspect({ item, original }: { item: IdeaItem; original?: string }) {
+export function Inspect({ item, original, compact, background }: {
+  item: IdeaItem; original?: string; compact?: boolean; background?: string;
+}) {
   const modal = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   const [zoom, setZoom] = useState(1);
@@ -121,7 +129,7 @@ function Inspect({ item, original }: { item: IdeaItem; original?: string }) {
     <>
       <button
         type="button"
-        className={c.enlarge}
+        className={compact ? c.link : c.enlarge}
         aria-label={'Visa större · ' + item.name}
         onClick={() => {
           magnify(1);
@@ -130,11 +138,15 @@ function Inspect({ item, original }: { item: IdeaItem; original?: string }) {
           modal.current?.showModal();
         }}
       >
-        <Preview item={item} />
-        <span>
-          <Expand size={14} />
-          Visa större
-        </span>
+        {compact ? <><Expand size={14} />Granska vald teknik</> : (
+          <>
+            <Preview item={item} />
+            <span>
+              <Expand size={14} />
+              Visa större
+            </span>
+          </>
+        )}
       </button>
       <dialog
         onClose={() => setOpen(false)}
@@ -213,7 +225,7 @@ function Inspect({ item, original }: { item: IdeaItem; original?: string }) {
                 width={1024}
               />
             ) : (
-              open && <Preview item={item} large />
+              open && <Preview item={item} large background={background} />
             )}
           </div>
         </div>

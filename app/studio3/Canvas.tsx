@@ -1,8 +1,19 @@
 'use client';
-import { useEffect, useRef, useState, type PointerEvent as Pointer, type WheelEvent } from 'react';
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as Pointer,
+  type WheelEvent,
+} from 'react';
 import {
   Crosshair,
+  Grid3X3,
   Hand,
+  Keyboard,
+  Magnet,
   Maximize,
   Minus,
   MousePointer2,
@@ -12,16 +23,17 @@ import {
   Shirt,
   ZoomIn,
 } from 'lucide-react';
-import { brush } from '@/src/lib/rhinestone-engine/studio3';
+import { holdShape } from '@/src/lib/rhinestone-engine/studio3/drawing';
+import { dragGuide, eraseTrace, makeDrawing, storeDrawing, title, type Pen } from './drawing/model';
+import { Guides } from './drawing/Guides';
+import { Alignment, Shortcuts, useCanvasOptions } from './drawing/ViewAids';
+import { magnet, targets } from './drawing/snap';
+import aids from './drawing/ViewAids.module.css';
 import {
-  add,
   alter,
-  arabicFont,
-  centered,
   clamp,
   gap,
   holes,
-  layerBase,
   matrixPoint,
   nice,
   resize,
@@ -30,40 +42,43 @@ import {
   type Project,
   type Stone,
 } from './project';
-import { toStoneLayer, type Scene, type Entry } from './scene';
+import type { Scene, Entry } from './scene';
 import { ground } from './preview/ground';
 import GroundArt from './preview/GroundArt';
+import { frame as garmentFrame } from './preview/framing';
+import { libraryDrop } from './ideas/libraryDrop';
 import c from './Studio.module.css';
 
-export type Pen = {
-  style: string;
-  ss: string;
-  color: string;
-  extra: number;
-  pair: boolean;
-  erase: boolean;
-  radius: number;
-};
+export type { Pen } from './drawing/model';
+type Held = ReturnType<typeof holdShape>;
 type View = Point & { scale: number };
 type Gesture = {
   type: 'move' | 'rotate' | 'size' | 'draw' | 'pan' | 'lasso';
   start: Point;
   layer?: Layer;
   reverse?: boolean;
+  targets?: ReturnType<typeof targets>;
+  position?: Point;
   view: View;
   pointer: number;
   trace: Point[];
+  guide: number;
+  held?: Held;
+  timer?: number;
+  pen?: Pen;
 };
 type Props = {
   companion?: React.ReactNode;
   project: Project;
+  wardrobe?: boolean;
   frame?: Point & { w: number; h: number };
   scene: Scene;
   selected: string;
   select: (id: string) => void;
-  change: (p: Project, id?: string) => void;
+  change: (p: Project, id?: string) => true | undefined;
   side: (s: 'front' | 'back') => void;
   pen?: Pen;
+  setPen: (pen: Pen) => void;
   zone?: string;
   notice: (s: string) => void;
   inspect: () => void;
@@ -115,36 +130,17 @@ function sparkle(ctx: CanvasRenderingContext2D, p: Stone, z: number, i: number) 
     ctx.stroke();
   }
 }
-function removeTrace(scene: Scene, p: Project, pen: Pen, trace: Point[]) {
-  let removed = 0;
-  const changes = new Map<string, Layer | null>();
-  for (const e of scene.entries) {
-    if (e.layer.locked || !e.dots.length) continue;
-    const skip = new Set<number>();
-    for (const d of e.dots)
-      if (trace.some((pt) => Math.hypot(pt.x - d.x, pt.y - d.y) <= pen.radius + d.d / 2)) skip.add(d.source);
-    if (!skip.size) continue;
-    changes.set(
-      e.layer.id,
-      skip.size === e.local.length && e.layer.font !== arabicFont ? null : toStoneLayer(e, skip)
-    );
-    removed += skip.size * (e.layer.pair ? 2 : 1);
-  }
-  return {
-    removed,
-    p: { ...p, layers: p.layers.flatMap((l) => (changes.has(l.id) ? (changes.get(l.id) ?? []) : l)) },
-  };
-}
-
 export default function Canvas({
   project: p,
   frame,
+  wardrobe,
   scene,
   selected,
   select,
   change,
   side,
   pen,
+  setPen,
   zone,
   notice,
   inspect,
@@ -170,15 +166,42 @@ export default function Canvas({
   }
   const [drag, setDrag] = useState<Layer | null>(null);
   const [trace, setTrace] = useState<Point[]>([]);
+  const [cursor, setCursor] = useState<Point>();
+  const [held, setHeld] = useState<Held>();
+  const [shift, setShift] = useState(false);
+  const [guide, setGuide] = useState(-1);
+  const live = useMemo(() => {
+    if (!pen || pen.erase) return;
+    const guiding = pen.tool === 'seam' || !!pen.draft;
+    const draft = guiding && trace.length ? dragGuide(pen, guide, trace) : pen.draft;
+    const brush = { ...pen, draft, ...(held ? { tool: held.tool, bend: held.bend } : {}) };
+    const points =
+      draft?.points ?? held?.points ?? (pen.tool === 'dot' && !trace.length && cursor ? [cursor] : trace);
+    if (!points.length) return { brush };
+    try {
+      return { brush, result: makeDrawing(scene, brush, points, shift && !held) };
+    } catch {
+      // Never interrupt an edit on an out-of-range preview. Commit reports the error.
+      return { brush };
+    }
+  }, [pen, scene, cursor, trace, guide, held, shift]);
+  useEffect(() => {
+    const activeGesture = gesture;
+    return () => window.clearTimeout(activeGesture.current?.timer);
+  }, []);
   const [move, setMove] = useState(false),
-    [ruler, setRuler] = useState(true),
+    [help, setHelp] = useState(false),
     [fabric, setFabric] = useState(true);
-  const [snap, setSnap] = useState('');
+  const gridId = useId();
+  const { grid, ruler, magnet: magnetic, toggle } = useCanvasOptions();
+  const [snap, setSnap] = useState<ReturnType<typeof magnet>>();
   const { face, zones, w: gw, h: gh } = ground(p.garment);
   const zoneInfo = zone ? zones[zone] : undefined;
   const { w, h } = size;
-  const fullScale = Math.max(0.04, Math.min((w - 64) / face.w, (h - 140) / face.h));
-  const full = { x: face.x, y: face.y, scale: fullScale };
+  // The usable print area can exclude the hood, straps or tote handles.
+  const box = garmentFrame(p.garment);
+  const fullScale = Math.max(0.04, Math.min((w - 42) / box.w, (h - 104) / box.h));
+  const full = { x: box.x, y: box.y, scale: fullScale };
   const pocket =
     p.garment.model === 'jeans' &&
     p.garment.side === 'back' &&
@@ -197,7 +220,7 @@ export default function Canvas({
       ? comparison.view
       : full
     : (normalView ??
-      artwork ??
+      (wardrobe ? full : artwork) ??
       (pocket ? { x: 0, y: 234, scale: Math.min((w - 58) / face.w, (h - 118) / 420) } : full));
   const z = v.scale,
     dx = w / 2 - v.x * z,
@@ -224,8 +247,12 @@ export default function Canvas({
     ctx.scale(dpr, dpr);
     ctx.translate(dx, dy);
     ctx.scale(z, z);
+    // Resolve grouped moves through the exact same lock, side and visibility
+    // rules used on release. Preserve the cached geometry during the drag.
+    const moved = drag?.group ? new Map(alter(p, drag.id, drag).layers.map((l) => [l.id, l])) : undefined;
     for (const e of scene.entries) {
-      const l = drag?.id === e.layer.id ? drag : e.layer;
+      if (live?.brush.draft?.source === e.layer && live.result?.layer) continue;
+      const l = moved?.get(e.layer.id) ?? (drag?.id === e.layer.id ? drag : e.layer);
       const scale = l.width / e.layer.width;
       if (l.material === 'vinyl') {
         for (const mirror of l.pair ? [false, true] : [false]) {
@@ -251,7 +278,7 @@ export default function Canvas({
       e.dots.forEach((d, i) => {
         const source = e.local[d.source];
         const s =
-          drag?.id === e.layer.id
+          l !== e.layer
             ? {
                 ...d,
                 ...matrixPoint(l, { x: source.x * scale, y: source.y * scale }, i >= e.local.length, face.x),
@@ -284,22 +311,10 @@ export default function Canvas({
         ctx.lineWidth = 1 / z;
         ctx.strokeStyle = '#d72245';
         ctx.stroke();
-      } else {
-        const preview = brush(trace, {
-          gap: gap + pen.extra,
-          d: holes[pen.ss],
-          ss: pen.ss,
-          style: pen.style,
-          seed: 7,
-          maxCount: 5000,
-        });
-        preview.forEach((d, i) => {
-          sparkle(ctx, { ...d, color: pen.color }, z, i);
-          if (pen.pair) sparkle(ctx, { ...d, x: 2 * face.x - d.x, color: pen.color }, z, i);
-        });
       }
     }
-  }, [scene, z, dx, dy, w, h, drag, trace, pen, face.x]);
+    live?.result?.dots.forEach((d, i) => sparkle(ctx, d, z, i));
+  }, [p, scene, z, dx, dy, w, h, drag, trace, pen, face.x, live]);
 
   function coords(e: { clientX: number; clientY: number }) {
     const rect = area.current!.getBoundingClientRect();
@@ -332,19 +347,30 @@ export default function Canvas({
                   ? 'move'
                   : 'pan';
     if (!lasso && !region && !preview && !pen && !move && e.button !== 1) select(found?.layer.id ?? '');
+    area.current!.focus({ preventScroll: true });
     area.current!.setPointerCapture(e.pointerId);
+    const index = Number((e.target as Element).getAttribute('data-guide') ?? -1);
     gesture.current = {
       type,
+      guide: index,
+      pen,
       start,
       layer: found?.layer,
       reverse: found?.mirror,
+      targets: type === 'move' && found ? targets(scene.entries, found.layer, found.mirror) : undefined,
       view: v,
       pointer: e.pointerId,
       trace: [start],
     };
-    if (type === 'draw' || type === 'lasso') setTrace([start]);
+    if (type === 'draw' || type === 'lasso') {
+      setGuide(index);
+      setShift(e.shiftKey);
+      setTrace([start]);
+    }
   }
   function update(e: Pointer<SVGSVGElement>) {
+    if (pen && !move && (pen.erase || pen.protect || pen.tool === 'dot' || pen.tool === 'scatter'))
+      setCursor(coords(e));
     const g = gesture.current;
     if (!g || g.pointer !== e.pointerId) return;
     const q = coords(e),
@@ -364,7 +390,22 @@ export default function Canvas({
         distance = Math.hypot(q.x - last.x, q.y - last.y);
       if (distance < 0.32 || g.trace.length >= 12000) return;
       if (g.type === 'lasso' && (distance * z < 1.4 || g.trace.length >= 512)) return;
-      const n = pen?.erase ? Math.ceil(distance / pen.radius) : 1;
+      if (g.type === 'draw' && pen) {
+        setShift(e.shiftKey);
+        if (g.held && distance * z < 3) return;
+        window.clearTimeout(g.timer);
+        g.held = undefined;
+        setHeld(undefined);
+        if (!pen.erase && !pen.draft && (pen.tool ?? 'free') === 'free' && !e.shiftKey) {
+          g.timer = window.setTimeout(() => {
+            if (gesture.current !== g) return;
+            g.held = holdShape(g.trace, holes[pen.ss] + gap + pen.extra);
+            setHeld(g.held);
+          }, 440);
+        }
+      }
+      const radius = pen?.erase ? pen.radius : pen?.protect ? (pen.guardRadius ?? 5) : 0;
+      const n = radius ? Math.min(12000 - g.trace.length, Math.ceil(distance / radius)) : 1;
       for (let j = 1; j <= n; j++)
         g.trace.push({ x: last.x + ((q.x - last.x) * j) / n, y: last.y + ((q.y - last.y) * j) / n });
       setTrace([...g.trace]);
@@ -382,30 +423,40 @@ export default function Canvas({
       setDrag({ ...l, rotation: (Math.round((l.rotation + (a * 180) / Math.PI) / step) * step) % 360 });
       return;
     }
-    let x = l.x + (q.x - from.x) * (g.reverse ? -1 : 1),
-      y = l.y + q.y - from.y;
-    const anchor = Object.values(zones).find((k) => Math.hypot(k[1] - x, k[2] - y) < 10 / z);
-    if (!e.altKey && anchor) {
-      x = anchor[1];
-      y = anchor[2];
-      setSnap(anchor[0]);
-    } else if (!e.altKey && Math.abs(x - face.x) < 5 / z) {
-      x = face.x;
-      setSnap('Mittlinje');
-    } else setSnap('');
-    setDrag({ ...l, x: clamp(x, -1500, 1500), y: clamp(y, -1500, 2000) });
+    g.position = { x: l.x + (q.x - from.x) * (g.reverse ? -1 : 1), y: l.y + q.y - from.y };
+    moveLayer(g, e.altKey);
+  }
+  function moveLayer(g: Gesture, bypass: boolean) {
+    if (!g.layer || !g.targets || !g.position) return;
+    const result = magnet(g.position, g.targets, face, Object.values(zones), magnetic && !bypass ? 5 / z : 0);
+    const x = clamp(result.x, -1500, 1500),
+      y = clamp(result.y, -1500, 2000);
+    setSnap(x === result.x && y === result.y ? result : undefined);
+    setDrag({ ...g.layer, x, y });
   }
   function end(e: Pointer<SVGSVGElement>) {
     const g = gesture.current;
     if (!g || g.pointer !== e.pointerId) return;
     gesture.current = null;
+    window.clearTimeout(g.timer);
+    setHeld(undefined);
+    setShift(false);
+    setGuide(-1);
+    setCursor(undefined);
     setDrag(null);
     setTrace([]);
-    setSnap('');
+    setSnap(undefined);
     if (e.type === 'pointercancel') return;
     if (g.type === 'lasso') {
       if (g.trace.length >= (traceMode === 'sketch' ? 2 : 3)) lasso?.(g.trace);
-      else notice(traceMode === 'sketch' ? 'Håll ned och dra en längre linje över plagget.' : traceMode ? 'Håll ned och ringa in en yta på plagget.' : 'Håll ned och rita runt stenarna på det valda lagret.');
+      else
+        notice(
+          traceMode === 'sketch'
+            ? 'Håll ned och dra en längre linje över plagget.'
+            : traceMode
+              ? 'Håll ned och ringa in en yta på plagget.'
+              : 'Håll ned och rita runt stenarna på det valda lagret.'
+        );
       return;
     }
     if (preview || lasso || region) return;
@@ -413,16 +464,27 @@ export default function Canvas({
       change(alter(p, drag.id, drag));
       return;
     }
-    if (g.type !== 'draw' || !pen) return;
+    if (g.type !== 'draw' || !pen || g.pen !== pen) return;
+    if (!pen.erase && (pen.tool === 'seam' || pen.draft)) {
+      if (!pen.protect && g.guide < 0 && (pen.tool !== 'seam' || pen.draft?.points.length === 3)) {
+        notice('Dra i en punkt eller välj Uppdatera i ritverktygen.');
+        return;
+      }
+      const draft = dragGuide(pen, g.guide, g.trace);
+      setPen({ ...pen, draft });
+      if (draft.guards.length >= 1024)
+        notice('Nitskyddet är fullt. Välj en större radie eller ta bort skyddet.');
+      return;
+    }
     if (pen.erase) {
       let answer;
       try {
-        answer = removeTrace(scene, p, pen, g.trace);
+        answer = eraseTrace(scene, p, pen, g.trace, selected);
       } catch (error) {
         notice(error instanceof Error ? error.message : 'Det gick inte att sudda. Alla lager är kvar.');
         return;
       }
-      if (answer.removed) change(answer.p);
+      if (answer.removed && !change(answer.p)) return;
       notice(
         answer.removed
           ? 'Tog bort ' + answer.removed + ' stenar. Ångra återställer originalet.'
@@ -430,23 +492,23 @@ export default function Canvas({
       );
       return;
     }
-    const b = centered([g.trace]);
-    const width = b.width || b.height || holes[pen.ss];
-    const added = add(p, [
-      layerBase('stroke', 'Penseldrag', {
-        x: b.x,
-        y: b.y,
-        width,
-        rings: b.rings,
-        style: pen.style,
-        ss: pen.ss,
-        extra: pen.extra,
-        pair: pen.pair,
-        color: pen.color,
-        side: p.garment.side,
-      }),
-    ]);
-    change(added, added.layers.at(-1)!.id);
+    try {
+      const brush = g.held ? { ...pen, tool: g.held.tool, bend: g.held.bend } : pen;
+      const result = makeDrawing(
+        scene,
+        brush,
+        g.held?.points ?? g.trace,
+        e.shiftKey && !g.held,
+        g.held ? g.trace : undefined
+      );
+      const updated = storeDrawing(p, pen, result);
+      if (!change(updated.p, updated.id)) return;
+      if (pen.tool === 'dot') setPen({ ...pen, batch: updated.p.layers.find((l) => l.id === updated.id) });
+      if (result.skipped) notice('Hoppade över ' + result.skipped + ' upptagna platser.');
+      if (result.shifted) notice('Stenen flyttades till närmaste fria plats.');
+    } catch (error) {
+      notice(error instanceof Error ? error.message : 'Det gick inte att rita här.');
+    }
   }
   function zoom(factor: number, at: Point = v) {
     const scale = clamp(z * factor, fullScale * 0.42, fullScale * 30);
@@ -492,11 +554,22 @@ export default function Canvas({
       );
     });
   }
+  const originX = dx + face.x * z,
+    originY = dy + (face.y - face.h / 2) * z;
+  const cell = (tick * z) / 5;
+  const gapGuide = snap?.guides.find((g) => 'gap' in g);
+  const label = snap?.name ?? (gapGuide ? nice(gapGuide.gap, 1) + ' mm mellan' : undefined);
   const boxScale = active && entry ? active.width / entry.layer.width : 1;
+  const dropTools = () => libraryDrop(p, coords, change, notice, !!(pen || lasso || region || preview || overview));
   const bw = entry ? Math.max(20, entry.width * boxScale * z) : 0,
     bh = entry ? Math.max(20, entry.height * boxScale * z) : 0;
   return (
-    <section className={c.stage} aria-label="Arbetsyta">
+    <section
+      className={c.stage + ' ' + aids.stage}
+      aria-label="Arbetsyta"
+      onDragOver={(event) => dropTools().onDragOver(event)}
+      onDrop={(event) => dropTools().onDrop(event)}
+    >
       <svg className={c.base} width="100%" height="100%" aria-hidden>
         <g transform={`translate(${dx} ${dy}) scale(${z})`}>
           {fabric ? (
@@ -518,6 +591,36 @@ export default function Canvas({
           )}
         </g>
       </svg>
+      {grid && (
+        <svg aria-hidden className={c.base} pointerEvents="none" data-grid="mm">
+          <defs>
+            <pattern
+              id={gridId}
+              x={originX}
+              y={originY}
+              width={cell}
+              height={cell}
+              patternUnits="userSpaceOnUse"
+            >
+              <path
+                d={'M0 ' + cell + 'V0H' + cell}
+                fill="none"
+                stroke="#605899"
+                strokeOpacity=".24"
+                strokeWidth="1.4"
+              />
+              <path
+                d={'M1 ' + cell + 'V1H' + cell}
+                fill="none"
+                stroke="#fff"
+                strokeOpacity=".17"
+                strokeWidth=".8"
+              />
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill={'url(#' + gridId + ')'} />
+        </svg>
+      )}
       <canvas ref={material} aria-hidden className={c.base} />
       <svg
         className={c.base}
@@ -525,10 +628,26 @@ export default function Canvas({
         ref={area}
         tabIndex={0}
         aria-label="Designyta i millimeter"
+        aria-keyshortcuts="G L M ?"
+        onKeyDown={(e) => {
+          if (e.key === 'Alt' && gesture.current?.type === 'move') moveLayer(gesture.current, true);
+          if (e.altKey || e.ctrlKey || e.metaKey || e.repeat || gesture.current) return;
+          const key = e.key.toLowerCase();
+          if (key === '?') setHelp(true);
+          else if (key === 'g') toggle('grid');
+          else if (key === 'l') toggle('ruler');
+          else if (key === 'm') toggle('magnet');
+          else return;
+          e.preventDefault();
+        }}
+        onKeyUp={(e) => {
+          if (e.key === 'Alt' && gesture.current?.type === 'move') moveLayer(gesture.current, false);
+        }}
         onPointerDown={begin}
         onPointerMove={update}
         onPointerUp={end}
         onPointerCancel={end}
+        onPointerLeave={() => setCursor(undefined)}
         onWheel={wheel}
         onContextMenu={(e) => {
           if (!ask || pen || lasso || preview || region) return;
@@ -540,7 +659,7 @@ export default function Canvas({
           ask(hit?.layer.id);
         }}
         onDoubleClick={() => {
-          if (active && !preview && !lasso && !region) {
+          if (active && !pen && !preview && !lasso && !region) {
             focus();
             inspect();
           }
@@ -550,6 +669,20 @@ export default function Canvas({
           cursor: lasso ? 'crosshair' : move || preview || region ? 'grab' : pen ? 'crosshair' : 'default',
         }}
       >
+        {pen && !lasso && !preview && !region && !move && (
+          <Guides
+            pen={live?.brush ?? pen}
+            x={dx}
+            y={dy}
+            z={z}
+            w={w}
+            h={h}
+            scene={scene}
+            preview={live?.result}
+            cursor={cursor}
+            held={held && title[held.tool]}
+          />
+        )}
         {(lasso || region) && (
           <TracePath
             pointerEvents="none"
@@ -562,6 +695,7 @@ export default function Canvas({
             strokeDasharray="6 3"
           />
         )}
+        {drag && snap && <Alignment guides={snap.guides} dx={dx} dy={dy} z={z} />}
         {showBox && (
           <g transform={`translate(${dx + active.x * z} ${dy + active.y * z}) rotate(${active.rotation})`}>
             <rect
@@ -617,7 +751,7 @@ export default function Canvas({
           >
             <rect x="-61" y="-11" width="122" height="22" rx="6" fill="#28223e" />
             <text textAnchor="middle" y="4" fill="white" fontSize="11.5" fontWeight="550">
-              {snap || nice(entry.width * boxScale) + ' × ' + nice(entry.height * boxScale) + ' mm'}
+              {label || nice(entry.width * boxScale) + ' × ' + nice(entry.height * boxScale) + ' mm'}
             </text>
           </g>
         )}
@@ -625,8 +759,8 @@ export default function Canvas({
           <g pointerEvents="none">
             <rect width="100%" height="20" fill="#ffffffeb" />
             <rect width="21" height="100%" fill="#ffffffeb" />
-            {ticks(dx + face.x * z, w, false)}
-            {ticks(dy + (face.y - face.h / 2) * z, h, true)}
+            {ticks(originX, w, false)}
+            {ticks(originY, h, true)}
             <rect width="21" height="20" fill="#fff" />
             <text x="2" y="13" fontSize="10" fill="#605e71">
               mm
@@ -634,7 +768,7 @@ export default function Canvas({
           </g>
         )}
       </svg>
-      <div className={c.viewTop}>
+      <div className={c.viewTop + ' ' + aids.view}>
         <div className={c.floating}>
           {(['front', 'back'] as const).map((s) => (
             <button
@@ -651,7 +785,15 @@ export default function Canvas({
         </div>
         {(lasso || preview) && (
           <span className={c.editBadge}>
-            {lasso ? (traceMode === 'sketch' ? 'Rita en linje' : traceMode ? 'Ringa in tyget' : 'Ringa in stenar') : preview === 'proposal' ? 'Förslag' : 'Original'}
+            {lasso
+              ? traceMode === 'sketch'
+                ? 'Rita en linje'
+                : traceMode
+                  ? 'Ringa in tyget'
+                  : 'Ringa in stenar'
+              : preview === 'proposal'
+                ? 'Förslag'
+                : 'Original'}
           </span>
         )}
         <div className={c.floating}>
@@ -663,8 +805,37 @@ export default function Canvas({
           >
             <Shirt size={17} />
           </button>
-          <button title="Linjal" aria-label="Linjal" aria-pressed={ruler} onClick={() => setRuler(!ruler)}>
+          <button
+            title="Visa rutnät · G"
+            aria-label="Visa rutnät"
+            aria-pressed={grid}
+            onClick={() => toggle('grid')}
+          >
+            <Grid3X3 size={17} />
+          </button>
+          <button
+            title="Visa linjaler · L"
+            aria-label="Visa linjaler"
+            aria-pressed={ruler}
+            onClick={() => toggle('ruler')}
+          >
             <Ruler size={17} />
+          </button>
+          <button
+            title="Fäst mot stödlinjer · M · Håll Alt för att dra fritt"
+            aria-label="Fäst mot stödlinjer"
+            aria-pressed={magnetic}
+            onClick={() => toggle('magnet')}
+          >
+            <Magnet size={17} />
+          </button>
+          <button
+            title="Kortkommandon · ?"
+            aria-label="Kortkommandon"
+            aria-haspopup="dialog"
+            onClick={() => setHelp(true)}
+          >
+            <Keyboard size={17} />
           </button>
         </div>
       </div>
@@ -701,6 +872,7 @@ export default function Canvas({
         </div>
       </div>
       {!lasso && companion}
+      {help && <Shortcuts crystal={!!ask} close={() => setHelp(false)} />}
     </section>
   );
 }

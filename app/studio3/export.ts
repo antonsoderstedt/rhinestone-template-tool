@@ -4,13 +4,24 @@ import { garmentOrigin, type Face } from './preview/ground';
 import { protectedAreas, protects } from './preview/mask';
 import { models } from '../../studio2/wardrobe';
 import { assemble, describePoints, dotBounds, path, type Entry, type Scene } from './scene';
-import { bounds, nice, parseProject, profile, type Project } from './project';
+import { bounds, nice, parseProject, profile, type Layer, type Project } from './project';
 
 export type FileEntry = { name: string; data: string };
 export type Side = Project['garment']['side'];
 type Box = { x: number; y: number; w: number; h: number };
 type Placement = Box & { id: string; label: string; mirrored: boolean };
+export type Mat = {
+  height: 290 | 590;
+  pad: 3 | 5 | 8 | 10;
+  pack: boolean;
+  splitPairs?: boolean;
+  together: Record<string, number>;
+};
+export const defaultMat: Mat = { height: 290, pad: 5, pack: false, together: {} };
+export const matUnit = (l: Layer) => l.side + '/' + (l.group ?? l.id);
+type Transfer = Box & { ids: string[]; cutX: number; cutY: number };
 export type Sheet = Box & {
+  transfers?: Transfer[];
   name: string;
   side: Side;
   material: 'flock' | 'vinyl';
@@ -139,17 +150,55 @@ function guides(p: Project, scene: Scene, plan: SidePlan, sheets: Sheet[]): File
   ];
 }
 
-function sideSheets(scene: Scene, plan: SidePlan) {
+function sideSheets(scene: Scene, plan: SidePlan, mat: Mat) {
   const sheets: Sheet[] = [], files: FileEntry[] = [];
   const { side } = plan;
   const root = faceLabel(side) + '/';
   if (scene.dots.length) {
-    const result = exportSheets(scene.dots);
+    const units = new Map(scene.entries.map(({ layer }) => [layer.id, matUnit(layer)]));
+    // Pair halves are contiguous in the frozen scene, just as in placement().
+    // Neither a canvas group nor an explicit attachment can be split.
+    const second = new Set(
+      mat.pack && mat.splitPairs
+        ? scene.entries
+            .filter((e) => e.layer.pair && !e.layer.group)
+            .flatMap((e) => e.dots.slice(e.dots.length / 2).map((d) => d.id))
+        : []
+    );
+    const groups = mat.pack
+      ? scene.dots.map((d) => {
+          const key = units.get(d.owner)!;
+          const id = mat.together[key];
+          if (id === undefined) return second.has(d.id) ? key + '/pair' : key;
+          if (!Number.isInteger(id) || id < 1 || id > 40)
+            throw Error('Välj en giltig grupp för packningen.');
+          return 'joined/' + id;
+        })
+      : undefined;
+    const result = exportSheets(scene.dots, { height: mat.height, pad: mat.pad, groups });
     if (result.errors.length || !result.files.length)
       throw Error(result.errors.join(' ') || 'Inga strassark skapades.');
     for (const f of result.files) {
       const name = root + 'strass/' + f.name;
-      sheets.push({ side, name, material: 'flock', ...readSheet(f.svg) });
+      const meta = readSheet(f.svg);
+      if (f.parts) {
+        const transfers = f.parts.map(({ indices, dx, dy }) => {
+          const source = indices.map((i) => scene.dots[i]);
+          const b = dotBounds(source);
+          const cutX = b.x + dx - meta.x + meta.w / 2,
+            cutY = b.y + dy - meta.y + meta.h / 2;
+          if (
+            cutX - b.w / 2 < mat.pad - 1e-6 ||
+            cutY - b.h / 2 < mat.pad - 1e-6 ||
+            cutX + b.w / 2 > meta.w - mat.pad + 1e-6 ||
+            cutY + b.h / 2 > meta.h - mat.pad + 1e-6
+          )
+            throw Error('Kontrollera avståndet till arkets kant.');
+          return { ...b, ids: Array.from(new Set(source.map((d) => d.owner))), cutX, cutY };
+        });
+        const origin = dotBounds(f.parts.flatMap((part) => part.indices.map((i) => scene.dots[i])));
+        sheets.push({ side, name, material: 'flock', ...meta, x: origin.x, y: origin.y, transfers });
+      } else sheets.push({ side, name, material: 'flock', ...meta });
       files.push({ name, data: f.svg });
     }
   }
@@ -191,17 +240,25 @@ function instructions(p: Project, plan: ProductionPlan, measured: Record<string,
     'X mäts från mittlinjen, negativt åt vänster i bilden. Y mäts nedåt från plaggets överkant.',
     'Prova först material, håldiameter och passning på din maskin.',
     ...Object.entries(measured).map(([ss, d]) => 'Valt provmått ' + ss + ' · ' + nice(d, 2) + ' mm'),
+    ...(plan.sheets.some(s => s.transfers) ? [
+      'Dela packade ark mellan grupperna efter skärning. Överför varje grupp för sig.',
+      'På arket mäts gruppens mitt från övre vänstra hörnet. På plagget gäller mittlinjen och överkanten.',
+    ] : []),
     '', 'Material för ett plagg',
     ...plan.stock.map(r => r.ss + ' ' + r.color + ' × ' + r.count),
     ...plan.sides.flatMap(row => !row.placements.length ? [] : [
       '', faceLabel(row.side) + ' · ' + row.stoneCount + ' stenar · ' + row.vinylCount + ' vinyldelar',
       ...row.placements.map(b => b.label + (b.mirrored ? ' · spegelkopia' : '') + ' · ' + dimensions(b)),
-      ...plan.sheets.filter(s => s.side === row.side).map(s => s.name + ' · ' + dimensions(s)),
+      ...plan.sheets.filter(s => s.side === row.side).flatMap(s => s.transfers ? [
+        s.name + ' · ' + nice(s.w, 2) + ' × ' + nice(s.h, 2) + ' mm',
+        ...s.transfers.map((t, i) => 'Del ' + (i + 1) + ' · ark X ' + nice(t.cutX, 2) +
+          ', Y ' + nice(t.cutY, 2) + ' mm · plagg ' + dimensions(t)),
+      ] : [s.name + ' · ' + dimensions(s)]),
     ]),
   ].join('\n');
 }
 
-export function productionPlan(project: Project, measured: Record<string, number> = {}): ProductionPlan {
+export function productionPlan(project: Project, measured: Record<string, number> = {}, mat: Mat = defaultMat): ProductionPlan {
   const plan: ProductionPlan = {
     sides: (['front', 'back'] as const).map(side =>
       ({ side, errors: [], issueIds: [], placements: [], stoneCount: 0, vinylCount: 0 })),
@@ -230,8 +287,11 @@ export function productionPlan(project: Project, measured: Record<string, number
           else stock.set(key, { ...group, color });
         }
         if (!row.errors.length) {
-          const batch = sideSheets(scene, row);
-          const sheets = batch.sheets.map(physical);
+          const batch = sideSheets(scene, row, mat);
+          // For packed files the physical location belongs to each transfer.
+          const sheets = batch.sheets.map(s => s.transfers
+            ? { ...physical(s), transfers: s.transfers.map(physical) }
+            : physical(s));
           plan.sheets.push(...sheets);
           plan.files.push(...batch.files, ...guides(p, scene, row, sheets));
         }
@@ -262,4 +322,36 @@ export function exportTrial(project: Project): FileEntry[] {
 
 export function archive(files: FileEntry[]) {
   return zipSync(Object.fromEntries(files.map(f => [f.name, strToU8(f.data)])), { level: 4 });
+}
+
+// Repeating a cut is a byte-identical copy of the verified trial SVG.
+// Guides, the inventory and the project stay in units of one garment.
+export function seriesFiles(plan: ProductionPlan, copies: number, reuse: boolean): FileEntry[] {
+  if (plan.errors.length || !plan.sheets.length || !plan.files.length)
+    throw Error('Kontrollera skärarken först.');
+  if (!Number.isInteger(copies) || copies < 1 || copies > 1000) throw Error('Välj 1–1 000 plagg.');
+  if (copies === 1) return plan.files;
+  const repeat = new Set(plan.sheets.filter((s) => !reuse || s.material === 'vinyl').map((s) => s.name));
+  const files = plan.files.filter((f) => repeat.has(f.name));
+  const extra = (copies - 1) * files.reduce((sum, f) => sum + f.data.length, 0);
+  if (extra > 48000000 || plan.files.length + files.length * (copies - 1) > 4000)
+    throw Error(
+      'För stor serie för en ZIP. Välj en uppsättning och upprepa skärningen i skärprogrammet.'
+    );
+  const info = [
+    'Serie · ' + copies + ' plagg · PROV',
+    files.length
+      ? 'Originalfilerna gäller plagg 1. Extra skärfiler finns per plagg under Kopior.'
+      : 'En uppsättning räcker till hela serien.',
+    reuse ? 'Återanvänd flockmallarna för alla plagg.' : 'Skär en uppsättning per plagg.',
+    'Samma placeringsguide gäller varje plagg.',
+    '',
+  ].join('\n');
+  const output = plan.files.map((f) =>
+    f.name === 'LAS-MIG.txt' ? { ...f, data: info + '\n' + f.data } : f
+  );
+  for (let i = 2; i <= copies; i++)
+    for (const f of files)
+      output.push({ name: 'Kopior/' + String(i).padStart(4, '0') + '/' + f.name, data: f.data });
+  return output;
 }

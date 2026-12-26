@@ -1,5 +1,6 @@
 'use client';
 import { useMemo, useState } from 'react';
+import PatternEditor from './pattern/PatternEditor';
 import {
   AlertTriangle,
   ArrowDown,
@@ -432,7 +433,11 @@ export default function Inspector({ p, scene, id, select, change, close, copy, r
   const l = layers.find((l) => l.id === id),
     e = scene.entries.find((entry) => entry.layer.id === id);
   const { zones, face } = ground(p.garment);
-  const top = face.y - face.h / 2;
+  const [unit, setUnit] = useState('mm');
+  const [origin, setOrigin] = useState('top');
+  const factor = unit === 'mm' ? 1 : 10;
+  const startX = face.x + (origin === 'left' ? -face.w / 2 : origin === 'right' ? face.w / 2 : 0);
+  const startY = face.y + (origin === 'center' ? 0 : -face.h / 2);
   const zone = l
     ? Object.keys(zones).find((k) => Math.hypot(l.x - zones[k][1], l.y - zones[k][2]) < 0.1)
     : undefined;
@@ -588,6 +593,10 @@ export default function Inspector({ p, scene, id, select, change, close, copy, r
             </button>
           ) : (
             <>
+              {l.drawing && (
+                <small>Öppna Rita och välj Redigera ritning för att ändra kurvor och avstånd.</small>
+              )}
+              {l.pattern && !l.hidden && <PatternEditor p={p} l={l} scene={scene} change={change} />}
               {l.kind === 'text' && (
                 <details>
                   <summary>
@@ -678,21 +687,48 @@ export default function Inspector({ p, scene, id, select, change, close, copy, r
                       Exakt position
                       <ChevronDown size={15} />
                     </summary>
-                    <div className={c.cols}>
-                      <NumberBox
-                        label="X från mitten"
-                        value={l.x - face.x}
-                        min={-1500}
-                        max={1500}
-                        onChange={(x) => patch({ x: x + face.x })}
+                    <div className={c.stackSm}>
+                      <Options
+                        label="Mät från"
+                        value={origin}
+                        values={{
+                          top: 'Överkant · mitten',
+                          left: 'Övre vänstra hörnet',
+                          right: 'Övre högra hörnet',
+                          center: 'Plaggets mitt',
+                        }}
+                        onChange={setOrigin}
                       />
-                      <NumberBox
-                        label="Y från toppen"
-                        value={l.y - top}
-                        min={-1500}
-                        max={2000}
-                        onChange={(y) => patch({ y: y + top })}
-                      />
+                      <div className={c.segments}>
+                        {['mm', 'cm'].map((u) => (
+                          <button key={u} aria-pressed={u === unit} onClick={() => setUnit(u)}>
+                            {u}
+                          </button>
+                        ))}
+                      </div>
+                      <div className={c.cols}>
+                        <NumberBox
+                          label={
+                            origin === 'left'
+                              ? 'X från vänster'
+                              : origin === 'right'
+                                ? 'X från höger'
+                                : 'X från mitten'
+                          }
+                          value={(l.x - startX) / factor}
+                          min={-2000 / factor}
+                          max={2000 / factor}
+                          onChange={(x) => patch({ x: x * factor + startX })}
+                        />
+                        <NumberBox
+                          label={origin === 'center' ? 'Y från mitten' : 'Y från toppen'}
+                          value={(l.y - startY) / factor}
+                          min={-2000 / factor}
+                          max={2000 / factor}
+                          onChange={(y) => patch({ y: y * factor + startY })}
+                        />
+                      </div>
+                      <small>Motivets mitt i {unit}. Positivt X går åt höger och positivt Y nedåt.</small>
                     </div>
                   </details>
                 </>
@@ -724,6 +760,12 @@ export default function Inspector({ p, scene, id, select, change, close, copy, r
                       onChange={(decoration) => rec({ decoration })}
                     />
                   </div>
+                  <Options
+                    label="Detaljnivå"
+                    values={{ 1: 'Enkel', 2: 'Balanserad', 3: 'Detaljerad' }}
+                    value={String(l.recipe.detail)}
+                    onChange={(detail) => rec({ detail: Number(detail) })}
+                  />
                   {l.recipe.kind === 'butterfly' && (
                     <Options
                       label="Vingar"
@@ -750,7 +792,9 @@ export default function Inspector({ p, scene, id, select, change, close, copy, r
                   <div className={c.cols}>
                     <Options
                       label="Sten"
-                      values={stoneOptions}
+                      values={
+                        l.recipe ? stoneOptions : Object.fromEntries(Object.keys(holes).map((ss) => [ss, ss]))
+                      }
                       value={l.ss}
                       onChange={(ss) => patch({ ss })}
                     />
@@ -832,7 +876,7 @@ export default function Inspector({ p, scene, id, select, change, close, copy, r
                   onChange={(limit) => patch({ limit })}
                 />
               )}
-              {l.dots && (
+              {l.dots && !l.pattern && !l.drawing && (
                 <p>
                   Fasta stenar · storleken på hålen bevaras. För en ny detaljnivå, byt storlek under Egen bild
                   före placering.

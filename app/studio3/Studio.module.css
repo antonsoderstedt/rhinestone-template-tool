@@ -607,7 +607,8 @@
   gap: 6px;
 }
 .gallery {
-  max-height: 33dvh;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-height: 39dvh;
   overflow-y: auto;
   scrollbar-width: thin;
   padding: 3px;
@@ -639,8 +640,14 @@
   background: var(--tint);
   border-color: var(--accent);
 }
-.gallery svg {
-  height: 80px;
+.gallery button {
+  font-size: 12px;
+  font-weight: 550;
+  gap: 8px;
+}
+.gallery button > svg {
+  filter: drop-shadow(0 4px 4px #1a193526);
+  height: clamp(92px, 14dvh, 142px);
   width: 100%;
 }
 .shapes svg {
@@ -656,7 +663,7 @@
   font-size: 13px;
   padding: 7px 11px;
 }
-.draft svg {
+.draft > svg {
   height: 54px;
   width: 48px;
 }
@@ -984,4 +991,43 @@
   background: var(--tint);
   color: #5038bc;
   border-color: #e1dbff;
+}
+.assistantToggle {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  margin: 0 0 14px;
+  cursor: pointer;
+}
+.assistantToggle input {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
+}
+
+.arrangeList {
+  display: grid;
+  max-height: 21dvh;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.arrangeList label {
+  padding: 9px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.arrangeList label:has(input:checked) {
+  background: var(--tint);
+  color: var(--accent);
+}
+@media (min-width: 631px) {
+  .tools {
+    gap: 1px;
+    padding: 5px 6px;
+  }
+  .tools button {
+    min-height: clamp(40px, (100dvh - 140px) / 14, 56px);
+    gap: clamp(1px, 0.28dvh, 5px);
+  }
 }

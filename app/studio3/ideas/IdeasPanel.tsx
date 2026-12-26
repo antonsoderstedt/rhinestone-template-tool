@@ -42,6 +42,8 @@ import FusionPanel, { useGuide } from './FusionPanel';
 import { defaultMix, repairPrompt, fuseExample, type Fusion } from './fusion';
 import { ImageHistory, type Variant, PromptHelp } from './Guidance';
 import c from './ideas.module.css';
+import Techniques from './TechniqueLab';
+import techniqueStyles from './Techniques.module.css';
 
 export type { IdeaRequest } from './Preview';
 export type { IdeaItem, Recipe } from './ideas';
@@ -1245,24 +1247,31 @@ function Create({
 function Browse({
   reuse,
   menuRequest,
+  onTechnique,
   ...actions
-}: Actions & { reuse: (input: Omit<IdeaRequest, 'version'>) => void; menuRequest?: IdeaRequest }) {
+}: Actions & Pick<Props, 'onTechnique' | 'libraryContext'> & { reuse: (input: Omit<IdeaRequest, 'version'>) => void; menuRequest?: IdeaRequest }) {
   const [tab, setTab] = useState(menuRequest ? 'board' : 'motifs');
   return (
     <div className={c.panel}>
-      <div className={c.cols} role="group" aria-label="Bibliotek">
+      <div className={onTechnique ? techniqueStyles.tabs : c.cols} role="group" aria-label="Bibliotek">
         <button type="button" className={c.chip} aria-pressed={tab === 'motifs'} onClick={() => setTab('motifs')}>
           Motiv
         </button>
         <button type="button" className={c.chip} aria-pressed={tab === 'board'} onClick={() => setTab('board')}>
           Inspiration
         </button>
+        {onTechnique && (
+          <button type="button" className={c.chip} aria-pressed={tab === 'techniques'} onClick={() => setTab('techniques')}>
+            Tekniker
+          </button>
+        )}
       </div>
-      {tab === 'board' ? <Inspiration reuse={reuse} request={menuRequest} /> : <Library {...actions} />}
+      {tab === 'board' ? <Inspiration reuse={reuse} request={menuRequest} onTechnique={onTechnique} /> :
+        tab === 'techniques' && onTechnique ? <Techniques place={onTechnique} /> : <Library {...actions} />}
     </div>
   );
 }
-export default function IdeasPanel({ mode, menuRequest, ...props }: Props) {
+export default function IdeasPanel({ mode, menuRequest, onTechnique, libraryContext, ...props }: Props) {
   const [saved, setSaved] = useState<{ request: IdeaRequest; at?: number }>();
   const libraryRequest = menuRequest?.mode === 'inspiration' ? menuRequest : undefined;
   const request = saved && saved.at === menuRequest?.version ? saved.request : menuRequest;
@@ -1280,7 +1289,7 @@ export default function IdeasPanel({ mode, menuRequest, ...props }: Props) {
         <Create {...props} menuRequest={request} />
       </div>
       {mode === 'library' && (
-        <Browse key={libraryRequest?.version} reuse={reuse} menuRequest={libraryRequest} {...props} />
+        <Browse key={libraryRequest?.version} reuse={reuse} menuRequest={libraryRequest} onTechnique={onTechnique} libraryContext={libraryContext} {...props} />
       )}
     </>
   );

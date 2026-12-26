@@ -12,7 +12,7 @@ type Props = { shop: Workshop; save: (next: Workshop) => boolean };
 type Estimate = ReturnType<typeof estimate>;
 const money = (value: number) => nice(value, 2) + ' kr';
 
-function Field({ label, value, set, min = 0, max = 1e8, integer = false }: {
+export function Field({ label, value, set, min = 0, max = 1e8, integer = false }: {
   label: string; value?: number; set: (value: number | undefined) => void; min?: number; max?: number; integer?: boolean;
 }) {
   const [error, warn] = useState('');
@@ -119,7 +119,7 @@ export function Materials({ name, shop, save, quote, copies, setCopies, reuse, s
       ))}
       <p>Priser anges i kronor. Kalkylen räknar med reservstenar och rektangulära ark.
         Plagg, provbitar, extra spill, arbete och överföringstejp tillkommer.
-        ZIP-filen innehåller en uppsättning per design oavsett antal plagg.</p>
+        Välj extra skärfiler för serien under Skärark → Antal och kopior.</p>
       <div className={s.bar}>
         <button className={c.secondary} disabled={!canCut} onClick={() =>
           download(pickList(quote, copies), 'text/plain', filename(name) + '-plocklista.txt')}>

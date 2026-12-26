@@ -16,6 +16,10 @@ import { makeThumbnail, pictureFile, upload, type Picture } from './pictures';
 import type { IdeaRequest } from './Preview';
 import c from './ideas.module.css';
 import { StyleBoard } from './StyleProfileView';
+import { fills } from '../project';
+import Pinterest from './PinterestLinks';
+import Techniques, { type PlaceTechnique } from './TechniqueLab';
+import styles from './Techniques.module.css';
 
 type Reuse = (input: Omit<IdeaRequest, 'version'>) => void;
 function fromPicture(picture: Picture, thumbnail: string, prompt?: string, group?: string) {
@@ -74,6 +78,7 @@ function Detail({
   remove,
   reuse,
   groups,
+  onTechnique,
 }: {
   card: Reference;
   back: () => void;
@@ -81,10 +86,12 @@ function Detail({
   remove: () => Promise<void>;
   reuse: Reuse;
   groups: string[];
+  onTechnique?: PlaceTechnique;
 }) {
   const [name, setName] = useState(card.name);
   const [group, setGroup] = useState(card.group);
   const [tags, setTags] = useState(card.tags.join(', '));
+  const [pin, setPin] = useState(card.pin ?? '');
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -127,6 +134,11 @@ function Detail({
         height={270}
       />
       <strong>{card.name}</strong>
+      {card.pin && (
+        <a className={styles.pin} href={card.pin} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">
+          Öppna källan på Pinterest ↗
+        </a>
+      )}
       <div className={c.stack}>
         <button className={c.primary} type="button" disabled={busy} onClick={() => open('reference')}>
           Använd för strass
@@ -148,6 +160,13 @@ function Detail({
           </>
         )}
       </div>
+      {onTechnique && (
+        <details className={styles.links}>
+          <summary>{card.technique ? 'Min teknik · ' + fills[card.technique.style] : 'Prova en teknik från bilden'}</summary>
+          <small>Jämför fyllningar på en ny form. Koppla en teknik för att minnas valet till nästa gång.</small>
+          <Techniques place={onTechnique} card={card} remember={(technique) => update({ ...card, technique })} />
+        </details>
+      )}
       <label>
         Namn
         <input value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
@@ -176,6 +195,11 @@ function Detail({
           onChange={(e) => setTags(e.target.value)}
         />
       </label>
+      <label>
+        Pinterest-länk (valfritt)
+        <input type="url" value={pin} maxLength={2048} placeholder="Länk till en pin eller tavla"
+          onChange={(e) => setPin(e.target.value)} />
+      </label>
       {error && (
         <p role="alert" className={c.alert}>
           {error}
@@ -188,7 +212,7 @@ function Detail({
         onClick={() =>
           run(async () => {
             const changed = boardEntry(
-              { name, group, tags, prompt: card.prompt, favorite: card.favorite },
+              { name, group, tags, prompt: card.prompt, favorite: card.favorite, pin: pin.trim(), technique: card.technique },
               card.thumbnail,
             );
             await update({ ...changed, id: card.id, changed: card.changed });
@@ -220,7 +244,9 @@ function Detail({
   );
 }
 
-export default function Inspiration({ reuse, request }: { reuse: Reuse; request?: IdeaRequest }) {
+export default function Inspiration({ reuse, request, onTechnique }: {
+  reuse: Reuse; request?: IdeaRequest; onTechnique?: PlaceTechnique;
+}) {
   const [cards, setCards] = useState<Reference[]>([]);
   const [selected, setSelected] = useState('');
   const [query, setQuery] = useState(request?.prompt?.slice(0, 100) ?? '');
@@ -286,8 +312,8 @@ export default function Inspiration({ reuse, request }: { reuse: Reuse; request?
     setError('');
     setNotice('Ändringar sparade');
   }
-  const groups = [...new Set(cards.map((card) => card.group))].sort((a, b) => a.localeCompare(b, 'sv'));
-  const current = groups.includes(group) ? group : '';
+  const groups = [...new Set([...cards.map((card) => card.group), ...(group ? [group] : [])])].sort((a, b) => a.localeCompare(b, 'sv'));
+  const current = group;
   const chosen = cards.find((card) => card.id === selected);
   const results = filterBoard(cards, query, current, favorites);
   if (chosen)
@@ -297,6 +323,7 @@ export default function Inspiration({ reuse, request }: { reuse: Reuse; request?
           card={chosen}
           groups={groups}
           reuse={reuse}
+          onTechnique={onTechnique}
           back={() => setSelected('')}
           update={update}
           remove={async () => {
@@ -329,6 +356,18 @@ export default function Inspiration({ reuse, request }: { reuse: Reuse; request?
         }
       }}
     >
+      <Pinterest current={group} filter={(value) => {
+        setGroup(value);
+        setFavorites(false);
+        setQuery('');
+        setNotice('');
+      }} />
+      {group && (
+        <div className={c.row}>
+          <small>Spara i samlingen <strong>{group}</strong></small>
+          <button className={c.link} type="button" onClick={() => setGroup('')}>Visa alla</button>
+        </div>
+      )}
       <p>Spara dina referenser i den här webbläsaren. Ingen synk. Behåll originalen på datorn.</p>
       <input
         ref={input}
@@ -384,7 +423,7 @@ export default function Inspiration({ reuse, request }: { reuse: Reuse; request?
             <input
               type="search"
               aria-label="Sök inspiration"
-              placeholder="Sök namn, stil eller tagg"
+              placeholder="Sök namn, teknik eller tagg"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
@@ -427,6 +466,7 @@ export default function Inspiration({ reuse, request }: { reuse: Reuse; request?
                   <Image unoptimized loading="lazy" src={card.thumbnail} alt="" width={180} height={180} />
                   <strong>{card.name}</strong>
                   <small>{card.group}</small>
+                  {card.technique && <small>{fills[card.technique.style]}</small>}
                 </button>
                 <button
                   type="button"

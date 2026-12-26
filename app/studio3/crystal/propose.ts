@@ -52,11 +52,13 @@ function requireRange(v: number, lo: number, hi: number, field: string) {
     throw Error(field + ' behöver ligga mellan ' + nice(lo, 2) + ' och ' + nice(hi, 2) + '.');
   return v;
 }
-function editStones(entry: Entry, e: Edit, region?: Point[]) {
+export function editStones(entry: Entry, e: Edit, region?: Point[] | ReadonlySet<number>) {
   if (entry.layer.material !== 'stone' || !entry.local.length)
     throw Error('Välj ett lager med synliga stenar.');
   if (!region && e.remove) throw Error('Ringa in stenarna först. Hela lagret ligger kvar.');
-  const chosen = region ? marked(entry, region) : new Set(entry.local.map((_, i) => i));
+  const chosen = region
+    ? Array.isArray(region) ? marked(entry, region) : region
+    : new Set(entry.local.map((_, i) => i));
   if (!chosen.size) throw Error('Inga stenar i markeringen på det valda lagret. Ringa in igen.');
   const remove = new Set<number>();
   if (e.isolated) {

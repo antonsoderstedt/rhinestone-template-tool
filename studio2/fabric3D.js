@@ -486,3 +486,6 @@ export async function fittingScene(canvas, source, signal, failed) {
     throw error;
   }
 }
+
+// Studio 3 shares the same scanned models, projection and fabric solver.
+export { clothMesh, clothField, mountStones, release };

@@ -1,12 +1,13 @@
 'use client';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowLeftRight, Check, Copy, Download, Eraser, FilePlus2, FolderOpen, PenLine, Plus, Upload, X } from 'lucide-react';
+import { Box, ArrowLeftRight, Copy, Download, FilePlus2, FolderOpen, Plus, Upload, X } from 'lucide-react';
 import { fill } from '@/src/lib/rhinestone-engine/studio3';
 import { models, fits, sizes, sizeFor } from '../../studio2/wardrobe';
 import { getStoneSizeProfile } from '../../studio2/cutEngine';
 import Protection from './preview/Protection';
 import PortableProfile from './profile/PortableProfile';
 import { ground, type Guard, type Garment } from './preview/ground';
+import { frame } from './preview/framing';
 import GroundArt from './preview/GroundArt';
 import Preview from './preview/Preview';
 import { useJob } from './jobs';
@@ -16,7 +17,6 @@ import { NumberBox, Options, Palette } from './Inspector';
 export { default as Review } from './production/Production';
 import {
   add,
-  brushes,
   centered,
   createProject,
   crystal,
@@ -34,7 +34,6 @@ import {
 } from './project';
 import { assemble, path, type Scene } from './scene';
 import { download, filename, listDrafts, type Draft } from './storage';
-import type { Pen } from './Canvas';
 import c from './Studio.module.css';
 
 type Update = { p: Project; change: (p: Project, id?: string) => void };
@@ -88,31 +87,35 @@ export function Modal({
   );
 }
 
-export function Look({ p, scene }: { p: Project; scene: Scene }) {
+export function Look({ p, scene, initial3d }: { p: Project; scene: Scene; initial3d?: boolean }) {
   const [side, select] = useState(p.garment.side);
-  const garment = useMemo(() => ({ ...p.garment, side }), [p.garment, side]);
-  const visible = useMemo(
-    () => side === p.garment.side ? scene : assemble({ ...p, garment }),
-    [garment, p, scene, side]
-  );
-  const dots = useMemo(
-    () =>
-      visible.dots.map((d) => ({
+  const prints = useMemo(() => {
+    function print(side: Garment['side']) {
+      const garment = { ...p.garment, side };
+      const visible = side === p.garment.side ? scene : assemble({ ...p, garment });
+      const dots = visible.dots.map((d) => ({
         ...d,
         d: getStoneSizeProfile(d.ss as Parameters<typeof getStoneSizeProfile>[0]).stoneDiameterMm,
-      })),
-    [visible]
+      }));
+      return { garment, dots, vinyl: visible.vinyl };
+    }
+    return { front: print('front'), back: print('back') };
+  }, [p, scene]);
+  return (
+    <Preview
+      initial3d={initial3d}
+      {...prints[side]}
+      reverse={prints[side === 'front' ? 'back' : 'front']}
+      name={p.name}
+      selectSide={select}
+    />
   );
-  return <Preview garment={garment} dots={dots} vinyl={visible.vinyl} name={p.name} selectSide={select} />;
 }
 
 function Thumbnail({ g }: { g: Garment }) {
-  const { face } = ground(g);
+  const face = frame(g);
   return (
-    <svg
-      aria-hidden
-      viewBox={[face.x - face.w * 0.55, face.y - face.h * 0.55, face.w * 1.1, face.h * 1.1].join(' ')}
-    >
+    <svg aria-hidden viewBox={[face.x - face.w / 2, face.y - face.h / 2, face.w, face.h].join(' ')}>
       <GroundArt garment={g} />
     </svg>
   );
@@ -181,12 +184,14 @@ export function Projects({ p, open }: { p: Project; open: (p: Project, d?: Draft
         <Download size={16} />
         Spara projektfil
       </button>
-      <button className={c.secondary} onClick={()=>openProfile(true)}>
-        <ArrowLeftRight size={16}/> Flytta profil
+      <button className={c.secondary} onClick={() => openProfile(true)}>
+        <ArrowLeftRight size={16} /> Flytta profil
       </button>
-      {showProfile && <Modal title="Flytta profil" close={()=>openProfile(false)} locked={writingProfile}>
-        <PortableProfile p={p} refresh={setDrafts} onWriting={setWritingProfile}/>
-      </Modal>}
+      {showProfile && (
+        <Modal title="Flytta profil" close={() => openProfile(false)} locked={writingProfile}>
+          <PortableProfile p={p} refresh={setDrafts} onWriting={setWritingProfile} />
+        </Modal>
+      )}
       <button className={c.link} onClick={() => open({ ...p, name: p.name.slice(0, 63) + ' · kopia' })}>
         <Copy size={15} />
         Arbeta på en kopia
@@ -220,7 +225,13 @@ export function Projects({ p, open }: { p: Project; open: (p: Project, d?: Draft
   );
 }
 
-export function Wardrobe({ p, change, zone, setZone }: { zone: string; setZone: (v: string) => void } & Update) {
+export function Wardrobe({
+  p,
+  change,
+  zone,
+  setZone,
+  rotate,
+}: { rotate?: () => void; zone: string; setZone: (v: string) => void } & Update) {
   const g = p.garment,
     { zones, face } = ground(g);
   const [who, setWho] = useState(''),
@@ -231,10 +242,10 @@ export function Wardrobe({ p, change, zone, setZone }: { zone: string; setZone: 
   const [editing, editPhoto] = useState<GarmentPhoto>();
   const shot = g.photos?.[g.side];
   function choosePhoto(newPhoto?: GarmentPhoto) {
-    const photos = {...g.photos};
+    const photos = { ...g.photos };
     if (newPhoto) photos[g.side] = newPhoto;
     else delete photos[g.side];
-    const result = moveToModel(p, {...g, photos:Object.keys(photos).length ? photos : undefined});
+    const result = moveToModel(p, { ...g, photos: Object.keys(photos).length ? photos : undefined });
     const json = JSON.stringify(result);
     parseProject(json);
     if (new TextEncoder().encode(json).length > 25_000_000) throw Error('Projektet är för stort.');
@@ -246,11 +257,20 @@ export function Wardrobe({ p, change, zone, setZone }: { zone: string; setZone: 
   const patch = (fields: Partial<Garment>) => change({ ...p, garment: { ...g, ...fields } });
   const measure = (fields: Partial<NonNullable<Garment['measurement']>>) =>
     change(
-      moveToModel(p, { ...g, measurement: { w: Math.min(1200, face.w), h: Math.min(1200, face.h), ...fields } })
+      moveToModel(p, {
+        ...g,
+        measurement: { w: Math.min(1200, face.w), h: Math.min(1200, face.h), ...fields },
+      })
     );
   const shown = Object.keys(models).filter((id) => fits(id, who, group));
   return (
     <div className={c.stack}>
+      {rotate && (
+        <button className={c.secondary} onClick={rotate}>
+          <Box size={16} />
+          Vrid plagget i 3D
+        </button>
+      )}
       <div className={c.cols}>
         <Options
           label="Passform"
@@ -310,7 +330,11 @@ export function Wardrobe({ p, change, zone, setZone }: { zone: string; setZone: 
           ))}
         </select>
       </div>
-      {g.photos && <small>Fotots mått gäller även om du ändrar storlek här. Justera fotots mått för varje sida du har mätt.</small>}
+      {g.photos && (
+        <small>
+          Fotots mått gäller även om du ändrar storlek här. Justera fotots mått för varje sida du har mätt.
+        </small>
+      )}
       <Palette
         label="Plaggfärg"
         value={g.tone}
@@ -335,22 +359,27 @@ export function Wardrobe({ p, change, zone, setZone }: { zone: string; setZone: 
         onChange={setZone}
       />
       <p>
-        Dra motivet fritt på plagget. När du byter plagg behåller motiven sina mått. Kontrollera placeringen på
-        båda sidor.
+        Dra motivet fritt på plagget. När du byter plagg behåller motiven sina mått. Kontrollera placeringen
+        på båda sidor.
       </p>
-      {!shot && <details>
-        <summary>Plaggets yttermått i mm</summary>
-        <div className={c.cols}>
-          <NumberBox label="Bredd" value={face.w} min={40} onChange={(w) => measure({ w })} />
-          <NumberBox label="Höjd" value={face.h} min={40} onChange={(h) => measure({ h })} />
-        </div>
-        <p>Mät plagget plant. Kontrollera även avstånd till sömmar och fickor.</p>
-        {g.measurement && (
-          <button className={c.link} onClick={() => change(moveToModel(p, { ...g, measurement: undefined }))}>
-            Återställ uppskattade mått
-          </button>
-        )}
-      </details>}
+      {!shot && (
+        <details>
+          <summary>Plaggets yttermått i mm</summary>
+          <div className={c.cols}>
+            <NumberBox label="Bredd" value={face.w} min={40} onChange={(w) => measure({ w })} />
+            <NumberBox label="Höjd" value={face.h} min={40} onChange={(h) => measure({ h })} />
+          </div>
+          <p>Mät plagget plant. Kontrollera även avstånd till sömmar och fickor.</p>
+          {g.measurement && (
+            <button
+              className={c.link}
+              onClick={() => change(moveToModel(p, { ...g, measurement: undefined }))}
+            >
+              Återställ uppskattade mått
+            </button>
+          )}
+        </details>
+      )}
       <input
         type="file"
         hidden
@@ -378,17 +407,32 @@ export function Wardrobe({ p, change, zone, setZone }: { zone: string; setZone: 
       </button>
       {shot && (
         <>
-          <button className={c.secondary} onClick={()=>editPhoto(shot)}>
+          <button className={c.secondary} onClick={() => editPhoto(shot)}>
             Justera foto · {shot.w} × {shot.h} mm
           </button>
-          <button className={c.link} onClick={()=>choosePhoto()}>Ta bort sidans plaggfoto</button>
+          <button className={c.link} onClick={() => choosePhoto()}>
+            Ta bort sidans plaggfoto
+          </button>
         </>
       )}
-      {g.photo && <button className={c.link} onClick={() => patch({ photo: undefined })}>Ta bort delat plaggfoto</button>}
-      <p>Varje sida kan ha ett eget foto och egna mått. Byter du modell tas fotona bort. De följer med när du sparar projektfilen.</p>
-      {editing && <Modal wide title={'Anpassa plaggfoto · ' + (g.side==='front'?'Fram':'Bak')} close={()=>editPhoto(undefined)}>
-        <PhotoEditor initial={editing} save={choosePhoto} close={()=>editPhoto(undefined)}/>
-      </Modal>}
+      {g.photo && (
+        <button className={c.link} onClick={() => patch({ photo: undefined })}>
+          Ta bort delat plaggfoto
+        </button>
+      )}
+      <p>
+        Varje sida kan ha ett eget foto och egna mått. Byter du modell tas fotona bort. De följer med när du
+        sparar projektfilen.
+      </p>
+      {editing && (
+        <Modal
+          wide
+          title={'Anpassa plaggfoto · ' + (g.side === 'front' ? 'Fram' : 'Bak')}
+          close={() => editPhoto(undefined)}
+        >
+          <PhotoEditor initial={editing} save={choosePhoto} close={() => editPhoto(undefined)} />
+        </Modal>
+      )}
       {error && <p role="alert">{error}</p>}
     </div>
   );
@@ -416,74 +460,55 @@ export function Shapes({ place }: { place: (l: Layer) => void }) {
   );
 }
 
-export function Draw({ pen, set, finish }: { pen: Pen; set: (pen: Pen) => void; finish: () => void }) {
-  return (
-    <div className={c.stack}>
-      <div className={c.segments}>
-        <button aria-pressed={!pen.erase} onClick={() => set({ ...pen, erase: false })}>
-          <PenLine size={16} />
-          Rita
-        </button>
-        <button aria-pressed={pen.erase} onClick={() => set({ ...pen, erase: true })}>
-          <Eraser size={16} />
-          Sudda
-        </button>
-      </div>
-      {pen.erase ? (
-        <>
-          <NumberBox
-            label="Radie (mm)"
-            value={pen.radius}
-            min={1}
-            max={100}
-            onChange={(radius) => set({ ...pen, radius })}
-          />
-          <p>Sudda på plagget. Berörda lager blir enskilda stenar. I ett spegelpar ändras båda sidorna.</p>
-        </>
-      ) : (
-        <>
-          <Options
-            label="Pensel"
-            values={brushes}
-            value={pen.style}
-            onChange={(style) => set({ ...pen, style })}
-          />
-          <Options label="Storlek" values={stones} value={pen.ss} onChange={(ss) => set({ ...pen, ss })} />
-          <NumberBox
-            label="Extra mellanrum (mm)"
-            value={pen.extra}
-            max={50}
-            onChange={(extra) => set({ ...pen, extra })}
-          />
-          <Palette value={pen.color} set={(color) => set({ ...pen, color })} />
-          <label className={c.check}>
-            <input type="checkbox" checked={pen.pair} onChange={() => set({ ...pen, pair: !pen.pair })} />
-            Rita spegelpar
-          </label>
-          <p>Dra över tyget eller klicka en gång för en enskild sten. Varje drag blir ett nytt lager.</p>
-        </>
-      )}
-      <button className={c.secondary} onClick={finish}>
-        <Check size={15} />
-        Klar med penseln
-      </button>
-    </div>
-  );
-}
-function InfillSample({ ss, color, accent, tone }: { ss: string; color: string; accent: string; tone: string }) {
+export { Draw } from './drawing/Draw';
+
+function InfillSample({
+  ss,
+  color,
+  accent,
+  tone,
+}: {
+  ss: string;
+  color: string;
+  accent: string;
+  tone: string;
+}) {
   // Small, dense colour swatch independent of the full garment's spacing and budget.
-  const dots = useMemo(() => fill(
-    [[{ x: 0, y: 0 }, { x: 54, y: 0 }, { x: 54, y: 16 }, { x: 0, y: 16 }]],
-    { style: 'infill', ss, d: holes[ss], gap, maxCount: 150, seed: 7 }
-  ), [ss]);
+  const dots = useMemo(
+    () =>
+      fill(
+        [
+          [
+            { x: 0, y: 0 },
+            { x: 54, y: 0 },
+            { x: 54, y: 16 },
+            { x: 0, y: 16 },
+          ],
+        ],
+        { style: 'infill', ss, d: holes[ss], gap, maxCount: 150, seed: 7 }
+      ),
+    [ss]
+  );
   return (
-    <svg role="img" aria-label="Färgprov för luckfyllning" viewBox="-1 -1 56 18" width="100%"
-      style={{ background: tone, borderRadius: 10, border: '1px solid var(--line)' }}>
+    <svg
+      role="img"
+      aria-label="Färgprov för luckfyllning"
+      viewBox="-1 -1 56 18"
+      width="100%"
+      style={{ background: tone, borderRadius: 10, border: '1px solid var(--line)' }}
+    >
       {dots.map((dot, i) => {
-        const r = getStoneSizeProfile(dot.ss as Parameters<typeof getStoneSizeProfile>[0]).stoneDiameterMm / 2;
+        const r =
+          getStoneSizeProfile(dot.ss as Parameters<typeof getStoneSizeProfile>[0]).stoneDiameterMm / 2;
         return (
           <g key={i} transform={`translate(${dot.x} ${dot.y})`}>
-            <circle r={r} data-ss={dot.ss} fill={dot.ss === ss ? color : accent} stroke="#0003" strokeWidth={0.15} />
+            <circle
+              r={r}
+              data-ss={dot.ss}
+              fill={dot.ss === ss ? color : accent}
+              stroke="#0003"
+              strokeWidth={0.15}
+            />
             <circle cx={-r * 0.32} cy={-r * 0.38} r={r * 0.29} fill="#ffffffab" />
           </g>
         );
@@ -506,8 +531,8 @@ export function Fabric({ p, change }: Update) {
   return (
     <div className={c.stack}>
       <p>
-        Fyll hela {p.garment.side === 'back' ? 'baksidan' : 'framsidan'} runt befintliga motiv. Stenarna räknas om
-        när du flyttar ett motiv.
+        Fyll hela {p.garment.side === 'back' ? 'baksidan' : 'framsidan'} runt befintliga motiv. Stenarna
+        räknas om när du flyttar ett motiv.
       </p>
       <Options label="Mönster" values={fills} value={style} onChange={setStyle} />
       <div className={c.cols}>
@@ -515,7 +540,7 @@ export function Fabric({ p, change }: Update) {
         <NumberBox label="Max stenar" value={limit} min={1} max={40000} step={1} onChange={setLimit} />
       </div>
       <NumberBox label="Extra mellanrum (mm)" value={extra} max={50} onChange={setExtra} />
-      <Protection garment={p.garment} value={protection} set={setProtection}/>
+      <Protection garment={p.garment} value={protection} set={setProtection} />
       <Palette label={infill ? 'Färg ' + ss : 'Färg'} value={color} set={setColor} />
       {infill && (
         <>
@@ -523,12 +548,21 @@ export function Fabric({ p, change }: Update) {
           <div className={c.stackSm}>
             <div className={c.between}>
               <b>Färgprov</b>
-              <button type="button" className={c.link} onClick={() => { setColor(accent); setAccent(color); }}>
+              <button
+                type="button"
+                className={c.link}
+                onClick={() => {
+                  setColor(accent);
+                  setAccent(color);
+                }}
+              >
                 <ArrowLeftRight size={14} /> Byt plats
               </button>
             </div>
             <InfillSample ss={ss} color={color} accent={accent} tone={p.garment.tone} />
-            <small>SS6 fyller luckorna mellan {ss === 'SS6' ? second : ss}. Avståndet på plagget kan bli större.</small>
+            <small>
+              SS6 fyller luckorna mellan {ss === 'SS6' ? second : ss}. Avståndet på plagget kan bli större.
+            </small>
           </div>
         </>
       )}
@@ -557,7 +591,8 @@ export function Fabric({ p, change }: Update) {
         Lägg till på hela sidan
       </button>
       <p>
-        Kontrollera sömmar, dragkedjor och fickor på det verkliga plagget. Använd suddet för att skapa fria ytor.
+        Kontrollera sömmar, dragkedjor och fickor på det verkliga plagget. Använd suddet för att skapa fria
+        ytor.
       </p>
     </div>
   );

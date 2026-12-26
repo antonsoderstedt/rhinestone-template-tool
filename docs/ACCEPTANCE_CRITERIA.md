@@ -1139,3 +1139,11 @@ These must hold across all phases:
 - [x] Carry a complete idea into editable layers. Find matching recipes and files from the motif search. Compare both conversions of the same image. Apply, undo or save a garment variant.
 - [x] Run the installed local app with the private library, both local models and isolated browser storage. Check the exact version serving the workspace.
 - [ ] Measure on the actual garment and perform a physical test cut and transfer before accepting the production settings.
+
+## Studio 3 · manuell design och plagg (0186–0190, 0193)
+
+- Med Crystal dold och lokala modelltjänster avstängda går det att rita och redigera stenar, bygga mönster, gruppera motiv, spara, öppna och hämta en geometriskt kontrollerad provmall.
+- En lokal inspirationsbild kan jämföras med alternativa tekniker. Ingen extern tavla läses vid start och en webblänk är märkt separat från lokala bilder.
+- En 360-graders rotation ska visa respektive sidas egna motiv. Kontrollera att en ändring av kamera, rörelse, ljus och PNG-hämtning lämnar skärgeometri och ångrahistorik oförändrade.
+- Alla plagg har en lokal materialbild eller motsvarande reservbild per sida. Egna foton återges med kalibrerad kontur. Rotationsvyn ska upplysa om beräknad form och eventuella saknade stenar.
+- Justering ska respektera låsta och dolda lager, spegelkopior och ursprungliga mått. Valfri packning får aldrig minska håldiametern eller ta bort behovet av provskärning.

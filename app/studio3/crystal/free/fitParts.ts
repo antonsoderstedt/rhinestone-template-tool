@@ -45,32 +45,41 @@ export function mirrorShape(shape: Painted, x: number): Painted {
   const turn = <T extends Point>(p: T) => ({ ...p, x: x * 2 - p.x });
   return { dots: shape.dots.map(turn), rings: shape.rings.map((r) => r.map(turn)) };
 }
-type Fit = { shape: Painted; adjusted: boolean; skipped: number };
-export function placePart(input: Paint, mirror: boolean, valid: (dot: Stone) => boolean, lock: boolean): Fit {
+type Fit = { part: Part; shape: Painted; adjusted: boolean; skipped: number };
+export function placePart(
+  input: Paint,
+  mirror: boolean,
+  valid: (dot: Stone) => boolean,
+  lock: boolean,
+  pinned = false
+): Fit {
   const { frame, part } = input;
   let best: Fit | undefined,
     score = -1;
-  const anchored = !!frame.guide || part.kind === 'field' || part.kind === 'scatter';
+  const anchored = pinned || !!frame.guide || part.kind === 'field' || part.kind === 'scatter';
   const offsets = anchored
     ? [[0, 0, 1]]
     : [[0, 0, 1], [0, -9, 1], [0, 9, 1], [-9, 0, 1], [9, 0, 1], ...(lock ? [] : [[0, 0, 0.83]])];
   for (const [x, y, k] of offsets) {
-    const raw = paint({
-      ...input,
-      part: {
-        ...part,
-        x: clamp(part.x + x, 0, 100),
-        y: clamp(part.y + y, 0, 100),
-        w: part.w * k,
-        h: part.h * k,
-      },
-    });
+    const fitted = {
+      ...part,
+      x: clamp(part.x + x, 0, 100),
+      y: clamp(part.y + y, 0, 100),
+      w: part.w * k,
+      h: part.h * k,
+    };
+    const raw = paint({ ...input, part: fitted });
     const shape = mirror ? mirrorShape(raw, frame.x) : raw;
     const dots = shape.dots.filter(valid);
     const missed = shape.dots.length - dots.length;
     const value = dots.length ? dots.length * (1 - missed / shape.dots.length) ** 2 : 0;
     if (value > score) {
-      best = { shape: { dots, rings: shape.rings }, adjusted: !!x || !!y || k !== 1, skipped: missed };
+      best = {
+        part: fitted,
+        shape: { dots, rings: shape.rings },
+        adjusted: !!x || !!y || k !== 1,
+        skipped: missed,
+      };
       score = value;
     }
     if (dots.length && missed <= shape.dots.length * 0.095) break;
