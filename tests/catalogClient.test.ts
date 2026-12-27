@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { base64ToBytes, bytesToBase64, decodeFromCatalog, encodeForCatalog, formatOfFileName, idFromName, isTextFormat, STUDIO_FORMATS } from '../app/lib/catalog/catalogFormat';
 import { deleteCatalogTemplate, fetchCatalogFile, listCatalog, saveCatalogDetails, uploadCatalogFile, type CatalogDetails } from '../app/lib/catalog/catalogClient';
 
@@ -37,6 +37,20 @@ describe('catalog file format', () => {
 });
 
 describe('catalog client', () => {
+  it('does not contact the hosted catalog from the offline build', async () => {
+    const network = vi.fn();
+    vi.stubEnv('NEXT_PUBLIC_SYNC_ENABLED', '0');
+    vi.stubGlobal('fetch', network);
+    try {
+      await expect(listCatalog({ studio: 'htv' })).resolves.toEqual({ ok: false, reason: 'unavailable' });
+      await expect(listCatalog({ studio: 'papercraft', all: true })).resolves.toEqual({ ok: false, reason: 'unavailable' });
+      expect(network).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+    }
+  });
+
   const details: CatalogDetails = { id: 'box', studio: 'papercraft', format: 'obj', name: 'Box', description: '', category: '', tags: [], licence: '', fields: {}, published: false };
 
   it('lists the templates, asking for the studio and for unpublished ones when told to', async () => {

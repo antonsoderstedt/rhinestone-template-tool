@@ -353,8 +353,8 @@ async function loadPrivateCatalog() {
     paint();
   };
   const installed = document.documentElement.dataset.private === 'yes';
-  const supportsUploads = installed || document.documentElement.dataset.adminLibrary === 'yes';
-  if (!supportsUploads) {
+  const supportsUploads = document.documentElement.dataset.adminLibrary === 'yes';
+  if (!installed && !supportsUploads) {
     await localCatalog20;
     state.libraryState = catalogNotice ? 'partial' : 'ready';
     refresh();
@@ -371,7 +371,9 @@ async function loadPrivateCatalog() {
     return response.json();
   };
   const manifest = installed ? resource('catalog').catch(() => null) : null;
-  const admin = readStudioLibrary((url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(12000) }));
+  const admin = supportsUploads
+    ? readStudioLibrary((url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(12000) }))
+    : { overlay: null, uploads: [], failed: false };
   privateFaces20 = !installed ? Promise.resolve(false) : resource('pack').then((pack) => {
     if (!pack.stoneFonts || !Object.keys(pack.stoneFonts).length || !Array.isArray(pack.localSVG))
       throw Error('Ofullständigt resurspaket');

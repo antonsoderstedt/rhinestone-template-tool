@@ -226,7 +226,7 @@ function Scene({ parts, selected, onSelect, onMove, onResize, onRotate }: Props)
       <ambientLight intensity={0.75} />
       <directionalLight position={[initial.radius * 2, initial.radius * 3, initial.radius * 2]} intensity={1.6} />
       <directionalLight position={[-initial.radius * 2, -initial.radius, -initial.radius * 2]} intensity={0.5} />
-      <gridHelper args={[gridSize, gridSize / 10, '#7c3aed', '#8884']} />
+      <gridHelper args={[gridSize, gridSize / 10, '#7c3aed', '#888888']} />
       {/* The model is z-up; three.js is y-up. */}
       <group rotation={[-Math.PI / 2, 0, 0]}>
         {built.map((b, i) => {

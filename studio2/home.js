@@ -71,6 +71,7 @@ function home20() {
     '<div class="welcome20"><section><div class="intro20"><h3>Vad vill du skapa?</h3>' +
       '<p>Välj ett plagg, använd ett eget foto eller börja med en tom canvas.</p>' +
       button('clearNew', 'Plus', 'Nytt projekt', 'Nytt projekt', 'primary') +
+      button('atelierStart', 'WandSparkles', 'Motivateljén', 'Motivateljén', 'outline') +
       button('open', 'FolderOpen', 'Öppna projektfil', 'Öppna projektfil', 'outline') +
       (current
         ? button('resume20', 'ArrowRight', 'Fortsätt med ' + doc.name, 'Fortsätt med ' + doc.name, 'resume20')

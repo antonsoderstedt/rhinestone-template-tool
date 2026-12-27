@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { studioStart } from '../lib/studioRoutes';
 import { CheckCircle2, Clock3, ShieldAlert } from 'lucide-react';
 import CalibrationSheetGenerator from '../components/CalibrationSheetGenerator';
 import CricutTestPack from '../components/CricutTestPack';
@@ -161,7 +162,7 @@ export default function SetupPage() {
               Next: {STEPS[stepIndex + 1]!.label} →
             </button>
           ) : (
-            <Link href="/rhinestone" className="rounded-xl bg-ink px-5 py-2.5 text-sm font-semibold text-ink-inverse transition hover:bg-sand-800">
+            <Link href={studioStart} className="rounded-xl bg-ink px-5 py-2.5 text-sm font-semibold text-ink-inverse transition hover:bg-sand-800">
               Back to the studio →
             </Link>
           )}

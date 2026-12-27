@@ -1,0 +1,155 @@
+.friend {
+  position: absolute;
+  right: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  border: 0;
+  background: none;
+  color: #392776;
+  padding: 0;
+  gap: 4px;
+  border-radius: 18px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  filter: drop-shadow(0 2px 3px #22144029);
+}
+.friend[data-side='left'] {
+  left: 33px;
+  right: auto;
+}
+.friend:active {
+  cursor: grabbing;
+}
+.figure {
+  overflow: visible;
+  pointer-events: none;
+}
+.friend .figure {
+  width: 96px;
+  height: 96px;
+  filter: drop-shadow(1px 1px 0 white) drop-shadow(-1px -1px 0 white);
+}
+.friend[data-side='left'] .figure {
+  transform: scaleX(-1);
+}
+.bubble {
+  position: relative;
+  display: block;
+  background: #fff;
+  border-radius: 14px;
+  padding: 7px 12px;
+  font-size: 12px;
+  line-height: 1.2;
+  font-weight: 670;
+  color: #462aa3;
+  box-shadow: 0 0 0 1px #4523ad1a;
+  white-space: nowrap;
+}
+.bubble:after {
+  content: '';
+  width: 10px;
+  height: 10px;
+  position: absolute;
+  bottom: -4px;
+  left: 48%;
+  transform: rotate(45deg);
+  background: inherit;
+}
+.friend:is(:hover, :focus-visible) .bubble {
+  background: #5132c7;
+  color: white;
+}
+.friend[data-compact='true'] .figure {
+  width: 56px;
+  height: 56px;
+}
+.friend[data-compact='true'] .bubble {
+  display: none;
+}
+@media (max-width: 1240px), (max-height: 710px) {
+  .friend .figure {
+    width: 76px;
+    height: 76px;
+  }
+  .bubble {
+    font-size: 11px;
+    padding: 6px 9px;
+  }
+}
+@media (max-width: 630px), (max-height: 520px) {
+  .friend {
+    right: 8px;
+  }
+  .friend .figure {
+    width: 63px;
+    height: 63px;
+  }
+}
+@media (max-height: 450px) {
+  .friend .figure {
+    width: 47px;
+    height: 47px;
+  }
+  .bubble {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .friend .eyes {
+    transform-origin: 57px 54px;
+    animation: blink 6s 2;
+  }
+  .friend .hand {
+    transform-origin: 86px 67px;
+    animation: wave 1.4s 0.5s;
+  }
+  .friend:hover .hand,
+  .figure[data-mood='listening'] .hand {
+    transform-origin: 86px 67px;
+    animation: wave 1s 2 alternate;
+  }
+  .figure[data-mood='thinking'] .spark {
+    transform-origin: 14px 21px;
+    animation: glint 1.4s linear infinite;
+  }
+  .figure[data-mood='ready'] .body {
+    animation: jump 0.42s ease-out;
+  }
+}
+@keyframes wave {
+  0%,
+  55%,
+  100% {
+    transform: rotate(0deg);
+  }
+  25%,
+  80% {
+    transform: rotate(12deg);
+  }
+}
+@keyframes blink {
+  0%,
+  58%,
+  62%,
+  100% {
+    transform: scaleY(1);
+  }
+  60% {
+    transform: scaleY(0.1);
+  }
+}
+@keyframes glint {
+  50% {
+    transform: scale(1.35) rotate(90deg);
+  }
+  100% {
+    transform: rotate(180deg);
+  }
+}
+@keyframes jump {
+  50% {
+    transform: translateY(-5px);
+  }
+}

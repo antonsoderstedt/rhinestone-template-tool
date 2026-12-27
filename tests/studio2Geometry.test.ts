@@ -35,3 +35,23 @@ describe('Studio 2.0 cut measurements', () => {
     expect(result).toEqual(thinStones(pts, 64));
   });
 });
+
+it('matches exhaustive pair checks across negative cells, measured diameters and rotations', () => {
+  for (let caseId=1; caseId<=72; caseId++) {
+    const points = Array.from({length:91}, (_, i) => ({
+      x: (i%10-5)*3.02 + Math.sin(i*caseId)*0.46,
+      y: (Math.floor(i/10)-5)*4.37 + Math.cos(i+caseId)*1.31,
+      d: [2.4,2.52,3.8,5.04,3.43,6.51][(i+caseId)%6],
+    }));
+    const gap = 0.508 + caseId/80;
+    const requested = caseId/29;
+    let reference = requested;
+    points.forEach((p,i) => {
+      for(let j=0;j<i;j++){
+        const q=points[j];
+        reference=Math.max(reference,((p.d+q.d)/2+gap)/Math.hypot(p.x-q.x,p.y-q.y));
+      }
+    });
+    expect(spacingScale(points,gap,requested)).toBe(reference);
+  }
+});

@@ -8,7 +8,7 @@ import Modal from '../editor/ui/Modal';
 import { createTrueSizePdf } from '@/src/lib/rhinestone-engine/index';
 import { buildPrintSheetHtml, getMatFit, sanitizeExportFilename } from './exportDialogHelpers';
 
-import { useT } from '../lib/i18n';
+import { useT, useLanguage } from '../lib/i18n';
 export interface ExportDialogNote {
   tone: 'warning' | 'info';
   text: string;
@@ -33,6 +33,8 @@ export interface ExportDialogProps {
   defaultFilename: string;
   onDownload: (filename: string, options: { uncalibratedOverride: boolean }) => void;
   onClose: () => void;
+  /** Vector cut lines for HTV, which has no rhinestone circles. */
+  cutLinePdf?: (svg: string, sv: boolean) => Uint8Array | null;
   /**
    * Studio-specific options (e.g. HTV mirror, weed border). A function receives the calibration gate so extra downloads
    * can follow the same rule as the main one.
@@ -62,9 +64,13 @@ function ExportDialogContent({
   defaultFilename,
   onDownload,
   onClose,
+  cutLinePdf,
   children,
 }: Omit<ExportDialogProps, 'open'>) {
   const t = useT();
+  const sv = useLanguage() === 'sv';
+  const measure = (value: number) => value.toLocaleString(sv ? 'sv-SE' : 'en-GB', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const [exportError, setExportError] = useState<string | null>(null);
   const [filename, setFilename] = useState(defaultFilename);
   const [acknowledged, setAcknowledged] = useState(false);
   const [copied, setCopied] = useState<'idle' | 'copied' | 'failed'>('idle');
@@ -92,26 +98,32 @@ function ExportDialogContent({
   // Prints the exported SVG at true size, with a 50 mm square to check the scale (also how to get a PDF).
   const printTrueSize = () => {
     if (!svg || widthMm === null || heightMm === null) return;
-    const html = buildPrintSheetHtml(svg, { widthMm, heightMm }, defaultFilename || 'design');
+    setExportError(null);
+    const html = buildPrintSheetHtml(svg, { widthMm, heightMm }, downloadFilename, sv);
     const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
     const opened = window.open(url, '_blank');
     // The page prints itself when it has loaded; the address is released afterwards.
     window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    if (!opened) setCopied('failed');
+    if (!opened) setExportError(sv ? 'Utskriftsfönstret blockerades. Tillåt popupfönster och försök igen.' : 'Print window blocked. Allow pop-ups and try again.');
   };
   // A real PDF at true size (vector circles, 50 mm check square, colour legend); the SVG stays the main export.
   const downloadPdf = () => {
     if (!svg) return;
-    const bytes = createTrueSizePdf(svg, { title: defaultFilename || 'design' });
-    if (!bytes) { setCopied('failed'); return; }
-    const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/pdf' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${sanitizeExportFilename(defaultFilename || 'design')}.pdf`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    setExportError(null);
+    try {
+      const bytes = cutLinePdf ? cutLinePdf(svg, sv) : createTrueSizePdf(svg, { title: downloadFilename });
+      if (!bytes) throw new Error('No PDF geometry');
+      const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/pdf' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = downloadFilename.replace(/\.svg$/i, '.pdf');
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch {
+      setExportError(sv ? 'Det gick inte att skapa PDF-filen. Välj Skriv ut i verklig storlek och spara som PDF.' : 'Could not create the PDF. Choose Print true size and save as PDF.');
+    }
   };
   const extra = typeof children === 'function' ? children({ downloadAllowed: gateOpen, uncalibrated: needsCalibration }) : children;
 
@@ -142,13 +154,18 @@ function ExportDialogContent({
             className="flex h-56 items-center justify-center overflow-hidden rounded-xl border border-zinc-800 bg-white p-3"
             data-testid="export-preview"
           >
-            {loading && <span className="text-sm text-zinc-400">Preparing preview…</span>}
+            {loading && <span className="text-sm text-zinc-700">{sv ? 'Förbereder förhandsvisning…' : 'Preparing preview…'}</span>}
             {!loading && error && <span className="text-center text-sm text-red-600">{error}</span>}
             {!loading && !error && previewSrc && (
               // eslint-disable-next-line @next/next/no-img-element -- inline SVG data URL preview of the exact export
               <img src={previewSrc} alt={t('Preview of the exported SVG')} className="max-h-full max-w-full object-contain" />
             )}
           </div>
+          {cutLinePdf && (
+            <p className="text-xs leading-5 text-zinc-300">{sv
+              ? 'PDF visar skärlinjerna i verklig storlek. Skriv ut i 100 % och mät kontrollrutan på 50 mm. Använd SVG i skärmaskinen.'
+              : 'The PDF shows true-size cut lines. Print at 100% and measure the 50 mm check square. Use the SVG for cutting.'}</p>
+          )}
           {legend.length > 0 && (
             <ul aria-label={t('Stone colours in this file')} className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-zinc-300" data-testid="export-legend">
               {legend.map(([colour, count]) => (
@@ -169,15 +186,15 @@ function ExportDialogContent({
           <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
             <div>
               <dt className="text-xs uppercase tracking-wide text-zinc-400">{t('Width')}</dt>
-              <dd className="text-sm font-semibold text-white">{widthMm !== null ? `${widthMm.toFixed(1)} mm` : '—'}{widthMm !== null && <span className="ml-1 text-xs font-normal text-zinc-400">({(widthMm / 25.4).toFixed(1)} in)</span>}</dd>
+              <dd className="text-sm font-semibold text-white">{widthMm !== null ? `${measure(widthMm)} mm` : '—'}{widthMm !== null && <span className="ml-1 text-xs font-normal text-zinc-400">({measure(widthMm / 25.4)} in)</span>}</dd>
             </div>
             <div>
               <dt className="text-xs uppercase tracking-wide text-zinc-400">{t('Height')}</dt>
-              <dd className="text-sm font-semibold text-white">{heightMm !== null ? `${heightMm.toFixed(1)} mm` : '—'}{heightMm !== null && <span className="ml-1 text-xs font-normal text-zinc-400">({(heightMm / 25.4).toFixed(1)} in)</span>}</dd>
+              <dd className="text-sm font-semibold text-white">{heightMm !== null ? `${measure(heightMm)} mm` : '—'}{heightMm !== null && <span className="ml-1 text-xs font-normal text-zinc-400">({measure(heightMm / 25.4)} in)</span>}</dd>
             </div>
             {summaryRows.map((row) => (
               <div key={row.label}>
-                <dt className="text-xs uppercase tracking-wide text-zinc-400">{row.label}</dt>
+                <dt className="text-xs uppercase tracking-wide text-zinc-400">{t(row.label)}</dt>
                 <dd className="text-sm font-semibold text-white">{row.value}</dd>
               </div>
             ))}
@@ -185,7 +202,9 @@ function ExportDialogContent({
 
           {matFit && matFit.status !== 'unknown' && (
             <p className={`rounded-lg border px-3 py-2 text-xs ${matToneClass}`} data-testid="export-mat-fit">
-              {matFit.message}
+              {!sv ? matFit.message : matFit.status === 'fits-12x12' ? 'Ryms på en matta på 12 × 12 tum.'
+                : matFit.status === 'fits-12x24' ? matFit.needsRotation ? 'Vrid 90° för att rymmas på en matta på 12 × 24 tum.' : 'Använd en matta på 12 × 24 tum.'
+                  : 'Filen är större än skärytan på 292 × 597 mm. Minska eller dela motivet.'}
             </p>
           )}
 
@@ -268,9 +287,10 @@ function ExportDialogContent({
             aria-describedby="export-dialog-filename-hint"
           />
           <span id="export-dialog-filename-hint" className="text-xs normal-case tracking-normal text-zinc-400">
-            Saved as {downloadFilename}
+            {sv ? 'Sparas som' : 'Saved as'} {downloadFilename}
           </span>
         </label>
+        {exportError && <p role="alert" className="text-xs text-amber-200">{exportError}</p>}
         <div className="flex flex-wrap justify-end gap-2">
           <button
             type="button"
@@ -287,7 +307,7 @@ function ExportDialogContent({
             className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm font-medium text-zinc-100 hover:bg-zinc-800 focus:outline-none focus:ring-2 focus:ring-purple-400 disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Copy className="h-4 w-4" />
-            {copied === 'copied' ? 'Copied' : copied === 'failed' ? 'Could not copy' : 'Copy SVG'}
+            {copied === 'copied' ? t('Copied') : copied === 'failed' ? t('Could not copy') : t('Copy SVG')}
           </button>
           <button
             type="button"
@@ -316,7 +336,7 @@ function ExportDialogContent({
             className="inline-flex items-center gap-2 rounded-lg bg-purple-600 px-3 py-2 text-sm font-medium text-white hover:bg-purple-500 focus:outline-none focus:ring-2 focus:ring-purple-400 disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Download className="h-4 w-4" />
-            {needsCalibration ? 'Download uncalibrated SVG' : 'Download SVG'}
+            {needsCalibration ? t('Download uncalibrated SVG') : t('Download SVG')}
           </button>
         </div>
       </div>

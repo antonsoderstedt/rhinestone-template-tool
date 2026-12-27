@@ -1,6 +1,7 @@
 'use client';
 
 import { useT } from '../lib/i18n';
+import { CHECK_EVENT, type CheckUpdate } from './ProductionCheck';
 import SyncStatusPill from './SyncStatusPill';
 import LanguageSwitch from './LanguageSwitch';
 import UnitSwitch from './UnitSwitch';
@@ -9,14 +10,16 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Box, CheckCircle2, FolderOpen, Gem, LibraryBig, Menu, Ruler, Settings2, ShieldAlert, Shirt, Sparkles, SwatchBook, Type, X } from 'lucide-react';
 import { readActiveCalibrationProfile } from '@/app/lib/workspaceVault';
+import { studioStart } from '../lib/studioRoutes';
 
 export const NAV_ITEMS = [
   { href: '/workspace', label: 'Start page', shortLabel: 'Start', icon: Sparkles },
-  { href: '/rhinestone', label: 'Rhinestone Studio', shortLabel: 'Stone', icon: Gem },
+  { href: studioStart, label: 'Rhinestone Studio', shortLabel: 'Stone', icon: Gem },
+  { href: '/combine', label: 'Vinyl and stones', shortLabel: 'Combine', icon: Sparkles },
   { href: '/garment', label: 'Cover a garment', shortLabel: 'Garment', icon: Shirt },
   { href: '/htv', label: 'HTV Studio', shortLabel: 'HTV', icon: SwatchBook },
   { href: '/papercraft', label: 'Papercraft Studio', shortLabel: 'Paper', icon: Box },
-  { href: '/library', label: 'Library', shortLabel: 'Library', icon: LibraryBig },
+  { href: '/library', label: 'My uploads', shortLabel: 'My uploads', icon: LibraryBig },
   { href: '/fonts', label: 'Fonts', shortLabel: 'Fonts', icon: Type },
   { href: '/designs', label: 'My Designs', shortLabel: 'Designs', icon: FolderOpen },
   { href: '/setup', label: 'Setup & Calibration', shortLabel: 'Setup', icon: Ruler },
@@ -157,6 +160,14 @@ export function getModeMeta(pathname: string, activeCalibrationProfile: ReturnTy
 export default function GlobalTopNav() {
   const t = useT();
   const pathname = usePathname();
+  const [check, setCheck] = useState<CheckUpdate | null>(null);
+  const productionPage = /^\/(garment|combine|papercraft|htv)(\/|$)/.test(pathname);
+  useEffect(() => {
+    const receive = (e: Event) => setCheck((e as CustomEvent<CheckUpdate | null>).detail);
+    window.addEventListener(CHECK_EVENT, receive);
+    window.dispatchEvent(new Event(CHECK_EVENT + '-request'));
+    return () => window.removeEventListener(CHECK_EVENT, receive);
+  }, [pathname]);
   const [activeCalibrationProfile, setActiveCalibrationProfile] = useState<ReturnType<typeof readActiveCalibrationProfile> | null>(null);
   // The menu is open only for the page it was opened on, so navigating closes it without an effect.
   const [menuOpenFor, setMenuOpenFor] = useState<string | null>(null);
@@ -192,7 +203,7 @@ export default function GlobalTopNav() {
   return (
     <header data-focus-surface="dark" className={`sticky top-0 z-50 border-b border-zinc-200/80 bg-[#1b1a1d]/95 text-zinc-200 backdrop-blur-xl `}>
       <div className="mx-auto flex w-full max-w-[2000px] items-center justify-between gap-3 px-3 py-1.5 md:px-5">
-        <Link href="/" className="flex min-w-0 items-center gap-3">
+        <Link href="/workspace" title={t('Start page')} className="flex min-w-0 items-center gap-3">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-violet-400/40 bg-violet-500/20 text-xs font-black text-violet-100 shadow-md shadow-black/20">
             {t('RT')}
           </div>
@@ -201,14 +212,14 @@ export default function GlobalTopNav() {
           )}
           {/* The name has no room next to nine menu items: only the logo there. */}
           <div className="min-w-0 max-w-[16rem] lg:hidden">
-            <div className="text-xs font-medium tracking-[0.18em] text-zinc-400 uppercase">{t('Rhinestone OS')}</div>
+            <div className="text-xs font-medium tracking-[0.18em] text-zinc-400 uppercase">{t('Rhinestone Studio')}</div>
             <div className="truncate text-sm font-medium text-zinc-200">{t('Rhinestone and HTV templates')}</div>
           </div>
         </Link>
 
         {/^\/rhinestone\/recover\/?$/.test(pathname) && (
-          <Link href="/rhinestone/" className="shrink-0 rounded-md bg-violet-100 px-3 py-1.5 text-xs font-semibold text-violet-950 hover:bg-white focus-visible:outline-2">
-            Studio 2.0
+          <Link href={studioStart} className="shrink-0 rounded-md bg-violet-100 px-3 py-1.5 text-xs font-semibold text-violet-950 hover:bg-white focus-visible:outline-2">
+            {studioStart === '/studio3' ? 'Studio 3' : 'Studio 2.0'}
           </Link>
         )}
         <nav aria-label={t('Main')} className={`hidden items-center gap-1 rounded-lg border border-white/10 bg-white/[0.03] p-1 shadow-sm ${studioRoute ? '' : 'min-[1860px]:flex'}`}>
@@ -250,20 +261,22 @@ export default function GlobalTopNav() {
         <div className="hidden items-center gap-2 whitespace-nowrap lg:flex">
           <SyncStatusPill />
 
-          <span className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-semibold uppercase tracking-[0.14em] ${getNavStatusClassName(modeMeta.status)}`} title={t(modeMeta.statusText)}>
+          {productionPage ? (check && check.path.replace(/\/$/, '').endsWith(pathname.replace(/\/$/, '')) &&
+            <span title={check.detail} data-no-translate="" className={`rounded-md border px-2.5 py-1 text-xs font-semibold ${getNavStatusClassName(check.state === 'ready' ? 'Ready' : 'Warning')}`}>{check.label}</span>
+          ) : modeMeta.status !== 'Ready' && <span className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-semibold uppercase tracking-[0.14em] ${getNavStatusClassName(modeMeta.status)}`} title={t(modeMeta.statusText)}>
             <StatusIcon className="h-3.5 w-3.5" />
             {t(getNavStatusLabel(modeMeta.status, modeMeta.statusText))}
-          </span>
+          </span>}
 
           <UnitSwitch />
           <LanguageSwitch />
           {/* Pointless on the studio page itself. */}
           {!pathname.startsWith('/rhinestone') && (
             <Link
-              href="/rhinestone"
+              href="/workspace"
               className="rounded-md bg-violet-600 px-3.5 py-1.5 text-sm font-semibold text-white shadow-lg shadow-black/20 transition hover:bg-violet-500"
             >
-              {t('Open Studio')}
+              {t('Start page')}
             </Link>
           )}
         </div>

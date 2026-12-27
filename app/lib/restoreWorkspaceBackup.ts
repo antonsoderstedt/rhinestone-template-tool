@@ -1,3 +1,5 @@
+import { storeLayout } from '../combine/layoutStorage';
+import { loadPlansStrict, portablePlan, updatePlans } from '../garment/measuredPlans';
 import type { TemplateLibraryEntry } from '@/src/lib/rhinestone-engine/index';
 import type { WorkspaceVault } from './workspaceVault';
 import { mergeWorkspaceBackup, type WorkspaceBackup } from './workspaceBackup';
@@ -64,6 +66,31 @@ export async function restoreWorkspaceBackup(backup: WorkspaceBackup, ops: Resto
       failed.push(...projects.map(e => 'Studio 2.0 · ' + e.snapshot.doc.name));
       summary.addedStudio2 = summary.updatedStudio2 = 0;
     }
+  }
+  // A plan always receives a fresh ID when edited. Never replace a local copy on an ID clash.
+  for (const incoming of backup.garmentPlans ?? []) {
+    try {
+      const plan = portablePlan(incoming);
+      if (!plan) throw Error('Invalid plan');
+      const current = loadPlansStrict().find(p => p.id === plan.id);
+      if (current) {
+        if (JSON.stringify(portablePlan(current)) !== JSON.stringify(plan)) throw Error('Plan conflict');
+        skipped++;
+        continue;
+      }
+      if (!updatePlans(plan) || !loadPlansStrict().some(p => JSON.stringify(p) === JSON.stringify(plan))) {
+        throw Error('Plan readback failed');
+      }
+      summary.addedPlans = (summary.addedPlans ?? 0) + 1;
+    } catch {
+      failed.push(incoming.name);
+    }
+  }
+  for (const layout of backup.layouts ?? []) {
+    const result = storeLayout(layout);
+    if (result === 'saved') summary.addedLayouts = (summary.addedLayouts ?? 0) + 1;
+    else if (result === 'same') skipped++;
+    else failed.push(layout.name);
   }
   summary.addedRhinestone = added;
   summary.updatedRhinestone = updated;

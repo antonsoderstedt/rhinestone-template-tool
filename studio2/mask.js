@@ -127,10 +127,29 @@
     return c;
   }
 
-  // Respect an alpha silhouette first. Opaque artwork is thresholded against
-  // its border so a black-on-white logo and its inverse produce the same mask.
+  function inkBounds(p, w, h) {
+    let l = w,
+      t = h,
+      r = -1,
+      b = -1;
+    for (let i = 3; i < p.length; i += 4)
+      if (p[i] >= 96) {
+        const x = (i >> 2) % w,
+          y = Math.floor((i >> 2) / w);
+        if (x < l) l = x;
+        if (x > r) r = x;
+        if (y < t) t = y;
+        if (y > b) b = y;
+      }
+    return r < l || b < t ? null : [l, t, r - l + 1, b - t + 1];
+  }
+
+  // Decoded assets are immutable. Reuse the same thresholded pixels and crop
+  // for every preview, budget candidate and regeneration of the image layer.
+  const imageMasks = new WeakMap();
   function imported(img) {
     if (!img || !img.naturalWidth || !img.naturalHeight) return null;
+    if (imageMasks.has(img)) return imageMasks.get(img);
     const scale = Math.min(1, 1200 / Math.max(img.naturalWidth, img.naturalHeight));
     const c = make(img.naturalWidth * scale, img.naturalHeight * scale);
     const { width: w, height: h } = c.canvas;
@@ -154,18 +173,37 @@
       hi = Math.max(hi, l);
       p[n] = l;
     }
-    const mid = (lo + hi) / 2,
+    // Keep the existing threshold for saved layers and boolean operations.
+    // New imports must explicitly confirm an opaque, uniform or faint source.
+    const useAlpha = alpha > w * h * 0.002,
+      flat = !useAlpha && hi - lo < 4,
+      mid = (lo + hi) / 2,
       light = edge / hits > mid;
+    let visibleInk = false;
     for (let i = 0; i < p.length; i += 4) {
-      const on = alpha > w * h * 0.002 ? p[i + 3] >= 96 : hi - lo < 4 || (light ? p[i] < mid : p[i] > mid);
+      const on = useAlpha ? p[i + 3] >= 96 : flat || (light ? p[i] < mid : p[i] > mid);
+      // A tiny transparent corner alone must never pass the import check.
+      if (on && p[i + 3] >= 96) visibleInk = true;
       p[i + 3] = on ? 255 : 0;
     }
     c.putImageData(frame, 0, 0);
-    return c;
+    const bounds = inkBounds(p, w, h);
+    // Map the mask crop back to the original for the split view. Rounding
+    // the two canvas dimensions can make their scale factors slightly differ.
+    const crop = bounds?.map((v, i) => v * (i % 2 ? img.naturalHeight / h : img.naturalWidth / w));
+    const result = {
+      src: c,
+      bounds,
+      crop,
+      ratio: crop && crop[3] / crop[2],
+      issue: !bounds || !visibleInk ? 'empty' : flat ? 'flat' : !useAlpha && hi - lo < 16 ? 'faint' : null,
+    };
+    imageMasks.set(img, result);
+    return result;
   }
 
   function raster(o, w, h) {
-    let src;
+    let src, bounds;
     if (o.type === 'motif' && o.motifPoints20) {
       // Rebuild a silhouette from the generated motif, leaving its editable
       // recipe and all individual stone adjustments in the project.
@@ -179,31 +217,21 @@
         src.fill();
       }
     } else if (o.type === 'text') src = lettering(o, w);
-    else if (o.type === 'image') src = imported(window.maskImages?.[o.image]);
-    else {
+    else if (o.type === 'image') {
+      const image = imported(window.maskImages?.[o.image]);
+      if (!image?.bounds) return null;
+      ({ src, bounds } = image);
+    } else {
       src = make(600, 600);
       shape(src, o.shape);
     }
     if (!src) return null;
     const { width: W, height: H } = src.canvas;
-    const p = src.getImageData(0, 0, W, H).data;
-    let l = W,
-      t = H,
-      r = -1,
-      b = -1;
-    for (let i = 3; i < p.length; i += 4)
-      if (p[i] >= 96) {
-        const x = (i >> 2) % W,
-          y = Math.floor((i >> 2) / W);
-        if (x < l) l = x;
-        if (x > r) r = x;
-        if (y < t) t = y;
-        if (y > b) b = y;
-      }
-    if (r < l || b < t) return null;
+    bounds ??= inkBounds(src.getImageData(0, 0, W, H).data, W, H);
+    if (!bounds) return null;
     const c = make(w, h);
     c.imageSmoothingQuality = 'high';
-    c.drawImage(src.canvas, l, t, r - l + 1, b - t + 1, 0, 0, w, h);
+    c.drawImage(src.canvas, ...bounds, 0, 0, w, h);
     const pixels = c.getImageData(0, 0, w, h).data;
     const mask = new Uint8Array(w * h);
     for (let i = 0; i < w * h; i++) mask[i] = pixels[i * 4 + 3] >= 112 ? 1 : 0;
@@ -302,6 +330,7 @@
     return next;
   }
 
+  window.studioImageMask4 = imported;
   window.studioRaster = raster;
   window.maskDots = function maskDots(o, lib = {}) {
     const W = Number(o.w),

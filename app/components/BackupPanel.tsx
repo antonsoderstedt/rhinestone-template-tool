@@ -20,6 +20,8 @@ import { LOCAL_STORAGE_LIMIT_CHARS, getStorageStatus, measureLocalStorage, reque
 import { getBackupStatus, readLastBackupAt, writeLastBackupAt } from '../lib/backupReminder';
 import { WorkspaceSurface } from './workspace/WorkspaceChrome';
 
+import { loadLayoutsStrict } from '../combine/layoutStorage';
+import { loadPlansStrict } from '../garment/measuredPlans';
 import { useT } from '../lib/i18n';
 interface BackupPanelProps {
   /** Called after a restore wrote something, so the page can reload its lists. */
@@ -65,7 +67,7 @@ export default function BackupPanel({ onRestored }: BackupPanelProps) {
   const refreshBackupState = async () => {
     const record = await new LocalStorageTemplateLibraryRepository().list();
     const vault = readWorkspaceVault();
-    const designCount = record.userTemplates.length + vault.htvDesigns.length + vault.papercraftDesigns.length + (vault.studio2Designs?.length ?? 0);
+    const designCount = record.userTemplates.length + vault.htvDesigns.length + vault.papercraftDesigns.length + (vault.studio2Designs?.length ?? 0) + loadPlansStrict().length + loadLayoutsStrict().length;
     setBackupState({ lastBackupAt: readLastBackupAt(window.localStorage), designCount, now: new Date() });
   };
   useEffect(() => {
@@ -73,7 +75,7 @@ export default function BackupPanel({ onRestored }: BackupPanelProps) {
     void new LocalStorageTemplateLibraryRepository().list().then((record) => {
       if (cancelled) return;
       const vault = readWorkspaceVault();
-      const designCount = record.userTemplates.length + vault.htvDesigns.length + vault.papercraftDesigns.length + (vault.studio2Designs?.length ?? 0);
+      const designCount = record.userTemplates.length + vault.htvDesigns.length + vault.papercraftDesigns.length + (vault.studio2Designs?.length ?? 0) + loadPlansStrict().length + loadLayoutsStrict().length;
       setBackupState({ lastBackupAt: readLastBackupAt(window.localStorage), designCount, now: new Date() });
     }).catch(() => {
       if (!cancelled) setNotice({tone: 'error', text: t('Local storage is unreadable. Open your backup in a separate browser profile.')});
@@ -108,13 +110,13 @@ export default function BackupPanel({ onRestored }: BackupPanelProps) {
       if (!storesReadable()) throw Error(t('Local storage is unreadable. Open your backup in a separate browser profile.'));
       const record = await new LocalStorageTemplateLibraryRepository().list();
       const vault = readWorkspaceVault();
-      const total = record.userTemplates.length + vault.htvDesigns.length + vault.papercraftDesigns.length + (vault.studio2Designs?.length ?? 0);
+      const total = record.userTemplates.length + vault.htvDesigns.length + vault.papercraftDesigns.length + (vault.studio2Designs?.length ?? 0) + loadPlansStrict().length + loadLayoutsStrict().length;
       if (total === 0 && !vault.calibrationProfiles.length) {
         setNotice({ tone: 'info', text: t('Save a design before making a backup.') });
         return;
       }
       const createdAt = new Date().toISOString();
-      const backup = createWorkspaceBackup({ rhinestoneDesigns: record.userTemplates, htvDesigns: vault.htvDesigns, papercraftDesigns: vault.papercraftDesigns, studio2Designs: vault.studio2Designs, calibrationProfiles: vault.calibrationProfiles, createdAt });
+      const backup = createWorkspaceBackup({ layouts: loadLayoutsStrict(), garmentPlans: loadPlansStrict(), rhinestoneDesigns: record.userTemplates, htvDesigns: vault.htvDesigns, papercraftDesigns: vault.papercraftDesigns, studio2Designs: vault.studio2Designs, calibrationProfiles: vault.calibrationProfiles, createdAt });
       const serialized = serializeWorkspaceBackup(backup);
       downloadJson(buildBackupFilename(createdAt), serialized);
       if (parseWorkspaceBackup(serialized).skippedCount > 0) {
@@ -149,7 +151,7 @@ export default function BackupPanel({ onRestored }: BackupPanelProps) {
       });
       const restored = summary.addedCalibration + summary.updatedCalibration + summary.addedHtv + summary.updatedHtv +
         summary.addedPapercraft + summary.updatedPapercraft + summary.addedRhinestone + summary.updatedRhinestone +
-        (summary.addedStudio2 ?? 0) + (summary.updatedStudio2 ?? 0);
+        (summary.addedLayouts ?? 0) + (summary.addedPlans ?? 0) + (summary.addedStudio2 ?? 0) + (summary.updatedStudio2 ?? 0);
       const report = restored || summary.keptNewer || skippedCount ? t('Restored {count}. Kept {kept} existing items. Skipped {skipped} unreadable items.', { count: restored, kept: summary.keptNewer, skipped: skippedCount }) : '';
       const issue = failed.length ? t('Could not restore {count} items. Free space and retry.', { count: failed.length }) + ' ' + failed.join(', ') : '';
       const calibration = summary.addedCalibration + summary.updatedCalibration ? t('Activate a profile in Setup after a test cut.') : '';
@@ -183,6 +185,7 @@ export default function BackupPanel({ onRestored }: BackupPanelProps) {
             {t('This file includes Rhinestone, HTV, Papercraft and calibration profiles. Restoring keeps the newest copy. Back up uploaded fonts, separate assets and settings separately.')}
           </p>
           <p className="mt-1 text-sm leading-6 text-ink-secondary">
+            {t('Saved plans are included in this file without photos. They are not synced automatically.')} {t('For combined designs, transfer checked stone sheets again after restoring.')} {' '}
             {t('Studio 2 backups contain the workspace version, including garment photos. Automatic sync only transfers artwork. Download local-only versions separately.')}
           </p>
           {storageUsed !== null && (() => {

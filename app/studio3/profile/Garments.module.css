@@ -1,0 +1,62 @@
+.form {
+  display: grid;
+  gap: 11px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.names {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr) minmax(106px, 34%);
+}
+.brands {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.brands button {
+  border-radius: 12px;
+  min-height: 32px;
+  font-size: 12px;
+  padding: 5px 10px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+.brands button[aria-pressed='true'],
+.brands button:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: #f2efff;
+}
+.item {
+  display: grid;
+  grid-template-columns: 68px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  overflow-wrap: anywhere;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  padding: 10px;
+}
+.item > svg {
+  width: 100%;
+  max-height: 94px;
+}
+.item strong {
+  display: block;
+  font-size: 14px;
+}
+.item small {
+  display: block;
+  margin: 4px 0;
+}
+.active {
+  min-width: 0;
+  max-width: min(28vw, 280px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

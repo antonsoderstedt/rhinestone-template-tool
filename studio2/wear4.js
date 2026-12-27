@@ -41,6 +41,9 @@ function guideMargin4() {
 }
 function zoneOverflow4(items, z = innerZone4(doc)) {
   if (!items.length || wearId(doc) === 'blank') return false;
+  const shape = doc.zone === 'free' && z[0] === 'Hela ytan' && wearSilhouette();
+  if (shape) return items.some((o) => points(o).some((p) =>
+    !wearContains(shape, doc.dx + p.x, doc.dy + p.y, p.d / 2)));
   return canvasGeometry20.zonePlacement(items.flatMap(points), z, doc.dx, doc.dy).misses > 0;
 }
 function zoneTools4() {
@@ -49,11 +52,13 @@ function zoneTools4() {
   return (
     (doc.photo ? button('new5:photo', 'Camera', 'Mät plaggfoto', undefined, 'outline full') : '') +
     '<div class="row">' +
-    button('customZone4', 'Ruler', 'Zonmått', undefined, 'outline') +
+    button('customZone4', 'Ruler', doc.zone === 'free' ? 'Ytmått' : 'Zonmått', undefined, 'outline') +
     button('selectZone4', 'MousePointer2', 'Markera zon', undefined, 'outline') +
     '</div>' +
     (zoneOverflow4(items)
-      ? '<p class="notice">Motivet går utanför zonen. Markera zonen och välj Anpassa.</p>'
+      ? doc.zone === 'free'
+        ? '<p class="notice">Stenar hamnar utanför tygets kontur. Justera placeringen på plagget.</p>'
+        : '<p class="notice">Motivet går utanför zonen. Markera zonen och välj Anpassa.</p>'
       : '') +
     (current().some((t) => t.link4)
       ? button('unlink4', 'Link2Off', 'Frigör från speglingen', undefined, 'outline full')
@@ -96,7 +101,10 @@ function switchSide4(k) {
   if (doc.side !== k) change(() => toggleSide4(k));
 }
 function rebase4(d) {
-  change(() => {
+  change(() => rebaseInChange4(d));
+}
+// Also used inside a single undoable fitting-room placement.
+function rebaseInChange4(d) {
     if (wearId(doc) === 'blank') {
       // The first garment positions the canvas as a whole. Keep all layer
       // coordinates and the original work area, even on the back of a shirt.
@@ -110,6 +118,10 @@ function rebase4(d) {
         wearOrigin(placed);
         Object.assign(face, { zone: placed.zone, dx: placed.dx, dy: placed.dy });
         for (const layer of face.objects) layer.zone = placed.zone;
+        if (placed.zone === 'free') {
+          wearFreeFace(placed);
+          Object.assign(face, sideData4(placed));
+        }
       }
       linkMemory4.clear();
       fabric = '';
@@ -148,18 +160,23 @@ function rebase4(d) {
         if (!/[LR]$/.test(next) || !dest[opposite4(next)]) delete t.link4;
       }
       side.zone = fallback;
+      if (fallback === 'free') {
+        const page = { ...now, ...side, side: face };
+        wearFreeFace(page);
+        Object.assign(side, sideData4(page));
+      }
     }
     if (d.side && d.side !== doc.side) toggleSide4(d.side);
     if (d.zone && Object.hasOwn(wearCalc(doc).zones, d.zone)) doc.zone = d.zone;
     if (changed && both4(doc).length) toast('Kontrollera placering och mått på den nya modellen.');
-    if (!visible().length) wearOrigin(doc);
+    if (doc.zone === 'free') wearFreeFace();
+    else if (!visible().length) wearOrigin(doc);
     doc.guide = true;
     sel = [];
     fabric = '';
     resetView();
     focusPocket = false;
     linkMemory4.clear();
-  });
 }
 function signature4(t) {
   const { id, group, attach, zone, hidden, locked, link4, ...rest } = t;
@@ -347,13 +364,15 @@ function garmentAction4(a, k) {
         0
       );
       let b = bounds(current()),
-        [, x, y] = wearZone(doc);
+        [, x, y] = wearTarget(doc, b.w, b.h);
       for (const t of current()) {
         t.x += x - doc.dx - b.x;
         t.y += y - doc.dy - b.y;
       }
     });
   if (a === 'customZone4') {
+    if (doc.zone === 'free' && wearSilhouette())
+      return dialog('Mät hela ytan', '<div class="filemenu">' + wearMeasureFields(doc) + '</div>');
     const [name, , , w, h] = wearZone(doc),
       custom = doc.measure4?.[zonePath4(doc)] || {};
     dialog(

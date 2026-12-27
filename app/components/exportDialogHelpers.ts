@@ -58,15 +58,15 @@ export const PRINT_CHECK_SQUARE_MM = 50;
  * `PRINT_CHECK_SQUARE_MM` is drawn next to it: measure it with a ruler, and if it is not 50 mm the print was scaled.
  * The SVG is the one that is exported (nothing is rasterised); the page only places it.
  */
-export function buildPrintSheetHtml(svg: string, size: { widthMm: number; heightMm: number }, title: string): string {
+export function buildPrintSheetHtml(svg: string, size: { widthMm: number; heightMm: number }, title: string, sv = false): string {
   const margin = 10;
   const squareArea = PRINT_CHECK_SQUARE_MM + margin;
-  const pageWidth = Math.ceil(size.widthMm + margin * 2);
+  const pageWidth = Math.max(115, Math.ceil(size.widthMm + margin * 2));
   // The check square goes below the design.
   const pageHeight = Math.ceil(size.heightMm + margin * 2 + squareArea);
   const safeTitle = escapeHtml(title);
   return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>${safeTitle}</title>
+<html lang="${sv ? 'sv' : 'en'}"><head><meta charset="utf-8"><title>${safeTitle}</title>
 <style>
 @page { size: ${pageWidth}mm ${pageHeight}mm; margin: 0; }
 html, body { margin: 0; padding: 0; background: #fff; }
@@ -80,7 +80,7 @@ html, body { margin: 0; padding: 0; background: #fff; }
 <body><div class="sheet">
 <div class="design">${svg}</div>
 <div class="check"></div>
-<div class="note"><strong>${safeTitle}</strong><br>${Math.round(size.widthMm)} × ${Math.round(size.heightMm)} mm<br>Print at 100% (actual size). This square must measure ${PRINT_CHECK_SQUARE_MM} mm. If it does not, the print was scaled.</div>
+<div class="note"><strong>${safeTitle}</strong><br>${Math.round(size.widthMm)} × ${Math.round(size.heightMm)} mm<br>${sv ? `Skriv ut i 100 % (verklig storlek). Rutan ska mäta ${PRINT_CHECK_SQUARE_MM} mm. Kontrollera skalan om måttet avviker.` : `Print at 100% (actual size). This square must measure ${PRINT_CHECK_SQUARE_MM} mm. If it does not, the print was scaled.`}</div>
 </div>
 <script>window.addEventListener('load', function () { setTimeout(function () { window.print(); }, 250); });</script>
 </body></html>`;

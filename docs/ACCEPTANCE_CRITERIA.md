@@ -1116,3 +1116,92 @@ These must hold across all phases:
 - [x] S11–S12, S21–S22, S28. Exercise simulated pinch and cancellation, landscape, dimensions, blank work, keyboard focus and garment selection.
 - [ ] Verify hardware gestures, pen, palm rejection, VoiceOver and a material transfer across adjacent sheets.
 - [ ] Verify target access, actual CI and protected branch settings, and a production-like restore before live rollout.
+
+## Local design tools · release checks (ADR 0145)
+
+- [x] 01–05. Retain the active picture's width, SS size and count limit. Preserve a non-square foreground through project and SVG readback. Block invalid inputs, empty masks and silent budget overruns.
+- [x] 06–10. Exercise Swedish counts, additions and removals, percentages and model errors. Check edited stones on copy and undo. Preview physical profile changes and clashes.
+- [x] 11–14. Compare measured zones and hole edges in Foto and 3D. Keep size and both faces, and constrain sleeve projection to the requested panel.
+- [x] 15–18. Exercise the remote fallback, private opt-ins, file transfer, duplicate detection, package checks and style application. Run locally without paid inference.
+- [x] 19–21. Check camera displacement, all hoodie normal maps, and transparent edges and neckline after a file round trip.
+- [x] 22. Check narrow-screen keyboard selection, accessible names, live status and camera controls.
+- [ ] Test variant selection, camera controls and warning announcements with macOS VoiceOver on the target device.
+- [ ] Confirm real garment measurements and perform the physical cut and transfer with the intended materials.
+
+## Multi-studio review and production workflow · ADRs 0150–0156
+
+- [x] F01–05. Switch, reload and reopen independent saved and unsaved models. Keep both versions after stale tab saves or vault replacement. Continue editing a conflict copy and verify the other version is unchanged.
+- [x] F06–08. Round-trip an HTV file with a long name. Reject an invalid backup item independently. Stop clipped paper output before generating files.
+- [x] F09–12. Check budgeted holes against garment margins on both faces. Verify stable preview, calibration through undo and redo, and colour retention during redistribution.
+- [x] F13–16. Read back the HTV PDF and SVG. Enforce locks and hidden paths, reopen a garment plan after backup, and match production warnings to the active studio.
+- [x] F17–21. Retain the requested subject, spelling, measurements and stone size. Check missing project links, selected font contrast, navigation and Swedish and English instructions.
+- [x] Save and reopen a combined assembly. Verify the separate sheets, mirroring, 180 mm vinyl span and 8 mm gap against the placement drawing. Refuse stale sources.
+- [x] Carry a complete idea into editable layers. Find matching recipes and files from the motif search. Compare both conversions of the same image. Apply, undo or save a garment variant.
+- [x] Run the installed local app with the private library, both local models and isolated browser storage. Check the exact version serving the workspace.
+- [ ] Measure on the actual garment and perform a physical test cut and transfer before accepting the production settings.
+
+## Studio 3 · manuell design och plagg (0186–0190, 0193)
+
+- Med Crystal dold och lokala modelltjänster avstängda går det att rita och redigera stenar, bygga mönster, gruppera motiv, spara, öppna och hämta en geometriskt kontrollerad provmall.
+- En lokal inspirationsbild kan jämföras med alternativa tekniker. Ingen extern tavla läses vid start och en webblänk är märkt separat från lokala bilder.
+- En 360-graders rotation ska visa respektive sidas egna motiv. Kontrollera att en ändring av kamera, rörelse, ljus och PNG-hämtning lämnar skärgeometri och ångrahistorik oförändrade.
+- Alla plagg har en lokal materialbild eller motsvarande reservbild per sida. Egna foton återges med kalibrerad kontur. Rotationsvyn ska upplysa om beräknad form och eventuella saknade stenar.
+- Justering ska respektera låsta och dolda lager, spegelkopior och ursprungliga mått. Valfri packning får aldrig minska håldiametern eller ta bort behovet av provskärning.
+
+### Studio 3 · Gemensam lokal version och återställning (ADR 0194–0197)
+
+- Dock öppnar startsidan på 3031 och verifierar arkivstöd och bygg-id. Även 3033 ska nå samma bygge vid ledig port. Webbläsarprofiler och lokala projekt hålls isär. Exportera och läs in valda delar utan att ändra källan.
+- Läs båda sidorna av en äldre mall som ny kopia. Kontrollera att stenlägen, dimensioner och lager bevaras även vid 90 graders rotation. Avbryt byte om föregående projekt inte kan sparas.
+- Kontrollera en automatisk kopia, en dagskopia och återställning som ny version. En lyckad skrivning av ett annat projekt får inte släcka en varning om en saknad kopia.
+- Hitta en söm utan Crystal. Maskera en blandning av stenstorlekar och kontrollera koordinater, färger och håldiametrar. Granska en 360-graders rotation och växla ljus och tyg utan att ändra skärmallen.
+- Jämför tre porträttförslag. Kontrollera bildens linjer och öppningar vid olika bredder. Kontrollera att riskmarkeringar följer beskärningen och att användaren kan ange egna fokusområden.
+- Importera en lokal bild med Pinterest-källa, identifiera ringar och jämför tekniker. En föråldrad flik får varken radera en ändrad bild eller skapa en dubblett av samma pin.
+- Be Crystal om ett nytt motiv på plagget och prova sedan en lokal blommandala utan modell. Pröva att återta en oförändrad skiss. En saknad placering på någon av de begärda sidorna ska förklaras före modellkörning.
+
+### Studio 3 · Tygfall, egna plagg och extrakopior (ADR 0198–0203)
+
+- Vrid ett plagg med stenar och byt tyg, ljus och tygfall. Kontrollera att stenarna följer vecken och att Fram + bak visar två olika sidor. Ett saknat tygprov ska lämna PNG tillgänglig.
+- Prova eget märke, storlek och egna mått. Återanvänd och flytta en sparad plaggprofil. Enbart ändrad etikett ska ge identiska skärfiler.
+- Prova en porträttbild med tunna linjer och små öppningar. Kontrollera avstånd, förlorade detaljer och antal stenar mot gränsen och SVG-filen.
+- Jämför en dubbelsidig Crystal-skiss med föregående steg. Kontrollera rätt sida vid tillämpning, återupptagning och återgång. Granska kontrast även med AI avstängd.
+- Öppna verktyg med svenska och engelska sökord i HTV, Plagg och Papercraft. Kontrollera att osparade inställningar överlever navigering.
+- Använd en tom testmapp för externa kopior. Kontrollera läsbar kopia, avbruten anslutning, utbytt mapp och fortsatt lokal lagring. Inga extrakopior får skrivas före aktivt val.
+
+## Studio 3 · bild till hålmall (0204)
+
+- Öppna Egen bild med Crystal dold och externa anrop blockerade. Växla mellan Befintliga prickar och Tolka om bilden med bibehållna korrigeringar. En tom bild får aldrig skapa ett motiv.
+- Kontrollera fyra rutnät med 100 centrum vardera och åtta färgprov med 196 centrum vardera. Jämför även 120 varianter med mjuka kanter, inklusive JPG. Kräv noll saknade och noll extra centrum inom en bildpunkts tolerans för dessa varianter.
+- Prova ett fel mitt i ett utsnitt och en reflex precis på kanten. Bevara ändringar utanför utsnittet. Stoppa tvetydig förflyttning över kanten. Kontrollera ångra, gruppernas godkännande och ett för litet känt mått.
+- Importera 378 centrum med marginaler, två färger och två storlekar. Jämför relativa lägen, färger, håldiametrar, återöppning och 378 exporterade cirklar. Kontrollera även en nästan lodrät rad.
+- Jämför metod och bredd var för sig. Kontrollera ögon, mun, tunna streck och glipor. Visa förlust, stenantal, mått och minsta mellanrum. Verifiera ett trångt område på 100 × 50 mm och ett för litet område. Kräv aktivt val vid begränsat urval, förstoring av bildpar med ärvd gräns och placering utanför vald yta.
+- Importera en SVG med kända marginaler. Jämför skala från hela sidan och hålfältet. Kontrollera oförändrade provdiametrar och avstånd samt avvisning av för täta, förvrängda och osäkra filer.
+- Stansa ut en kvadrat på 60 mm. SS6-centrum på ±30,5 mm ska tas bort. Kontrollera efter återöppning att inga hål skär in i kvadraten för diametrarna 2,44, 2,49, 2,54, 2,59 och 2,64 mm. Prova även öppningar, punktmask och äldre lager.
+- Redovisa fysisk provskärning, borstning, lyft och passning separat från de digitala kontrollerna.
+
+## Studio 3 · Verkstad och strasstypsnitt (0205–0211)
+
+- [x] Kontrollera en V-ringning med en mittfigur, åtta sektorer i en krans och en förskjuten ruta. En frigjord kopia ska behålla sina koordinater och sin plats ska förbli ledig efter ett tillfälligt byte av bana, ångra och återöppning.
+- [x] Lägg en SS6-rad med 2 mm extra mellanrum runt en cirkel på 120 mm samt samma ritade ellips. Kontrollera minst 2,51 mm mellan hålkanterna även vid skarven. Prova med korsningsfunktionen på och av. Visa verklig storleksfördelning när bara 95 av 100 strösselstenar får plats.
+- [x] Sök i de fyra alfabetssamlingarna via Text. Granska ÅÄÖ och åäö, saknade tecken, flera förekomster av L, två färger, teckenpar och egna bildtecken. Kontrollera fem ramar för LILLY och oförändrade håldiametrar efter skalning. Kontrollera att stenbudget aldrig tar bort hål ur bokstäver.
+- [x] Jämför alla centrum för samma ord via namnlista efter flytt, skalning, rotation och spegling av en sparad söm. Spärra alltför täta ord. Behåll äldre projekts hålmått vid import.
+- [x] Kontrollera fram och bak, delskarvar, nacketikett på eget ark, dolda textbågar vid ompassning och bevarade egna fria områden vid märkesbyte. Kontrollera skyddsytor efter ny fyllning, rensning, suddning, filöppning och provdiametrar.
+- [x] Passa två vinylfärger med en utskärning och strass i två storlekar. Ändra en HTV-källa och kontrollera spärren i Passning, Kombinera och Skärark. Kontrollera för stor vinyl och ändrad konturbredd.
+- [x] Importera en lista två gånger utan extra poster. Kontrollera dubbletter, fel, lokala källor, bevarade tekniker, ändringar i annan flik och valfri överföring av privata uppgifter.
+- [x] Separera pappersmallar och runda provhål för häl och hattbrätte. Kontrollera att monteringsritningar för pärlor, spegelbitar och fjäll saknar skärhål.
+- [ ] Fysisk kontroll på vald maskin och material. Mät utskriften och provskär. Kontrollera borstning, lyft, vändning, passning på plagg och anpassning till det välvda föremålet.
+
+## Studio 3 · Etapp 9 · Strasstypsnitt och schabloner
+
+- [x] Sök upp Dagg, Svala, Arena, Bubbel, Silke och Eko. Jämför samma namn och mått per stil i SS6, SS8, SS10 och SS12. Prova val, avbryt, varning för saknade tecken och jämför på smal skärm. Kontrollera att äldre alfabet och egna tecken finns kvar.
+- [x] Kontrollera Åsa, Älskling, Örebro, LILLY, Habibi, 08 och 2026, sammansatta tecken, skrivstilens gemenpar och flerradig text. Uppdatera från båda kortvyerna och behåll ordets bredd, lägen, båge och teckenpar vid återöppning. Tillåt export av säkra kort även när själva ordet blir för tätt.
+- [x] Hämta alla 24 alfabetspaket utan nät eller AI. Läs tillbaka SVG och jämför teckenordning, baslinje, ramar, hål, marginaler, arkstorlek och läsanvisningar. Kontrollera att paketet har 80 kort per kombination och att nya kort med samma inställningar passar de tidigare.
+- [x] Kontrollera grekiska och kyrilliska i Dagg med 69 respektive 74 extra kort i alla fyra storlekar. Jämför baslinje och korthöjd mot de svenska korten, prova blandade namn, accenttecken, slut-sigma, versaler och återöppning. Kontrollera att grundpaketet är oförändrat.
+- [ ] Provskär i skala 100 % och kontrollera borstning och lyft separat per stil och stenstorlek. Dokumentera resultaten i Provprotokoll.csv. Kalibrera särskilt SS8 och SS12 på avsett material.
+
+## Studio 3 · Etapp 10 · Privat lansering (0213–0214)
+
+- [x] Kontrollera att privata ingångar leder till Studio 3 och att tidigare sparade arbeten, projektlänkar, återställning och HTV-flöden förblir tillgängliga.
+- [x] Prova Crystal med lokal AI och i webbmiljö. Kontrollera att en webbsida inte skickar bilder, projekt eller frågor automatiskt till datorn.
+- [x] Återställ en verifierad nattlig D1-kopia i en isolerad databas. Prova även en Studio 3-kopia, avbruten lagring, okända bilagor och separata ägare. Projekt med egna foton kan flyttas som fil.
+- [x] Kontrollera samtliga alfabet, tidigare motivkatalog och lokala resurser i det privata paketet. Granska att personliga profiler, Pinterest-tavlor, modellvikter och SQL-filer hålls utanför.
+- Följ kontrollerna i ADR 0213 vid varje driftsättning. Dokumentera GitHub-kontrollerna, privat versionsnummer, åtkomst, återställning och lokalt byggnummer i lanseringsprotokollet. Den fysiska provskärningen görs separat.

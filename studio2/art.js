@@ -148,6 +148,20 @@ function geometry(o) {
   });
   return result;
 }
+// Large exact fills are immutable source coordinates. Per-stone and eraser
+// gestures have independent edit arrays. A replacement gets a fresh identity,
+// including after undo or a file import. Never put this identity in a project.
+const fieldKeys20 = new WeakMap();
+let fieldSerial20 = 0;
+function pointKey20(o) {
+  if (!o.field20 || !o.exact4 || !Array.isArray(o.pts) || o.pts.length < 512) return o.pts;
+  if (!fieldKeys20.has(o.pts)) {
+    for (const pt of o.pts) Object.freeze(pt);
+    Object.freeze(o.pts);
+    fieldKeys20.set(o.pts, ++fieldSerial20);
+  }
+  return fieldKeys20.get(o.pts);
+}
 function sourceGeometry20(o) {
   if (o.row4) return rowGeom4(o);
   const key = JSON.stringify([
@@ -169,7 +183,7 @@ function sourceGeometry20(o) {
     o.shape,
     o.fill,
     o.image,
-    o.pts,
+    pointKey20(o),
     o.path,
     o.loop,
     o.edits,
@@ -261,7 +275,7 @@ function sourceGeometry20(o) {
     ps.length = 0;
     return ps;
   }
-  if (cache.size > 240 || ps.length > 50000) cache.clear();
+  if (cache.size > 240 || ps.length > 50000 || (o.field20 && ps.length > 5000 && cache.size > 20)) cache.clear();
   cache.set(key, ps);
   return ps;
 }

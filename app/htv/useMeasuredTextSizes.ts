@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { measureHtvTextLayer, textLayoutKey } from './htvTextLayout';
 import type { HtvLayer } from './HtvState';
 
-type MeasuredSizes = ReadonlyMap<string, { width: number; height: number }>;
+type Measurement = NonNullable<Awaited<ReturnType<typeof measureHtvTextLayer>>>;
+type MeasuredSizes = ReadonlyMap<string, Measurement>;
 
 /**
  * Real sizes of the text layers' outlines, by layer id. Text outlines load
@@ -16,7 +17,7 @@ export function useMeasuredTextSizes(layers: readonly HtvLayer[]): MeasuredSizes
     () => layers.flatMap((layer) => (layer.type === 'text' ? [{ layer, key: textLayoutKey(layer) }] : [])),
     [layers],
   );
-  const [measured, setMeasured] = useState<ReadonlyMap<string, { key: string; width: number; height: number }>>(new Map());
+  const [measured, setMeasured] = useState<ReadonlyMap<string, Measurement & { key: string }>>(new Map());
 
   useEffect(() => {
     let cancelled = false;
@@ -37,10 +38,10 @@ export function useMeasuredTextSizes(layers: readonly HtvLayer[]): MeasuredSizes
   }, [textLayers]);
 
   return useMemo(() => {
-    const current = new Map<string, { width: number; height: number }>();
+    const current = new Map<string, Measurement>();
     for (const { layer, key } of textLayers) {
       const entry = measured.get(layer.id);
-      if (entry && entry.key === key) current.set(layer.id, { width: entry.width, height: entry.height });
+      if (entry && entry.key === key) current.set(layer.id, { width: entry.width, height: entry.height, polylines: entry.polylines });
     }
     return current;
   }, [textLayers, measured]);

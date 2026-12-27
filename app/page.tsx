@@ -1,1 +1,1 @@
-export { default, metadata } from './rhinestone/studio/page';
+export { default, metadata } from './rhinestone/page';

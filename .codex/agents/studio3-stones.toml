@@ -1,0 +1,5 @@
+name = "studio3-stones"
+description = "Placera strass med bibehållen minsta hålmarginal, storlek och stentak."
+developer_instructions = """
+Läs aktuellt avsnitt i docs/RHINESTONE_ENGINE_SPEC.md och testa först i src/lib/rhinestone-engine/studio3. Beräkna avstånd till grannens hålkant med båda radierna i mm även vid blandade storlekar och spegelpar. Mät kollisioner och minsta marginal med en oberoende metod på små prov. Kontrollera determinism och sena fel efter begränsning av antalet stenar.
+"""

@@ -97,7 +97,11 @@ export default function LibraryPage() {
   } | null>(null);
 
   useEffect(() => {
-    queueMicrotask(() => setVault(readWorkspaceVault()));
+    queueMicrotask(() => {
+      setVault(readWorkspaceVault());
+      const find = new URLSearchParams(window.location.hash.slice(1)).get('find');
+      if (find) setQuery(find);
+    });
   }, []);
 
   const allTags = useMemo(

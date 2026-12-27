@@ -213,13 +213,21 @@ function update() {
   save();
   render();
 }
+// The canvas history edits geometry. Hole approvals and inventory belong to
+// the active project and are edited independently in Production.
+function restoreCanvas4(saved) {
+  const production = doc.prod4;
+  [doc, sel] = JSON.parse(saved);
+  if (production === undefined) delete doc.prod4;
+  else doc.prod4 = production;
+}
 function undo(redo = false) {
   linkMemory4.clear();
   let a = redo ? future : hist,
     b = redo ? hist : future;
   if (!a.length) return;
   b.push(pack());
-  [doc, sel] = JSON.parse(a.pop());
+  restoreCanvas4(a.pop());
   if (mode === 'garment' && wearId(doc) === 'blank') {
     mode = 'design';
     fitAll();
@@ -291,15 +299,39 @@ function motif(id) {
   const d = lib[id];
   return base('motif', d.name, { key: id, w: d.w, h: d.h, ss: d.ss, gap: Math.max(0.51, d.pitch - sizes[d.ss]) });
 }
+// Atelier stones can extend outside nominal frames after individual edits.
+// Test the requested placement first and preserve relative positions on retry.
+function atelierMove20(layers, dx, dy) {
+  const others = visible().flatMap(points);
+  if (!others.length) return { dx, dy };
+  const stones = layers.flatMap(points);
+  const before = cutClearance4(others, gap20).conflicts;
+  const clear = () => {
+    const moved = stones.map(p => ({ ...p, x: p.x + dx, y: p.y + dy }));
+    return cutClearance4([...others, ...moved], gap20).conflicts === before;
+  };
+  if (!clear()) {
+    const box = cutBounds4(others);
+    dx = box.x + box.w + 8 - cutBounds4(stones).x;
+    if (!clear()) return null;
+  }
+  return { dx, dy };
+}
 function insert(o, pt, extra) {
   if (pt) {
     o.x = pt.x;
     o.y = pt.y;
   } else if (mode === 'garment') {
-    const [, x, y] = wearZone(doc);
+    const [, x, y] = wearTarget(doc, o.w, o.h);
     o.x = x - doc.dx;
     o.y = y - doc.dy;
   } else vacantPosition(o);
+  if (o.atelier) {
+    const move = atelierMove20([o], 0, 0);
+    if (!move) return false;
+    o.x += move.dx;
+    o.y += move.dy;
+  }
   snapshot();
   o.zone = zoneKey4(doc);
   doc.objects.push(o);
@@ -395,6 +427,7 @@ function fitAll() {
 const rail = {
   select: ['MousePointer2', 'Markera'],
   library: ['LibraryBig', 'Bibliotek'],
+  atelier: ['WandSparkles', 'AI & motiv'],
   text: ['Type', 'Text'],
   shape: ['Shapes', 'Former'],
   pattern: ['Grid2X2', 'Mönster'],
@@ -426,6 +459,7 @@ function render() {
   $('header').innerHTML =
     '<div class="project">' +
     btn('home20', 'Gem', 'Start och senaste projekt', 'logo') +
+    '<a class="studio-hub-link" target="_top" title="Alla studior" aria-label="Alla studior" href="' + e(studioRoot) + '/workspace/">' + I('LayoutGrid') + '</a>' +
     '<button data-act="file" class="doc" title="Projektmeny"><b>' +
     e(doc.name) +
     '</b>' +
@@ -437,6 +471,7 @@ function render() {
     pill('view:design', 'Design', mode === 'design', 'PanelsTopLeft') +
     pill('view:garment', 'Plagg', mode === 'garment', 'Shirt') +
     pill('view:preview', 'Strassvy', mode === 'preview', 'Sparkles') +
+    pill('fitting', 'Foto & 3D', false, 'Orbit') +
     '</div><div class="actions"><span class="saved" role="status">' +
     I('HardDrive') +
     (pendingText20 ? 'Ej sparat' : saveState) +
@@ -715,6 +750,8 @@ function inspector() {
       stoneCount +
       (stoneCount === 1 ? ' sten' : ' stenar') +
       '</small></div>';
+    if (o.field20 && !o.hidden && !o.locked && fieldShape20(doc))
+      h += '<div class="block">' + button('allOver20', 'Grid2X2', 'Ändra fördelning', 'Fyll om hela plagget', 'outline') + '</div>';
     h += detailPanel20(o) + strokeProps(o);
     if (o.type === 'text') {
       h += textProps(o);
@@ -1175,8 +1212,9 @@ function newProject(d) {
 function help() {
   dialog(
     'Rhinestone Studio 2.0 · snabbguide',
-    '<section class="help"><p>Design, Plagg och Strassvy visar samma sida av ditt projekt. Växla mellan fram och bak i Plagg. Varje sida har egna lager.</p><h3>Smarta verktyg</h3><p>Öppna Verktyg i överkanten eller tryck ⌘K. Prova att byta nos på fjällräven, mäta en ficka på foto eller söka med en bild. Med Stenbudget jämför du tre toningar på plagget. I Strassvy kan du dra ljuset över motivet. Kontrollvy visar hålen i svart.</p><p>Beskriv en söm tolkar svenska fraser. Markera sömmens start, mitt och slut och peka ut nitarna innan du godkänner. Du kan alltid ångra med ⌘Z.</p><h3>Rita längs en ficka</h3><ol><li>Öppna exemplet nedan. Dra i de tre lila punkterna eller ändra böjningen.</li><li>Välj Nitskydd och måla över ytor som ska vara fria. Välj Uppdatera.</li><li>Välj Kopiera till andra fickan. Länka paret om ändringar ska följa med.</li></ol>' +
+    '<section class="help"><p>Design, Plagg och Strassvy visar samma sida av ditt projekt. Växla mellan fram och bak i Plagg. Varje sida har egna lager.</p><h3>Motivateljén</h3><p>Välj AI &amp; motiv i menyn. Former ger tio varianter av din valda form. I Strasstext visas ordet medan du skriver. I AI-bild kan du skapa fritt eller göra en strassmall av en egen bild utan AI. Favoriter, serier och din stil sparas i Samlingar i den här webbläsaren.</p><h3>Smarta verktyg</h3><p>Öppna Verktyg i överkanten eller tryck ⌘K. Prova att byta nos på fjällräven, mäta en ficka på foto eller söka med en bild. Med Stenbudget jämför du tre toningar på plagget. I Strassvy kan du dra ljuset över motivet. Kontrollvy visar hålen i svart.</p><p>Beskriv en söm tolkar svenska fraser. Markera sömmens start, mitt och slut och peka ut nitarna innan du godkänner. Du kan alltid ångra med ⌘Z.</p><h3>Rita längs en ficka</h3><ol><li>Öppna exemplet nedan. Dra i de tre lila punkterna eller ändra böjningen.</li><li>Välj Nitskydd och måla över ytor som ska vara fria. Välj Uppdatera.</li><li>Välj Kopiera till andra fickan. Länka paret om ändringar ska följa med.</li></ol>' +
       button('heartDemo4', 'Heart', 'Öppna Heartline som nytt projekt', undefined, 'outline full') +
+      '<h3>Prova på plagget</h3><p>I Foto &amp; 3D kan du byta plagg och placering utan att flytta lager. Välj Närbild för att se enskilda stenar. Dra för att flytta ljuset i Foto eller vrida plagget i 3D. Håll Skift och dra för att panorera. Starta rörelse visar hur ett fritt hängande plagg rör sig. Eget foto mäter du under Verktyg. Spara PNG ger en bild av vyn. Skärmallen finns under Produktion.</p>' +
       '<h3>Skapa med Designhjälp</h3><p>Välj Verktyg överst eller tryck ⌘ K. Prova att markera en detalj, mäta ett foto, jämföra toningar eller beskriva hur du vill rita.</p><h3>Prova innan du väljer</h3><p>Flytta med pilarna i biblioteket. P provar motivet på plagget och F sparar en favorit. Under Text kan du jämföra samma ord i flera stilar. För att upprepa ett motiv väljer du Granska upprepning i Egenskaper.</p><h3>Förbered en skärmall</h3><p>Kontrollera plaggmåtten. Granska material och ark under Produktion. Provskär och kontrollera håldiametrarna på ditt material innan du godkänner profilen. Spara alltid en projektfil via projektnamnet.</p><h3>Genvägar</h3>' +
       Object.entries({
         'Dra för att markera flera': 'Skift + klick',
@@ -1243,6 +1281,7 @@ function editText(o, creating = false) {
   };
 }
 function activate(id) {
+  if (id === 'atelier') return openAtelier();
   if (mode === 'preview') mode = 'design';
   rightOpen = false;
   mini = false;
@@ -1317,6 +1356,16 @@ function trigger(act, ev = {}) {
   }
   if (drawAction4(a, k, o) || canvasAction20(a, k, o)) return;
   switch (a) {
+    case 'fitting':
+      return feature5('fitting');
+    case 'searchIdea':
+      if (gallery) {
+        gallery = false;
+        render();
+      }
+      return openAtelier(false, { query: search.trim().slice(0, 600), id: k });
+    case 'atelierStart':
+      return openAtelier(true);
     case 'assistItem20':
       if (t && !t.locked && !t.hidden) {
         sel = [t.id];
@@ -1581,6 +1630,8 @@ function trigger(act, ev = {}) {
     case 'more':
       wide = !wide;
       break;
+    case 'allOver20':
+      return openAllOver();
     case 'detail':
       if (!o || o.locked || ls.length !== 1) return;
       tool = tool === 'edit' ? 'select' : 'edit';
@@ -1993,14 +2044,14 @@ function stopDrag(cancel = false) {
   clearTimeout(d.hold4);
   if (d.seam) return seamEnd4(d, cancel);
   if (cancel) {
-    [doc, sel] = JSON.parse(d.before);
+    restoreCanvas4(d.before);
     if (tool === 'edit' && one()) selectStone20(one(), d.selectedStone ?? -1);
     render();
     return;
   }
   if (d.toggle20 && !d.moved20) pick(d.toggle20, true);
   if (d.copy20 && !d.moved20) {
-    [doc, sel] = JSON.parse(d.before);
+    restoreCanvas4(d.before);
     render();
     return;
   }
@@ -2226,7 +2277,7 @@ async function boot() {
   await recoverProject4();
   const query = new URLSearchParams(window.parent.location.search);
   const tool = query.has('project') ? null : query.get('tool');
-  const requestedPanel = tool === 'text' ? 'text' : tool === 'svg' ? 'image' : '';
+  const requestedPanel = tool === 'text' ? 'text' : tool === 'svg' ? 'image' : tool === 'library' ? 'library' : '';
   if (!seamOpen4() && !$dialog.open) {
     if (requestedPanel) panel = requestedPanel;
     else if (small()) panel = '';
@@ -2251,5 +2302,20 @@ async function boot() {
     if (resized && !view.manual && mode !== 'garment' && visible().length) fitAll();
     paint();
   }).observe(stage);
+  function openAtelierRoute(params) {
+    if (params.has('project') || params.get('tool') !== 'atelier' || seamOpen4()) return;
+    const mode = params.get('mode');
+    const tab = ['text', 'image', 'saved'].includes(mode) ? mode : 'form';
+    if (!$dialog.open || $dialog.classList.contains('home20')) return openAtelier(true, null, tab);
+    // Reuse the dialog's guarded actions so a running job or another modal
+    // (including recovery and conversion) cannot be replaced by a URL change.
+    if ($dialog.classList.contains('atelier') && $('#atBody')?.dataset.tab !== tab)
+      $('#atTabList [data-at="tab-' + tab + '"]')?.click();
+  }
+  window.addEventListener('studio-atelier-route', () => openAtelierRoute(new URLSearchParams(window.parent.location.search)));
+  if (tool === 'atelier' && !$dialog.open && !seamOpen4()) return openAtelierRoute(query);
+  if (tool === 'wardrobe' && !$dialog.open && !seamOpen4()) return wearPicker(true);
+  if (tool === 'projects' && !$dialog.open && !seamOpen4()) return recent4();
+  if (tool === 'fitting' && !$dialog.open && !seamOpen4()) return openFitting();
   if (!requestedPanel && !head4.rev && !head4.dirty && !$dialog.open && !seamOpen4()) home20();
 }

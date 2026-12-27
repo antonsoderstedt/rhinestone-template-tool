@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useFontCatalogRevision } from '@/app/lib/useFontCatalog';
 import { DEFAULT_PREVIEW_TEXT } from '../lib/fontLaunch';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import type { WorkspaceAsset } from '../lib/workspaceVault';
 import {
@@ -15,18 +16,23 @@ import {
 } from './HtvState';
 import { combineVectorLayers, offsetVectorLayerPolylines } from './htvFormOps';
 import { useStudioTheme } from '../lib/studioTheme';
+import StudioToolSearch from '../components/StudioToolSearch';
 import HtvTopbar from './HtvTopbar';
 import HtvToolsPanel from './HtvToolsPanel';
 import HtvCanvas from './HtvCanvas';
+import HtvLettering from './HtvLettering';
+import { useHtvDraft } from './useHtvDraft';
 import HtvInspectorPanel from './HtvInspectorPanel';
 import HtvSilhouetteConverterModal from './HtvSilhouetteConverterModal';
 import HtvGarmentPreviewPanel from './HtvGarmentPreviewPanel';
 import HtvGarmentStage from './HtvGarmentStage';
 import dynamic from 'next/dynamic';
-import WorkspaceModeBanner from '../components/WorkspaceModeBanner';
+import { ProductionCheck } from '../components/ProductionCheck';
+import { htvRevision, saveHtvProject } from './htvProject';
+import { htvPdf, htvProduction } from './htvProduction';
 import HtvColourFilesPanel from './HtvColourFilesPanel';
-import { createHtvSvgExport, type HtvExportOptions } from './htvExport';
-import { MAX_HTV_DESIGN_BYTES, htvDesignFileName, isHtvDesignFileName, parseHtvDesign, serializeHtvDesign } from './htvDesignFile';
+import { createHtvSvgExport, HTV_REGISTRATION_BAND_MM, type HtvExportOptions } from './htvExport';
+import { MAX_HTV_DESIGN_BYTES, htvDesignFileName, isHtvDesignFileName, parseHtvDesign, checkedHtvDesign } from './htvDesignFile';
 import { saveHtvTemplate } from '../lib/catalog/studioCatalog';
 import type { SaveTemplateOptions } from '../lib/catalog/saveTemplate';
 import type { SaveCatalogResult } from '../editor/SaveCatalogTemplate';
@@ -35,11 +41,10 @@ const HtvGarment3D = dynamic(() => import('./HtvGarment3D'), { ssr: false });
 const ExportDialog = dynamic(() => import('../components/ExportDialog'));
 import { describeExportFilename } from '../components/summarizeExportStatus';
 import { sanitizeExportFilename } from '../components/exportDialogHelpers';
-import { centerPolylines } from './htvGeometry';
+import { centerPolylines, hasVisibleArtwork } from './htvGeometry';
 import { createShapePolylines, getShapeDisplayName, type HtvShapeId } from './htvShapeLibrary';
 import { getDesignTemplate, type HtvDesignTemplateId } from './htvDesignTemplates';
 import { getPlacementsForGarmentType } from './htvPlacementZones';
-import { summarizeHtvStatus } from './htvStatus';
 import { findHtvSizeIssues, summarizeHtvSize } from './htvSizeCheck';
 import { planFitToPlacement } from './htvFitToPlacement';
 import { getPlacementZoneSizeMm } from './htvPlacementZones';
@@ -58,16 +63,15 @@ import {
   type TraceableImageData,
 } from '@/src/lib/rhinestone-engine/index';
 import {
-  buildHtvDesignEntry,
+  isHtvDesignEntry,
   deserializeHtvState,
   EMPTY_WORKSPACE_VAULT,
   findAssetById,
   findHtvDesignById,
   readWorkspaceVault,
-  writeWorkspaceVault,
 } from '../lib/workspaceVault';
 
-import { useT } from '../lib/i18n';
+import { useLanguage, useT } from '../lib/i18n';
 import { trackExport } from '../lib/tracking/track';
 const DEFAULT_TEXT_FONT_ID = listOutlineFonts().find((f) => !f.isLegacy)?.fontId ?? '';
 
@@ -77,6 +81,18 @@ export default function HtvShell() {
   const searchParams = useSearchParams();
   const [state, dispatch] = useReducer(htvReducer, DEFAULT_HTV_STATE);
   const [toast, setToast] = useState<{ message: string; tone: 'success' | 'warning' | 'error' } | null>(null);
+  const sv = useLanguage() === 'sv';
+  const [lettering, setLettering] = useState<'auto' | 'open' | 'closed'>('auto');
+  const draftWarning = useCallback(() => setToast({ tone: 'warning', message: sv
+    ? 'Utkastet kunde inte sparas permanent. Ladda ner en designfil för att behålla ändringarna.'
+    : 'Your draft could not be saved permanently. Download a design file to keep these edits.' }), [sv]);
+  const beginDraft = useHtvDraft(state, draftWarning);
+  const documentRef = useRef(state);
+  useEffect(() => { documentRef.current = state; }, [state]);
+  const projectName = state.projectName === DEFAULT_HTV_STATE.projectName ? t('Untitled HTV Design') : state.projectName;
+  const [missingDesign, setMissingDesign] = useState(false);
+  const [opened, setOpened] = useState<ReturnType<typeof htvRevision> | null>(null);
+  const saving = useRef(false);
   const [garmentPreviewOpen, setGarmentPreviewOpen] = useState(false);
   const [designSurface, setDesignSurface] = useState<'canvas' | 'garment' | '3d'>('canvas');
   // Phones and tablets: which panel the bottom bar has open under the canvas.
@@ -85,7 +101,6 @@ export default function HtvShell() {
   const [placementOverlayMode, setPlacementOverlayMode] = useState<'active-only' | 'all-active'>('all-active');
   const [pendingImage, setPendingImage] = useState<{ image: TraceableImageData; previewDataUrl: string } | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
-  const [activeSavedDesignId, setActiveSavedDesignId] = useState<string | null>(null);
   const [libraryAssets, setLibraryAssets] = useState<WorkspaceAsset[]>([]);
   const [workspaceVault, setWorkspaceVault] = useState(EMPTY_WORKSPACE_VAULT);
   const nextLayerIdRef = useRef(0);
@@ -151,14 +166,16 @@ export default function HtvShell() {
   const handleAddTemplate = useCallback((templateId: HtvDesignTemplateId) => {
     const template = getDesignTemplate(templateId);
     if (!template) return;
-    const layers = template.build(createLayerId, DEFAULT_TEXT_FONT_ID);
+    const layers = template.build(createLayerId, DEFAULT_TEXT_FONT_ID)
+      .map((layer) => ({ ...layer, placementId: state.garment.placementZone }));
     dispatch({ type: 'ADD_LAYERS', layers });
-  }, [createLayerId]);
+  }, [createLayerId, state.garment.placementZone]);
 
   const handleCombineLayers = useCallback((ids: string[]) => {
-    const layers = state.layers.filter((l): l is HtvVectorLayer => ids.includes(l.id) && l.type === 'vector');
+    const layers = state.layers.filter((l): l is HtvVectorLayer => ids.includes(l.id) && l.type === 'vector' && !l.locked && l.visible && l.placementId === state.garment.placementZone);
     if (layers.length < 2) return;
-    const { polylines, widthMm, heightMm } = combineVectorLayers(layers);
+    const { polylines, widthMm, heightMm, centerX, centerY } = combineVectorLayers(layers);
+    if (!polylines.length) return;
     const newLayer = createHtvVectorLayer({
       id: createLayerId('combine'),
       name: 'Combined shape',
@@ -166,16 +183,17 @@ export default function HtvShell() {
       naturalWidthMm: widthMm,
       naturalHeightMm: heightMm,
       sourceKind: 'library-asset',
+      placementId: layers[0]!.placementId,
+      x: centerX, y: centerY,
       colorId: layers[0]!.colorId,
     });
-    dispatch({ type: 'DELETE_LAYERS', ids });
-    dispatch({ type: 'ADD_LAYERS', layers: [newLayer] });
-  }, [state.layers, createLayerId]);
+    dispatch({ type: 'COMBINE_LAYERS', ids: layers.map((layer) => layer.id), layer: newLayer });
+  }, [state.layers, state.garment.placementZone, createLayerId]);
 
   const handleOffsetLayer = useCallback((id: string, offsetMm: number) => {
     const layer = state.layers.find((l) => l.id === id);
-    if (!layer || layer.type !== 'vector') return;
-    const { polylines, widthMm, heightMm } = offsetVectorLayerPolylines(layer, offsetMm);
+    if (!layer || layer.type !== 'vector' || layer.locked || !layer.visible) return;
+    const { polylines, widthMm, heightMm } = offsetVectorLayerPolylines(layer, offsetMm / layer.scale);
     const newLayer = createHtvVectorLayer({
       id: createLayerId('offset'),
       name: `${layer.name} outline`,
@@ -184,6 +202,9 @@ export default function HtvShell() {
       naturalHeightMm: heightMm,
       sourceKind: 'library-asset',
       colorId: layer.colorId,
+      placementId: layer.placementId,
+      flipX: layer.flipX,
+      flipY: layer.flipY,
       x: layer.x,
       y: layer.y,
       rotationDeg: layer.rotationDeg,
@@ -191,6 +212,36 @@ export default function HtvShell() {
     });
     dispatch({ type: 'ADD_LAYERS', layers: [newLayer] });
   }, [state.layers, createLayerId]);
+
+  // A conflict creates a different project. A reload must follow the copy,
+  // and reopening an uploaded file must never target the previous design.
+  const rememberDesign = useCallback((id = '') => {
+    const url = new URL(location.href);
+    for (const key of ['designId','asset','font','text']) url.searchParams.delete(key);
+    if (id) url.searchParams.set('designId',id);
+    handledQueryRef.current = id + '|||';
+    if (url.href !== location.href) window.history.replaceState(null,'',url);
+  }, []);
+
+  const loadDesign = useCallback((next: typeof state, revision: ReturnType<typeof htvRevision> | null = null) => {
+    beginDraft(next);
+    dispatch({ type: 'LOAD_STATE', state: next });
+    setMissingDesign(false);
+    setOpened(revision);
+    rememberDesign(revision?.id);
+    setLettering('auto');
+    setSaveFailed(false);
+  }, [beginDraft, rememberDesign]);
+
+  const openById = useCallback((id: string) => {
+    const design = findHtvDesignById(id);
+    if (!isHtvDesignEntry(design)) {
+      setMissingDesign(true);
+      return false;
+    }
+    loadDesign(deserializeHtvState({ ...design.snapshot, projectName: design.name }), htvRevision(design));
+    return true;
+  }, [loadDesign]);
 
   const handleImportFile = useCallback(async (file: File): Promise<boolean> => {
     if (isHtvDesignFileName(file.name)) {
@@ -209,9 +260,7 @@ export default function HtvShell() {
         setToast({ message: reason, tone: 'error' });
         return false;
       }
-      dispatch({ type: 'LOAD_STATE', state: parsed.state });
-      setActiveSavedDesignId(null);
-      setSaveFailed(false);
+      loadDesign(parsed.state);
       setToast({ message: t('Opened “{name}”.', { name: parsed.state.projectName }), tone: 'success' });
       return true;
     }
@@ -221,7 +270,7 @@ export default function HtvShell() {
         const text = await file.text();
         const raw = svgStringToPolylines(text);
         if (raw.length === 0) {
-          setToast({ message: 'This SVG had no shapes the importer could read.', tone: 'warning' });
+          setToast({ message: sv ? 'Inga läsbara former hittades i SVG-filen.' : 'This SVG had no shapes the importer could read.', tone: 'warning' });
           return false;
         }
         const { polylines, widthMm, heightMm } = centerPolylines(raw);
@@ -251,7 +300,7 @@ export default function HtvShell() {
       setToast({ message: err instanceof Error ? err.message : 'Could not import this file.', tone: 'error' });
       return false;
     }
-  }, [createLayerId, state.garment.placementZone, t]);
+  }, [createLayerId, state.garment.placementZone, t, loadDesign, sv]);
 
   const refreshLibraryAssets = useCallback(() => {
     const vault = readWorkspaceVault();
@@ -322,8 +371,13 @@ export default function HtvShell() {
 
   /** Downloads the design as an `.htv.json` file, to keep, move to another device or send. */
   const handleDownloadDesignFile = useCallback(() => {
-    const filename = htvDesignFileName(state.projectName || 'htv-design');
-    const url = URL.createObjectURL(new Blob([serializeHtvDesign(state)], { type: 'application/json' }));
+    const raw = checkedHtvDesign({ ...state, projectName });
+    if (!raw) {
+      setToast({ message: sv ? 'Filen kan inte öppnas igen. Kontrollera mått, textlängd och antal lager.' : 'The file cannot be reopened. Check dimensions, text length and layer count.', tone: 'error' });
+      return;
+    }
+    const filename = htvDesignFileName(projectName || 'htv-design');
+    const url = URL.createObjectURL(new Blob([raw], { type: 'application/json' }));
     const a = document.createElement('a');
     a.href = url;
     a.download = filename;
@@ -331,12 +385,12 @@ export default function HtvShell() {
     URL.revokeObjectURL(url);
     trackExport(filename);
     setToast({ message: t('Saved the design file {name}.', { name: filename }), tone: 'success' });
-  }, [state, t]);
+  }, [state, t, projectName, sv]);
 
   /** Keeps the design in the site's template catalog: the design file and a small picture of the cut shapes. */
   const handleSaveCatalogTemplate = useCallback(async (options: SaveTemplateOptions, existingIds: string[]): Promise<SaveCatalogResult> => {
     if (state.layers.length === 0) return { ok: false, reason: 'nothing' };
-    const name = options.name.trim() || state.projectName;
+    const name = options.name.trim() || projectName;
     // The picture shows the layers of the placement being worked on (or all of them when that one is empty); a design with nothing to
     // draw (only hidden layers) is still saved, without a picture.
     const onPlacement = state.layers.filter((layer) => layer.placementId === state.garment.placementZone);
@@ -346,28 +400,38 @@ export default function HtvShell() {
     } catch {
       preview = null;
     }
-    return saveHtvTemplate(serializeHtvDesign({ ...state, projectName: name }), preview, options, existingIds);
-  }, [state]);
+    const raw = checkedHtvDesign({ ...state, projectName: name });
+    return raw ? saveHtvTemplate(raw, preview, options, existingIds) : { ok: false, reason: 'too-big' };
+  }, [state, projectName]);
 
-  const handleSaveDesign = useCallback(() => {
-    const vault = readWorkspaceVault();
-    const existing = activeSavedDesignId
-      ? vault.htvDesigns.find((design) => design.designId === activeSavedDesignId) ?? null
-      : null;
-    const entry = buildHtvDesignEntry(state, existing);
-    const nextVault = {
-      ...vault,
-      htvDesigns: [entry, ...vault.htvDesigns.filter((design) => design.designId !== entry.designId)],
-    };
-    const ok = writeWorkspaceVault(nextVault, vault);
-    setSaveFailed(!ok);
-    if (!ok) {
-      setToast(null);
-      return;
+  const handleSaveDesign = useCallback(async () => {
+    if (saving.current) return;
+    saving.current = true;
+    const save = () => documentRef.current === state ? saveHtvProject({ ...state, projectName }, opened, sv) : null;
+    try {
+      const result = navigator.locks ? await navigator.locks.request('rt-htv-save', save) : save();
+      if (!result) {
+        setSaveFailed(true);
+        setToast(null);
+        return;
+      }
+      const { entry, conflict } = result;
+      setSaveFailed(false);
+      setMissingDesign(false);
+      setWorkspaceVault(readWorkspaceVault());
+      setOpened(htvRevision(entry));
+      rememberDesign(entry.designId);
+      beginDraft({ ...state, projectName: entry.name }, true);
+      if (state.projectName !== entry.name) dispatch({ type: 'SET_PROJECT_NAME', name: entry.name });
+      setToast(conflict
+        ? { tone: 'warning', message: sv ? 'Projektet ändrades eller togs bort i en annan flik. Dina ändringar sparades som en egen kopia.' : 'The project changed or was removed elsewhere. Your edits were saved as a separate copy.' }
+        : { tone: 'success', message: sv ? 'HTV-designen sparades i Projekt.' : 'HTV design saved to My Designs.' });
+    } catch {
+      setSaveFailed(true);
+    } finally {
+      saving.current = false;
     }
-    setActiveSavedDesignId(entry.designId);
-    setToast({ message: existing ? 'HTV design updated in My Designs.' : 'HTV design saved to My Designs.', tone: 'success' });
-  }, [activeSavedDesignId, state]);
+  }, [state, opened, projectName, sv, beginDraft, rememberDesign]);
 
   const [exportDialogOpen, setExportDialogOpen] = useState(false);
   const [htvExportOptions, setHtvExportOptions] = useState<Required<Pick<HtvExportOptions, 'mirror' | 'weedBorder' | 'registrationMarks'>>>({
@@ -393,24 +457,26 @@ export default function HtvShell() {
     [state.garment.placementZone, state.layers],
   );
   const weedMarginMm = workspaceVault.settings.htvWeedMarginMm;
+  const cutMarginMm = weedMarginMm + (htvExportOptions.registrationMarks ? HTV_REGISTRATION_BAND_MM : 0);
+  const exportOptions = useMemo(() => ({ ...htvExportOptions, marginMm: weedMarginMm }), [htvExportOptions, weedMarginMm]);
   const measuredTextSizes = useMeasuredTextSizes(state.layers);
   const sizeSummary = useMemo(
-    () => summarizeHtvSize(state.layers, state.garment.placementZone, state.garment.type, weedMarginMm, measuredTextSizes, state.garment.size),
-    [state.layers, state.garment.placementZone, state.garment.type, state.garment.size, weedMarginMm, measuredTextSizes],
+    () => summarizeHtvSize(state.layers, state.garment.placementZone, state.garment.type, cutMarginMm, measuredTextSizes, state.garment.size),
+    [state.layers, state.garment.placementZone, state.garment.type, state.garment.size, cutMarginMm, measuredTextSizes],
   );
 
   // The one-click fix for a design that is bigger than its placement area or than a mat.
   const fitPlan = useMemo(
     () => (sizeSummary.issues.some((issue) => issue.id === 'exceeds-placement' || issue.id === 'exceeds-mat')
-      ? planFitToPlacement(exportLayers, sizeSummary.zoneSizeMm, measuredTextSizes, weedMarginMm)
+      ? planFitToPlacement(exportLayers, sizeSummary.zoneSizeMm, measuredTextSizes, cutMarginMm)
       : null),
-    [exportLayers, measuredTextSizes, sizeSummary.issues, sizeSummary.zoneSizeMm, weedMarginMm],
+    [exportLayers, measuredTextSizes, sizeSummary.issues, sizeSummary.zoneSizeMm, cutMarginMm],
   );
   const fitToPlacement = useCallback(() => {
     if (!fitPlan) return;
     dispatch({ type: 'BATCH_UPDATE_LAYERS', updates: fitPlan.updates });
-    setToast({ message: `Made the design ${Math.round(fitPlan.scale * 100)}% of its size so it fits.`, tone: 'success' });
-  }, [fitPlan]);
+    setToast({ message: sv ? `Motivet anpassades till ${Math.round(fitPlan.scale * 100)} % av den tidigare storleken.` : `Made the design ${Math.round(fitPlan.scale * 100)}% of its size so it fits.`, tone: 'success' });
+  }, [fitPlan, sv]);
 
   useEffect(() => {
     if (!exportDialogOpen) return;
@@ -443,11 +509,11 @@ export default function HtvShell() {
           designWidthMm: null,
           designHeightMm: null,
           layerCount: 0,
-          error: err instanceof Error ? err.message : 'Could not prepare the export.',
+          error: sv ? 'Inga skärlinjer kunde skapas. Kontrollera synliga lager och typsnitt.' : err instanceof Error ? err.message : 'Could not prepare the export.',
         });
       });
     return () => { cancelled = true; };
-  }, [exportDialogOpen, exportLayers, htvExportOptions, state.projectName, weedMarginMm]);
+  }, [exportDialogOpen, exportLayers, htvExportOptions, state.projectName, weedMarginMm, sv]);
 
   const htvExportFresh = htvExportPreview
     && htvExportPreview.forLayers === exportLayers
@@ -466,16 +532,16 @@ export default function HtvShell() {
       weedMarginMm,
     })
       .filter((issue) => issue.id === 'exceeds-placement')
-      .map((issue) => ({ tone: 'warning' as const, text: issue.message }));
-  }, [htvExportFresh, sizeSummary.zoneName, state.garment.placementZone, state.garment.type, state.garment.size, weedMarginMm]);
+      .map((issue) => ({ tone: 'warning' as const, text: sv ? `Minska motivet till tryckytan ${sizeSummary.zoneSizeMm.widthMm} × ${sizeSummary.zoneSizeMm.heightMm} mm eller byt placering.` : issue.message }));
+  }, [htvExportFresh, sv, sizeSummary.zoneSizeMm, sizeSummary.zoneName, state.garment.placementZone, state.garment.type, state.garment.size, weedMarginMm]);
 
   const handleExport = useCallback(() => {
-    if (exportLayers.length === 0) {
-      setToast({ message: 'Nothing to export yet. Add a layer to the active placement first.', tone: 'warning' });
+    if (!sizeSummary.designSizeMm || !exportLayers.some(hasVisibleArtwork)) {
+      setToast({ message: sv ? 'Lägg till ett synligt lager på den valda placeringen.' : 'Nothing to export yet. Add a layer to the active placement first.', tone: 'warning' });
       return;
     }
     setExportDialogOpen(true);
-  }, [exportLayers.length]);
+  }, [exportLayers, sizeSummary.designSizeMm, sv]);
 
   const handleExportDownload = useCallback((filename: string) => {
     if (!htvExportFresh?.svg) return;
@@ -488,24 +554,26 @@ export default function HtvShell() {
     URL.revokeObjectURL(url);
     trackExport(filename);
     setExportDialogOpen(false);
-    setToast({ message: `Exported ${htvExportFresh.layerCount} layer(s) as SVG.`, tone: 'success' });
-  }, [htvExportFresh]);
+    setToast({ message: sv ? `${htvExportFresh.layerCount} lager exporterades som SVG.` : `Exported ${htvExportFresh.layerCount} layer(s) as SVG.`, tone: 'success' });
+  }, [htvExportFresh, sv]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (isKeyHandlingWidget(e.target) || isModalOpen()) return;
 
+      const editable = state.layers.filter((layer) => layer.placementId === state.garment.placementZone && layer.visible && !layer.locked);
+      const selection = editable.filter((layer) => state.selectedLayerIds.has(layer.id)).map((layer) => layer.id);
       if (e.key === 'Escape' && state.selectedLayerIds.size > 0) {
         e.preventDefault();
         dispatch({ type: 'SET_SELECTED_LAYERS', ids: [] });
       }
       if ((e.key === 'Delete' || e.key === 'Backspace') && state.selectedLayerIds.size > 0) {
         e.preventDefault();
-        dispatch({ type: 'DELETE_LAYERS', ids: [...state.selectedLayerIds] });
+        dispatch({ type: 'DELETE_LAYERS', ids: selection });
       }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'd' && state.selectedLayerIds.size > 0) {
         e.preventDefault();
-        dispatch({ type: 'DUPLICATE_LAYERS', ids: [...state.selectedLayerIds] });
+        dispatch({ type: 'DUPLICATE_LAYERS', ids: selection });
       }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
         e.preventDefault();
@@ -517,14 +585,14 @@ export default function HtvShell() {
       }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a') {
         e.preventDefault();
-        dispatch({ type: 'SET_SELECTED_LAYERS', ids: state.layers.map((l) => l.id) });
+        dispatch({ type: 'SET_SELECTED_LAYERS', ids: editable.map((l) => l.id) });
       }
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key) && state.selectedLayerIds.size > 0) {
         e.preventDefault();
         const step = e.shiftKey ? 10 : 1;
         const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
         const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
-        const updates = state.layers
+        const updates = editable
           .filter((l) => state.selectedLayerIds.has(l.id))
           .map((l) => ({ id: l.id, updates: { x: l.x + dx, y: l.y + dy } }));
         dispatch({ type: 'BATCH_UPDATE_LAYERS', updates });
@@ -552,15 +620,24 @@ export default function HtvShell() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [state.selectedLayerIds, state.layers, state.canvas.zoom, handleSaveDesign, handleExport]);
+  }, [state.selectedLayerIds, state.layers, state.garment.placementZone, state.canvas.zoom, handleSaveDesign, handleExport]);
 
   // On a phone, adding something (text, a shape, a file…) moves on to the inspector so it can be edited at once.
+  function showLettering() {
+    setMobilePanel('none');
+    setDesignSurface('canvas');
+    setLettering('open');
+  }
+
   const showInspectorOnPhone = () => {
+    setLettering('auto');
     if (isMobile) setMobilePanel('inspect');
   };
 
   const activePlacementLayers = state.layers.filter((layer) => layer.placementId === state.garment.placementZone);
-  const htvStatus = summarizeHtvStatus(state.layers, state.garment.placementZone, sizeSummary);
+  const visibleCount = activePlacementLayers.filter(hasVisibleArtwork).length;
+  const production = htvProduction(sizeSummary, visibleCount, state.layers.length - visibleCount, htvExportOptions.mirror, sv);
+  const canExport = production.state !== 'blocked';
 
   useEffect(() => {
     const activePlacements = getPlacementsForGarmentType(state.garment.type).map((item) => item.id);
@@ -589,6 +666,7 @@ export default function HtvShell() {
     const launchText = searchParams.get('text');
     const queryKey = `${designId ?? ''}|${assetId ?? ''}|${fontId ?? ''}|${launchText ?? ''}`;
 
+    if (searchParams.toString() !== new URLSearchParams(location.search).toString()) return;
     if (queryKey === '|||') return;
     if (handledQueryRef.current === queryKey) return;
     // A font from the font library can only be found once the library's catalog has loaded.
@@ -596,15 +674,9 @@ export default function HtvShell() {
 
     const applyQueryIntent = async () => {
       if (designId) {
-        const design = findHtvDesignById(designId);
-        if (design) {
-          const restored = deserializeHtvState({ ...design.snapshot, projectName: design.name });
-          dispatch({ type: 'LOAD_STATE', state: restored });
-          setActiveSavedDesignId(design.designId);
-          setSaveFailed(false);
-          handledQueryRef.current = queryKey;
-          return;
-        }
+        handledQueryRef.current = queryKey;
+        openById(designId);
+        return;
       }
 
       if (assetId) {
@@ -636,30 +708,33 @@ export default function HtvShell() {
     };
 
     void applyQueryIntent();
-  }, [createLayerId, fontCatalogRevision, searchParams, insertWorkspaceAsset, state.garment.placementZone]);
+  }, [openById, createLayerId, fontCatalogRevision, searchParams, insertWorkspaceAsset, state.garment.placementZone]);
 
   return (
-    <div data-theme={theme} className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[var(--studio-bg)] text-[var(--studio-ink)]">
+    <div data-tool-scope="" data-theme={theme} className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[var(--studio-bg)] text-[var(--studio-ink)]">
       <KeyboardShortcutsHost studio="htv" />
       <HtvTopbar
-        projectName={state.projectName}
+        search={<StudioToolSearch
+          examples={sv ? 'namn, lager, tryckyta' : 'name, layers, placement'}
+          revealPanel={panel => { if (panel === 'add' || panel === 'inspect') setMobilePanel(panel); }}
+          views={[
+            ...(canExport ? [{ sv: 'Granska skärfilen', en: 'Review cut file', terms: 'svg exportera download export spegelvänd passmärken skärfiler colour files mirror weed rensa färger', show: handleExport }] : []),
+            { sv: 'Namntryck på mått', en: 'Sized name print', terms: 'text skriva ord båge bågformad bold lettering teckensnitt', show: showLettering },
+            { sv: 'Designa på plagget', en: 'Design on garment', terms: 'tröja förhandsvisning garment preview', show: () => { setMobilePanel('none'); setDesignSurface('garment'); } },
+            { sv: 'Vrid plagget i 3D', en: 'Rotate garment in 3D', terms: 'snurra rotera preview förhandsvisning', show: () => { setMobilePanel('none'); setDesignSurface('3d'); } },
+            { sv: 'Tillbaka till arbetsytan', en: 'Return to canvas', terms: 'yta canvas arbetsyta', show: () => { setMobilePanel('none'); setDesignSurface('canvas'); } },
+          ]}
+        />}
+        projectName={projectName}
         canUndo={state.history.past.length > 0}
         canRedo={state.history.future.length > 0}
-        canExport={activePlacementLayers.length > 0}
+        canExport={canExport}
         canPreviewGarment={activePlacementLayers.length > 0}
         designSurface={designSurface}
-        recentDesigns={workspaceVault.htvDesigns.slice(0, 5).map((design) => ({ id: design.designId, name: design.name }))}
+        recentDesigns={workspaceVault.htvDesigns.filter(isHtvDesignEntry).slice(0, 5).map((design) => ({ id: design.designId, name: design.name }))}
         dispatch={dispatch}
         onSaveDesign={handleSaveDesign}
-        onOpenRecent={(id) => {
-          const design = findHtvDesignById(id);
-          if (!design) return;
-          const restored = deserializeHtvState({ ...design.snapshot, projectName: design.name });
-          dispatch({ type: 'LOAD_STATE', state: restored });
-          setActiveSavedDesignId(design.designId);
-          setSaveFailed(false);
-          setToast({ message: `Opened "${design.name}".`, tone: 'success' });
-        }}
+        onOpenRecent={openById}
         onExport={handleExport}
         onOpenGarmentPreview={() => setGarmentPreviewOpen(true)}
         onToggleDesignSurface={setDesignSurface}
@@ -667,14 +742,40 @@ export default function HtvShell() {
         onToggleTheme={toggleTheme}
       />
 
-      <WorkspaceModeBanner
-        mode="HTV Studio"
-        status={htvStatus.status}
-        project={state.projectName || 'Untitled HTV Design'}
-        guidance={htvStatus.guidance}
-        chips={htvStatus.chips}
-        action={fitPlan ? { label: 'Fit to the print area', onClick: fitToPlacement } : undefined}
-      />
+      {missingDesign && (
+        <div role="alert" className="flex flex-wrap items-center gap-3 bg-amber-50 px-4 py-2 text-sm text-amber-950">
+          <span>{sv ? 'Projektet saknas eller går inte att öppna i den här webbläsaren.' : 'This project is missing or cannot be opened in this browser.'}</span>
+          <Link className="font-medium underline" href="/designs">{sv ? 'Visa projekt' : 'View projects'}</Link>
+          <label className="cursor-pointer font-medium underline focus-within:outline">
+            {sv ? 'Öppna designfil' : 'Open design file'}
+            <input type="file" accept=".json" className="sr-only" onChange={event => {
+              const file = event.target.files?.[0];
+              if (file) void handleImportFile(file);
+              event.target.value = '';
+            }} />
+          </label>
+          <button className="underline" onClick={() => setMissingDesign(false)}>{sv ? 'Stäng' : 'Close'}</button>
+        </div>
+      )}
+      {state.layers.length > 0 && <ProductionCheck {...production} action={<>
+        {fitPlan && <button type="button" className="font-semibold underline" onClick={fitToPlacement}>
+          {sv ? 'Anpassa till tryckytan' : 'Fit to the print area'}
+        </button>}
+        {opened ? (
+          <>
+          <Link className="text-xs font-semibold underline" href={`/studio3?tool=registration&htv=${encodeURIComponent(opened.id)}`}>
+            {sv ? 'Passning i Studio 3 · senast sparade version' : 'Align in Studio 3 · last saved version'}
+          </Link>
+          <Link className="text-xs underline" href={`/combine?htv=${encodeURIComponent(opened.id)}`}>
+            {sv ? 'Kombinera med strass · senast sparade version' : 'Combine with rhinestones · last saved version'}
+          </Link>
+          </>
+        ) : (
+          <button className="text-xs underline" onClick={handleSaveDesign}>
+            {sv ? 'Spara först för att kombinera med strass' : 'Save first to combine with rhinestones'}
+          </button>
+        )}
+      </>} />}
 
       <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--studio-bg)] lg:flex-row">
         <div className={`order-2 min-h-0 w-full shrink-0 overflow-hidden border-t border-[var(--studio-border)] max-lg:h-[44dvh] ${mobilePanel !== 'add' ? 'max-lg:hidden' : ''} lg:order-none lg:h-full lg:max-h-none lg:w-[272px] lg:border-t-0`}>
@@ -682,6 +783,7 @@ export default function HtvShell() {
             state={state}
             dispatch={dispatch}
             libraryAssets={libraryAssets}
+            onLettering={showLettering}
             onAddText={(...args) => { showInspectorOnPhone(); return handleAddText(...args); }}
             onImportFile={(...args) => { showInspectorOnPhone(); return handleImportFile(...args); }}
             onOpenCatalogFile={(file) => { showInspectorOnPhone(); return handleImportFile(file); }}
@@ -698,7 +800,7 @@ export default function HtvShell() {
           />
         </div>
 
-        <main id="main-content" tabIndex={-1} aria-label={t('Design surface')} className="order-1 min-h-[58vh] min-w-0 flex-1 max-lg:min-h-0 lg:order-none lg:min-h-0">
+        <main id="main-content" tabIndex={-1} aria-label={t('Design surface')} className="relative order-1 min-h-[58vh] min-w-0 flex-1 max-lg:min-h-0 lg:order-none lg:min-h-0">
           <h1 className="sr-only">{t('HTV Studio')}</h1>
           {designSurface === 'garment' ? (
             <HtvGarmentStage state={state} dispatch={dispatch} showAllPlacementOverlays={placementOverlayMode === 'all-active'} />
@@ -709,6 +811,18 @@ export default function HtvShell() {
             />
           ) : (
             <HtvCanvas state={state} dispatch={dispatch} measuredSizes={measuredTextSizes} />
+          )}
+          {(lettering === 'open' || (lettering === 'auto' && !state.layers.length)) && (
+            <HtvLettering
+              hidden={designSurface !== 'canvas'}
+              garment={state.garment}
+              onPlace={(layer) => {
+                dispatch({ type: 'ADD_LAYERS', layers: [{ ...layer, id: createLayerId('text') }] });
+                showInspectorOnPhone();
+              }}
+              onClose={() => setLettering('closed')}
+              onRestore={!state.layers.length ? loadDesign : undefined}
+            />
           )}
         </main>
 
@@ -733,6 +847,7 @@ export default function HtvShell() {
         <ExportDialog
           open={exportDialogOpen}
           title={t('Export HTV SVG')}
+          cutLinePdf={htvPdf}
           svg={htvExportFresh?.svg ?? null}
           loading={exportDialogOpen && !htvExportFresh}
           error={htvExportFresh?.error ?? null}
@@ -740,22 +855,22 @@ export default function HtvShell() {
           heightMm={htvExportFresh?.heightMm ?? null}
           summaryRows={[
             { label: 'Layers', value: String(htvExportFresh?.layerCount ?? exportLayers.length) },
-            { label: 'Weed margin', value: `${weedMarginMm} mm` },
+            { label: 'Weed margin', value: `${weedMarginMm.toLocaleString(sv ? 'sv-SE' : 'en-GB')} mm` },
           ]}
           notes={[
             ...exportPlacementNotes,
             ...(htvExportOptions.mirror
-              ? [{ tone: 'info' as const, text: 'Mirrored for iron-on vinyl: cut it face-down and the text will read correctly once pressed.' }]
-              : [{ tone: 'warning' as const, text: 'Not mirrored. Text and artwork will press on backwards unless your vinyl is cut face-up.' }]),
-            ...(state.layers.length > exportLayers.length
-              ? [{ tone: 'info' as const, text: `${state.layers.length - exportLayers.length} layer(s) on other placements are not included.` }]
+              ? [{ tone: 'info' as const, text: sv ? 'Filen är spegelvänd. Lägg strykvinylens bärark på mattan och stäng av extra spegling i skärprogrammet.' : 'Already mirrored for iron-on vinyl. Place the carrier on the mat and turn off extra mirroring in the cutting app.' }]
+              : [{ tone: 'warning' as const, text: sv ? 'Spegling är av. Kontrollera vinylen före skärning så att texten hamnar rätt vid pressning.' : 'Not mirrored. Check the vinyl before cutting so the print reads correctly.' }]),
+            ...(state.layers.length > visibleCount
+              ? [{ tone: 'info' as const, text: sv ? `${state.layers.length - visibleCount} lager är dolda eller finns på andra placeringar och utelämnas.` : `${state.layers.length - visibleCount} hidden layers or layers on other placements are excluded.` }]
               : []),
           ]}
-          defaultFilename={describeExportFilename(state.projectName, { widthMm: htvExportFresh?.widthMm, heightMm: htvExportFresh?.heightMm }, 'htv-design')}
+          defaultFilename={describeExportFilename(projectName, { widthMm: htvExportFresh?.widthMm, heightMm: htvExportFresh?.heightMm }, 'htv-design')}
           onDownload={handleExportDownload}
           onClose={() => setExportDialogOpen(false)}
         >
-          <label className="flex items-center gap-2 text-xs text-[var(--studio-ink-secondary)]">
+          <label className="flex items-center gap-2 text-xs text-zinc-200">
             <input
               type="checkbox"
               checked={htvExportOptions.mirror}
@@ -763,7 +878,7 @@ export default function HtvShell() {
             />
             {t('Mirror horizontally (recommended for iron-on vinyl)')}
           </label>
-          <label className="flex items-center gap-2 text-xs text-[var(--studio-ink-secondary)]">
+          <label className="flex items-center gap-2 text-xs text-zinc-200">
             <input
               type="checkbox"
               checked={htvExportOptions.weedBorder}
@@ -771,7 +886,7 @@ export default function HtvShell() {
             />
             {t('Weed border (cut line around the design)')}
           </label>
-          <label className="flex items-center gap-2 text-xs text-[var(--studio-ink-secondary)]">
+          <label className="flex items-center gap-2 text-xs text-zinc-200">
             <input
               type="checkbox"
               checked={htvExportOptions.registrationMarks}
@@ -781,9 +896,9 @@ export default function HtvShell() {
           </label>
           <HtvColourFilesPanel
             layers={exportLayers}
-            projectName={state.projectName}
-            options={{ ...htvExportOptions, marginMm: weedMarginMm }}
-            filenameBase={sanitizeExportFilename(state.projectName || 'htv-design', 'htv-design').replace(/\.svg$/, '')}
+            projectName={projectName}
+            options={exportOptions}
+            filenameBase={sanitizeExportFilename(projectName || 'htv-design', 'htv-design').replace(/\.svg$/, '')}
             onDownloaded={(message) => setToast({ message, tone: 'success' })}
           />
         </ExportDialog>
@@ -813,7 +928,7 @@ export default function HtvShell() {
         items={[
           { id: 'add', label: 'Add', icon: Plus, active: mobilePanel === 'add', onSelect: () => setMobilePanel((current) => (current === 'add' ? 'none' : 'add')) },
           { id: 'inspect', label: 'Inspect', icon: SlidersHorizontal, active: mobilePanel === 'inspect', onSelect: () => setMobilePanel((current) => (current === 'inspect' ? 'none' : 'inspect')) },
-          { id: 'export', label: 'Export', icon: Download, primary: true, disabled: activePlacementLayers.length === 0, onSelect: handleExport },
+          { id: 'export', label: 'Export', icon: Download, primary: true, disabled: !canExport, onSelect: handleExport },
         ]}
       />
     </div>

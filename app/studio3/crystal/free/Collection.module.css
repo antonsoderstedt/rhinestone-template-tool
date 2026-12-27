@@ -1,0 +1,94 @@
+.panel {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.panel summary,
+.panel label,
+.panel button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.panel summary {
+  padding: 9px;
+  font-weight: 600;
+  list-style: none;
+}
+.panel summary::-webkit-details-marker {
+  display: none;
+}
+.panel summary svg {
+  color: var(--accent);
+}
+.panel summary svg:last-child {
+  margin-left: auto;
+}
+.panel[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.body,
+.grid {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.body {
+  padding: 0 9px 10px;
+}
+.body p,
+.body fieldset {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  border: 0;
+}
+.body legend {
+  font-weight: 600;
+}
+.grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 6px;
+}
+.grid label {
+  min-height: 32px;
+  cursor: pointer;
+}
+.grid input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.size {
+  justify-content: space-between;
+}
+.size select,
+.body button {
+  min-height: 34px;
+  border-radius: 8px;
+  padding: 5px 9px;
+  border: 1px solid #d7d4e8;
+  background: white;
+}
+.body button {
+  justify-content: center;
+  color: #4831b1;
+}
+.body button:hover:enabled {
+  border-color: #9584de;
+  background: var(--tint);
+}
+.body small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.body [role='alert'] {
+  color: #90300d;
+}
+.body [role='status'] {
+  color: #055b57;
+}

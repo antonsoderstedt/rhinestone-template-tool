@@ -85,7 +85,7 @@ export function layoutSheetsOnZone(shape: ZoneShape, sheet: RepeatableSheet, opt
   const h = sheet.heightMm;
   const offsetX = checkNumber(options.offsetXMm, 0, 'offsetXMm', w);
   const offsetY = checkNumber(options.offsetYMm, 0, 'offsetYMm', h);
-  const hole = getRecommendedHoleDiameter(sheet.stoneSize, sheet.materialProfileId);
+  const hole = sheet.template.stones[0]?.holeDiameterMm ?? getRecommendedHoleDiameter(sheet.stoneSize, sheet.materialProfileId);
   const { edge, avoid } = zoneClearances(shape, hole, options.edgeClearanceMm, options.avoidClearanceMm);
 
   // The sheets start at -offset and go on until the whole box round the zone is covered.
@@ -142,7 +142,7 @@ export interface TurnedSeamCheck {
 /** Checks the joins of a chessboard of sheets, every second one turned: each sheet meets a turned copy to its right and below it. */
 export function checkTurnedSeam(sheet: RepeatableSheet): TurnedSeamCheck {
   const other = turnSheet(sheet);
-  const hole = getRecommendedHoleDiameter(sheet.stoneSize, sheet.materialProfileId);
+  const hole = sheet.template.stones[0]?.holeDiameterMm ?? getRecommendedHoleDiameter(sheet.stoneSize, sheet.materialProfileId);
   const minCentre = getMinimumCenterDistance(hole / 2, hole / 2, sheet.materialProfileId);
   const minAcrossMm = Math.min(
     seamAcrossJoin(sheet, other, 'right'),
@@ -189,12 +189,14 @@ export function findFewestPresses(shape: ZoneShape, sheet: RepeatableSheet, opti
   const rounded = (v: number) => Math.round(v * 10) / 10;
   const found: { best: FewestPresses | null; tried: number } = { best: null, tried: 0 };
   const consider = (offsetXMm: number, offsetYMm: number) => {
-    const x = rounded(Math.min(sheet.widthMm, Math.max(0, offsetXMm)));
-    const y = rounded(Math.min(sheet.heightMm, Math.max(0, offsetYMm)));
+    const x = Math.min(sheet.widthMm, rounded(Math.max(0, offsetXMm)));
+    const y = Math.min(sheet.heightMm, rounded(Math.max(0, offsetYMm)));
     found.tried++;
     const layout = layoutSheetsOnZone(shape, sheet, { ...options, offsetXMm: x, offsetYMm: y });
     const current = found.best;
-    if (current) {
+    // An empty press plan is not a better way of covering a narrow part.
+    if (current && !layout.totalStones) return;
+    if (current?.layout.totalStones) {
       const [a1, a2] = score(layout);
       const [b1, b2] = score(current.layout);
       if (!(a1 < b1 || (a1 === b1 && a2 < b2))) return;

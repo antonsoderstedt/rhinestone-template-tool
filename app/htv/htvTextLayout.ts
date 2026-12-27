@@ -33,9 +33,9 @@ export async function layoutHtvTextLayer(layer: TextLayoutInput): Promise<Polyli
 }
 
 /** Real width/height of a text layer before its own scale/rotation, or null when it cannot be measured. */
-export async function measureHtvTextLayer(layer: TextLayoutInput): Promise<{ width: number; height: number } | null> {
+export async function measureHtvTextLayer(layer: TextLayoutInput): Promise<{ width: number; height: number; polylines: Polyline[] } | null> {
   const polylines = await layoutHtvTextLayer(layer);
   if (!polylines) return null;
   const bounds = computePolylinesBounds(polylines);
-  return { width: bounds.width, height: bounds.height };
+  return { width: bounds.width, height: bounds.height, polylines };
 }

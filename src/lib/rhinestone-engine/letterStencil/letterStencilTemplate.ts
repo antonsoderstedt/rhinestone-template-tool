@@ -83,6 +83,8 @@ export interface CreateLetterStencilOptions {
 
 export interface LetterStencilCardMetadata {
   character: string;
+  /** Physical writing baseline relative to the top of this card, before packing. */
+  baselineMm: number;
   cardIndex: number;
   cardId: string;
   widthMm: number;
@@ -359,7 +361,17 @@ export async function createLetterStencilTemplate(
   let globalMinY = 0;
   let globalMaxY = 0;
   for (const [ch, raw] of rawByChar) {
-    const scaled = spreadGlyph(scaleGlyph(raw, scale), stoneSpacingFactor, targetStoneSizeMm / 2);
+    let glyphScale = scale;
+    if (!useFontMetrics) {
+      // Independently exported SVGs can use different coordinate units
+      // (e.g. 3.3 vs 330 for one hole). Keep the common scale for ordinary
+      // drawing variation, and resolve unit mismatches before baseline fitting.
+      const diameters = raw.stones.map((s) => s.diameterMm).sort((a, b) => a - b);
+      const local = diameters[Math.floor(diameters.length / 2)];
+      if (local > 0 && (local >= 10 * medianDiameter || 10 * local <= medianDiameter))
+        glyphScale = targetStoneSizeMm / local;
+    }
+    const scaled = spreadGlyph(scaleGlyph(raw, glyphScale), stoneSpacingFactor, targetStoneSizeMm / 2);
     scaledByChar.set(ch, scaled);
     if (useFontMetrics) {
       globalMinY = Math.min(globalMinY, scaled.minY);
@@ -539,6 +551,7 @@ export async function createLetterStencilTemplate(
 
     cards.push({
       character: ch,
+      baselineMm: cardPaddingMm + cardExtraHeightMm / 2 + (useFontMetrics ? -globalMinY : spaceAboveMm),
       cardIndex: cardCounter,
       cardId,
       widthMm: cardWidthMm,

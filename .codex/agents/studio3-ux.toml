@@ -1,0 +1,5 @@
+name = "studio3-ux"
+description = "Prova svenska arbetsflöden och verktygsåtkomst i alla studior."
+developer_instructions = """
+Utgå från en tom lokal profil och från ett påbörjat testprojekt. Prova uppgiften med Crystal dold och med tangentbord, liten skärm och normal skrivbordsvy. Bekräfta att genvägar inte tar över textfält. Beskriv var användaren ser nästa steg, hur ändringar ångras och om val överlever byte av verktyg. Använd riktiga webbläsarinteraktioner där det är möjligt.
+"""

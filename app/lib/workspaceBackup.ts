@@ -12,20 +12,24 @@
  * computer that does not have it (ADR 0010).
  */
 
+import { readLayout, type SavedLayout } from '../combine/layoutStorage';
+import { portablePlan, type SavedPlan } from '../garment/measuredPlans';
 import { parseRhinestoneProject, type TemplateLibraryEntry } from '@/src/lib/rhinestone-engine/index';
-import { isPapercraftEntry, type CalibrationProfile, type HtvDesignEntry, type PapercraftDesignEntry } from './workspaceVault';
+import { isHtvDesignEntry, isPapercraftEntry, type CalibrationProfile, type HtvDesignEntry, type PapercraftDesignEntry } from './workspaceVault';
 import { isStudio2Design, resetApprovals, restoresStudio2Photo, type Studio2Design } from './studio2Project';
 
 export const WORKSPACE_BACKUP_KIND = 'rhinestone-studio-backup';
 // Readers predating Studio 2 must refuse its backups, not claim a partial restore succeeded.
-export const WORKSPACE_BACKUP_VERSION = 2;
+export const WORKSPACE_BACKUP_VERSION = 3;
 export const WORKSPACE_BACKUP_EXTENSION = '.backup.json';
 /** A backup is JSON of stones and layers; anything bigger than this is not one. */
 export const MAX_BACKUP_FILE_BYTES = 50 * 1024 * 1024;
 
 export interface WorkspaceBackup {
   kind: typeof WORKSPACE_BACKUP_KIND;
-  version: 1 | typeof WORKSPACE_BACKUP_VERSION;
+  version: 1 | 2 | typeof WORKSPACE_BACKUP_VERSION;
+  layouts?: SavedLayout[];
+  garmentPlans?: SavedPlan[];
   /** ISO 8601 time the backup was made. */
   createdAt: string;
   rhinestoneDesigns: TemplateLibraryEntry[];
@@ -45,6 +49,8 @@ export interface ParsedWorkspaceBackup {
 }
 
 export interface BackupMergeSummary {
+  addedPlans?: number;
+  addedLayouts?: number;
   addedRhinestone: number;
   addedHtv: number;
   addedPapercraft: number;
@@ -72,6 +78,8 @@ export interface BackupMergeResult {
 }
 
 export function createWorkspaceBackup(input: {
+  garmentPlans?: readonly SavedPlan[];
+  layouts?: readonly SavedLayout[];
   rhinestoneDesigns: readonly TemplateLibraryEntry[];
   htvDesigns: readonly HtvDesignEntry[];
   papercraftDesigns?: readonly PapercraftDesignEntry[];
@@ -81,14 +89,24 @@ export function createWorkspaceBackup(input: {
 }): WorkspaceBackup {
   const studio2Designs = structuredClone([...(input.studio2Designs ?? [])]);
   for (const entry of studio2Designs) if (isStudio2Design(entry)) resetApprovals(entry.snapshot);
+  const extended = !!(input.garmentPlans?.length || input.layouts?.length);
   return {
     kind: WORKSPACE_BACKUP_KIND,
-    version: input.studio2Designs?.length ? WORKSPACE_BACKUP_VERSION : 1,
+    version: extended ? WORKSPACE_BACKUP_VERSION : studio2Designs.length ? 2 : 1,
+    ...(extended ? { layouts: (input.layouts ?? []).map(item => {
+      const clean = readLayout(item);
+      if (!clean) throw new Error('Invalid layout');
+      return clean;
+    }), garmentPlans: (input.garmentPlans ?? []).map(item => {
+      const clean = portablePlan(item);
+      if (!clean) throw new Error('Invalid plan');
+      return clean;
+    }) } : {}),
     createdAt: input.createdAt,
     rhinestoneDesigns: structuredClone([...input.rhinestoneDesigns]),
     htvDesigns: structuredClone([...input.htvDesigns]),
     ...(input.papercraftDesigns && input.papercraftDesigns.length > 0 ? { papercraftDesigns: structuredClone([...input.papercraftDesigns]) } : {}),
-    ...(studio2Designs.length ? { studio2Designs } : {}),
+    ...(studio2Designs.length || extended ? { studio2Designs } : {}),
     ...(input.calibrationProfiles?.length ? {
       calibrationProfiles: structuredClone(input.calibrationProfiles.map(profile => ({ ...profile, approvedAt: undefined }))),
     } : {}),
@@ -96,7 +114,10 @@ export function createWorkspaceBackup(input: {
 }
 
 export function serializeWorkspaceBackup(backup: WorkspaceBackup): string {
-  return JSON.stringify(backup.studio2Designs?.length ? { ...backup, version: WORKSPACE_BACKUP_VERSION } : backup);
+  if (backup.version === 3 || backup.garmentPlans?.length || backup.layouts?.length)
+    return JSON.stringify({ ...backup, version: 3, studio2Designs: backup.studio2Designs ?? [],
+      garmentPlans: backup.garmentPlans ?? [], layouts: backup.layouts ?? [] });
+  return JSON.stringify(backup.studio2Designs?.length ? { ...backup, version: 2 } : backup);
 }
 
 /** `rhinestone-studio-2026-11-19.backup.json`, from the ISO time of the backup. */
@@ -150,18 +171,7 @@ function readRhinestoneEntry(value: unknown): TemplateLibraryEntry | null {
 }
 
 function readHtvEntry(value: unknown): HtvDesignEntry | null {
-  if (!isRecord(value)) return null;
-  if (!isNonEmptyString(value.designId) || !isNonEmptyString(value.name)) return null;
-  if (typeof value.updatedAt !== 'string' || typeof value.createdAt !== 'string') return null;
-  const snapshot = value.snapshot;
-  if (!isRecord(snapshot) || !Array.isArray(snapshot.layers) || !isRecord(snapshot.canvas) || !isRecord(snapshot.garment)) return null;
-
-  return {
-    ...(value as unknown as HtvDesignEntry),
-    tags: Array.isArray(value.tags) ? value.tags.filter((tag): tag is string => typeof tag === 'string') : [],
-    favorite: value.favorite === true,
-    archived: value.archived === true,
-  };
+  return isHtvDesignEntry(value) ? value : null;
 }
 
 function readPapercraftEntry(value: unknown): PapercraftDesignEntry | null {
@@ -209,11 +219,13 @@ export function parseWorkspaceBackup(json: string): ParsedWorkspaceBackup {
   if (!isRecord(data) || data.kind !== WORKSPACE_BACKUP_KIND) {
     throw new Error('This file is not a Rhinestone Studio backup. Backups are made with "Back up all designs".');
   }
-  if (data.version !== 1 && data.version !== WORKSPACE_BACKUP_VERSION) {
+  if (data.version !== 1 && data.version !== 2 && data.version !== WORKSPACE_BACKUP_VERSION) {
     throw new Error('This backup was made by a newer version of the app and cannot be read here.');
   }
   if (!Array.isArray(data.rhinestoneDesigns) || !Array.isArray(data.htvDesigns) ||
-      ((data.version === WORKSPACE_BACKUP_VERSION || 'studio2Designs' in data) && !Array.isArray(data.studio2Designs))) {
+      ((data.version === 3 || 'garmentPlans' in data) && !Array.isArray(data.garmentPlans)) ||
+      ((data.version === 3 || 'layouts' in data) && !Array.isArray(data.layouts)) ||
+      ((data.version >= 2 || 'studio2Designs' in data) && !Array.isArray(data.studio2Designs))) {
     throw new Error('This backup file is damaged: its design lists are missing.');
   }
 
@@ -222,17 +234,21 @@ export function parseWorkspaceBackup(json: string): ParsedWorkspaceBackup {
   const papercraftDesigns = Array.isArray(data.papercraftDesigns) ? data.papercraftDesigns.map(readPapercraftEntry) : [];
   const studio2Designs = Array.isArray(data.studio2Designs) ? data.studio2Designs.map(item => isStudio2Design(item) ? item : null) : [];
   const calibrationProfiles = Array.isArray(data.calibrationProfiles) ? data.calibrationProfiles.map(readCalibrationProfile) : [];
-  const skippedCount = [...rhinestoneDesigns, ...htvDesigns, ...papercraftDesigns, ...studio2Designs, ...calibrationProfiles].filter((entry) => entry === null).length;
+  const garmentPlans = Array.isArray(data.garmentPlans) ? data.garmentPlans.map(portablePlan) : [];
+  const layouts = Array.isArray(data.layouts) ? data.layouts.map(readLayout) : [];
+  const skippedCount = [...layouts, ...garmentPlans, ...rhinestoneDesigns, ...htvDesigns, ...papercraftDesigns, ...studio2Designs, ...calibrationProfiles].filter((entry) => entry === null).length;
 
   return {
     backup: {
       kind: WORKSPACE_BACKUP_KIND,
       version: data.version,
+      ...(data.version === 3 || layouts.length ? { layouts: layouts.filter((p): p is SavedLayout => !!p) } : {}),
+      ...(data.version === 3 || garmentPlans.length ? { garmentPlans: garmentPlans.filter((plan): plan is SavedPlan => !!plan) } : {}),
       createdAt: typeof data.createdAt === 'string' ? data.createdAt : '',
       rhinestoneDesigns: rhinestoneDesigns.filter((entry): entry is TemplateLibraryEntry => entry !== null),
       htvDesigns: htvDesigns.filter((entry): entry is HtvDesignEntry => entry !== null),
       ...(papercraftDesigns.length > 0 ? { papercraftDesigns: papercraftDesigns.filter((entry): entry is PapercraftDesignEntry => entry !== null) } : {}),
-      ...(studio2Designs.length ? { studio2Designs: studio2Designs.filter((entry): entry is Studio2Design => entry !== null) } : {}),
+      ...(data.version >= 2 || studio2Designs.length ? { studio2Designs: studio2Designs.filter((entry): entry is Studio2Design => entry !== null) } : {}),
       ...(calibrationProfiles.length > 0 ? { calibrationProfiles: calibrationProfiles.filter((entry): entry is CalibrationProfile => entry !== null) } : {}),
     },
     skippedCount,

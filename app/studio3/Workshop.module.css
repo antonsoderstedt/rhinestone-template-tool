@@ -1,0 +1,139 @@
+.menu {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  background: #f1f2fa;
+  padding: 5px;
+  border-radius: 13px;
+  margin-bottom: 15px;
+}
+.menu button,
+.jump {
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 9px;
+  min-height: 34px;
+  line-height: 1.3;
+  padding: 6px 3px;
+  color: #45485f;
+  overflow-wrap: anywhere;
+  background: transparent;
+  border: 1px solid transparent;
+}
+.menu button[aria-pressed='true'],
+.menu button:hover {
+  background: white;
+  color: #4b36b5;
+  box-shadow: 0 1px 4px #1512591c;
+}
+.menu button[aria-pressed='true'] {
+  border-color: #aa9bff;
+}
+.jump {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  margin-bottom: 16px;
+  text-align: left;
+  padding: 11px 12px;
+  background: #f2efff;
+  color: #5036b1;
+  border-color: #dcd5ff;
+}
+.jump:hover {
+  border-color: #7560df;
+}
+.jump strong {
+  font-size: 15px;
+}
+.jump span {
+  font-weight: 400;
+  color: #514f70;
+}
+.sub {
+  font-size: 14px;
+  margin: 0 0 11px;
+}
+.preview {
+  display: block;
+  width: 100%;
+  height: 210px;
+  background: #171d34;
+  border-radius: 12px;
+  touch-action: pan-y;
+}
+.frame {
+  border: 1px solid #dcdfed;
+  padding: 12px;
+  border-radius: 12px;
+  background: #fafbff;
+  display: grid;
+  gap: 9px;
+  overflow-wrap: anywhere;
+}
+.note,
+.error {
+  background: #edeafd;
+  color: #402e90;
+  padding: 10px;
+  border-radius: 9px;
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.error {
+  color: #973d2c;
+  background: #fff1ed;
+}
+.list {
+  display: grid;
+  gap: 6px;
+}
+.list button {
+  background: white;
+  border: 1px solid #d8daea;
+  display: grid;
+  gap: 4px;
+  text-align: left;
+  border-radius: 10px;
+  padding: 9px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.list button[aria-pressed='true'],
+.list button:hover {
+  background: #f3f1ff;
+  border-color: #8e7be8;
+}
+.list small {
+  color: #5a5b79;
+}
+.list a {
+  color: #5137bb;
+}
+.text {
+  font: inherit;
+  color: inherit;
+  min-height: 74px;
+  border: 1px solid #c8cbdf;
+  background: white;
+  padding: 9px;
+  border-radius: 8px;
+  width: 100%;
+  resize: vertical;
+  line-height: 1.4;
+}
+.tools {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.tools button {
+  flex: auto;
+  min-height: 36px;
+}
+.tools button[aria-pressed='true'] {
+  border-color: #6a4adc;
+  background: #edeafd;
+  color: #432daa;
+}

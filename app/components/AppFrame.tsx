@@ -14,7 +14,7 @@ function isStudioRoute(pathname: string): boolean {
 
 /** Share links and the full-screen editor provide their own interface. */
 function isBareRoute(pathname: string): boolean {
-  return pathname.startsWith('/share') || isStudioSurface(pathname);
+  return /^\/workspace\/?$/.test(pathname) || pathname.startsWith('/share') || isStudioSurface(pathname);
 }
 
 export default function AppFrame({ children }: { children: React.ReactNode }) {
@@ -22,6 +22,11 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
   const t = useT();
   const studioRoute = isStudioRoute(pathname);
   const bare = isBareRoute(pathname);
+  if (/^\/studio3\/?$/.test(pathname)) return <>
+    <LanguageSync />
+    <SkipLink label="Till arbetsytan" />
+    {children}
+  </>;
 
   return (
     <div className={studioRoute ? 'flex h-dvh min-h-dvh flex-col overflow-hidden' : 'flex min-h-full flex-col'}>

@@ -145,7 +145,10 @@ describe('Silhouette DXF from a model', () => {
     expect(one.fileName).toBe('Test-cube-silhouette.dxf');
     expect(one.mime).toBe('application/dxf');
     expect(typeof one.data).toBe('string');
-    const big = createPapercraft({ mesh: shapes.icosahedron(260), page: { pageWidthMm: 100, pageHeightMm: 100 } });
+    const oversized = createPapercraft({ mesh: shapes.icosahedron(260), page: { pageWidthMm: 100, pageHeightMm: 100 } });
+    expect(() => buildSilhouetteDownload(oversized, 'Ball')).toThrow(/Unsafe Papercraft layout/);
+    expect(() => buildSilhouetteDxfs(oversized, 'Ball')).toThrow(/Unsafe Papercraft layout/);
+    const big = createPapercraft({ mesh: shapes.icosahedron(50), page: { pageWidthMm: 100, pageHeightMm: 100 } });
     expect(big.layout.pages.length).toBeGreaterThan(1);
     const many = buildSilhouetteDownload(big, 'Ball');
     expect(many.fileName).toBe('Ball-silhouette.zip');

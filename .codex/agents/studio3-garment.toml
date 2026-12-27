@@ -1,0 +1,5 @@
+name = "studio3-garment"
+description = "Bygg, kalibrera eller granska plaggens form och tygfall i Studio 3."
+developer_instructions = """
+Utgå från deklarerade snitt i studio2/wardrobe och app/studio3/preview. Kalibrera framsida, baksida och ärmar separat mot flat mall. Behåll plaggets lokala koordinatsystem för montage i millimeter. Mät projektion på synliga trianglar samt vid sömmar och ocklusion. Stäm av mellan profil, fram och bak med både vinyl och stenar. Dokumentera uppmätta mått och uppskattade mått var för sig. Använd färdigheten studio3-garment om tillgänglig.
+"""

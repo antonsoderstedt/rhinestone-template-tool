@@ -23,6 +23,7 @@ import { useT } from '../../lib/i18n';
 import { useStudioTheme } from '../../lib/studioTheme';
 import { CheckField, NumberField, Section } from '../fields';
 import { createZip } from '../../lib/zip';
+import { drawingFits } from '../papercraftPreflight';
 import { downloadExportFile, exportBaseName } from '../papercraftExport';
 import { decodeJpegInBrowser } from './decodeJpeg';
 
@@ -134,6 +135,10 @@ export default function PdfPatternShell() {
         const merged = { ...defaultRoles(lineStyles(withLines)), ...roles };
         const drawing = patternDrawing(withLines, merged, { scalePct, crop });
         if (drawing.cut.length + drawing.folds.length === 0) continue;
+        if (!drawingFits(drawing)) {
+          setToast(t('Part of the drawing is outside the sheet.') + ' ' + t('Pages') + ' ' + p.number);
+          return;
+        }
         const name = `${exportBaseName(fileName.replace(/\.pdf$/i, '') || 'pattern')}-page-${p.number}`;
         files.push(kind === 'svg' ? { name: `${name}-cricut.svg`, data: exportPageSvg(drawing, 'cricut') } : { name: `${name}-silhouette.dxf`, data: exportPageDxf(drawing) });
       }
@@ -155,6 +160,7 @@ export default function PdfPatternShell() {
     // Our own SVG, made from numbers: shown at the size of the box it is in.
     return exportPageSvg(drawing, 'cricut').replace(/^<svg ([^>]*?) width="[^"]*" height="[^"]*"/, '<svg $1 width="100%" height="100%" preserveAspectRatio="xMidYMid meet"');
   }, [drawing]);
+  const outside = drawing && !drawingFits(drawing);
   const counts = useMemo(() => ({ cut: drawing?.cut.length ?? 0, score: drawing?.folds.length ?? 0 }), [drawing]);
 
   const base = exportBaseName(fileName.replace(/\.pdf$/i, '') || 'pattern') + (page ? `-page-${page.number}` : '');
@@ -305,11 +311,12 @@ export default function PdfPatternShell() {
           </Section>
 
           <Section title={t('Download')}>
+            {outside && <p role="alert" className="text-sm">{t('Part of the drawing is outside the sheet.')}</p>}
             <button
               type="button"
-              disabled={!drawing || counts.cut + counts.score === 0}
+              disabled={!drawing || outside || counts.cut + counts.score === 0}
               onClick={() => {
-                if (!drawing) return;
+                if (!drawing || outside || counts.cut + counts.score === 0) return;
                 downloadExportFile({ fileName: `${base}-cricut.svg`, mime: 'image/svg+xml', data: exportPageSvg(drawing, 'cricut') });
                 setToast(t('Cricut SVG made: {name}', { name: `${base}-cricut.svg` }));
               }}
@@ -320,9 +327,9 @@ export default function PdfPatternShell() {
             </button>
             <button
               type="button"
-              disabled={!drawing || counts.cut + counts.score === 0}
+              disabled={!drawing || outside || counts.cut + counts.score === 0}
               onClick={() => {
-                if (!drawing) return;
+                if (!drawing || outside || counts.cut + counts.score === 0) return;
                 downloadExportFile({ fileName: `${base}-silhouette.dxf`, mime: 'application/dxf', data: exportPageDxf(drawing) });
                 setToast(t('Silhouette DXF made: {name}', { name: `${base}-silhouette.dxf` }));
               }}
@@ -333,7 +340,7 @@ export default function PdfPatternShell() {
             </button>
             <button
               type="button"
-              disabled={!doc || zipping !== null}
+              disabled={!doc || Boolean(outside) || zipping !== null}
               onClick={() => void downloadAll('svg')}
               className="flex w-full items-center gap-2 rounded-md border border-[var(--studio-border)] bg-[var(--studio-well)] px-3 py-2 text-sm font-medium transition hover:bg-[var(--studio-surface-hover)] disabled:cursor-not-allowed disabled:opacity-40"
               title={t('Makes one SVG for every page that has lines, and puts them in one zip file.')}
@@ -343,7 +350,7 @@ export default function PdfPatternShell() {
             </button>
             <button
               type="button"
-              disabled={!doc || zipping !== null}
+              disabled={!doc || Boolean(outside) || zipping !== null}
               onClick={() => void downloadAll('dxf')}
               className="flex w-full items-center gap-2 rounded-md border border-[var(--studio-border)] bg-[var(--studio-well)] px-3 py-2 text-sm font-medium transition hover:bg-[var(--studio-surface-hover)] disabled:cursor-not-allowed disabled:opacity-40"
               title={t('Makes one DXF for every page that has lines, and puts them in one zip file.')}

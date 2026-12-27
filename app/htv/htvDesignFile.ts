@@ -12,7 +12,7 @@
 import type { Polyline } from '@/src/lib/rhinestone-engine/index';
 import { HTV_DESIGN_SUFFIX } from '../lib/catalog/catalogFormat';
 import type { GarmentSize, GarmentType } from '../components/garmentPreview/garmentCatalog';
-import { DEFAULT_HTV_CANVAS_STATE, DEFAULT_HTV_GARMENT_STATE, DEFAULT_HTV_STATE, type HtvLayer, type HtvState, type HtvVectorSourceKind } from './HtvState';
+import { HTV_MAX_HISTORY_LENGTH, HTV_NAME_LIMIT, DEFAULT_HTV_CANVAS_STATE, DEFAULT_HTV_GARMENT_STATE, DEFAULT_HTV_STATE, type HtvLayer, type HtvState, type HtvVectorSourceKind } from './HtvState';
 import type { HtvPlacementZone } from './htvPlacementZones';
 
 export const HTV_DESIGN_FORMAT = 'rhinestone-studio-htv-design';
@@ -21,7 +21,7 @@ export const HTV_DESIGN_VERSION = 1;
 export { HTV_DESIGN_SUFFIX };
 export const MAX_HTV_DESIGN_BYTES = 20 * 1024 * 1024;
 
-export const HTV_FILE_LIMITS = { layers: 300, polylines: 5000, points: 400_000, name: 120, text: 500, coordinateMm: 20_000, sizeMm: 5000 } as const;
+export const HTV_FILE_LIMITS = { layers: 300, polylines: 5000, points: 400_000, name: HTV_NAME_LIMIT, text: 500, coordinateMm: 20_000, sizeMm: 5000 } as const;
 
 const GARMENT_TYPES: readonly GarmentType[] = ['tshirt', 'tee', 'oversized-tee', 'cropped-tee', 'hoodie', 'tote'];
 const GARMENT_SIZES: readonly GarmentSize[] = ['S', 'M', 'L', 'XL', 'XXL', 'OS'];
@@ -55,6 +55,38 @@ export function serializeHtvDesign(state: HtvState): string {
     layers: state.layers,
     canvas: state.canvas,
     garment: state.garment,
+  });
+}
+
+export function checkedHtvDesign(state: HtvState): string | null {
+  const raw = serializeHtvDesign(state);
+  if (new TextEncoder().encode(raw).byteLength > MAX_HTV_DESIGN_BYTES || !parseHtvDesign(raw).ok) return null;
+  return raw;
+}
+
+/** A vault record, unlike an exchange file, must include its complete undo/redo stack. */
+export function validHtvSnapshot(value: unknown): boolean {
+  if (!isObj(value) || text(value.projectName, HTV_FILE_LIMITS.name) === null) return false;
+  const { canvas, garment, history } = value;
+  if (!isObj(canvas) || num(canvas.zoom, 0.05, 50) === null || num(canvas.panX, -1e6, 1e6) === null ||
+      num(canvas.panY, -1e6, 1e6) === null || !isObj(garment) || !oneOf(garment.type, GARMENT_TYPES) ||
+      !oneOf(garment.size, GARMENT_SIZES) || !text(garment.colorId, 60) ||
+      (garment.placementZone !== undefined && !oneOf(garment.placementZone, PLACEMENT_ZONES)) ||
+      (garment.activePlacementZones !== undefined && (!Array.isArray(garment.activePlacementZones) ||
+        !garment.activePlacementZones.every(zone => oneOf(zone, PLACEMENT_ZONES))))) return false;
+  if (!isObj(history) || !Array.isArray(history.past) || !Array.isArray(history.future) ||
+      history.past.length + history.future.length > HTV_MAX_HISTORY_LENGTH) return false;
+  return [value, ...history.past, ...history.future].every(frame => {
+    if (!isObj(frame) || !Array.isArray(frame.layers) || frame.layers.length > HTV_FILE_LIMITS.layers ||
+        !Array.isArray(frame.selectedLayerIds)) return false;
+    const seen = new Set<string>();
+    const budget = { points: HTV_FILE_LIMITS.points };
+    for (const layer of frame.layers) {
+      if (typeof readLayer(layer, seen, budget) === 'string' ||
+          typeof layer.visible !== 'boolean' || typeof layer.locked !== 'boolean' ||
+          (layer.type === 'vector' && !Array.isArray(layer.excludedContours))) return false;
+    }
+    return frame.selectedLayerIds.every(id => typeof id === 'string' && seen.has(id));
   });
 }
 

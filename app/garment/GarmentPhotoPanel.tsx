@@ -1,5 +1,7 @@
 'use client';
 
+import { toolLink } from '../components/StudioToolSearch';
+
 import { useEffect, useState } from 'react';
 import type { Point } from '@/src/lib/rhinestone-engine/index';
 import { WorkspaceSurface } from '../components/workspace/WorkspaceChrome';
@@ -10,7 +12,7 @@ interface Props {
   outline: readonly Point[];
   avoid: ReadonlyArray<{ id: string; outline: readonly Point[] }>;
   points: readonly Point[];
-  holeRadiusMm: number;
+  stoneRadiusMm: number;
   zoneWidthMm: number;
   zoneHeightMm: number;
 }
@@ -19,7 +21,7 @@ interface Props {
  * The finished part drawn over the person's own photo of the garment. The photo stays in the browser (an object URL): it is never uploaded,
  * saved or sent anywhere, so a photo of a garment can be used without any licence question. Nothing here is exported.
  */
-export default function GarmentPhotoPanel({ outline, avoid, points, holeRadiusMm, zoneWidthMm, zoneHeightMm }: Props) {
+export default function GarmentPhotoPanel({ outline, avoid, points, stoneRadiusMm, zoneWidthMm, zoneHeightMm }: Props) {
   const t = useT();
   const [url, setUrl] = useState<string | null>(null);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
@@ -48,7 +50,7 @@ export default function GarmentPhotoPanel({ outline, avoid, points, holeRadiusMm
     <WorkspaceSurface className="p-5">
       <h2 className="text-base font-semibold text-ink">{t('On your own photo')}</h2>
       <p className="mt-1 text-sm text-ink-secondary">{t('Choose a photo of your garment and place the part on it. The photo stays on your computer: it is not uploaded or saved.')}</p>
-      <input type="file" accept="image/*" aria-label={t('Choose a photo of the garment')} className="mt-3 text-sm" onChange={(e) => choose(e.target.files?.[0])} />
+      <input {...toolLink('Förhandsvisa på eget plaggfoto', 'Preview on your own garment photo', 'egen bild foto ladda upp image upload')} type="file" accept="image/*" aria-label={t('Choose a photo of the garment')} className="mt-3 text-sm" onChange={(e) => choose(e.target.files?.[0])} />
       {error ? <p role="alert" className="mt-2 text-sm text-warning-700">{error}</p> : null}
       {url ? (
         <div className="mt-4 grid gap-4 md:grid-cols-[minmax(0,1fr)_14rem]">
@@ -62,7 +64,7 @@ export default function GarmentPhotoPanel({ outline, avoid, points, holeRadiusMm
                 <g transform={place.transform}>
                   <path d={outlinePath(outline)} fill="#2f6fae" fillOpacity={0.12} stroke="#2f6fae" strokeWidth={place.hairlineMm} />
                   {avoid.map((a) => <path key={a.id} d={outlinePath(a.outline)} fill="#b94a4a" fillOpacity={0.25} />)}
-                  {points.length > 0 ? <path d={stonesPath(points, holeRadiusMm)} fill="#ffffff" stroke="#241f17" strokeWidth={holeRadiusMm / 6} /> : null}
+                  {points.length > 0 ? <path d={stonesPath(points, stoneRadiusMm)} fill="#ffffff" stroke="#241f17" strokeWidth={stoneRadiusMm / 6} /> : null}
                 </g>
               </svg>
             ) : null}

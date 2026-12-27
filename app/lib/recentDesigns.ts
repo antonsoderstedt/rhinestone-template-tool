@@ -3,6 +3,9 @@
  * Pure: give it the saved designs, get back what to show.
  */
 
+import type { SavedPlan } from '../garment/measuredPlans';
+import type { Studio2Design } from './studio2Project';
+import type { Studio2Local } from './studio2Local';
 import type { TemplateLibraryEntry } from '@/src/lib/rhinestone-engine/index';
 import type { HtvDesignEntry, PapercraftDesignEntry } from './workspaceVault';
 import { savedDesignThumbnail } from '../papercraft/papercraftThumbnail';
@@ -13,7 +16,7 @@ export const DEFAULT_RECENT_DESIGN_LIMIT = 4;
 export interface RecentDesign {
   /** Unique across both studios. */
   key: string;
-  studio: 'rhinestone' | 'htv' | 'papercraft';
+  studio: 'rhinestone' | 'htv' | 'papercraft' | 'garment' | 'combine';
   id: string;
   name: string;
   updatedAt: string;
@@ -30,6 +33,11 @@ export interface RecentDesign {
 export function buildRecentDesigns(
   input: {
     rhinestoneDesigns: readonly TemplateLibraryEntry[];
+    studio2Designs?: readonly Studio2Design[];
+    studio2Local?: readonly Studio2Local[];
+    studio3Drafts?: readonly { key: string; changed: number; project: {name: string} }[];
+    layouts?: readonly { id:string; name:string; updatedAt:string }[];
+    plans?: readonly Pick<SavedPlan, 'id' | 'name' | 'updatedAt' | 'stoneSize'>[];
     htvDesigns: readonly HtvDesignEntry[];
     papercraftDesigns?: readonly PapercraftDesignEntry[];
     /** Keys like `rhinestone:<id>` the user archived. HTV designs carry their own `archived` flag. */
@@ -81,8 +89,42 @@ export function buildRecentDesigns(
       details: `${entry.sourceLabel} · ${entry.sizeLabel}`,
     }));
 
-  return [...rhinestone, ...htv, ...papercraft]
+  // A local and a vaulted version can diverge. Show the freshest title only.
+  // The editor resolves conflicts explicitly at open time, preserving both versions.
+  const current = new Map<string, RecentDesign>();
+  function include(entry: Studio2Design, preview?: string) {
+    const { designId, updatedAt, snapshot: { doc } } = entry;
+    const key = 'studio2:' + designId;
+    const prior = current.get(key);
+    if (archived.has(key) || (prior && Date.parse(prior.updatedAt) > Date.parse(updatedAt))) return;
+    current.set(key, {
+      key, studio: 'rhinestone', id: designId, updatedAt, name: doc.name,
+      href: '/rhinestone?project=' + encodeURIComponent(designId),
+      thumbnail: preview && /^data:image\/png;base64,[a-zA-Z0-9+/]+={0,2}$/.test(preview) ? preview : null,
+      details: 'Rhinestone Studio 2.0', placeholderText: doc.name,
+    });
+  }
+  input.studio2Designs?.forEach(entry => include(entry));
+  input.studio2Local?.forEach(({ entry, preview }) => include(entry, preview));
+
+  const plans = (input.plans ?? []).map(plan => ({
+    key: 'garment:' + plan.id, studio: 'garment' as const, id: plan.id, updatedAt: plan.updatedAt,
+    name: plan.name, details: plan.stoneSize, placeholderText: plan.name, thumbnail: null,
+    href: '/garment?plan=' + encodeURIComponent(plan.id),
+  }));
+  const layouts = (input.layouts ?? []).map(row => ({
+    key: 'combine:' + row.id, studio: 'combine' as const, id: row.id, updatedAt: row.updatedAt,
+    name: row.name, details: 'HTV + SS', placeholderText: row.name, thumbnail: null,
+    href: '/combine?layout=' + encodeURIComponent(row.id),
+  }));
+  const drafts: RecentDesign[] = (input.studio3Drafts ?? []).flatMap(({key,changed,project}) => {
+    if (!key || typeof project?.name !== 'string' || !Number.isFinite(new Date(changed).getTime())) return [];
+    return [{key: 'studio3:' + key, studio: 'rhinestone', id: key, name: project.name,
+      updatedAt: new Date(changed).toISOString(), href: '/studio3?project=' + encodeURIComponent(key),
+      thumbnail: null, placeholderText: 'Studio 3', details: 'Studio 3'}];
+  });
+  return [...drafts, ...current.values(), ...rhinestone, ...htv, ...papercraft, ...plans, ...layouts]
     // Newest first; the key breaks ties so the order never depends on how the lists were stored.
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.key.localeCompare(b.key))
+    .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt) || a.key.localeCompare(b.key))
     .slice(0, Math.max(0, limit));
 }

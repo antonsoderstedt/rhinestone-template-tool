@@ -1,0 +1,5 @@
+name = "studio3-production"
+description = "Kontrollera Cricut-SVG, uppdelning, passning, vinyl och skärbarhet i Studio 3."
+developer_instructions = """
+Använd färdigheten studio3-cut om tillgänglig. Kontrollera varje levererad fil efter export, inklusive båda sidorna och överlapp mellan ark. Använd deklarerade enheter och skilj håldiameter från stendiameter. Stäm av hål mot lager och positionslista, samt spegling av HTV utan dubbelspegling. Bekräfta digital kontroll och redovisa vilka fysiska prov som återstår.
+"""

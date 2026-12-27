@@ -28,7 +28,7 @@ import {
   type CalibrationProfile,
   type DesignPreference,
   type FontPreference,
-  type HtvDesignEntry,
+  isHtvDesignEntry,
   type PapercraftDesignEntry,
   isPapercraftEntry,
   type UploadedWorkspaceFont,
@@ -340,8 +340,8 @@ export function applyRemoteItem(kind: SyncKind, id: string, data: string, update
     return writeWorkspaceVault({ ...vault, assets: upsert(vault.assets, (item) => item.assetId, parsed as unknown as WorkspaceAsset) });
   }
   if (kind === 'htv') {
-    if (parsed.designId !== id || typeof parsed.updatedAt !== 'string' || !isRecord(parsed.snapshot)) return false;
-    return writeWorkspaceVault({ ...vault, htvDesigns: upsert(vault.htvDesigns, (item) => item.designId, parsed as unknown as HtvDesignEntry) });
+    if (parsed.designId !== id || !isHtvDesignEntry(parsed)) return false;
+    return writeWorkspaceVault({ ...vault, htvDesigns: upsert(vault.htvDesigns, (item) => item.designId, parsed) }, vault);
   }
   if (kind === 'papercraft') {
     // The design must be one this build can open: the same check the vault applies when it reads.

@@ -73,8 +73,9 @@ function readDB4(id, db = studioDB4) {
     req.onerror = () => fail(req.error);
   });
 }
-function writeDB4(row, token, restoredPhoto = false) {
+function writeDB4(row, token, restoredPhoto = false, preserveLocal = false) {
   return new Promise((ok, fail) => {
+    let recovered = false;
     const tx = studioDB4.transaction('projects', 'readwrite'),
       st = tx.objectStore('projects'),
       q = st.get(row.id);
@@ -88,13 +89,29 @@ function writeDB4(row, token, restoredPhoto = false) {
       if (last) {
         if (restoredPhoto || JSON.stringify(last.data) === JSON.stringify(row.data)) row.previous = last.previous;
         else {
+          if (preserveLocal && last.token !== row.token) {
+            // A later edit replaces row.previous. Fork the divergent snapshot in
+            // this very transaction, so a full disk cannot discard the original.
+            const name = (last.data.doc.name || 'Projekt').slice(0, 46) + ' · lokal kopia';
+            const data = { ...last.data, doc: { ...last.data.doc, name } };
+            try {
+              st.add({
+                id: revisionKey4(), token: revisionKey4(), baseToken: null, time: Date.now(),
+                rev: 1, data, image: last.image, previous: last.previous,
+              });
+              recovered = true;
+            } catch {
+              tx.abort();
+              return;
+            }
+          }
           delete last.previous;
           row.previous = last;
         }
       }
       st.put(row);
     };
-    tx.oncomplete = ok;
+    tx.oncomplete = () => ok(recovered);
     tx.onabort = () => fail(tx.error || Error('transaction'));
   });
 }
@@ -143,7 +160,7 @@ function validate4(data) {
   if (
     !x ||
     !Array.isArray(x.objects) ||
-    !Object.hasOwn(colors, x.kind) ||
+    (!Object.hasOwn(colors, x.kind) && !wardrobe.validNewKind(x.model, x.kind)) ||
     ![x.dx, x.dy, x.w, x.h].every(Number.isFinite) ||
     !hex(x.tone) ||
     !hex(x.bg) ||
@@ -480,14 +497,21 @@ async function pickProject4(key, previous = false) {
       d.name += ' · återställd';
       return startProject4(d);
     }
+    let recovered = false;
     if (fromVault && studioDB4) {
       if (vaultRow4(row.id).token !== row.token) throw Error('conflict');
       if (source.restoredPhoto && last?.token !== row.token) throw Error('conflict');
       const restoredPhoto = row.restoredPhoto;
       delete row.restoredPhoto;
-      await writeDB4(row, last?.token ?? null, restoredPhoto);
+      try {
+        recovered = await writeDB4(row, last?.token ?? null, restoredPhoto, true);
+      } catch (err) {
+        if (err.message === 'conflict') throw err;
+        return toast('Versionen kunde inte sparas. Originalet ligger kvar. Kontrollera ledigt utrymme.');
+      }
     }
     startProject4(d, localHead4(row));
+    if (recovered) toast('Din lokala version finns kvar som en separat kopia i Mina projekt.');
     projectChanged4();
   } catch (err) {
     toast(
@@ -566,6 +590,7 @@ async function recent4() {
       '<div class="recent4">' +
       (cards || '<p>Inga sparade projekt här ännu.</p>') +
       '</div><div class="filemenu">' +
+      button('open', 'FolderOpen', 'Öppna projektfil') +
       button('legacy4', 'Archive', 'Äldre projekt och konfliktkopior') +
       (vault4 ? projectLink4(vault4.backupUrl, 'Säkerhetskopiera eller återställ') : '') +
       '</div>',
@@ -585,6 +610,7 @@ function fileMenu() {
       button('clearNew', 'FilePlus2', 'Nytt projekt') +
       button('fork4', 'CopyPlus', 'Spara namngiven kopia') +
       button('save', 'FileDown', 'Spara projektfil') +
+      button('open', 'FolderOpen', 'Öppna projektfil') +
       button('open', 'FolderOpen', 'Öppna projektfil') +
       button('legacy4', 'Archive', 'Äldre projekt och konfliktkopior') +
       (head4.vaultError && !head4.conflict && vault4
@@ -800,7 +826,7 @@ async function recoverProject4() {
       if (local && remote && remote.revisionId !== local.token) {
         return dialog(
           'Välj version',
-          '<div class="filemenu"><p>Det här projektet har olika versioner på enheten och i valvet. Öppna den lokala versionen för att spara en separat kopia.</p>' +
+          '<div class="filemenu"><p>Det här projektet har olika versioner på enheten och i valvet. Väljer du valvet sparas en avvikande lokal version som en egen kopia i Mina projekt.</p>' +
             button(
               'recentOpen:' + linked,
               'HardDrive',

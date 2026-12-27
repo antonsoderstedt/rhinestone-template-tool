@@ -3,6 +3,8 @@ import { isStudio2Design, restoresStudio2Photo, type Studio2Design } from './stu
 export interface Studio2Local {
   entry: Studio2Design;
   baseToken: string | null;
+  /** Browser thumbnail only. Never copied to a project, sync or backup. */
+  preview?: string;
 }
 
 /** Read the editor's last committed IndexedDB version, including work that
@@ -34,7 +36,11 @@ export function readStudio2Local(): Promise<{ projects: Studio2Local[]; unreadab
               designId: row.id, revision: row.rev, revisionId: row.token,
               updatedAt: new Date(row.time).toISOString(), snapshot: row.data,
             };
-            if (isStudio2Design(entry)) projects.push({ entry, baseToken: row.baseToken });
+            if (isStudio2Design(entry)) {
+              const preview = typeof row.image === 'string' && row.image.length <= 512_000 &&
+                /^data:image\/png;base64,[a-zA-Z0-9+/]+={0,2}$/.test(row.image) ? row.image : undefined;
+              projects.push({ entry, baseToken: row.baseToken, preview });
+            }
           }
           resolve({ projects, unreadable: projects.length !== rows.result.length });
         };

@@ -1,3 +1,5 @@
+import { validNewKind } from '../src/lib/rhinestone-engine/garment/wardrobeModels';
+
 /** The old prototype already called its second experiment "studio-2". Keep that identifier read-only. */
 export const STUDIO2_VERSION = 'rhinestone-studio-2.0';
 
@@ -53,7 +55,8 @@ export function isStudio2Project(value: unknown): value is Studio2Project {
   const { doc, assets } = value;
   if (!side(doc) || typeof doc.name !== 'string' || !colour(doc.bg) || !colour(doc.tone) ||
       typeof doc.side !== 'string' || !['front','back'].includes(doc.side) ||
-      typeof doc.kind !== 'string' || !['blank','jeans','tee','hoodie'].includes(doc.kind)) return false;
+      typeof doc.kind !== 'string' || (!['blank','jeans','tee','hoodie'].includes(doc.kind) &&
+        !(typeof doc.model === 'string' && validNewKind(doc.model, doc.kind)))) return false;
   if (Object.entries(assets).some(([key, url]) => !id(key) || typeof url !== 'string' || !image.test(url))) return false;
   if (doc.objects.length > 10_000 || !uniqueLayerIds(doc.objects)) return false;
   const layers = [...doc.objects];
@@ -70,7 +73,7 @@ export function isStudio2Project(value: unknown): value is Studio2Project {
     if (page.photo == null) continue;
     if (!id(page.photo) || !Object.hasOwn(assets, page.photo) ||
         typeof page.photoW !== 'number' || !Number.isFinite(page.photoW) || page.photoW < 50 || page.photoW > 3500 ||
-        !String(assets[page.photo]).startsWith('data:image/jpeg;base64,')) return false;
+        !/^data:image\/(jpeg|png);base64,/.test(String(assets[page.photo]))) return false;
     photos.add(assets[page.photo]);
   }
   for (let i = 0; i < layers.length; i++) {

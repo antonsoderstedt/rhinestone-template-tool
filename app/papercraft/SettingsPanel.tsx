@@ -1,5 +1,7 @@
 'use client';
 
+import { toolLink } from '../components/StudioToolSearch';
+
 import Link from 'next/link';
 import { Download, FileText, FolderHeart, History, Link2, RotateCcw, Save, Scissors } from 'lucide-react';
 import type { PapercraftResult } from '@/src/lib/papercraft-engine';
@@ -28,6 +30,7 @@ interface SettingsPanelProps {
   dispatch: React.Dispatch<PapercraftAction>;
   run: PapercraftResult | null;
   save: SaveInfo;
+  canExport: boolean;
   onSave: () => void;
   onShare: () => void;
   onRestoreVersion: (version: PapercraftVersion) => void;
@@ -36,7 +39,7 @@ interface SettingsPanelProps {
   onExportSilhouette: () => void;
 }
 
-export default function SettingsPanel({ state, dispatch, run, save, onSave, onShare, onRestoreVersion, onExportPdf, onExportCricut, onExportSilhouette }: SettingsPanelProps) {
+export default function SettingsPanel({ canExport, state, dispatch, run, save, onSave, onShare, onRestoreVersion, onExportPdf, onExportCricut, onExportSilhouette }: SettingsPanelProps) {
   const t = useT();
   const unit = useUnit();
   const presetOptions: { value: PaperPreset; label: string }[] = [
@@ -61,8 +64,8 @@ export default function SettingsPanel({ state, dispatch, run, save, onSave, onSh
   const stats = run?.pattern.stats;
 
   return (
-    <aside aria-label={t('Settings')} className="htv-studio-panel flex h-full w-full flex-col gap-3 overflow-y-auto border-l border-[var(--studio-border)] bg-[var(--studio-surface)] p-3">
-      <Section title={t('Save')}>
+    <aside data-tool-panel="settings" aria-label={t('Settings')} className="htv-studio-panel flex h-full w-full flex-col gap-3 overflow-y-auto border-l border-[var(--studio-border)] bg-[var(--studio-surface)] p-3">
+      <Section title={t('Save')} tool={toolLink('Spara, dela och öppna versioner', 'Save, share and open versions', 'projekt länk backup kopia link historik återställ')}>
         <p className="text-xs text-[var(--studio-ink-secondary)]" role="status">
           {!save.activeId
             ? t('Not saved yet.')
@@ -114,7 +117,7 @@ export default function SettingsPanel({ state, dispatch, run, save, onSave, onSh
         )}
       </Section>
 
-      <Section title={t('Result')}>
+      <Section title={t('Result')} tool={toolLink('Resultat och antal delar', 'Result and part count', 'pieces storlek statistik dimensioner')}>
         {stats && run ? (
           <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 text-sm text-[var(--studio-ink-secondary)]">
             <dt>{t('Parts')}</dt>
@@ -143,7 +146,7 @@ export default function SettingsPanel({ state, dispatch, run, save, onSave, onSh
       </Section>
 
       {run && run.pattern.buildOrder.length > 1 && (
-        <Section title={t('Build order')} defaultOpen={false}>
+        <Section title={t('Build order')} tool={toolLink('Monteringsordning', 'Assembly order', 'byggordning limma steg instruktion guide')} defaultOpen={false}>
           <p className="text-xs text-[var(--studio-ink-subtle)]">{t('The order to glue the parts in. Click a step to see the part.')}</p>
           <ol className="space-y-1.5">
             {run.pattern.buildOrder.map((step) => {
@@ -170,7 +173,7 @@ export default function SettingsPanel({ state, dispatch, run, save, onSave, onSh
       )}
 
       {lines.length > 0 && (
-        <Section title={t('Checks')}>
+        <Section title={t('Checks')} tool={toolLink('Kontroller och varningar', 'Checks and warnings', 'problem fel errors')}>
           <ul className="space-y-2">
             {lines.map((line, i) => (
               <li
@@ -184,7 +187,7 @@ export default function SettingsPanel({ state, dispatch, run, save, onSave, onSh
         </Section>
       )}
 
-      <Section title={t('Paper')}>
+      <Section title={t('Paper')} tool={toolLink('Pappersstorlek och marginal', 'Paper size and margin', 'papper a3 a4 matta cricut testkvadrat spacing avstånd mellanrum ark')}>
         <SelectField
           label={t('Page')}
           tip={t('The sheet of paper or the cutting mat the parts are placed on. The number of pages follows from it.')}
@@ -209,7 +212,7 @@ export default function SettingsPanel({ state, dispatch, run, save, onSave, onSh
         />
       </Section>
 
-      <Section title={t('View')}>
+      <Section title={t('View')} tool={toolLink('Färglägg delarna', 'Colour parts', 'färger color colours')}>
         <CheckField
           label={t('Colour the parts')}
           tip={t('Gives every part its own colour on the screen so you can tell the parts apart. It does not change the pattern: nothing is printed or cut in colour.')}
@@ -218,7 +221,7 @@ export default function SettingsPanel({ state, dispatch, run, save, onSave, onSh
         />
       </Section>
 
-      <Section title={t('Folds and glue tabs')}>
+      <Section title={t('Folds and glue tabs')} tool={toolLink('Limflikar, vikningar och numrering', 'Glue tabs, folds and numbering', 'limkant flikbredd viklinjer bigning vika tab width angle utskrift insida text siffror')}>
         <LengthField label={t('Glue tab width')} tip={t('How deep the flaps are that you spread glue on. Wider is easier to glue but needs more room on the page.')} valueMm={state.pattern.tabWidthMm} minMm={3} maxMm={30} onChange={(tabWidthMm) => dispatch({ type: 'SET_PATTERN', pattern: { tabWidthMm } })} />
         <NumberField label={t('Tab side angle')} tip={t('How slanted the sides of a glue flap are. 90 degrees is a rectangle; 45 degrees is easier to fit into a corner.')} suffix="°" value={state.pattern.tabAngleDeg} min={10} max={90} onChange={(tabAngleDeg) => dispatch({ type: 'SET_PATTERN', pattern: { tabAngleDeg } })} />
         <SelectField
@@ -245,12 +248,12 @@ export default function SettingsPanel({ state, dispatch, run, save, onSave, onSh
         />
       </Section>
 
-      <Section title={t('Print or cut')}>
+      <Section title={t('Print or cut')} tool={toolLink('Utskrift och skärfiler', 'Print and cut files', 'pdf cricut svg silhouette dxf skriva ut omslag export download ladda ner')}>
         <button
           type="button"
           onClick={onExportPdf}
           title={t('Download a PDF to print at 100 % scale. Turn off any \'fit to page\' in the print dialog.')}
-          disabled={!run}
+          disabled={!canExport}
           className="flex w-full items-center gap-2 rounded-md bg-violet-600 px-3 py-2 text-sm font-medium text-white transition hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-40"
         >
           <FileText className="h-4 w-4" aria-hidden="true" />
@@ -260,7 +263,7 @@ export default function SettingsPanel({ state, dispatch, run, save, onSave, onSh
           type="button"
           onClick={onExportCricut}
           title={t('Download SVG files for Cricut Design Space: black is cut, red is score, blue is the numbers.')}
-          disabled={!run}
+          disabled={!canExport}
           className="flex w-full items-center gap-2 rounded-md border border-violet-400/50 bg-violet-500/15 px-3 py-2 text-sm font-medium text-[var(--studio-ink)] transition hover:bg-violet-500/25 disabled:cursor-not-allowed disabled:opacity-40"
         >
           <Scissors className="h-4 w-4" aria-hidden="true" />
@@ -270,7 +273,7 @@ export default function SettingsPanel({ state, dispatch, run, save, onSave, onSh
           type="button"
           onClick={onExportSilhouette}
           title={t('Download DXF files for Silhouette Studio: black is cut, red is score, blue is the numbers.')}
-          disabled={!run}
+          disabled={!canExport}
           className="flex w-full items-center gap-2 rounded-md border border-violet-400/50 bg-violet-500/15 px-3 py-2 text-sm font-medium text-[var(--studio-ink)] transition hover:bg-violet-500/25 disabled:cursor-not-allowed disabled:opacity-40"
         >
           <Scissors className="h-4 w-4" aria-hidden="true" />

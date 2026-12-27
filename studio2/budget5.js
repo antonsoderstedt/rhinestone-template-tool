@@ -1,78 +1,3 @@
-// Work in the garment plane across all sheets. A seed always ranks the same
-// lattice sites, even when the cap changes. This function can run in isolation.
-function solveBudget5({ w, h, d, gap, seed, cap, top, bottom, obstacles, outline, margin }) {
-  const hash = (col, row) => {
-    let n = seed ^ Math.imul(col + 1, 0x68e31da4) ^ Math.imul(row + 1, 0xb5297a4d);
-    n = Math.imul(n ^ (n >>> 16), 0x7feb352d);
-    n = Math.imul(n ^ (n >>> 15), 0x846ca68b);
-    return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
-  };
-  function inside(x, y) {
-    if (!outline) return true;
-    let ok = false;
-    for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) {
-      const [a, b] = outline[j],
-        [c, f] = outline[i],
-        u = c - a,
-        v = f - b;
-      if (b > y !== f > y && x < a + (u * (y - b)) / v) ok = !ok;
-      const t = Math.max(0, Math.min(1, ((x - a) * u + (y - b) * v) / (u * u + v * v || 1)));
-      if ((a + t * u - x) ** 2 + (b + t * v - y) ** 2 < (d / 2 + margin + 0.002) ** 2) return false;
-    }
-    return ok;
-  }
-  const cell = obstacles.reduce((m, p) => Math.max(m, p[2]), d) + gap + 0.01,
-    bins = new Map();
-  for (const p of obstacles) {
-    const k = Math.floor(p[0] / cell) * 65536 + Math.floor(p[1] / cell);
-    if (!bins.has(k)) bins.set(k, []);
-    bins.get(k).push(p);
-  }
-  function room(x, y) {
-    if (!bins.size) return true;
-    const k = Math.floor(x / cell) * 65536 + Math.floor(y / cell);
-    for (let i = -1; i <= 1; i++)
-      for (let j = -1; j <= 1; j++) {
-        const candidates = bins.get(k + 65536 * i + j);
-        if (candidates)
-          for (const [a, b, r] of candidates)
-            if ((x - a) ** 2 + (y - b) ** 2 < ((r + d) / 2 + gap + 0.002) ** 2) return false;
-      }
-    return true;
-  }
-  const pitch = d + gap + 0.006,
-    dy = pitch * Math.sqrt(0.75),
-    nr = Math.floor((h - d) / dy) + 1,
-    nc = Math.floor((w - d) / pitch) + 1;
-  if (nr < 1 || nc < 1 || nr * nc > 350000) return [];
-  const candidates = [];
-  for (let j = 0; j < nr; j++) {
-    const y = (j - (nr - 1) / 2) * dy,
-      t = nr > 1 ? j / (nr - 1) : 0.5,
-      n = nc - (nc > 1 ? j % 2 : 0);
-    for (let i = 0; i < n; i++) {
-      const x = (i - (n - 1) / 2) * pitch;
-      if ((nc > 1 || !(j % 2)) && inside(x, y) && room(x, y)) candidates.push([x, y, t, hash(i, j)]);
-    }
-  }
-  return [0.66, 0.83, 1].map((factor, id) => {
-    const exponent = [2.5, 1.35, 0.76][id],
-      ranked = [];
-    for (const [x, y, t, v] of candidates) {
-      const blend = top >= bottom ? (1 - t) ** exponent : t ** exponent;
-      const weight = (Math.min(top, bottom) + Math.abs(top - bottom) * blend) / 100;
-      if (v < weight) ranked.push([x, y, v / weight]);
-    }
-    // Apply the cap by rank, never by row or per sheet.
-    ranked.sort((a, b) => a[2] - b[2]);
-    ranked.length = Math.min(
-      ranked.length,
-      Math.max(1, Math.floor(cap * factor)),
-      Math.ceil(ranked.length * factor)
-    );
-    return ranked.sort((a, b) => a[1] - b[1] || a[0] - b[0]).map(([x, y]) => [x, y]);
-  });
-}
 function budgetJob5(input, done) {
   let worker,
     url,
@@ -88,12 +13,17 @@ function budgetJob5(input, done) {
     worker?.terminate();
     if (!closed)
       timer = setTimeout(() => {
-        if (!closed) done(solveBudget5(input));
+        if (closed) return;
+        let lists;
+        try { lists = solveBudget5(input, contourClearance); }
+        catch { lists = []; }
+        done(lists);
       }, 0);
   };
   try {
     url = URL.createObjectURL(
-      new Blob(['const solve=' + solveBudget5.toString() + ';onmessage=ev=>postMessage(solve(ev.data))'], {
+      new Blob(['const solve=' + solveBudget5.toString() + ';const contour=' + contourClearance.toString() +
+        ';onmessage=ev=>postMessage(solve(ev.data,contour))'], {
         type: 'text/javascript',
       })
     );
@@ -114,18 +44,21 @@ function budgetJob5(input, done) {
 }
 
 window.openBudget5 = function () {
+  readMeasurements20();
+  const baseDocument = doc;
   const old = current().length === 1 && !one().locked && one().budget5 ? one() : null;
   const c = wearCalc(doc),
     zones = Object.fromEntries(Object.entries(c.zones).map(([k, z]) => [k, z[0]]));
   const cfg = old?.budget5 || {};
   const ss = old?.ss || 'SS6',
     zone = old && Object.hasOwn(zones, old.zone) ? old.zone : zones.fullR ? 'fullR' : zoneKey4(doc);
+  const shape = fieldShape20(doc);
+  const minEdge = Math.ceil((shape?.minimum || 0) * 100) / 100;
   const seed = Number.isSafeInteger(cfg.seed) ? cfg.seed : 1827,
-    ink = old?.color || palette[0];
-  const data = visible()
-      .filter((o) => o !== old)
-      .flatMap(points),
-    profile = cutEngine4.getDefaultMaterialProfile();
+    ink = old ? stoneColor(old) : palette[0];
+  const occupied = () => visible().filter((o) => o !== old).flatMap(points);
+  let data = occupied();
+  const profile = cutEngine4.getDefaultMaterialProfile();
   const diam = (k) => Math.max(sizes[k], hole20(k).d, cutEngine4.getStoneSizeProfile(k).stoneDiameterMm);
   const number = (id, label, min, max, value, step = 1) =>
     '<label class="stack5">' +
@@ -182,6 +115,8 @@ window.openBudget5 = function () {
       cfg.gap ?? 1.1,
       0.01
     ) +
+    (shape ? number('Margin', 'Kantmarginal på tyget (mm)', minEdge, 800,
+      cfg.margin ?? (doc.photo ? minEdge : 10), 0.01) : '') +
     range('Täthet upptill', 'Top', cfg.top ?? 95) +
     range('Täthet nedtill', 'Bottom', cfg.bottom ?? 12) +
     '<div class="grid5">' +
@@ -205,6 +140,7 @@ window.openBudget5 = function () {
     summary = $('#budgetSum5');
   let choice = [0, 1, 2].includes(cfg.choice) ? cfg.choice : 1,
     items = [],
+    redraw,
     job,
     serial = 0;
   const f = (k) => $('#budget' + k),
@@ -244,6 +180,7 @@ window.openBudget5 = function () {
     job?.();
     const id = ++serial;
     items = [];
+    redraw = null;
     choose(choice);
     for (const k of ['Top', 'Bottom'])
       f(k).previousElementSibling.querySelector('output').textContent = value(k) + ' %';
@@ -272,15 +209,17 @@ window.openBudget5 = function () {
       top: value('Top'),
       bottom: value('Bottom'),
     };
-    const m = photoTool5.active(doc);
+    const target = { ...doc, zone };
+    const margin = Math.max(zoneMargin4(target), shape ? value('Margin') : 0);
     const input = {
       ...settings,
       w,
       h,
       d: diam(ss),
+      minimumGap: profile.minimumEdgeSpacingMm,
       obstacles: data.map((p) => [p.x - cx, p.y - cy, Math.max(p.d, diam(p.ss))]),
-      outline: m ? photoTool5.layout(m).poly.map(([u, v]) => [u - x, v - y]) : null,
-      margin: m?.margin || 0,
+      rings: shape ? shape.rings.map(ring => ring.map(([u, v]) => [u - x, v - y])) : null,
+      margin,
     };
     info.textContent = 'Beräknar tre toningar…';
     job = budgetJob5(input, (lists) => {
@@ -303,7 +242,7 @@ window.openBudget5 = function () {
           color: ink,
           exact4: true,
           gap: settings.gap,
-          budget5: { ...settings, choice: i },
+          budget5: { ...settings, margin, choice: i },
         });
         if (old) o.id = old.id;
         items.push(o);
@@ -314,8 +253,9 @@ window.openBudget5 = function () {
         b.querySelector('small').textContent = qty
           ? plan.sheets.length + ' ark · ' + Math.ceil(qty / 144) + ' gross'
           : 'Ingen ryms';
-        preview(b, list, input, [x, y]);
       }
+      redraw = () => boxes.forEach((card, i) => preview(card, lists[i], input, [x, y]));
+      redraw();
       if (!items[choice].pts.length && items.some((o) => o.pts.length))
         choice = items.findIndex((o) => o.pts.length);
       choose(choice);
@@ -323,7 +263,8 @@ window.openBudget5 = function () {
         ? n(w) +
           ' × ' +
           n(h) +
-          ' mm · Hela gross à 144 stenar. Ark räknas för toningen separat.' +
+          ' mm' + (shape ? ' · Anpassad till tygets kontur' + (margin ? ' med ' + n(margin) + ' mm sömsmån' : '') : '') +
+          ' · Hela gross à 144 stenar. Ark räknas för toningen separat.' +
           (input.obstacles.some(([a, b]) => Math.abs(a) < w && Math.abs(b) < h)
             ? ' Befintliga stenar visas i aprikos.'
             : '')
@@ -338,7 +279,29 @@ window.openBudget5 = function () {
   for (const q of $$('.budgetDialog5 input,.budgetDialog5 select')) q.oninput = query;
   apply.onclick = () => {
     const item = items[choice];
-    if (!item?.pts.length) return;
+    if (!item?.pts.length || apply.disabled) return;
+    if (doc !== baseDocument || (old && !doc.objects.includes(old))) {
+      apply.disabled = true;
+      info.textContent = 'Projektet ändrades. Öppna stenbudgeten igen.';
+      return;
+    }
+    const changed = readMeasurements20();
+    const now = occupied();
+    if (changed || now.length !== data.length || now.some((p,i) =>
+      p.d !== data[i].d || p.x !== data[i].x || p.y !== data[i].y || p.ss !== data[i].ss)) {
+      data = now;
+      query();
+      toast('Måtten ändrades. Kontrollera toningen igen.');
+      return;
+    }
+    try {
+      const probe = points(item);
+      if (probe.length !== item.pts.length || cutClearance4([...data, ...probe]).conflicts > cutClearance4(data).conflicts)
+        throw Error('För tätt mellan stenar. Justera avståndet.');
+    } catch (error) {
+      info.textContent = error.message;
+      return;
+    }
     $dialog.close();
     change(() => {
       if (old) doc.objects[doc.objects.indexOf(old)] = item;
@@ -352,7 +315,13 @@ window.openBudget5 = function () {
       resetView();
     });
   };
-  const ro = new ResizeObserver(query);
+  // A changed card height after a job completes must never schedule the next job.
+  let width;
+  const ro = new ResizeObserver(([entry]) => {
+    if (width === entry.contentRect.width) return;
+    width = entry.contentRect.width;
+    if (apply.isConnected && $dialog.open) redraw?.();
+  });
   ro.observe($('.compare5'));
   $dialog.addEventListener(
     'close',

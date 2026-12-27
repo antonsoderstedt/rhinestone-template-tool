@@ -4,6 +4,7 @@ import { writeStorageItem } from './storageQuota';
 import { isStudio2Design, type Studio2Design } from './studio2Project';
 import { normalizeGarmentType } from '../components/garmentPreview/garmentCatalog';
 import { DEFAULT_PREVIEW_TEXT } from './fontLaunch';
+import { validHtvSnapshot } from '../htv/htvDesignFile';
 import type { HtvHistoryEntry, HtvState } from '../htv/HtvState';
 import { findBuiltInModel } from '../papercraft/papercraftModels';
 import { deserializePapercraft, serializePapercraft, type SerializedPapercraft } from '../papercraft/papercraftSnapshot';
@@ -514,6 +515,19 @@ export function deleteCalibrationProfile(vault: WorkspaceVault, profileId: strin
 
 export function makeWorkspaceId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.round(Math.random() * 1_000_000)}`;
+}
+
+export function isHtvDesignEntry(value: unknown): value is HtvDesignEntry {
+  if (!value || typeof value !== 'object') return false;
+  const entry = value as Partial<HtvDesignEntry>;
+  return typeof entry.designId === 'string' && !!entry.designId.trim() &&
+    typeof entry.name === 'string' && !!entry.name.trim() &&
+    typeof entry.updatedAt === 'string' && Number.isFinite(Date.parse(entry.updatedAt)) &&
+    typeof entry.createdAt === 'string' && Number.isFinite(Date.parse(entry.createdAt)) &&
+    Array.isArray(entry.tags) && entry.tags.every(tag => typeof tag === 'string') &&
+    typeof entry.favorite === 'boolean' && typeof entry.archived === 'boolean' &&
+    typeof entry.previewText === 'string' && typeof entry.garmentLabel === 'string' &&
+    validHtvSnapshot(entry.snapshot) && entry.layerCount === entry.snapshot?.layers.length;
 }
 
 export function serializeHtvState(state: HtvState): SerializedHtvState {

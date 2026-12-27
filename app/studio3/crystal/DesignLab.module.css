@@ -1,0 +1,242 @@
+.tools,
+.lab {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  color: var(--ink, #201d3a);
+  font-size: 13px;
+}
+.tools > *,
+.lab > * {
+  min-width: 0;
+}
+.tools {
+  margin: 1px 0 2px;
+}
+.lab p,
+.tools p {
+  margin: 0;
+  line-height: 1.5;
+}
+.lab small,
+.tools small {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+  font-weight: 450;
+}
+.row,
+.line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.row {
+  justify-content: space-between;
+}
+.status {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.status:before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #9592ae;
+}
+.status[data-ready='true']:before {
+  background: #008568;
+}
+.grid,
+.cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+.tools button,
+.lab > button,
+.lab > .row button,
+.cards button,
+.pick {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  background: white;
+  border: 1px solid #dedbee;
+  border-radius: 10px;
+  gap: 6px;
+  padding: 8px 5px;
+  color: #383157;
+  font-size: 12.5px;
+  line-height: 1.28;
+  font-weight: 580;
+  cursor: pointer;
+}
+.grid button {
+  justify-content: flex-start;
+  padding-left: 9px;
+}
+.tools svg {
+  color: #6448c8;
+  flex-shrink: 0;
+}
+.tools button:hover,
+.lab > button:hover,
+.cards button:hover,
+.pick:hover {
+  border-color: #9888eb;
+  background: #f3f1ff;
+}
+.tools .main {
+  background: linear-gradient(100deg, #eeeaff, #f8f6ff);
+  border-color: #dcd3ff;
+  color: #422698;
+  padding: 12px 11px;
+  gap: 11px;
+  text-align: left;
+  font-size: 14px;
+}
+.main span {
+  display: grid;
+  gap: 3px;
+  flex: 1;
+}
+.main small {
+  font-size: 11.75px;
+}
+.lab button.back {
+  border: 0;
+  color: var(--accent);
+  min-height: 32px;
+  background: none;
+  padding: 2px;
+}
+.lab > label:not(.line, .pick) {
+  display: grid;
+  gap: 5px;
+  font-weight: 600;
+}
+.lab textarea {
+  resize: vertical;
+  width: 100%;
+  min-height: 60px;
+  font-size: 14px;
+  line-height: 1.4;
+  border-radius: 9px;
+  border: 1px solid #d1cfe5;
+  padding: 9px;
+  font-weight: 400;
+  background: white;
+}
+.lab .primary {
+  background: var(--accent);
+  color: white;
+  border-color: var(--accent);
+  min-height: 40px;
+  font-size: 13px;
+  padding: 9px;
+}
+.lab .primary:hover {
+  background: #4832b6;
+}
+.lab .option {
+  justify-content: space-between;
+  text-align: left;
+  padding: 8px 10px;
+}
+.lab .error {
+  color: #933712;
+  background: #fff3e3;
+  padding: 9px;
+  border-radius: 8px;
+}
+.reading {
+  display: grid;
+  gap: 7px;
+  padding: 11px 12px;
+  border-radius: 10px;
+  background: #f1efff;
+  overflow-wrap: anywhere;
+}
+.reading strong {
+  color: #4f2ec5;
+}
+.seen,
+.thumb,
+.cards span {
+  background-size: contain;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-color: #f4f3fa;
+}
+.seen {
+  height: 154px;
+  border-radius: 12px;
+}
+.pick {
+  position: relative;
+  min-height: 80px;
+  overflow: hidden;
+  border-style: dashed;
+  border-color: #9987dd;
+  color: #4d35b4;
+  gap: 12px;
+}
+.pick input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.pick:focus-within {
+  outline: 3px solid var(--accent);
+}
+.thumb {
+  width: 68px;
+  height: 68px;
+  flex: none;
+}
+.swatches {
+  display: flex;
+  gap: 4px;
+}
+.swatches i {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #201a3a26 inset;
+}
+.cards button {
+  flex-direction: column;
+  align-items: stretch;
+  text-align: center;
+  justify-content: flex-start;
+  overflow-wrap: anywhere;
+  padding: 5px 5px 9px;
+}
+.cards span {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border-radius: 7px;
+}
+.cards button[aria-pressed='true'] {
+  box-shadow: 0 0 0 2px var(--accent) inset;
+  background: #f0eeff;
+  color: #4428ac;
+}
+.cards small {
+  color: #6042c0;
+}
+@media (max-width: 380px) {
+  .grid button {
+    font-size: 12px;
+    padding-left: 5px;
+  }
+}

@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createBrowserSyncDeps, syncOnce, type SyncDeps } from '../app/lib/sync/syncClient';
-import { readWorkspaceVault, writeWorkspaceVault, WORKSPACE_VAULT_STORAGE_KEY } from '../app/lib/workspaceVault';
+import { DEFAULT_HTV_STATE } from '../app/htv/HtvState';
+import { buildHtvDesignEntry, readWorkspaceVault, writeWorkspaceVault, WORKSPACE_VAULT_STORAGE_KEY } from '../app/lib/workspaceVault';
 import { getSyncSnapshot, runSyncNow } from '../app/lib/sync/syncStore';
 
 const time = (n: number) => '2026-12-19T10:0' + n + ':00.000Z';
-const design = (n: number) => ({ designId: 'tee', name: 'v'+n, updatedAt: time(n), snapshot: { n } });
+const design = (n: number) => ({ ...buildHtvDesignEntry({ ...DEFAULT_HTV_STATE, projectName: 'v'+n }), designId: 'tee', createdAt: time(1), updatedAt: time(n) });
 const save = (n: number) => writeWorkspaceVault({ ...readWorkspaceVault(), htvDesigns: [design(n) as never] });
 const data = new Map<string,string>();
 beforeEach(() => {

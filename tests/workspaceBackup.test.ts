@@ -55,8 +55,8 @@ function htvEntry(id: string, name: string, updatedAt = '2026-08-03T00:00:00.000
       projectName: name,
       layers: [],
       selectedLayerIds: [],
-      canvas: {} as HtvDesignEntry['snapshot']['canvas'],
-      garment: {} as HtvDesignEntry['snapshot']['garment'],
+      canvas: { zoom: 1, panX: 0, panY: 0 },
+      garment: { type: 'tee', size: 'M', colorId: 'white', placementZone: 'full-front', activePlacementZones: ['full-front'] },
       history: { past: [], future: [] },
     },
   };

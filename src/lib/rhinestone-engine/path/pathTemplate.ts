@@ -21,6 +21,7 @@ import { samplePolylineBySpacing, normalizePolylineInput } from './polyline';
 import { scalePolylinesToFit } from '../sizing/scalePolylines';
 import type { DensityPreset, DensitySpacingResult } from '../spacing/density';
 import { getDensitySpacing } from '../spacing/density';
+import { enforceMinDistanceIndexed } from '../allOver/allOverShapes';
 import { distanceBetweenPoints } from '../geometry/distance';
 
 const OUTLINE_SAMPLE_COLLISION_PRIORITY = 2;
@@ -274,11 +275,17 @@ export function createPolylineRhinestoneTemplate(
     });
   });
 
-  // ── Assemble ─────────────────────────────────────────────────────────────
+  // Consecutive samples alone miss crossings, folds and separate paths.
+  // Reserve endpoints and corners first. Keep original IDs and drawing order
+  // for everything that survives, even when the input paths are reordered.
+  const ordered = stones.map((stone, index) => ({ index, priority: Number(stone.metadata?.collisionPriority ?? 0), p: stone.center }))
+    .sort((a,b) => b.priority-a.priority || a.p.y-b.p.y || a.p.x-b.p.x || a.index-b.index);
+  const selected = enforceMinDistanceIndexed(ordered.map(s=>s.p), minCenterDistanceMm);
+  const keep = new Set(selected.map(i => ordered[i].index));
   return createRhinestoneTemplate({
     id,
     name,
-    stones,
+    stones: stones.filter((_,i) => keep.has(i)),
     metadata: {
       generatedBy: 'createPolylineRhinestoneTemplate',
       stoneSize,

@@ -1,11 +1,27 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState, type RefObject } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { readActiveCalibrationProfile } from '@/app/lib/workspaceVault';
 import { studio2Vault } from '@/app/lib/studio2Vault';
 import { withBasePath } from '@/src/lib/rhinestone-engine/deploy/basePath';
 import { needsProjectRecovery } from '@/app/lib/studioRoutes';
 import { editorDocument } from './editorDocument';
+
+// Boot reads the initial parent URL after recovery. Next can then change the
+// query without remounting the editor. Keep the same iframe and in-memory edits.
+function AtelierNavigation({ frame }: { frame: RefObject<HTMLIFrameElement | null> }) {
+  const search = useSearchParams().toString();
+  const previous = useRef(search);
+  useEffect(() => {
+    if (previous.current === search) return;
+    previous.current = search;
+    const query = new URLSearchParams(search);
+    if (query.get('tool') !== 'atelier' || query.has('project') || needsProjectRecovery(search, location.hash)) return;
+    frame.current?.contentWindow?.dispatchEvent(new Event('studio-atelier-route'));
+  }, [frame, search]);
+  return null;
+}
 
 export default function StudioSurface() {
   const iframe = useRef<HTMLIFrameElement>(null);
@@ -75,6 +91,7 @@ export default function StudioSurface() {
           )}
         </div>
       )}
+      <Suspense fallback={null}><AtelierNavigation frame={iframe} /></Suspense>
       <iframe ref={iframe} title="Rhinestone Studio 2.0" className="min-h-0 w-full flex-1 border-0" />
     </main>
   );
