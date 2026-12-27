@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { holes, bounds } from '../project';
 import { initialDesign, sources, sizes, type LetterDesign } from './data';
+import { daggSeries } from '@/src/lib/rhinestone-engine/studio3/originals/catalog';
 import { editLetters, planLetters } from './build';
 import AlphabetCompare from './AlphabetCompare';
 import c from '../Studio.module.css';
@@ -232,6 +233,24 @@ export default function SourcePicker({
           <button className={c.link} onClick={() => select(current, true)}>
             Prova ”{current.sample}”
           </button>
+        </div>
+      )}
+      {current?.id === 'original:line' && (
+        <div className={s.supplements}>
+          <span>Prova Dagg</span>
+          {daggSeries.map((item) => (
+            <button
+              key={item.id}
+              className={c.link}
+              aria-label={'Prova ' + item.label.toLowerCase() + ' · ' + item.sample}
+              onClick={() => {
+                patch({ word: item.sample });
+                setMine(true);
+              }}
+            >
+              {item.sample}
+            </button>
+          ))}
         </div>
       )}
       {notice && <small role="status">{notice}</small>}

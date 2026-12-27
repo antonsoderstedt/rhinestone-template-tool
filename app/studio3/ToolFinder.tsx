@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { ArrowRight, Search } from 'lucide-react';
+import { daggLanguages } from '@/src/lib/rhinestone-engine/studio3/originals/catalog';
 import c from './ToolFinder.module.css';
 
 const panel = {
@@ -366,7 +367,12 @@ const entries: Entry[] = [
     'Ändra Visa Crystal. Verktygen i sidolisten fungerar även när hon är dold.',
     'crystal stäng av assistent manuellt utan crystal',
   ],
-  ['alphabets','Strasstypsnitt och schabloner','Jämför ordet i olika stilar. Hämta lösa kort eller ett helt alfabet.','mina rhinestone typsnitt font fonts stencil stencils schablon stentypsnitt stenfont strassalfabet svg bride script atletico real formbar text skrivstil klippark studio 2 studio 3 dagg svala arena bubbelbokstäver silke eko dubbelkontur seriff enkelrad tröjnummer sport'],
+  [
+    'alphabets',
+    'Strasstypsnitt och schabloner',
+    'Jämför ordet i olika stilar. Hämta lösa kort eller ett helt alfabet.',
+    'mina rhinestone typsnitt font fonts stencil stencils schablon stentypsnitt stenfont strassalfabet svg bride script atletico real formbar text skrivstil klippark studio 2 studio 3 dagg svala arena bubbelbokstäver silke eko dubbelkontur seriff enkelrad tröjnummer sport ' + daggLanguages,
+  ],
   ['repeat','Egen mönsterdel och rader','Välj lager och jämför förslaget innan du lägger till det.','upprepa skarv kurva storlekar krans schack strössel'],
   ['parts','Plaggdelar och fria områden','Kontrollera passpunkter före uppdelning i ark.','ärm rygg byxben jeans söm nitar nacketikett utstansning skyddsyta'],
   ['registration','Passning av strass och vinyl','Granska båda materialen med samma nollpunkt.','htv kontur glipa passmärken'],
@@ -379,7 +385,7 @@ function normalize(value: string) {
     .toLowerCase()
     .normalize('NFD')
     .replace(/\p{M}/gu, '')
-    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
 }
 

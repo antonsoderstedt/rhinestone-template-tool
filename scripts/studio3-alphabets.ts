@@ -6,6 +6,9 @@ import {
   originalFaces,
   originalSizes,
   kitCharacters,
+  kitSeries,
+  daggSeries,
+  type DaggSeries,
   faceMetrics,
 } from '../src/lib/rhinestone-engine/studio3/originals';
 
@@ -18,15 +21,25 @@ const report = [
 function sv(value: number) {
   return value.toLocaleString('sv-SE', { maximumFractionDigits: 3 });
 }
-for (const f of originalFaces)
+const extras = process.argv[3] === '--extra';
+if (process.argv[3] && !extras) throw Error('Använd --extra för Dagg på grekiska och kyrilliska.');
+const packs: { face: (typeof originalFaces)[number]; series?: DaggSeries }[] = [];
+for (const face of originalFaces) {
+  if (!extras) packs.push({ face });
+  else if (face.id === 'original:line') for (const item of daggSeries) packs.push({ face, series: item.id });
+}
+if (!packs.length) throw Error('Inga alfabet att exportera.');
+for (const { face: f, series } of packs)
   for (const size of originalSizes) {
-    const entries = kitFiles(f.id, size);
+    const { label, groups } = kitSeries(f.id, series);
+    const title = label ? f.label + '-' + label : f.label;
+    const entries = kitFiles(f.id, size, undefined, 1, series);
     const { d, capHeight } = faceMetrics(f.id, size);
     let cards = 0,
       stones = 0,
       sheets = 0;
     for (const { name, data } of entries) {
-      const path = f.label + '/' + size + '/' + name;
+      const path = title + '/' + size + '/' + name;
       if (files[path]) throw Error('Dubblerat filnamn i ' + path);
       files[path] = strToU8(data);
       if (!name.endsWith('.svg')) continue;
@@ -37,10 +50,10 @@ for (const f of originalFaces)
       stones += holes.length;
       sheets++;
     }
-    if (cards !== kitCharacters.length) throw Error('Fel antal kort för ' + f.label + ' ' + size);
+    if (cards !== groups.join('').length) throw Error('Fel antal kort för ' + title + ' ' + size);
     report.push(
       [
-        f.label,
+        title,
         f.style,
         size,
         sv(d),
@@ -61,14 +74,23 @@ files['START.txt'] = strToU8(
     'Rhinestone Studio 3 · Schabloner',
     '',
     'Välj en familj och sedan den stenstorlek du tänker använda. Läs LAS-MIG i den mappen.',
-    'Varje alfabet innehåller ' +
-      kitCharacters.length +
-      ' kort, ett per tecken. Bygg ordet genom att lägga nederkanterna i linje.',
-    'För sammanhängande skrift, öppna Text → Strasstypsnitt i studion och välj Svala och Helt ord.',
+    ...(extras
+      ? [
+          'Korten passar ihop med Dagg i samma storlek och med samma inställningar. Lägg nederkanterna i linje.',
+          'Använd Daggs grundpaket för siffror, symboler och svenska bokstäver.',
+        ]
+      : [
+          'Varje alfabet innehåller ' +
+            kitCharacters.length +
+            ' kort, ett per tecken. Bygg ordet genom att lägga nederkanterna i linje.',
+          'För sammanhängande skrift, öppna Text → Strasstypsnitt i studion och välj Svala och Helt ord.',
+        ]),
     'Provprotokoll.csv har en rad per familj och storlek. Fyll i de tre sista kolumnerna när du provat materialet.',
     'Kontrollera särskilt SS8 och SS12. SS12 har ett preliminärt hålmått.',
     '',
-    ...originalFaces.map((f) => f.label + ' · ' + f.style),
+    ...(extras
+      ? daggSeries.map((s) => 'Dagg · ' + s.label + ' · ' + s.groups.join('').length + ' kort')
+      : originalFaces.map((f) => f.label + ' · ' + f.style)),
   ].join('\n') + '\n',
 );
 const bytes = zipSync(files, { level: 6, mtime: new Date(2026, 0, 1) });

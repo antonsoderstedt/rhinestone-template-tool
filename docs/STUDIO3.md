@@ -27,6 +27,8 @@ Välj SS6, SS8, SS10 eller SS12 under **Stenstorlek**. Den rekommenderade minsta
 
 Välj **Hämta hela alfabetet i ZIP** för 80 lösa kort med A–Ö, a–ö, 0–9 och tolv skiljetecken och symboler. Du kan skriva ♥, ♡ eller ❤️. ZIP-filen innehåller läsanvisningar med kortens ordning och mått. För upprepade bokstäver väljer du **Klippark** med hela ordet.
 
+**Dagg** har även två extra alfabet. Klicka på Σοφία eller Марія för att prova, eller skriv själv. Du kan blanda svenska, nygrekiska, ukrainska och ryska i samma ord. Under **Fler alfabet i Dagg** finns **Grekiska · 69 kort** och **Kyrilliska · 74 kort**. Siffror och symboler finns i grundpaketet. Använd samma kortinställningar för alla tre paketen.
+
 Öppna SVG-arken i skala 100 %. Lägg kortens nederkanter i linje. Behåll samma stenstorlek, stenavstånd, marginal och extra höjd när du kompletterar. Provskär, borsta och kontrollera lyftet innan du gör hela serien. Kalibrera särskilt SS8 och SS12. Håldiametern för SS12 är preliminär.
 
 De sex nya familjerna fungerar offline med Crystal dold. Även Studio Block, Studio Mix och Studio Bold följer med programmet. Privata typsnitt och schabloner kräver det lokala biblioteket. Samma familj kan finnas i flera varianter.

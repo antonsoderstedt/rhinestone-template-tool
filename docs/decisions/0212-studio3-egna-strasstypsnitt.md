@@ -12,6 +12,10 @@ Ett ord behåller originaltexten i projektet. Motorn normaliserar svenska bokst�
 
 Alla lösa kort använder hela familjens höjdmått vid samma inställningar. De tre delarna i ett helt paket är versaler, gemener samt siffror och symboler. Indelningen ger 80 kort och behåller gränsen på 64 tecken för användarens ord. I skärfilen är varje hål en cirkel och varje ram en rundad rektangel. Appen kontrollerar hålavstånd, marginal mot ramen, mellanrum och arkgränser före nedladdning.
 
+Dagg har två separata teckenserier för nygrekiska med monoton stavning samt kyrilliska tecken för ukrainska och ryska. Dagg behåller sitt käll-ID och blandad text kan användas direkt. Båda serierna ryms inom det svenska alfabetets mått. Äldre kort kan därför kombineras med tilläggen. Övriga fem familjer har svenska grundpaket. Den som skriver ett tecken som saknas får en varning. Appen byter aldrig typsnitt för att fylla luckan.
+
 ## Kontroll och begränsningar
 
 Kör `npm test -- tests/studio3Nine` och `npm run studio3:alphabets -- ../Studio3-Schabloner.zip`. Samma exportfunktion används i webbläsaren och för det samlade paketet. Jämför H-mått, antal och baslinjer med läsanvisningen. Prova SS8 och det preliminära SS12-måttet på rätt material före produktion. Fysisk provskärning, borstning och lyft förs separat i protokollet. Ett nytt skriftsystem behöver egna tecken, anslutningar och läsprov.
+
+Kör `npm run studio3:alphabets -- ../Dagg-Grekiska-Kyrilliska.zip --extra` för de åtta kompletterande uppsättningarna.

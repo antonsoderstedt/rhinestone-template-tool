@@ -60,6 +60,19 @@
 .chosen button {
   width: 100%;
 }
+.supplements {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 13px;
+}
+.supplements button {
+  min-height: 34px;
+  padding: 4px;
+  font-size: inherit;
+}
 .groups {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

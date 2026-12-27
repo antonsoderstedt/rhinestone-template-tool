@@ -1,12 +1,14 @@
 export const originalSizes = ['SS6', 'SS8', 'SS10', 'SS12'] as const;
 
+export const daggLanguages = 'grekiska greek ελληνικά kyrilliska cyrillic ukrainska ryska українська русский';
+
 export const originalFaces = [
   {
     id: 'original:line',
     label: 'Dagg',
     style: 'Enkelrad',
     sample: 'Åsa',
-    tags: 'tunn liten små namn enkel rad line',
+    tags: 'tunn liten små namn enkel rad line ' + daggLanguages,
   },
   {
     id: 'original:script',
@@ -45,6 +47,29 @@ export const kitSections = {
   Tecken: "0123456789-.'♥♡,!?:+/&",
 };
 export const kitCharacters = Object.values(kitSections).join('');
+
+export const daggSeries = [
+  {
+    id: 'greek',
+    label: 'Grekiska',
+    sample: 'Σοφία',
+    groups: ['ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩ', 'αβγδεζηθικλμνξοπρσςτυφχψω', 'ΆΈΉΊΌΎΏΪΫάέήίόύώϊϋΐΰ'],
+  },
+  {
+    id: 'cyrillic',
+    label: 'Kyrilliska',
+    sample: 'Марія',
+    groups: ['АБВГҐДЕЁЄЖЗИІЇЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ', 'абвгґдеёєжзиіїйклмнопрстуфхцчшщъыьэюя'],
+  },
+] as const;
+export type DaggSeries = (typeof daggSeries)[number]['id'];
+
+export function kitSeries(id: string, series?: DaggSeries) {
+  if (series === undefined) return { label: '', groups: Object.values(kitSections) };
+  const pack = daggSeries.find((s) => s.id === series);
+  if (id !== 'original:line' || !pack) throw Error('Välj Dagg för grekiska eller kyrilliska kort.');
+  return pack;
+}
 
 export function originalText(word: string) {
   return word

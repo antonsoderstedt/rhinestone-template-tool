@@ -474,6 +474,13 @@ export default function AlphabetPanel({ p, id, change }: Props) {
     setIssue('');
     setState((prev) => editLetters(prev, edit));
   };
+  const uppercase = d.word
+    .normalize('NFC')
+    .toLocaleUpperCase(
+      d.mode === 'registered' && d.source === 'original:line' && /\p{Script=Greek}/u.test(d.word)
+        ? 'el'
+        : 'sv-SE',
+    );
   function selectMode(mode: LetterDesign['mode']) {
     const ss = sources.find((a) => a.id === state.source)?.sizes;
     patch({
@@ -542,12 +549,11 @@ export default function AlphabetPanel({ p, id, change }: Props) {
       <button
         className={c.secondary}
         disabled={
-          d.word.toLocaleUpperCase('sv-SE') === d.word &&
-          (!warp || !d.paired || d.second.toLocaleUpperCase('sv-SE') === d.second)
+          uppercase === d.word && (!warp || !d.paired || d.second.toLocaleUpperCase('sv-SE') === d.second)
         }
         onClick={() =>
           patch({
-            word: d.word.toLocaleUpperCase('sv-SE'),
+            word: uppercase,
             ...(warp && d.paired ? { second: d.second.toLocaleUpperCase('sv-SE') } : {}),
           })
         }

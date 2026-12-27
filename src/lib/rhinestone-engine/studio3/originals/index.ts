@@ -1,7 +1,9 @@
 import { getDefaultMaterialProfile, getRecommendedHoleDiameter } from '../../profiles/materialProfiles';
 import { buildLetterCards, nordicMarks, type LetterGlyph } from '../alphabet';
 import { collisions, reserve, type Point } from '../spacing';
-import { kitSections, originalSizes, originalText } from './catalog';
+import { kitCharacters, kitSeries, originalSizes, originalText, type DaggSeries } from './catalog';
+import { greek } from './greek';
+import { cyrillic } from './cyrillic';
 import { line, script } from './lines';
 import { sport, bubble } from './sport';
 import { double, serif } from './serif';
@@ -169,7 +171,11 @@ export function originalGlyphs(id: string, size: string, text: string, factor = 
   for (const character of new Set(originalText(text))) {
     if (character === ' ' || character === '\n') continue;
     const base = /[ÅÄÖåäö]/.test(character) ? character.normalize('NFD')[0] : character;
-    const raw = /^[a-zA-Z0-9]$/.test(base) ? draw(base, step, ss) : symbol(base, (cap - d) / pitch, step);
+    let raw: Point[];
+    if (/^[a-zA-Z0-9]$/.test(base)) raw = draw(base, step, ss);
+    else if (id === 'original:line' && /\p{Script=Greek}/u.test(base)) raw = greek(base, step, ss);
+    else if (id === 'original:line' && /\p{Script=Cyrillic}/u.test(base)) raw = cyrillic(base, step, ss);
+    else raw = symbol(base, (cap - d) / pitch, step);
     if (!raw.length) {
       absent.push(character);
       continue;
@@ -198,10 +204,17 @@ export type FrameSettings = {
   cardGap: number;
 };
 export const standardFrames: FrameSettings = { pad: 3, minWidth: 12, extraHeight: 0, radius: 2, cardGap: 3 };
-export function originalKit(id: string, ss: string, frames: FrameSettings = standardFrames, factor = 1) {
+export function originalKit(
+  id: string,
+  ss: string,
+  frames: FrameSettings = standardFrames,
+  factor = 1,
+  series?: DaggSeries,
+) {
   const { d } = family(id, ss);
-  const groups = Object.values(kitSections);
-  const glyphs = originalGlyphs(id, ss, groups.join(''), factor);
+  const { groups } = kitSeries(id, series);
+  // Supplementary cards must also align with the original 80-card set.
+  const glyphs = originalGlyphs(id, ss, series ? kitCharacters + groups.join('') : kitCharacters, factor);
   return groups.flatMap(
     (word) =>
       buildLetterCards(word, glyphs, {

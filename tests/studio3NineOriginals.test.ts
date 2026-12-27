@@ -37,7 +37,8 @@ it('has six distinct original alphabets and normalizes marks without losing unsu
   expect(originalText('ÅΩ')).toBe('ÅΩ');
   expect(() => originalGlyphs('original:nope', 'SS6', 'K')).toThrow();
   expect(() => originalGlyphs('original:line', 'SS20', 'K')).toThrow();
-  expect(() => originalGlyphs('original:line', 'SS6', 'ÅΩ')).toThrow(/Ω/);
+  expect(originalGlyphs('original:line', 'SS6', 'ÅΩ').map((g) => g.character)).toEqual(['Å', 'Ω']);
+  expect(() => originalGlyphs('original:line', 'SS6', 'Å漢')).toThrow(/漢/);
   expect(() => originalGlyphs('original:line', 'SS6', 'X', 0.99)).toThrow();
   expect(() => originalGlyphs('original:script', 'SS6', 'Y', NaN)).toThrow();
 });

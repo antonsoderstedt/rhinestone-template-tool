@@ -2,7 +2,7 @@
 
 ## Etapp 9 · Sex strasstypsnitt och schabloner · 27 december 2026
 
-Bygge `QYZ3K4YWT-_IzXzxfth8s` startades via den befintliga genvägen med samma plats och filidentitet för startappen. Föregående version säkerhetskopierades. Den lokala signaturen verifierades. Port 3031 och 3033 gav samma byggnummer, aktivt arkiv och HTTP 200 på startsidan och i alfabetspanelen. De lokala tjänsterna för text, bild och bildtolkning svarade efter uppstart. Typsnitten kördes utan Crystal och utan AI-anrop.
+Slutbygge `BqQ2DfNku1D2shYcmiCMk` startades via den befintliga genvägen med samma plats och filidentitet för startappen. Föregående version säkerhetskopierades. Den lokala signaturen verifierades. Port 3031 och 3033 gav samma byggnummer, aktivt arkiv och HTTP 200 på startsidan och i alfabetspanelen. De lokala tjänsterna för text, bild och bildtolkning svarade efter uppstart. Typsnitten kördes utan Crystal och utan AI-anrop.
 
 ### Digital kontroll av standardpaketet
 
@@ -17,7 +17,7 @@ Varje siffra i tabellen är antalet hål i 80 kort. Alla 24 kombinationer är di
 | Silke | 2 992 | 2 948 | 2 715 | 2 715 |
 | Eko | 4 328 | 4 155 | 3 916 | 3 916 |
 
-- Typkontroll, ESLint, produktionsbygge och 5 617 tester i 463 filer godkända. 46 tester överhoppade. Samtliga 104 riktade tester för etapp 9 godkändes. Modellkontrollen gav noll fel och fem befintliga varningar för hoodien.
+- Typkontroll, ESLint, produktionsbygge och 5 655 tester i 467 filer godkända. 46 tester överhoppade. Samtliga 142 riktade tester för etapp 9 godkändes. Modellkontrollen gav noll fel och fem befintliga varningar för hoodien.
 - Chrome provades i separata profiler på båda installerade adresserna. Externa anrop och skrivning till arkivet blockerades. Efter laddning stängdes även nätåtkomsten av vid hämtning av de 24 alfabetspaketen. Jämförelse och val med egen text, sökning, Escape, hjärtan, saknat tecken, lagerändring och smal vy godkändes.
 - Samtliga 79 katalogposter (73 tidigare och sex nya), 340 kombinationer och 41 lokala resurser kontrollerades på båda adresserna. Tidigare strasstypsnitt, bildalfabet, egna tecken, två kurvor och fem separata ramar för LILLY provades igen.
 
@@ -26,6 +26,14 @@ Varje siffra i tabellen är antalet hål i 80 kort. Alla 24 kombinationer är di
 1. **Skärfiler.** En separat XML-kontroll av den färdiga ZIP-filen bekräftade att samtliga ramar ryms och att guidernas mått stämmer efter korrigering av avrundningen. Minsta uppmätta avstånd från hålkant till hålkant var 0,579 mm och från hålkant till ram 2,999 mm. Inga kollisioner.
 2. **Stenplacering.** Justerad avrundning återställde tolv saknade hål i utropstecken och snedstreck. Samtliga 48 symbolkontroller, 3 364 gemenpar i Svala och 72 återöppnade projektexempel godkändes. Svalas versaler kan stå fristående.
 3. **Arbetsflöde.** En tidigare uppdatering från Klippark kunde krympa ett ord på 100 mm till 49,2152 mm. Efter rättning behöll ordet 100 mm även vid återöppning. Alla 48 jämförelser mellan ord och placering från respektive kortvy stämde. Säkra kort gick att hämta även när ordet var för tätt för att placeras. Jämförelsen behöll manuellt teckenavstånd och skilde 1,05× från 1,1×.
+
+### Tillägg för Dagg
+
+Grekiska har 69 bokstavskort och 984 hål per storlek. Kyrilliska har 74 bokstavskort och 1 110 hål per storlek. SS6, SS8, SS10 och SS12 ger sammanlagt åtta uppsättningar med 572 kort på 23 ark. Tillsammans med grundpaketet blir det **2 492 kort, 148 SVG-ark och 90 557 hål**. Båda leveransfilerna återskapades från slutkoden och stämde byte för byte.
+
+- En fristående kontroll av SVG-filerna och guiderna bekräftade teckenordning, mått, ramar och håldiametrar. Tilläggens minsta hålkantavstånd var 0,580 mm. Alla serier hade samma baslinje och korthöjd som Dagg i respektive stenstorlek.
+- I motorgranskningen godkändes 144 återöppningar och 16 kollisionsprov. Blandade ord, slut-sigma, kombinerade tecken och extra kort provades. Stavning med flera historiska grekiska accenttecken ingår inte.
+- Verktygssökningen tappade tidigare bokstäver utanför a–z och jämförelsen kunde visa sex inaktiva rutor utan gemensam förklaring. Efter rättning öppnade alla tio oberoende sökprov alfabeten. Vid blandad text med ett okänt tecken visade jämförelsen en förklaring. Dagg kunde väljas direkt när tecknet togs bort.
 
 ### Fysisk kontroll
 

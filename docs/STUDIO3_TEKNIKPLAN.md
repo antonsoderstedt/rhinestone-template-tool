@@ -77,9 +77,8 @@ De sex originalritade familjerna finns bredvid de tidigare alfabeten. Se [använ
 - [x] Rita och kontrollera SS6, SS8, SS10 och SS12 var för sig. Kontrollera diagonaler, prickar, täta par, skrivstilens möten och hålens kantavstånd med fasta håldiametrar.
 - [x] Testa Åsa, Älskling, Örebro, LILLY, Habibi, 08 och 2026 som ord, flera rader och separata kort. Jämför förhandsvisning, återöppnat projekt, baslinje, antal stenar, håldiameter och kortramar mot exporterad SVG.
 - [x] Gör typsnitt och schabloner sökbara i Text → Strasstypsnitt och användbara offline utan Crystal. Redovisa digital kontroll, fysisk provskärning, borstning och lyft separat per familj och storlek.
+- [x] Komplettera Dagg med två separata teckenserier. Testa nygrekiska samt kyrilliska för ukrainska och ryska, inklusive blandade namn, sökning, återöppning och passning med de svenska korten i alla fyra storlekar.
 - [ ] Provskär på valt material och dokumentera borstning och lyft för varje kombination i Provprotokoll.csv.
-
-Fler skriftsystem planeras i separata serier med egna läsprov.
 
 ## Kontroll för varje leverans
 

@@ -81,6 +81,11 @@ export default function AlphabetCompare({
         Bilderna anpassas till rutorna. Måtten gäller hela ordet. Välj en ruta för att använda text, stil och
         storlek.
       </p>
+      {ready && !sharedError && result.variants.every((v) => v.error) && (
+        <div role="status" className={c.warn}>
+          Ingen av de sex stilarna fungerar med hela texten. Kontrollera tecknen och måtten i rutorna.
+        </div>
+      )}
       {sharedError ? (
         <div role="status" className={c.warn}>
           {sharedError}

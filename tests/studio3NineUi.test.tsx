@@ -51,8 +51,14 @@ it('compares six variants locally, discards a cancelled draft and selects text, 
   expect(patch).not.toHaveBeenCalled();
   fireEvent.click(compare);
   const dialog = within(screen.getByRole('dialog'));
-  fireEvent.change(dialog.getByLabelText('Din jämförelsetext'), { target: { value: 'AΩ' } });
-  await dialog.findByText(/Alfabetet saknar Ω/);
+  fireEvent.change(dialog.getByLabelText('Din jämförelsetext'), { target: { value: 'A漢' } });
+  await dialog.findByText(/Alfabetet saknar 漢/);
+  fireEvent.change(dialog.getByLabelText('Din jämförelsetext'), { target: { value: 'ÅΣЇ漢' } });
+  await dialog.findByText(/Ingen av de sex stilarna/);
+  expect(dialog.getByRole('status').textContent).toMatch(/Kontrollera/);
+  fireEvent.change(dialog.getByLabelText('Din jämförelsetext'), { target: { value: 'Σοφία' } });
+  await dialog.findByRole('img', { name: 'Σοφία i Dagg' });
+  expect(dialog.getAllByRole('img')).toHaveLength(1);
   fireEvent.change(dialog.getByLabelText('Din jämförelsetext'), { target: { value: 'Habibi' } });
   fireEvent.click(dialog.getByRole('button', { name: 'SS10' }));
   for (const face of originalFaces) await dialog.findByRole('img', { name: 'Habibi i ' + face.label });

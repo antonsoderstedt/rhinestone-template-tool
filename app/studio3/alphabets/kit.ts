@@ -1,26 +1,36 @@
 import { cardMm, cardSvg } from '@/src/lib/rhinestone-engine/studio3/alphabet';
 import {
   faceMetrics,
+  kitSeries,
   originalFaces,
   originalKit,
   standardFrames,
+  type DaggSeries,
   type FrameSettings,
 } from '@/src/lib/rhinestone-engine/studio3/originals';
 
 const mm = (value: number) => cardMm(value).toLocaleString('sv-SE', { maximumFractionDigits: 3 }) + ' mm';
 
-export function kitFiles(source: string, ss: string, frames: FrameSettings = standardFrames, factor = 1) {
+export function kitFiles(
+  source: string,
+  ss: string,
+  frames: FrameSettings = standardFrames,
+  factor = 1,
+  series?: DaggSeries,
+) {
   const face = originalFaces.find((f) => f.id === source);
   if (!face) throw Error('Välj ett Studio 3-alfabet för att hämta alla kort.');
   const { d, capHeight } = faceMetrics(source, ss);
-  const sheets = originalKit(source, ss, frames, factor);
+  const { label } = kitSeries(source, series);
+  const title = label ? face.label + '-' + label : face.label;
+  const sheets = originalKit(source, ss, frames, factor, series);
   const cards = sheets.flatMap((s) => s.cards);
   const files = sheets.map((s, i) => ({
-    name: face.label + '-' + ss + '-' + String(i + 1).padStart(2, '0') + '.svg',
+    name: title + '-' + ss + '-' + String(i + 1).padStart(2, '0') + '.svg',
     data: cardSvg(s),
   }));
   const info = [
-    'Rhinestone Studio 3 · ' + face.label + ' · ' + ss,
+    'Rhinestone Studio 3 · ' + title + ' · ' + ss,
     face.style +
       ' · ' +
       cards.length +
@@ -59,7 +69,7 @@ export function kitFiles(source: string, ss: string, frames: FrameSettings = sta
       : ss === 'SS8'
         ? ['Kalibrera SS8 före produktion.']
         : []),
-    'Fysiska kontroller för ' + face.label + ' · ' + ss,
+    'Fysiska kontroller för ' + title + ' · ' + ss,
     '[ ] Provskärning    [ ] Borstning    [ ] Lyft',
     '',
     'Kort i läsordning från övre vänstra hörnet',
