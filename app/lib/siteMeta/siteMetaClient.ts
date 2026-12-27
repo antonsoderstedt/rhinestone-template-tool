@@ -1,7 +1,7 @@
 /** Talks to the site metadata API of the private site (`worker/siteMeta.ts`) and applies the result to the page. Everything takes the fetch function or the document, so it can be tested. */
 
 import { withBasePath } from '@/src/lib/rhinestone-engine/deploy/basePath';
-import { isStudioSurface } from '../studioRoutes';
+import { isStudioSurface, studio3Default, studio3Title } from '../studioRoutes';
 import { DEFAULT_SITE_META, metaFromStored, titleForPath, type SiteMeta } from '@/src/lib/siteMeta/siteMeta';
 import { failureOf, getJson, type TrackingResult } from '../tracking/trackingClient';
 
@@ -39,8 +39,9 @@ export interface MetaDocument {
 
 /** Sets the tab title for the page and the description. An empty description removes the tag. */
 export function applySiteMeta(doc: MetaDocument, meta: SiteMeta, path: string): void {
-  const title = isStudioSurface(path)
-    ? meta.studioTitles.rhinestone || (meta.title === DEFAULT_SITE_META.title ? 'Rhinestone Studio 2.0' : meta.title)
+  const studio3 = /^\/studio3\/?$/.test(path) || (studio3Default && (path === '/' || /^\/rhinestone\/?$/.test(path)));
+  const title = studio3 || isStudioSurface(path)
+    ? meta.studioTitles.rhinestone || (meta.title === DEFAULT_SITE_META.title ? (studio3 ? studio3Title : 'Rhinestone Studio 2.0') : meta.title)
     : titleForPath(meta, path);
   if (doc.title !== title) doc.title = title;
   const tag = doc.querySelector('meta[name="description"]');

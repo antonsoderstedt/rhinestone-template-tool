@@ -2,6 +2,7 @@
  * The sync API: one row per saved item (a design, a file, a calibration profile), kept per Access user.
  *
  *   GET  /api/sync/manifest                       what the server has (no data)
+ *   GET  /api/sync/studio3                        explicit project copies, separate from automatic sync
  *   GET  /api/sync/item?kind=&id=                 one item's data, raw, with its time in headers
  *   PUT  /api/sync/item?kind=&id=&updatedAt=[&deleted=1]   the body is the item's data, raw
  *
@@ -11,10 +12,11 @@
 
 import { checkAccess } from './access';
 import { parseStudio2Revision, record } from './studio2Format';
+import { studio3Header, validStudio3Copy } from './studio3Format';
 import type { D1Database, SyncEnv } from './types';
 
 export const SYNC_KINDS = ['template', 'asset', 'htv', 'papercraft', 'studio2', 'calibration', 'settings', 'fontpref', 'designpref', 'font'] as const;
-const KIND_SET: ReadonlySet<string> = new Set(SYNC_KINDS);
+const KIND_SET: ReadonlySet<string> = new Set([...SYNC_KINDS, 'studio3']);
 const ID_PATTERN = /^[A-Za-z0-9._:~-]{1,160}$/;
 const CHUNK_CHARS = 300_000;
 const MAX_BODY_CHARS = 30_000_000;
@@ -88,8 +90,18 @@ export async function handleSync(request: Request, env: SyncEnv, fetcher: typeof
   await ensureSchema(db);
 
   if (url.pathname === '/api/sync/manifest' && request.method === 'GET') {
-    const { results } = await db.prepare('SELECT kind, id, updated_at, deleted FROM items WHERE owner = ?').bind(owner).all<{ kind: string; id: string; updated_at: string; deleted: number }>();
+    const { results } = await db.prepare("SELECT kind, id, updated_at, deleted FROM items WHERE owner = ? AND kind != 'studio3'").bind(owner).all<{ kind: string; id: string; updated_at: string; deleted: number }>();
     return json({ items: results.map((row) => ({ kind: row.kind, id: row.id, updatedAt: row.updated_at, deleted: row.deleted === 1 })) });
+  }
+
+  if (url.pathname === '/api/sync/studio3' && request.method === 'GET') {
+    const { results } = await db.prepare(`
+      SELECT i.id, i.updated_at, substr(c.data, 1, 1024) AS prefix FROM items i
+      LEFT JOIN chunks c ON i.owner=c.owner AND i.kind=c.kind AND i.id=c.id AND c.n=0
+      WHERE i.owner=? AND i.kind='studio3' AND i.deleted=0 ORDER BY i.updated_at DESC, i.id
+    `).bind(owner).all<{ id: string; updated_at: string; prefix: string | null }>();
+    const copies = results.map(row => studio3Header(row.prefix ?? '', row.id, row.updated_at)).filter(Boolean);
+    return json({ copies, unreadable: results.length - copies.length });
   }
 
   if (url.pathname === '/api/sync/item') {
@@ -116,6 +128,14 @@ export async function handleSync(request: Request, env: SyncEnv, fetcher: typeof
       if (deleted && kind === 'settings' && ['workspace', 'language', 'unit'].includes(id)) return json({ error: 'This item cannot be deleted.' }, 400);
       const body = deleted ? '' : await request.text();
       if (body.length > MAX_BODY_CHARS) return json({ error: 'Too large.' }, 413);
+      if (kind === 'studio3') {
+        // A project copy is append-only. Compare-and-swap in the D1 batch
+        // also guards against two callers creating the same UUID concurrently.
+        if (deleted || request.headers.get('x-sync-expected') !== 'absent')
+          return json({ error: 'Create a new project copy.' }, 409);
+        if (!(await validStudio3Copy(body, id, updatedAt)))
+          return json({ error: 'Invalid Studio 3 project copy.', code: 'invalid_project' }, 422);
+      }
       if (!deleted && kind === 'studio2') {
         const project = parseStudio2Revision(body, id, updatedAt);
         if (!project) return json({ error: 'Invalid Studio 2 project or mismatched revision.', code: 'invalid_project' }, 422);

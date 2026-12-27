@@ -6,9 +6,11 @@ import { makeCatalogRow } from '../studio2/catalogEntry';
 import { listRhinestoneFonts } from '../src/lib/rhinestone-engine/rhinestoneFont/rhinestoneFontRegistry';
 import { staticRhinestoneFontFileName } from '../src/lib/rhinestone-engine/rhinestoneFont/staticFontName';
 import { listSvgAlphabets } from '../src/lib/rhinestone-engine/svgAlphabet/svgAlphabetRegistry';
+import { verifyStudio3 } from './private-release';
 
 const root = resolve(process.argv[2] || 'out');
 const mode = process.argv[3];
+verifyStudio3(root, mode === '--private', (process.env.NEXT_PUBLIC_BASE_PATH || '').replace(/\/$/, ''));
 function check(value: unknown, detail: string): asserts value {
   if (!value) throw Error('Studio package check failed: ' + detail);
 }

@@ -9,6 +9,7 @@
 #
 # The build happens in a temporary copy, so your working folder is left alone. Log in once first: npx wrangler login
 # Protect the site with Cloudflare Access BEFORE using --with-libs (see docs/decisions/0034-private-deployment-on-cloudflare.md).
+# For a private upload set CF_STUDIO_ORIGIN=https://<worker>.<account>.workers.dev
 #
 # For sync, create .env.cloudflare (git-ignored) with:
 #   CF_TEAM_DOMAIN=https://<your-team>.cloudflareaccess.com
@@ -27,8 +28,6 @@ for arg in "$@"; do
     *) echo "Unknown option: $arg" >&2; exit 1 ;;
   esac
 done
-NAME="${CF_WORKER_NAME:-rhinestone-studio}"
-DB_NAME="${CF_DB_NAME:-rhinestone-sync}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # The temporary build copy excludes .git. Resolve the revision here, before
 # copying, so a staged or deployed site can be matched to the reviewed commit.
@@ -40,10 +39,15 @@ fi
 if [ "$MODE" = deploy ] && [ -f "$ROOT/.env.cloudflare" ]; then
   set -a; . "$ROOT/.env.cloudflare"; set +a
 fi
+NAME="${CF_WORKER_NAME:-rhinestone-studio}"
+DB_NAME="${CF_DB_NAME:-rhinestone-sync}"
+[[ "$NAME" =~ ^[a-z0-9-]+$ && "$DB_NAME" =~ ^[a-zA-Z0-9_-]+$ ]] || { echo 'Invalid Cloudflare resource name.' >&2; exit 1; }
 if [ "$MODE" = stage ]; then
   [[ "$STAGE" = /* && ! -e "$STAGE" ]] || { echo "Use a new absolute staging directory." >&2; exit 1; }
 fi
 if [ "$MODE" = dev ] && [ -f "$ROOT/public/design-library/studio2/pack.json" ]; then WITH_LIBS=1; fi
+DEFAULT_EDITOR=2
+if [ "$WITH_LIBS" = 1 ] || [ "$MODE" = dev ]; then DEFAULT_EDITOR=3; fi
 if [ "$WITH_LIBS" = 1 ]; then
   for file in design-library/index.json design-library/studio2/pack.json font-library/catalog.json; do
     [ -s "$ROOT/public/$file" ] || { echo "Incomplete private library: $file. Prepare the library first." >&2; exit 1; }
@@ -60,7 +64,7 @@ cp -Rc "$ROOT/node_modules" "$WORK/node_modules" 2>/dev/null || cp -R "$ROOT/nod
 cd "$WORK"
 node scripts/prepare-pages-build.mjs
 node scripts/build-studio2.mjs
-GITHUB_PAGES=true NEXT_PUBLIC_STUDIO_PRIVATE="$WITH_LIBS" NEXT_PUBLIC_BASE_PATH= NEXT_PUBLIC_SYNC_ENABLED=1 npx next build
+GITHUB_PAGES=true NEXT_PUBLIC_STUDIO_PRIVATE="$WITH_LIBS" NEXT_PUBLIC_STUDIO_DEFAULT="$DEFAULT_EDITOR" NEXT_PUBLIC_BASE_PATH= NEXT_PUBLIC_SYNC_ENABLED=1 npx next build
 if [ -n "$REVISION" ]; then printf '%s\n' "$REVISION" > out/studio-version.txt; fi
 
 if [ "$WITH_LIBS" = "1" ]; then
@@ -92,11 +96,12 @@ else
   : "${CF_TEAM_DOMAIN:?Set CF_TEAM_DOMAIN in .env.cloudflare}"
   : "${CF_POLICY_AUD:?Set CF_POLICY_AUD in .env.cloudflare}"
   # The database that holds the synced designs: found by name, created the first time.
-  DB_ID="$(npx --yes wrangler@latest d1 list --json 2>/dev/null | python3 -c "import json,sys; print(next((d['uuid'] for d in json.load(sys.stdin) if d['name']=='$DB_NAME'), ''))")"
+  DB_ID="$(node_modules/.bin/wrangler d1 list --json | python3 -c "import json,sys; print(next((d['uuid'] for d in json.load(sys.stdin) if d['name']=='$DB_NAME'), ''))")"
   if [ -z "$DB_ID" ]; then
+    if [ "$WITH_LIBS" = 1 ]; then echo "Private upload requires the existing database." >&2; exit 1; fi
     echo "Creating the database '$DB_NAME'..."
-    npx --yes wrangler@latest d1 create "$DB_NAME" >/dev/null
-    DB_ID="$(npx --yes wrangler@latest d1 list --json | python3 -c "import json,sys; print(next(d['uuid'] for d in json.load(sys.stdin) if d['name']=='$DB_NAME'))")"
+    node_modules/.bin/wrangler d1 create "$DB_NAME" >/dev/null
+    DB_ID="$(node_modules/.bin/wrangler d1 list --json | python3 -c "import json,sys; print(next(d['uuid'] for d in json.load(sys.stdin) if d['name']=='$DB_NAME'))")"
   fi
   VARS="\"vars\": { \"TEAM_DOMAIN\": \"$CF_TEAM_DOMAIN\", \"POLICY_AUD\": \"$CF_POLICY_AUD\" }"
 fi
@@ -131,6 +136,9 @@ if [ "$MODE" = "dev" ]; then
   # The version pinned in package.json (copied with node_modules), so a test run does not change when Wrangler releases.
   npx --no-install wrangler dev --local --port 8787 --persist-to "$WORK/.state"
 else
+  if [ "$WITH_LIBS" = 1 ]; then
+    node_modules/.bin/tsx scripts/check-private-access.ts "$NAME" "${CF_STUDIO_ORIGIN:?Set CF_STUDIO_ORIGIN for the private Worker}" "$CF_TEAM_DOMAIN" "$DB_ID"
+  fi
   echo "Uploading to Cloudflare as '$NAME'..."
-  npx --yes wrangler@latest deploy
+  node_modules/.bin/wrangler deploy
 fi

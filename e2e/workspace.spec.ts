@@ -21,8 +21,7 @@ test('the workspace keeps every studio reachable on small screens without checki
   page.on('request', request => { if (request.url().includes('/_atelier/')) calls.push(request.url()); });
   await page.goto('/workspace/');
   await expect(page.getByRole('heading', { name: 'Vad vill du göra?' })).toBeVisible();
-  const unified = await page.locator('nav a[href="/studio3"] h2').count();
-  for (const slug of ['htv', 'papercraft', 'garment', unified ? 'studio3' : 'rhinestone']) {
+  for (const slug of ['htv', 'papercraft', 'garment', 'studio3']) {
     await expect(page.locator('nav a[href="/' + slug + '"] h2, nav a[href="/' + slug + '/"] h2')).toBeVisible();
   }
   const photos = page.locator('nav img[src*="press-studio-mockups"]');
@@ -36,7 +35,9 @@ test('the workspace keeps every studio reachable on small screens without checki
   await expect(page.locator('details[open] h2')).toBeVisible();
   const onMac = ['3031','3033'].includes(new URL(page.url()).port);
   if (!onMac) {
-    await expect(page.locator('details[open] a[href*="localhost:3031"]')).toBeVisible();
+    for (const tool of ['image', 'crystal']) {
+      await expect(page.locator(`details[open] a[href="http://localhost:3031/studio3?tool=${tool}"]`)).toBeVisible();
+    }
   }
   await page.keyboard.press('Escape');
   await expect(status).toBeFocused();
@@ -45,12 +46,25 @@ test('the workspace keeps every studio reachable on small screens without checki
   else expect(calls.every(request=>new URL(request).origin===new URL(page.url()).origin)).toBe(true);
 });
 
-test('edit and undo a budgeted all-over layer, then reopen the same stones from recent projects', async ({ page }) => {
+test('private shortcuts open the intended tools and preserve legacy payloads', async ({ page }) => {
   await page.goto('/workspace/');
-  if (await page.locator('nav a[href="/studio3"] h2').count()) {
-    await expect(page.locator('a[href*="/studio3?tool=garment"]')).toBeVisible();
-    await page.goto('/rhinestone?tool=wardrobe');
-  } else await page.locator('a[href*="tool=wardrobe"]').first().click();
+  await expect(page.getByRole('link', { name: 'Studio 2-arkiv' })).toHaveAttribute('href', /^\/rhinestone\/studio\/?\?tool=projects$/);
+  await page.getByRole('link', { name: /Strasstypsnitt/ }).click();
+  await expect(page.getByRole('heading', { name: 'Strasstypsnitt' })).toBeVisible();
+  await page.goto('/rhinestone/?tool=wardrobe');
+  await expect(page.getByRole('heading', { name: 'Garderob' })).toBeVisible();
+  await page.goto('/?tool=atelier&mode=image');
+  await expect(page.getByRole('heading', { name: 'Motivateljén' })).toBeVisible();
+  await page.goto('/rhinestone/?font=archivo-black&text=A%2BB');
+  await expect(page).toHaveURL(/\/rhinestone\/recover\/?\?font=archivo-black&text=A%2BB/);
+  await page.goto('/combine/?htv=saved-htv');
+  await expect(page.getByRole('heading', { name: 'Vinyl och strass · Studio 3' })).toBeVisible();
+  const pass = page.getByRole('link', { name: /Öppna Passning/ });
+  await expect(pass).toHaveAttribute('href', /htv=saved-htv/);
+});
+
+test('edit and undo a budgeted all-over layer, then reopen the same stones from recent projects', async ({ page }) => {
+  await page.goto('/rhinestone/studio/?tool=wardrobe');
   const editor = studio(page);
   await editor.locator('[data-wear-audience="Accessoarer"]').click();
   await editor.locator('[data-act="wearModel:tote"]').click();

@@ -15,7 +15,7 @@ export type IdeaRequest = {
   prompt?: string;
   style?: { words: string; strength?: 55 | 80; translate?: boolean };
 };
-export type Readiness = { text: boolean; image: boolean; vision?: boolean } | null;
+export type Readiness = { text: boolean; image: boolean; vision?: boolean; web?: boolean } | null;
 export type Props = {
   mode: 'ideas' | 'library';
   libraryContext?: import('./TryOn').LibraryContext;

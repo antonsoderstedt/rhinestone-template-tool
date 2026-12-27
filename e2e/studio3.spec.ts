@@ -34,6 +34,12 @@ test('a dot image goes directly to editable stones without model calls', async (
   await expect(button(page, 'Befintliga prickar')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByText(/Minsta stensteg i förslaget/).first()).toBeVisible();
   await expect(page.getByText(/300 stenar SS6/)).toBeVisible();
+  // The compact 60 mm proposal fits the jeans. Exercise the transfer
+  // workflow with the large original instead of depending on a collision.
+  const original = page.getByRole('button', { name: /^Originalskala/ });
+  await original.click();
+  await expect(original).toHaveAttribute('aria-pressed', 'true');
+  await button(page, 'Fortsätt utanför vald yta').click();
   await button(page, 'Lägg till på plagget').click();
   await button(page, 'Öppna på ny T-shirt').click();
   await expect(page.getByText('Sparat lokalt')).toBeVisible();

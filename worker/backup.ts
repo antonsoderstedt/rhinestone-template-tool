@@ -11,6 +11,7 @@
 
 import { checkAccess } from './access';
 import { validStudio2Revision } from './studio2Format';
+import { validStudio3Copy } from './studio3Format';
 import type { BackupEnv, D1Database } from './types';
 
 const PREFIX = 'backups/rhinestone-sync-';
@@ -31,7 +32,7 @@ interface MasterRow { type: string; name: string; sql: string | null }
 type Row = Record<string, unknown>;
 
 /** Reject incomplete revisions even if the source was damaged before the snapshot. */
-function checkSyncRows(items: Row[], chunks: Row[]) {
+async function checkSyncRows(items: Row[], chunks: Row[]) {
   const key = (row: Row) => JSON.stringify([row.owner, row.kind, row.id]);
   const byItem = new Map<string, Map<unknown, string>>();
   for (const row of chunks) {
@@ -48,6 +49,11 @@ function checkSyncRows(items: Row[], chunks: Row[]) {
     if (row.kind === 'studio2' && !row.deleted) {
       const body = Array.from({ length: parts.size }, (_, n) => parts.get(n)).join('');
       if (!validStudio2Revision(body, row.id, row.updated_at)) throw Error('Invalid or mismatched Studio revision');
+    }
+    if (row.kind === 'studio3') {
+      const body = Array.from({ length: parts.size }, (_, n) => parts.get(n)).join('');
+      if (row.deleted || !(await validStudio3Copy(body, row.id, row.updated_at)))
+        throw Error('Invalid or mismatched Studio 3 project copy');
     }
     byItem.delete(key(row));
   }
@@ -75,7 +81,7 @@ export async function dumpDatabase(db: D1Database, requiredTables: string[] = []
   if (JSON.stringify(verified.results) !== JSON.stringify(results) || rowsByTable.length !== tables.length)
     throw Error('Database schema changed during backup');
   const data = new Map(tables.map((table, i) => [table.name, rowsByTable[i].results]));
-  checkSyncRows(data.get('items') ?? [], data.get('chunks') ?? []);
+  await checkSyncRows(data.get('items') ?? [], data.get('chunks') ?? []);
   const out: string[] = [];
   let rows = 0;
   for (const table of tables) {

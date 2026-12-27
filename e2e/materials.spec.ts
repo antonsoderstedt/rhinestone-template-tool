@@ -26,7 +26,7 @@ test.beforeEach(async ({ context, baseURL }) => {
 test('free idea, precise spelling and two layers move together from the fitting room in one undo', async ({
   page,
 }) => {
-  await page.goto('/rhinestone?tool=atelier');
+  await page.goto('/rhinestone/studio/?tool=atelier');
   const f = frame(page);
   await f.locator('#atIdea').fill('2 rosa ballonghundar med vingar, 14 cm, utan dekoration');
   await act(page, 'interpret').click();
@@ -81,7 +81,7 @@ test('180 mm curved name and bow keep 8 mm after save and reload, then export se
   await page.getByRole('button', { name: /Lägg till.*mm/ }).click();
   await button(page, 'Spara').click();
   await expect(page.locator('a[href^="/combine"][href*="?htv="]').first()).toBeVisible();
-  await page.goto('/rhinestone?tool=atelier');
+  await page.goto('/rhinestone/studio/?tool=atelier');
   const f = frame(page);
   await f.locator('#atIdea').fill('En rosett utan dekor, 75 mm, SS6');
   await act(page, 'interpret').click();
@@ -184,11 +184,11 @@ test('one query finds existing motifs, saved recipes and own artwork and carries
     buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="10mm" height="10mm" viewBox="0 0 10 10"><circle cx="5" cy="5" r="2"/></svg>'),
   });
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('rhinestone-workspace-vault') || '{}').assets?.length)).toBe(1);
-  await page.goto('/rhinestone?tool=atelier');
+  await page.goto('/rhinestone/studio/?tool=atelier');
   const f = frame(page);
   await act(page, 'save').click();
   await expect(f.locator('#atStatus')).toContainText('Sparat i');
-  await page.goto('/rhinestone?tool=library');
+  await page.goto('/rhinestone/studio/?tool=library');
   const search = f.locator('#query');
   await search.fill('fjaril');
   await expect(f.locator('.cards [data-drag]').first()).toBeVisible();

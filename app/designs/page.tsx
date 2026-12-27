@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { studio3Default, studioStart } from '../lib/studioRoutes';
 import { readLayouts, type SavedLayout } from '../combine/layoutStorage';
 import { readPlans, type SavedPlan } from '../garment/measuredPlans';
 import { useRouter } from 'next/navigation';
@@ -308,7 +309,7 @@ export default function DesignsPage() {
             {
               label: 'Rhinestone studio',
               description: 'Resume an active rhinestone layout with the latest saved context.',
-              href: '/rhinestone',
+              href: studioStart,
               icon: Gem,
               tone: 'default',
             },
@@ -350,7 +351,7 @@ export default function DesignsPage() {
           tone="neutral"
         />
 
-        {process.env.NEXT_PUBLIC_STUDIO_PRIVATE === '1' && (
+        {studio3Default && (
           <Link prefetch={false} href="/studio3?tool=projects" className="font-semibold text-violet-700 underline underline-offset-4">
             Öppna Studio 3-projekt och deras säkerhetskopior
           </Link>

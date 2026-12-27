@@ -16,7 +16,8 @@ import { nice, type Point, type Project } from '../project';
 import { localCall } from '../ideas/ideas';
 import { instruction } from './intents.mjs';
 import { findGuide } from './help';
-import type { IdeaRequest } from '../ideas/Preview';
+import type { IdeaRequest, Readiness } from '../ideas/Preview';
+import MacHandoff from '../ideas/MacHandoff';
 import { studioTask, explicitSteps, composeSteps, type Task } from './design';
 import DesignLab, { DesignTools } from './DesignLab';
 import { parseCommand, type Destination } from './commands';
@@ -41,7 +42,6 @@ export type DraftChange = {
 };
 // A different view of a two-sided proposal still has to match the live draft.
 export type ApplyProposal = (result: Proposal, preview?: Proposal) => void | false;
-type Status = { text: boolean; image: boolean; vision?: boolean } | null;
 type Props = Context & {
   projectKey?: string;
   text: string;
@@ -50,7 +50,7 @@ type Props = Context & {
   draft?: DraftChange;
   update: (d?: DraftChange) => void;
   apply: ApplyProposal;
-  status: Status;
+  status: Readiness;
   navigate: (tool: Destination, prompt?: string, file?: File, style?: IdeaRequest['style']) => void;
   undo: () => void;
   canUndo: boolean;
@@ -234,7 +234,9 @@ export default function Crystal({
       if (command.kind === 'unknown') {
         if (!status?.text) {
           offer(value);
-          answerWith('Språkmodellen är inte ansluten. ' + fallback);
+          answerWith(status?.web
+            ? 'Jag känner inte igen det direktkommandot. Prova ”gör den rosa” eller ”flytta 5 mm upp”.'
+            : 'Språkmodellen är inte ansluten. ' + fallback);
           return;
         }
         const response = await localCall('crystal', task.signal, {
@@ -585,15 +587,18 @@ export default function Crystal({
             </div>
           </div>
           <div className={c.actions}>
-            <button
-              className={c.link}
-              onClick={() => void run(text, true)}
-              title="Tolka fritext med Ollama på datorn"
-              disabled={busy || !status?.text || !text.trim()}
-            >
-              <Sparkles size={15} />
-              {status?.text ? 'Tolka med lokal AI' : 'Direktkommandon'}
-            </button>
+            {status?.text ? (
+              <button
+                className={c.link}
+                onClick={() => void run(text, true)}
+                title="Tolka fritext med Ollama på datorn"
+                disabled={busy || !text.trim()}
+              >
+                <Sparkles size={15} /> Tolka med lokal AI
+              </button>
+            ) : (
+              <small>{status?.web ? 'Direktkommandon på webben' : status ? 'Direktkommandon utan AI' : 'Kontrollerar lokal AI…'}</small>
+            )}
             {valid && !q && (
               <button className={c.link} onClick={draw}>
                 <Lasso size={15} />
@@ -611,10 +616,11 @@ export default function Crystal({
             )}
             {!!free && !q && (
               <button className={c.link} onClick={() => navigate('image', free)}>
-                Använd som bildidé <ArrowUpRight size={14} />
+                {status?.web ? 'Förbered bildidé för Mac' : 'Använd som bildidé'} <ArrowUpRight size={14} />
               </button>
             )}
           </div>
+          {status?.web && !q && !area && <MacHandoff tool="crystal" prompt={text} />}
           {!q && !area && (
             <Notebook
               log={notebook}
@@ -675,9 +681,9 @@ export default function Crystal({
               <button onClick={() => navigate('image', text.trim())}>
                 <Sparkles size={17} />
                 <span>
-                  Skapa en ny AI-bild
+                  {status?.web ? 'Förbered en AI-bild' : 'Skapa en ny AI-bild'}
                   <small>
-                    Beskriv fritt{status?.image ? ' · lokal modell redo' : ' · kräver Draw Things'}
+                    {status?.web ? 'Beskriv här och skapa på din Mac' : status?.image ? 'Beskriv fritt · lokal modell redo' : 'Beskriv fritt · kräver Draw Things'}
                   </small>
                 </span>
                 <ArrowUpRight size={15} />

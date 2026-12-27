@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { combineInStudio3, studio3Default } from '../lib/studioRoutes';
 import dynamic from 'next/dynamic';
 import { hasVisibleArtwork } from '../htv/htvGeometry';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -86,7 +87,7 @@ export default function CombinePage() {
       if (used.current) return;
       used.current = true;
       const args = new URLSearchParams(location.search);
-      if (args.has('studio3')) setModern({ projectKey: args.get('studio3') ?? '', revision: args.get('revision') ?? '' });
+      if (combineInStudio3(args)) setModern({ projectKey: args.get('studio3') ?? '', revision: args.get('revision') ?? '' });
       const id = args.get('layout');
       const item = readLayouts().find((a) => a.id === id);
       if (item) {
@@ -369,6 +370,7 @@ export default function CombinePage() {
     const url = new URL(location.href);
     url.searchParams.delete('studio3');
     url.searchParams.delete('revision');
+    if (studio3Default) url.searchParams.set('archive', '2');
     window.history.replaceState(window.history.state, '', url);
     setModern(undefined);
   }}/>;
@@ -670,7 +672,7 @@ export default function CombinePage() {
             {tr('Strass', 'Stones')}
             <Link
               target="_blank"
-              href={p.stone ? '/rhinestone?project=' + encodeURIComponent(p.stone) : '/rhinestone'}
+              href={p.stone ? '/rhinestone/studio/?project=' + encodeURIComponent(p.stone) : '/rhinestone/studio/'}
             >
               {tr('Öppna studion', 'Open Studio')} ↗
             </Link>

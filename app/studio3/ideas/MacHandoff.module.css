@@ -1,0 +1,52 @@
+.handoff {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid #ddd8fa;
+  background: #f6f5ff;
+  border-radius: 12px;
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.handoff p,
+.handoff small {
+  color: #434064;
+  margin: 0;
+}
+.actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.handoff .actions button,
+.handoff .actions a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  justify-content: center;
+  min-height: 35px;
+  padding: 7px 10px;
+  border: 1px solid #ccc6ef;
+  border-radius: 8px;
+  color: #4331ab;
+  background: white;
+  font-weight: 600;
+  text-decoration: none;
+}
+.handoff .actions a {
+  background: #5842d9;
+  border-color: transparent;
+  color: white;
+}
+.handoff summary {
+  color: #4331ab;
+  cursor: pointer;
+}
+.handoff :is(button, a, summary):hover {
+  text-decoration: underline;
+}
+.handoff :is(button, a, summary):focus-visible {
+  outline: 2px solid #4431b1;
+  outline-offset: 2px;
+}

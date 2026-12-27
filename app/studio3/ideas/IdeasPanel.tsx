@@ -24,6 +24,7 @@ import {
   imageHint,
   imageSettings,
   localCall,
+  onMac,
   plan,
   variants,
   type IdeaItem,
@@ -42,6 +43,7 @@ import { StyleChoice } from './StyleProfileView';
 import FusionPanel, { useGuide } from './FusionPanel';
 import { defaultMix, repairPrompt, fuseExample, type Fusion } from './fusion';
 import { ImageHistory, type Variant, PromptHelp } from './Guidance';
+import MacHandoff from './MacHandoff';
 import c from './ideas.module.css';
 import Techniques from './TechniqueLab';
 import techniqueStyles from './Techniques.module.css';
@@ -174,6 +176,7 @@ function Create({
   const imageMode = mode === 'image',
     direct = mode === 'reference',
     motif = mode === 'motif';
+  const webImage = imageMode && status?.web;
   const fusing = imageMode && !!source && blending;
   const { guide, problem } = useGuide(source, fusing ? mix : undefined);
   const hasResult = !!(options.length || picture);
@@ -184,19 +187,31 @@ function Create({
   }, [status]);
   useEffect(() => {
     const ctrl = new AbortController();
-    localCall('status', ctrl.signal)
-      .then((answer) => {
-        if (!ctrl.signal.aborted)
-          setStatus({
-            text: answer.text === true,
-            image: answer.image === true,
-            ...(answer.vision === undefined ? {} : { vision: answer.vision === true }),
-          });
-      })
-      .catch(() => {
-        if (!ctrl.signal.aborted) setStatus({ text: false, image: false });
-      });
-    return () => ctrl.abort();
+    const web = !onMac();
+    const timeout = window.setTimeout(() => {
+      ctrl.abort();
+      setStatus({ text: false, image: false });
+    }, 8000);
+    async function check(): Promise<NonNullable<Readiness>> {
+      if (web) return { web: true, text: false, image: false };
+      const answer = await localCall('status', ctrl.signal);
+      return {
+        text: answer.text === true,
+        image: answer.image === true,
+        ...(answer.vision === undefined ? {} : { vision: answer.vision === true }),
+      };
+    }
+    check().catch(() => ({ text: false, image: false })).then((result) => {
+      window.clearTimeout(timeout);
+      if (!ctrl.signal.aborted) setStatus(result);
+    });
+    const refresh = () => setProbe((n) => n + 1);
+    if (!web) window.addEventListener('focus', refresh);
+    return () => {
+      ctrl.abort();
+      window.clearTimeout(timeout);
+      window.removeEventListener('focus', refresh);
+    };
   }, [probe]);
   useEffect(() => () => active.current?.abort(), []);
   useEffect(() => {
@@ -334,8 +349,9 @@ function Create({
   }
   function read(file?: File) {
     if (!file) return;
-    if (!imageMode) choose('reference');
-    loadFile(file, undefined, fusing, !imageMode);
+    const convert = !imageMode || webImage;
+    if (convert) choose('reference');
+    loadFile(file, undefined, !convert && fusing, convert);
   }
   function loadFile(file: File, prompt?: string, replaceFirst = false, allowTemplate = false) {
     if (file.type === 'image/svg+xml' || /\.svg$/i.test(file.name)) {
@@ -489,6 +505,7 @@ function Create({
       return;
     }
     if (imageMode) {
+      if (!status?.image) return;
       if (fusing && (!mix || !guide || problem)) {
         setError(problem ?? 'Välj den andra referensen först.');
         return;
@@ -676,7 +693,7 @@ function Create({
             Låt lokal AI föreslå stil och detaljer
           </label>
         ) : (
-          status && <small>Ollama är avstängt. Former och text fungerar ändå.</small>
+          status && <small>{status.web ? 'Du kan skapa former och text direkt på webben.' : 'Ollama är avstängt. Former och text fungerar ändå.'}</small>
         )}
       </>
     );
@@ -728,6 +745,41 @@ function Create({
           </label>
         </div>
         <small>Om bokstäver försvinner, öka bredden eller välj SS6.</small>
+      </>
+    );
+  else if (webImage)
+    body = (
+      <>
+        <strong>Förbered din bildidé här</strong>
+        <label ref={promptLabel}>
+          Bildbeskrivning
+          <textarea
+            rows={3}
+            value={description}
+            maxLength={600}
+            placeholder="T.ex. en ballonghund med änglavingar"
+            onChange={(e) => change(e.target.value)}
+          />
+        </label>
+        <MacHandoff tool="image" prompt={description} />
+        <strong>Fortsätt på webben utan AI</strong>
+        {source && (
+          <div className={c.source}>
+            <Image unoptimized src={source.preview} alt="Din referens" width={78} height={78} />
+            <small>Bilden stannar i webbfliken. Välj den igen på Mac om du vill använda den som referens.</small>
+          </div>
+        )}
+        <button type="button" className={c.secondary} onClick={() => choose('reference')}>
+          <ImageUp size={15} />
+          {source ? 'Gör om min bild till strass utan AI' : 'Gör en strassmall av en bild'}
+        </button>
+        <button type="button" className={c.secondary} onClick={() => {
+          if (!idea && description.trim()) setIdea(description);
+          choose('motif');
+        }}>
+          <Gem size={15} />
+          Prova med redigerbara former
+        </button>
       </>
     );
   else
@@ -877,7 +929,8 @@ function Create({
             {action}
           </button>
         )}
-        {source && !fusing && (
+        {source && !fusing && status?.web && <SavePicture picture={source} />}
+        {source && !fusing && !status?.web && (
           <div className={c.stack}>
             <button type="button" className={c.secondary} onClick={() => choose(direct ? 'image' : 'reference')}>
               {direct ? 'Skapa en ny bild med min som inspiration' : 'Gör om min bild till strass utan AI'}
@@ -1102,7 +1155,7 @@ function Create({
                 <Icon size={15} />
                 {title}
               </span>
-              <small>{hint}</small>
+              <small>{key === 'image' && status?.web ? 'Skapas på Mac' : hint}</small>
             </button>
           );
         })}
@@ -1110,7 +1163,7 @@ function Create({
       {direct && svgFile ? (
         <SvgTemplate key={svgFile.name + svgFile.lastModified + svgFile.size} file={svgFile} onClose={() => setSvgFile(undefined)} {...actions} />
       ) : (direct || imageMode) && pair.length === 2 && !busy && !error ? (
-        <PairDesigner pair={pair} {...actions} blend={openBlend} cancel={cancelPair} keep={keepLayer} />
+        <PairDesigner pair={pair} {...actions} blend={status?.web ? undefined : openBlend} cancel={cancelPair} keep={keepLayer} />
       ) : (
         <>
           {direct && pendingSecond && (
@@ -1182,7 +1235,7 @@ function Create({
                 Avbryt
               </button>
             </div>
-          ) : !hasResult && !direct ? (
+          ) : webImage ? null : !hasResult && !direct ? (
             <button
               type="button"
               className={imageMode ? c.primary + ' ' + c.sticky : c.primary}
@@ -1193,7 +1246,7 @@ function Create({
               {action}
             </button>
           ) : (
-            imageMode && (
+            imageMode && status?.image && (
               <button className={c.secondary} type="button" onClick={generateResult}>
                 <RefreshCw size={15} />
                 {count === 1 ? 'Rita en ny variant' : 'Rita tre nya varianter'}

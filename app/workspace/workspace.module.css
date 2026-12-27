@@ -28,16 +28,17 @@
 .health { position:relative; }
 .health summary { gap:8px; font-size:13px; font-weight:550; border:1px solid var(--line); min-height:36px; padding:0 12px; border-radius:24px; white-space:nowrap; }
 .health summary i { width:7px; height:7px; border-radius:100%; background:#818497; }
-.health summary[data-ready="2"] i { background:#099263; box-shadow:0 0 0 3px #def7ee; }
-.health summary[data-ready="1"] i { background:#cf8615; }
+.health summary[data-complete="true"] i { background:#099263; box-shadow:0 0 0 3px #def7ee; }
+.health summary[data-complete="false"]:not([data-ready="0"]) i { background:#cf8615; }
 .health summary:hover,.tools>a:hover { background:#f5f4fb; }
 .health[open] summary svg, .examples[open] summary svg { transform:rotate(180deg); }
-.health>div { position:absolute; z-index:12; top:calc(100% + 10px); right:0; width:min(322px,90vw); border-radius:16px; border:1px solid var(--line); padding:20px; background:white; box-shadow:0 16px 55px #22155220; }
+.health>div { position:absolute; z-index:12; top:calc(100% + 10px); right:0; width:min(322px,90vw); max-height:calc(100dvh - 90px); overflow:auto; border-radius:16px; border:1px solid var(--line); padding:20px; background:white; box-shadow:0 16px 55px #22155220; }
 .health h2 { font-size:16px; font-weight:630; gap:9px; margin-bottom:8px; }
 .model { display:flex; justify-content:space-between; align-items:center; font-weight:550; padding:11px 0; border-bottom:1px solid var(--line); }
 .model small, .health p { display:block; font-size:13px; font-weight:420; color:var(--dim); }
 .health p { margin:12px 0; }
 .health button, .health a { font-weight:600; color:var(--accent); gap:8px; min-height:30px; }
+.health a:hover { text-decoration:underline; }
 .model b { font-size:12px; font-weight:620; color:var(--dim); }
 .model[data-on="true"] b { color:#087451; }
 .title { margin:clamp(26px,4.3vh,48px) 0 23px; gap:16px; justify-content:space-between; }

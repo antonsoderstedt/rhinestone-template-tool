@@ -18,6 +18,8 @@ import { ground } from '../../preview/ground';
 import { nice, type Project } from '../../project';
 import { CrystalFigure } from '../Companion';
 import type { Taste } from '../styleMemory';
+import type { Readiness } from '../../ideas/Preview';
+import MacHandoff from '../../ideas/MacHandoff';
 import { useTaste } from '../styleMemory';
 import type { ApplyProposal, DraftChange } from '../Crystal';
 import type { Context } from '../propose';
@@ -71,7 +73,7 @@ type Props = {
   apply: ApplyProposal;
   onClose: () => void;
   onThinking: (busy: boolean) => void;
-  status: { text: boolean; image: boolean; vision?: boolean } | null;
+  status: Readiness;
 };
 const examples = [
   'Låt två silverrankor slingra sig uppåt med små rosa stjärnor. Glesare mot toppen.',
@@ -102,7 +104,7 @@ export default function Composer({
   const [steps, setSteps] = useState<Step[]>(start.resume?.steps ?? []);
   const [text, write] = useState(start.prompt);
   const [override, choose] = useState<Engine | undefined>(seedStep?.engine);
-  const engine = override ?? (status?.text ? 'local' : 'manual');
+  const engine = status?.web ? 'manual' : override ?? (status?.text ? 'local' : 'manual');
   const [progress, report] = useState('');
   const [error, fail] = useState('');
   const [references, readRefs] = useState<Taste>();
@@ -657,7 +659,9 @@ export default function Composer({
           Ny skiss tolkar beskrivningen på nytt. Uppdatera förslag behåller den aktuella skissen när det går.
         </p>
       )}
-      <label>
+      {status?.web ? (
+        <MacHandoff tool="crystal" prompt={text} />
+      ) : <label>
         Skapa med
         <select value={engine} disabled={busy} onChange={(e) => choose(e.target.value as Engine)}>
           <option disabled={!status?.text} value="local">
@@ -671,7 +675,7 @@ export default function Composer({
             Draw Things · illustration
           </option>
         </select>
-      </label>
+      </label>}
       <p>
         {engine === 'curves'
           ? 'Crystal ritar hela motivet med egna kurvor. Inga färdiga former används.'
@@ -679,7 +683,7 @@ export default function Composer({
             ? 'Crystal ritar egna kurvor och former. Välj illustration för ett detaljerat bildmotiv.'
             : isPicture
               ? 'Draw Things ritar en ny bild som görs till strass. Ändra färg och mått här. Välj Ny skiss för att byta motiv.'
-              : (status?.text ? '' : 'Språkmodellen är inte ansluten. ') +
+              : (status?.web ? 'Crystal använder geometri direkt i webbläsaren. ' : status?.text ? '' : 'Språkmodellen är inte ansluten. ') +
                 'Prova en blommandala med 3–9 kronblad. Ny skiss ritar nya kurvor. Fungerar även utan AI.'}
       </p>
       {isPicture && status?.text && (

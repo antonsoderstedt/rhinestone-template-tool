@@ -1,5 +1,6 @@
 'use client';
 import { LocalCopies } from './profile/LocalCopies';
+import { PrivateCopies } from './profile/PrivateCopies';
 import LegacyImport from './profile/LegacyImport';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Box, ArrowLeftRight, Copy, Download, FilePlus2, FolderOpen, Plus, Upload, X } from 'lucide-react';
@@ -204,6 +205,17 @@ export function Projects({
       <button className={c.secondary} onClick={() => openProfile(true)}>
         <ArrowLeftRight size={16} /> Flytta profil
       </button>
+      <details className={c.stack}>
+        <summary>Flytta mellan webben och Mac</summary>
+        <p>
+          Webben och Dock har separata utkast. Välj <b>Spara projektfil</b> här och <b>Öppna Studio 3-fil</b> på
+          den andra adressen. Filen öppnas som en ny kopia. Förvara den privat, egna plaggfoton följer med.
+        </p>
+        <p>
+          För flera projekt väljer du <b>Flytta profil</b>, markerar Projekt och hämtar profilfilen.
+          På den andra adressen väljer du <b>Flytta profil</b> och sedan <b>Läs profil</b>.
+        </p>
+      </details>
       {showProfile && (
         <Modal
           title="Flytta profil"
@@ -227,6 +239,7 @@ export function Projects({
       )}
       <LegacyImport p={p} restore={copy ?? open} />
       <LocalCopies p={p} restore={copy ?? open} />
+      <PrivateCopies p={p} restore={copy ?? open} />
       <a className={c.link} href={(process.env.NEXT_PUBLIC_BASE_PATH ?? '') + '/workspace'}>
         Till startsidan och alla verktyg
       </a>

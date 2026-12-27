@@ -327,12 +327,21 @@ export function parseProject(raw: string): Project {
 // Run before committing a change. Do not replace a good draft with one the reader would reject.
 export function checkEditableProject(p: Project) {
   validateProject(p, true);
-  const raw = JSON.stringify(p);
-  if (
-    raw.length >= 25_000_000 ||
-    (raw.length >= 8_333_333 && new TextEncoder().encode(raw).length > 25_000_000)
-  )
+  if (!fitsProjectFile(p))
     throw Error('Projektet skulle bli för stort att öppna. Spara en kopia och dela upp arbetet.');
+}
+
+function fitsProjectFile(p: Project) {
+  const raw = JSON.stringify(p);
+  return raw.length < 25_000_000 &&
+    (raw.length < 8_333_333 || new TextEncoder().encode(raw).length <= 25_000_000);
+}
+
+// The new draft has its own key even when a suffix would exceed the file limit.
+export function restoredProject(p: Project): Project {
+  const label = p.name.slice(0, 54).replace(/[\uD800-\uDBFF]$/, '');
+  const copy = { ...p, name: projectName(label + ' · återställd') };
+  return fitsProjectFile(copy) ? copy : p;
 }
 
 function validateProject(p: Project, editing = false): Project {

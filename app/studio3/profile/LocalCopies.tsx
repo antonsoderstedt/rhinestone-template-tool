@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { HardDrive, RotateCcw } from 'lucide-react';
 import { listDrafts, type Draft } from '../storage';
 import { useJob } from '../jobs';
-import { parseProject, projectName, type Project } from '../project';
+import { parseProject, restoredProject, type Project } from '../project';
 import c from '../Studio.module.css';
 
 type Copy = Pick<Draft, 'key' | 'revision' | 'changed'> & { label: string; name: string };
@@ -260,7 +260,7 @@ export function LocalCopies({ p, restore }: { p: Project; restore: (p: Project) 
                 });
                 const copy = parseProject(JSON.stringify(project));
                 if (current())
-                  restore({ ...copy, name: projectName(copy.name.slice(0, 54) + ' · återställd') });
+                  restore(restoredProject(copy));
               } catch {
                 report('Kopian gick inte att läsa. Försök med ett annat datum.');
               } finally {

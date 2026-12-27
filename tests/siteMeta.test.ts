@@ -169,6 +169,16 @@ function fakeDocument(initialDescription?: string) {
 }
 
 describe('applySiteMeta', () => {
+  it('keeps the Studio 3 tab distinct from the Studio 2 archive after sync', () => {
+    const { doc, state } = fakeDocument();
+    applySiteMeta(doc, meta(), '/studio3/');
+    expect(state.title).toBe('Rhinestone Studio 3.0 · Design');
+    applySiteMeta(doc, meta(), '/rhinestone/studio/');
+    expect(state.title).toBe('Rhinestone Studio 2.0');
+    applySiteMeta(doc, meta({ studioTitles: { rhinestone: 'Ateljén', htv: '', papercraft: '' } }), '/studio3');
+    expect(state.title).toBe('Ateljén');
+  });
+
   it('sets the title for the page and updates an existing description', () => {
     const { doc, state } = fakeDocument('old');
     applySiteMeta(doc, meta({ title: 'Site', description: 'New', studioTitles: { rhinestone: '', htv: 'HTV', papercraft: '' } }), '/htv/');

@@ -6,7 +6,7 @@ import { readDownload } from './helpers';
 const ui = (p: Page) => p.frameLocator('iframe[title="Rhinestone Studio 2.0"]');
 const at = (p: Page, key: string) => ui(p).locator('[data-at="' + key + '"]');
 const fit = (p: Page, key: string) => ui(p).locator('[data-fit="' + key + '"]');
-const entry = '/rhinestone/?tool=atelier';
+const entry = '/rhinestone/studio/?tool=atelier';
 
 test.beforeEach(async ({ page }) => {
   await page.route('**/api/sync/**', (route) => route.fulfill({ status: 404 }));

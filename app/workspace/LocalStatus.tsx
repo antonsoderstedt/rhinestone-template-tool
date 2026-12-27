@@ -1,11 +1,11 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronDown, RefreshCw, Cpu } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, RefreshCw, Cpu } from 'lucide-react';
 import { LANGUAGE_STORAGE_KEY, setLanguage, useT } from '../lib/i18n';
 import styles from './workspace.module.css';
 
-type Status = 'checking' | 'remote' | 'unavailable' | { text: boolean; image: boolean };
+type Status = 'checking' | 'remote' | 'unavailable' | { text: boolean; image: boolean; vision?: boolean };
 
 export default function LocalStatus() {
   const t = useT();
@@ -22,12 +22,13 @@ export default function LocalStatus() {
     try {
       const response = await fetch('/_atelier/status', {
         headers: { 'X-Studio-Local': '1' }, cache: 'no-store', credentials: 'omit',
-        redirect: 'error', signal: current.signal,
+        redirect: 'error', mode: 'same-origin', signal: current.signal,
       });
       const payload = response.ok && await response.json();
       if (controller.current === current) {
         setStatus(typeof payload?.image === 'boolean' && typeof payload.text === 'boolean'
-          ? { text: payload.text, image: payload.image } : 'unavailable');
+          ? { text: payload.text, image: payload.image, vision: typeof payload.vision === 'boolean' ? payload.vision : undefined }
+          : 'unavailable');
       }
     } catch {
       if (controller.current === current) setStatus('unavailable');
@@ -59,9 +60,11 @@ export default function LocalStatus() {
     };
   }, [check]);
   const connected = typeof status === 'object';
-  const count = connected ? Number(status.text) + Number(status.image) : 0;
-  const label = status === 'checking' ? t('Checking AI…') : count === 2 ? t('Local AI ready') :
-    count === 1 ? t('Local AI · 1 of 2') : t('Local AI off');
+  const models = connected && status.vision !== undefined ? ['text','image','vision'] as const : ['text','image'] as const;
+  const count = connected ? models.filter(key => status[key]).length : 0;
+  const label = status === 'checking' ? t('Checking AI…') : status === 'remote' ? t('AI on Mac') :
+    status === 'unavailable' ? t('AI unavailable') : count === models.length ? t('Local AI ready') :
+    count ? t('Local AI · {count} of {total}', { count, total: models.length }) : t('Local AI off');
   return (
     <details className={styles.health} ref={menu} onKeyDown={e => {
       if (e.key === 'Escape' && menu.current) {
@@ -69,22 +72,30 @@ export default function LocalStatus() {
         menu.current.querySelector('summary')?.focus();
       }
     }}>
-      <summary data-ready={count} aria-label={t('AI status') + ' · ' + label}>
+      <summary data-ready={count} data-complete={count === models.length} aria-label={t('AI status') + ' · ' + label}>
         <i /><span aria-live="polite">{label}</span><ChevronDown size={15} />
       </summary>
       <div>
-        <h2><Cpu size={17}/>{t('AI on this computer')}</h2>
+        <h2><Cpu size={17}/>{status === 'remote' ? t('Use AI on your Mac') : t('AI on this computer')}</h2>
         {connected ? <>
-          {(['text','image'] as const).map(key =>
+          {models.map(key =>
             <div key={key} className={styles.model} data-on={status[key]}>
-              <span>{key === 'text' ? 'Ollama' : 'Draw Things'}
-                <small>{key === 'text' ? t('Interpret a description') : t('Generate an image')}</small>
+              <span>{key === 'text' ? 'Ollama' : key === 'vision' ? 'Qwen3-VL' : 'Draw Things'}
+                <small>{key === 'text' ? t('Interpret a description') : key === 'vision' ? t('Analyse an image') : t('Generate an image')}</small>
               </span><b>{status[key] ? t('Ready') : t('Off')}</b>
             </div>)}
           <p>{t('Models run locally. Shapes and lettering also work with AI off.')}</p>
-        </> : status === 'checking' ? <p>{label}</p> : <>
+        </> : status === 'checking' ? <p>{label}</p> : status === 'remote' ? <>
+          <p>{t('Crystal commands and image conversion work here. Start the studio from the Dock on your Mac for AI models.')}</p>
+          <a href="http://localhost:3031/studio3?tool=image" target="_blank" rel="noopener noreferrer">
+            {t('Open AI image on Mac')} <ArrowUpRight size={14} aria-hidden />
+          </a>
+          <a href="http://localhost:3031/studio3?tool=crystal" target="_blank" rel="noopener noreferrer">
+            {t('Open Crystal on Mac')} <ArrowUpRight size={14} aria-hidden />
+          </a>
+          <p>{t('The tool opens in a new tab. Web projects stay in this browser. Save a project file to move a design.')}</p>
+        </> : <>
           <p>{t('Start Rhinestone Studio from the Dock to use the local models. You can still design with shapes and text.')}</p>
-          <a href="http://localhost:3031/workspace">{t('Open the local studio')}</a>
         </>}
         {status !== 'remote' && <button type="button" onClick={()=>{setStatus('checking'); void check();}}>
           <RefreshCw size={14}/>{t('Check again')}

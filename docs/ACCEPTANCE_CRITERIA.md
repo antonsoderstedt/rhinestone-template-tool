@@ -1197,3 +1197,11 @@ These must hold across all phases:
 - [x] Hämta alla 24 alfabetspaket utan nät eller AI. Läs tillbaka SVG och jämför teckenordning, baslinje, ramar, hål, marginaler, arkstorlek och läsanvisningar. Kontrollera att paketet har 80 kort per kombination och att nya kort med samma inställningar passar de tidigare.
 - [x] Kontrollera grekiska och kyrilliska i Dagg med 69 respektive 74 extra kort i alla fyra storlekar. Jämför baslinje och korthöjd mot de svenska korten, prova blandade namn, accenttecken, slut-sigma, versaler och återöppning. Kontrollera att grundpaketet är oförändrat.
 - [ ] Provskär i skala 100 % och kontrollera borstning och lyft separat per stil och stenstorlek. Dokumentera resultaten i Provprotokoll.csv. Kalibrera särskilt SS8 och SS12 på avsett material.
+
+## Studio 3 · Etapp 10 · Privat lansering (0213–0214)
+
+- [x] Kontrollera att privata ingångar leder till Studio 3 och att tidigare sparade arbeten, projektlänkar, återställning och HTV-flöden förblir tillgängliga.
+- [x] Prova Crystal med lokal AI och i webbmiljö. Kontrollera att en webbsida inte skickar bilder, projekt eller frågor automatiskt till datorn.
+- [x] Återställ en verifierad nattlig D1-kopia i en isolerad databas. Prova även en Studio 3-kopia, avbruten lagring, okända bilagor och separata ägare. Projekt med egna foton kan flyttas som fil.
+- [x] Kontrollera samtliga alfabet, tidigare motivkatalog och lokala resurser i det privata paketet. Granska att personliga profiler, Pinterest-tavlor, modellvikter och SQL-filer hålls utanför.
+- Följ kontrollerna i ADR 0213 vid varje driftsättning. Dokumentera GitHub-kontrollerna, privat versionsnummer, åtkomst, återställning och lokalt byggnummer i lanseringsprotokollet. Den fysiska provskärningen görs separat.

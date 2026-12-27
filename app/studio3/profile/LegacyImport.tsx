@@ -123,7 +123,7 @@ export default function LegacyImport({ p, restore }: { p: Project; restore: (val
       </summary>
       <p>
         Välj en äldre version här eller öppna en fil. Originalet finns kvar i{' '}
-        <Link href="/rhinestone?tool=projects" prefetch={false}>
+        <Link href="/rhinestone/studio/?tool=projects" prefetch={false}>
           Studio 2-arkivet
         </Link>
         .

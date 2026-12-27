@@ -8,6 +8,7 @@ import { filterEntries, measuredItem, type Filters } from './libraryFilters';
 import SearchOptions from './SearchOptions';
 import TryOn, { type LibraryContext, type Trial } from './TryOn';
 import { dragCard, endDrag } from './libraryDrop';
+import { withBasePath } from '@/src/lib/rhinestone-engine/deploy/basePath';
 import { Apply, Preview, Result, type Actions } from './Preview';
 import c from './ideas.module.css';
 
@@ -190,11 +191,14 @@ export default function Library({
       setFavorites(saved());
       setSavedGroups(collections());
       try {
-        if (!onMac()) return;
-        const res = await fetch('/design-library/studio2/catalog.json', {
+        // Cloudflare Access protects the catalogue with a same-origin session.
+        // No model or local filesystem endpoints are needed to read it.
+        const privateSite = process.env.NEXT_PUBLIC_STUDIO_PRIVATE === '1';
+        if (!privateSite && !onMac()) return;
+        const res = await fetch(withBasePath('/design-library/studio2/catalog.json'), {
           mode: 'same-origin',
           redirect: 'error',
-          credentials: 'omit',
+          credentials: privateSite ? 'same-origin' : 'omit',
           signal: ctrl.signal,
         });
         if (!res.ok) throw Error();
@@ -202,7 +206,7 @@ export default function Library({
         if (!ctrl.signal.aborted) setBundle(items);
       } catch {
         if (!ctrl.signal.aborted)
-          setWarning('Det lokala mallpaketet kunde inte läsas. Studio-motiven finns kvar.');
+          setWarning('Mallpaketet kunde inte läsas. Kontrollera anslutningen och öppna Bibliotek igen. Studio-motiven finns kvar.');
       } finally {
         if (!ctrl.signal.aborted) setLoading(false);
       }
@@ -495,7 +499,7 @@ export default function Library({
         stock={stock}
         countStock={setStock}
       />
-      {loading && <small role="status">Läser lokala mallar…</small>}
+      {loading && <small role="status">Läser mallar…</small>}
       {warning && <small role="status">{warning}</small>}
       {!results.length && (
         <div className={c.stack}>

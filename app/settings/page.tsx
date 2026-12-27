@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { studioStart } from '../lib/studioRoutes';
 import { useEffect, useState } from 'react';
 import { CheckCircle2, Ruler, Settings2, ShieldCheck } from 'lucide-react';
 import {
@@ -94,7 +95,7 @@ export default function SettingsPage() {
           actions={[
             { label: 'Setup & calibration', description: 'Run the production gate before a new material profile is approved.', href: '/setup', icon: Ruler, tone: 'brand' },
             { label: 'Saved work', description: 'Review the latest saved layouts and continue from the right job.', href: '/designs', icon: CheckCircle2, tone: 'neutral' },
-            { label: 'Rhinestone studio', description: 'Return to the design surface with the active material profile in context.', href: '/rhinestone', icon: Settings2, tone: 'default' },
+            { label: 'Rhinestone studio', description: 'Return to the design surface with the active material profile in context.', href: studioStart, icon: Settings2, tone: 'default' },
             { label: 'HTV studio', description: 'Open the garment workflow and move into production review.', href: '/htv', icon: Settings2, tone: 'neutral' },
           ]}
         />

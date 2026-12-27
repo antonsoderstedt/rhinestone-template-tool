@@ -10,7 +10,7 @@ import c from './ideas.module.css';
 export type Staged = { item: IdeaItem; picture: Picture; reflow?: Reflow; layout?: Layout; widthInput?: string };
 type Props = Actions & {
   pair: Staged[];
-  blend: (staged: Staged[]) => void;
+  blend?: (staged: Staged[]) => void;
   cancel: () => void;
   keep: (item: Staged, replaceSlot: 1 | 2) => void;
 };
@@ -76,9 +76,11 @@ export default function PairDesigner({ pair, blend, onApply, available, cancel, 
         </button>
       </div>
       {box && <Result item={box} />}
-      <button type="button" className={c.link} onClick={() => blend(reverse ? reviewed.reverse() : reviewed)}>
-        Blanda till en ny AI-bild
-      </button>
+      {blend && (
+        <button type="button" className={c.link} onClick={() => blend(reverse ? reviewed.reverse() : reviewed)}>
+          Blanda till en ny AI-bild
+        </button>
+      )}
       <div className={c.cols}>
         {(reverse ? [1, 0] : [0, 1]).map((index, i) => {
           const part = pair[index];

@@ -38,6 +38,7 @@ import Companion from './crystal/Companion';
 import Crystal, { Jewel, type DraftChange } from './crystal/Crystal';
 import type { Destination } from './crystal/commands';
 import IdeasPanel, { type IdeaItem, type IdeaRequest } from './ideas/IdeasPanel';
+import type { Readiness } from './ideas/Preview';
 import { lockedFillError } from './changeGuard';
 import { applyIdeas } from './apply';
 import { cleanRecipe } from '../../studio2/atelierRecipes';
@@ -144,9 +145,7 @@ export default function Studio() {
     }
   }
   const [request, menu] = useState<IdeaRequest>();
-  const [readiness, setReadiness] = useState<{ text: boolean; image: boolean; vision?: boolean } | null>(
-    null
-  );
+  const [readiness, setReadiness] = useState<Readiness>(null);
   const [draftChange, setDraftChange] = useState<DraftChange>();
   const candidate =
     tool === 'crystal' && draftChange?.source === p && draftChange.selected === selected
@@ -319,12 +318,27 @@ export default function Studio() {
       tell('Du arbetar redan med en nyare version av projektet.');
       return;
     }
+    // Commit a new draft before replacing the canvas and its undo history.
+    // A full disk or a denied IndexedDB transaction must leave the work open.
+    if (!existing) {
+      try {
+        existing = await saveDraft(keyOf(), '', project);
+        copyDraft(existing);
+      } catch {
+        if (task === draft.current && version === work.current)
+          tell('Kunde inte spara det nya projektet lokalt. Ditt nuvarande projekt är kvar.');
+        return;
+      }
+      if (task !== draft.current || version !== work.current) return;
+    }
     open(project, existing, frameArtwork);
   }
   const resume = useEffectEvent((rows: Draft[]) => {
     if (edited.current) return;
+    let assistantVisible = true;
     try {
-      showAssistant(localStorage.getItem('studio3.showCrystal') !== 'false');
+      assistantVisible = localStorage.getItem('studio3.showCrystal') !== 'false';
+      showAssistant(assistantVisible);
     } catch {
       /* Storage unavailable. */
     }
@@ -353,7 +367,10 @@ export default function Studio() {
       showProfile(requested === 'profile-import');
     } else if (requested === 'inspiration' || requested === 'motif' || requested === 'preview') {
       openFromCrystal(requested);
-    } else if (requested && requested !== 'crystal' && Object.hasOwn(tools, requested)) {
+    } else if (requested === 'crystal' && !assistantVisible) {
+      choose('projects');
+      tell('Crystal är dold. Aktivera Visa Crystal på arbetsytan för att öppna henne.');
+    } else if (requested && Object.hasOwn(tools, requested)) {
       choose(requested as Tool);
     }
     if (key !== null || requested) {
