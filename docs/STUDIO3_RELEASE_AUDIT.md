@@ -1,5 +1,36 @@
 # Studio 3 · slutkontroll av den lokala Mac-versionen
 
+## Etapp 9 · Sex strasstypsnitt och schabloner · 27 december 2026
+
+Bygge `QYZ3K4YWT-_IzXzxfth8s` startades via den befintliga genvägen med samma plats och filidentitet för startappen. Föregående version säkerhetskopierades. Den lokala signaturen verifierades. Port 3031 och 3033 gav samma byggnummer, aktivt arkiv och HTTP 200 på startsidan och i alfabetspanelen. De lokala tjänsterna för text, bild och bildtolkning svarade efter uppstart. Typsnitten kördes utan Crystal och utan AI-anrop.
+
+### Digital kontroll av standardpaketet
+
+Varje siffra i tabellen är antalet hål i 80 kort. Alla 24 kombinationer är digitalt godkända. De 125 SVG-arken rymmer 1 920 kort och 82 181 hål. Generatorn delar upp varje alfabet i versaler, gemener samt siffror och symboler. Varje uppsättning har en läsanvisning med mått och teckenordning.
+
+| Familj | SS6 | SS8 | SS10 | SS12 |
+| --- | ---: | ---: | ---: | ---: |
+| Dagg | 1 067 | 1 067 | 1 067 | 1 067 |
+| Svala | 1 668 | 1 668 | 1 670 | 1 670 |
+| Arena | 4 734 | 4 734 | 4 688 | 4 688 |
+| Bubbel | 6 211 | 6 211 | 6 143 | 6 143 |
+| Silke | 2 992 | 2 948 | 2 715 | 2 715 |
+| Eko | 4 328 | 4 155 | 3 916 | 3 916 |
+
+- Typkontroll, ESLint, produktionsbygge och 5 617 tester i 463 filer godkända. 46 tester överhoppade. Samtliga 104 riktade tester för etapp 9 godkändes. Modellkontrollen gav noll fel och fem befintliga varningar för hoodien.
+- Chrome provades i separata profiler på båda installerade adresserna. Externa anrop och skrivning till arkivet blockerades. Efter laddning stängdes även nätåtkomsten av vid hämtning av de 24 alfabetspaketen. Jämförelse och val med egen text, sökning, Escape, hjärtan, saknat tecken, lagerändring och smal vy godkändes.
+- Samtliga 79 katalogposter (73 tidigare och sex nya), 340 kombinationer och 41 lokala resurser kontrollerades på båda adresserna. Tidigare strasstypsnitt, bildalfabet, egna tecken, två kurvor och fem separata ramar för LILLY provades igen.
+
+### Tre oberoende omprov
+
+1. **Skärfiler.** En separat XML-kontroll av den färdiga ZIP-filen bekräftade att samtliga ramar ryms och att guidernas mått stämmer efter korrigering av avrundningen. Minsta uppmätta avstånd från hålkant till hålkant var 0,579 mm och från hålkant till ram 2,999 mm. Inga kollisioner.
+2. **Stenplacering.** Justerad avrundning återställde tolv saknade hål i utropstecken och snedstreck. Samtliga 48 symbolkontroller, 3 364 gemenpar i Svala och 72 återöppnade projektexempel godkändes. Svalas versaler kan stå fristående.
+3. **Arbetsflöde.** En tidigare uppdatering från Klippark kunde krympa ett ord på 100 mm till 49,2152 mm. Efter rättning behöll ordet 100 mm även vid återöppning. Alla 48 jämförelser mellan ord och placering från respektive kortvy stämde. Säkra kort gick att hämta även när ordet var för tätt för att placeras. Jämförelsen behöll manuellt teckenavstånd och skilde 1,05× från 1,1×.
+
+### Fysisk kontroll
+
+Provskärning, borstning och lyft återstår för samtliga kombinationer. `Provprotokoll.csv` innehåller separata fält för de tre momenten per familj och storlek. Kontrollera skala 100 % och kalibrera särskilt SS8 och SS12 på aktuellt material. SS12 har preliminär håldiameter.
+
 ## Verkstad och strasstypsnitt · 27 december 2026
 
 Bygge `hBHtGZZE1r2xju8J1v_1n` startades via den befintliga skrivbordsgenvägen efter säkerhetskopiering av föregående startapp. Lokal signatur godkänd. Appen behöll samma plats och filidentitet. Port 3031 och 3033 svarade med samma byggnummer, HTTP 200 för arbetsytan och Studio 3, aktivt arkiv och tillgänglig lokal text-, bild- och bildtolkningstjänst efter uppstart. Det här är en kontroll av tjänsternas status. Verkstadsproven kördes utan generering eller avgiftsbelagda anrop.

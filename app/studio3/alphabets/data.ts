@@ -1,4 +1,5 @@
 import type { LetterGlyph } from '@/src/lib/rhinestone-engine/studio3/alphabet';
+import { originalFaces } from '@/src/lib/rhinestone-engine/studio3/originals/catalog';
 import { getDefaultMaterialProfile } from '@/src/lib/rhinestone-engine/profiles/materialProfiles';
 import { SVG_ALPHABET_REGISTRY } from '@/src/lib/rhinestone-engine/svgAlphabet/svgAlphabetRegistry';
 import { RHINESTONE_FONT_REGISTRY } from '@/src/lib/rhinestone-engine/rhinestoneFont/rhinestoneFontRegistry';
@@ -12,7 +13,9 @@ export const sources: {
   sizes: readonly string[];
   sample: string;
   style: string;
+  tags?: string;
 }[] = [
+  ...originalFaces,
   ...studioSources,
   ...SVG_ALPHABET_REGISTRY.filter((a) => a.category === 'Library').map((a) => ({
     id: 'svg:' + a.alphabetId,

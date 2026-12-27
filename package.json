@@ -10,6 +10,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "studio3:models": "node scripts/check-studio3-models.mjs",
+    "studio3:alphabets": "tsx scripts/studio3-alphabets.ts",
     "studio3:drape": "blender --background --factory-startup --disable-autoexec --python-exit-code 1 --python scripts/bake-studio3-drape.py",
     "audit:fonts": "tsx scripts/audit-fonts.ts",
     "generate:examples": "tsx scripts/generate-examples.ts",

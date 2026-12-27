@@ -70,13 +70,16 @@ Prova en uppmätt häl och ett hattbrätte med plana delar, fri snörning, bandl
 
 ## 9. Fler egna strasstypsnitt och schabloner
 
-Nästa separata leverans efter etapp 2–8. Behåll befintliga familjer och lägg till originalritade alfabet med individuellt placerade stenar.
+De sex originalritade familjerna finns bredvid de tidigare alfabeten. Se [användarguiden](STUDIO3.md#sex-alfabet-med-egna-klippark), [kontrollprotokollet](STUDIO3_RELEASE_AUDIT.md) och [beslut 0212](decisions/0212-studio3-egna-strasstypsnitt.md).
 
-- [ ] Börja med en tunn enkelrad för små namn, en mjuk sammanhängande skrivstil och ett tydligt sportalfabet med tröjnummer. Fortsätt med rundade bubbelbokstäver, eleganta seriffer och dubbel kontur. Visa olika stilar med användarens eget ord bredvid varandra.
-- [ ] Rita versaler, gemener, ÅÄÖ och åäö, siffrorna 0–9 samt vanliga bindestreck, punkter, apostrofer och hjärtan. Visa täckning och rekommenderad minsta höjd för varje stenstorlek. Lägg till fler skriftsystem i egna testade serier.
-- [ ] Utforma och kontrollera SS6 och SS10 var för sig. Prova sedan SS8 och SS12 där öppningar och mellanrum håller. Kontrollera diagonaler, prickar, täta par, skrivstilens möten och hålens kantavstånd utan att töja en befintlig skärfil.
-- [ ] Testa Åsa, Älskling, Örebro, LILLY, Habibi, 08 och 2026 som ord, flera rader och separata kort. Jämför förhandsvisning, återöppnat projekt, baslinje, antal stenar, håldiameter och kortramar mot exporterad SVG.
-- [ ] Visa familjerna i Text → Strasstypsnitt och Schabloner. Gör dem sökbara, tillgängliga offline och användbara utan Crystal. Redovisa digital kontroll, fysisk provskärning, borstning och lyft separat per familj och storlek.
+- [x] Jämför ditt eget ord i Dagg (enkelrad), Svala (skrivstil med sammanhängande gemener), Arena (sport och tröjnummer), Bubbel (rundade bokstäver), Silke (seriffer) och Eko (dubbelkontur).
+- [x] Rita versaler, gemener, ÅÄÖ och åäö, siffrorna 0–9 och tolv symboler inklusive två hjärtan. Visa täckning och rekommenderad minsta höjd för varje stenstorlek.
+- [x] Rita och kontrollera SS6, SS8, SS10 och SS12 var för sig. Kontrollera diagonaler, prickar, täta par, skrivstilens möten och hålens kantavstånd med fasta håldiametrar.
+- [x] Testa Åsa, Älskling, Örebro, LILLY, Habibi, 08 och 2026 som ord, flera rader och separata kort. Jämför förhandsvisning, återöppnat projekt, baslinje, antal stenar, håldiameter och kortramar mot exporterad SVG.
+- [x] Gör typsnitt och schabloner sökbara i Text → Strasstypsnitt och användbara offline utan Crystal. Redovisa digital kontroll, fysisk provskärning, borstning och lyft separat per familj och storlek.
+- [ ] Provskär på valt material och dokumentera borstning och lyft för varje kombination i Provprotokoll.csv.
+
+Fler skriftsystem planeras i separata serier med egna läsprov.
 
 ## Kontroll för varje leverans
 

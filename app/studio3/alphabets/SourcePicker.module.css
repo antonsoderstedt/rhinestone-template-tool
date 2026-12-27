@@ -8,6 +8,10 @@
   scrollbar-gutter: stable;
   align-items: stretch;
 }
+.catalog[data-originals='true'] {
+  max-height: none;
+  scrollbar-gutter: auto;
+}
 .face {
   border-radius: 10px;
   border: 1px solid #d7daea;
@@ -68,8 +72,61 @@
   white-space: normal;
   line-height: 1.3;
 }
+.groups button:first-child {
+  grid-column: 1 / -1;
+}
 .groups button[aria-pressed='true'] {
   background: #eeeaff;
   color: #412e99;
   border-color: #7152e0;
+}
+.compare,
+.controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.controls {
+  align-items: end;
+}
+.controls textarea {
+  resize: vertical;
+  font: inherit;
+  width: 100%;
+  border: 1px solid #cfd1e4;
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+.note {
+  margin: 10px 0 14px;
+  line-height: 1.45;
+  font-size: 13px;
+  color: #4c506b;
+}
+.compare .face {
+  padding: 10px 12px;
+  gap: 7px;
+}
+.compare .face strong {
+  font-size: 15px;
+}
+.compare .face span {
+  font-size: 13px;
+}
+.compare .face > svg {
+  height: clamp(90px, 15dvh, 170px);
+}
+.compare .face:disabled {
+  opacity: 1;
+  color: #565773;
+  cursor: default;
+}
+.compare[aria-busy='true'] {
+  opacity: 0.56;
+}
+@media (max-width: 650px) {
+  .compare,
+  .controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowDownUp, Download } from 'lucide-react';
 import { cardSvg } from '@/src/lib/rhinestone-engine/studio3/alphabet';
+import { faceMetrics, originalText } from '@/src/lib/rhinestone-engine/studio3/originals';
 import { NumberBox, Options, Palette } from '../Inspector';
 import { fonts } from '../lettering/fonts';
 import { holes, type Project } from '../project';
@@ -10,10 +11,19 @@ import WordTools from './WordTools';
 import { archive } from '../export';
 import { download, filename } from '../storage';
 import { type LetterDesign, initialDesign, sizes, sources } from './data';
-import { type LetterPlan, planLetters, placeLetters, wordDots, minimumWordWidth } from './build';
+import {
+  type LetterPlan,
+  planLetters,
+  placeLetters,
+  wordDots,
+  minimumWordWidth,
+  defaultTracking,
+  editLetters,
+} from './build';
 import { WordPreview, SheetPreview, mm } from './Preview';
 import AlphabetSource from './AlphabetSource';
 import SourcePicker from './SourcePicker';
+import AlphabetKit from './AlphabetKit';
 import c from '../Studio.module.css';
 import m from './Letters.module.css';
 
@@ -23,6 +33,7 @@ type Review = { plan: LetterPlan; issue?: never } | { issue: string; plan?: neve
 type Results = { draft: LetterDesign; results: Record<string, Review> };
 const labels = { registered: 'Typsnitt och schabloner', warp: 'Formbar text', own: 'Eget alfabet' } as const;
 const layouts = { word: 'Helt ord', preview: 'Kort i rad', cards: 'Klippark' } as const;
+const newWord = editLetters(initialDesign, { source: 'original:line', word: 'Åsa' });
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Kunde inte läsa bokstäverna.');
 function issueText(e: unknown) {
   const text = message(e);
@@ -45,7 +56,7 @@ function useReview(draft: LetterDesign) {
       for (const ss of [draft.ss, ...all.filter((a) => a !== draft.ss)]) {
         if (stale) return;
         try {
-          results[ss] = { plan: await planLetters({ ...draft, ss }) };
+          results[ss] = { plan: await planLetters(editLetters(draft, { ss })) };
         } catch (e) {
           results[ss] = { issue: issueText(e) };
         }
@@ -129,7 +140,11 @@ function Curves({ d, patch }: { d: LetterDesign; patch: Patch }) {
 function Pairs({ d, patch }: { d: LetterDesign; patch: Patch }) {
   const pairs: { index: number; name: string }[] = [];
   let index = 0;
-  for (const line of d.word.normalize('NFC').split('\n')) {
+  const word =
+    d.mode === 'registered' && d.source.startsWith('original:')
+      ? originalText(d.word)
+      : d.word.normalize('NFC');
+  for (const line of word.split('\n')) {
     const chars = [...line].filter((c) => c !== ' ');
     chars.forEach((char, i) => {
       if (i < chars.length - 1) pairs.push({ index, name: char + ' / ' + chars[i + 1] });
@@ -170,7 +185,7 @@ function LetterSettings({ d, patch }: { d: LetterDesign; patch: Patch }) {
   return (
     <div className={c.stackSm}>
       <label className={c.input}>
-        Stenavstånd · {mm(d.factor)}×
+        Stenavstånd · {d.factor.toLocaleString('sv-SE', { maximumFractionDigits: 2 })}×
         <input
           type="range"
           min={1}
@@ -211,7 +226,14 @@ function LetterSettings({ d, patch }: { d: LetterDesign; patch: Patch }) {
           <button
             className={c.secondary}
             onClick={() =>
-              patch({ bend: 0, pairs: [], tracking: 2, lineSpacing: 4, factor: 1, widthOverride: 0 })
+              patch({
+                bend: 0,
+                pairs: [],
+                tracking: defaultTracking({ ...d, factor: 1 }),
+                lineSpacing: 4,
+                factor: 1,
+                widthOverride: 0,
+              })
             }
           >
             Återställ originalavstånd
@@ -268,6 +290,7 @@ function MeasureSizes({
   patch: Patch;
 }) {
   const source = sources.find((s) => s.id === d.source)!;
+  const original = source.id.startsWith('original:');
   return (
     <div className={c.stackSm}>
       <b>Stenstorlek för {source.label}</b>
@@ -295,7 +318,14 @@ function MeasureSizes({
         return (
           <button key={ss} className={m.size} aria-pressed={d.ss === ss} onClick={() => patch({ ss })}>
             <strong>{ss}</strong>
-            <span>{status}</span>
+            <span>
+              {status}
+              {original && (
+                <span className={m.height}>
+                  Rek. minsta H · {faceMetrics(d.source, ss).capHeight.toLocaleString('sv-SE')} mm
+                </span>
+              )}
+            </span>
           </button>
         );
       })}
@@ -303,6 +333,23 @@ function MeasureSizes({
         {source.sizes.length === 1 ? 'Finns endast i ' + source.sizes[0] + '. ' : ''}Håldiameter{' '}
         {holes[d.ss].toLocaleString('sv-SE')} mm
       </span>
+      {original && (
+        <>
+          <span className={m.info}>
+            H är höjden på ett stort H med originalavstånd. Ringar och prickar kan göra ordet högre.
+          </span>
+          <span className={m.info}>
+            {source.label} · {d.ss} har kontrollerats digitalt vid originalmått. Provskärning, borstning och
+            lyft återstår.
+          </span>
+          {(d.ss === 'SS8' || d.ss === 'SS12') && (
+            <span className={c.warn}>
+              {d.ss === 'SS12' ? 'SS12 har preliminärt hålmått. ' : ''}Kalibrera {d.ss} på ditt material före
+              produktion.
+            </span>
+          )}
+        </>
+      )}
     </div>
   );
 }
@@ -397,7 +444,7 @@ function Cards({
 
 export default function AlphabetPanel({ p, id, change }: Props) {
   const layer = p.layers.find((l) => l.id === id && l.letterDesign);
-  const saved = layer?.letterDesign ?? initialDesign;
+  const saved = layer?.letterDesign ?? newWord;
   const [state, setState] = useState(() =>
       layer?.dots && Math.abs(dotBounds(layer.dots).w - layer.width) > 0.01
         ? { ...saved, widthOverride: layer.width }
@@ -415,6 +462,7 @@ export default function AlphabetPanel({ p, id, change }: Props) {
   const results = useReview(draft);
   const active = results?.[d.ss],
     plan = active?.plan;
+  const placementIssue = plan?.kind === 'cards' ? plan.placementIssue : undefined;
   const warp = d.mode === 'warp';
   const count = plan ? wordDots(plan, d).length : 0;
   const over = d.budget > 0 && count > d.budget;
@@ -424,13 +472,7 @@ export default function AlphabetPanel({ p, id, change }: Props) {
   );
   const patch: Patch = (edit) => {
     setIssue('');
-    setState((prev) => {
-      const next = { ...prev, ...edit };
-      if (next.word !== prev.word) next.pairs = [];
-      if (next.mode === 'warp' || next.layout !== 'word') delete next.seam;
-      if (next.width !== prev.width) next.widthOverride = 0;
-      return next;
-    });
+    setState((prev) => editLetters(prev, edit));
   };
   function selectMode(mode: LetterDesign['mode']) {
     const ss = sources.find((a) => a.id === state.source)?.sizes;
@@ -612,6 +654,11 @@ export default function AlphabetPanel({ p, id, change }: Props) {
         )}
       </div>
       {d.mode === 'registered' && <MeasureSizes d={d} patch={patch} results={results} />}
+      <AlphabetKit
+        measuring={!active}
+        key={[d.mode, d.source, d.ss, d.factor, d.pad, d.minWidth, d.cardGap, d.radius, d.extraHeight].join()}
+        d={d}
+      />
       {!warp && <LetterSettings d={d} patch={patch} />}
       <Palette label="Stenfärg" value={color} set={setColor} />
       {!over && plan?.kind === 'cards' && d.layout === 'word' && (
@@ -635,8 +682,14 @@ export default function AlphabetPanel({ p, id, change }: Props) {
           {issue}
         </div>
       )}
+      {placementIssue && (
+        <div className={c.warn} role="status">
+          Justera under Helt ord innan du lägger texten på plagget. {placementIssue} Korten kontrolleras
+          separat.
+        </div>
+      )}
       <button
-        disabled={!plan || over || busy || layer?.locked}
+        disabled={!plan || over || busy || layer?.locked || !!placementIssue}
         className={c.primary}
         onClick={() => void apply(!!layer)}
       >
@@ -647,7 +700,11 @@ export default function AlphabetPanel({ p, id, change }: Props) {
             : 'Lägg ordet på plagget'}
       </button>
       {layer && (
-        <button className={c.secondary} disabled={!plan || over || busy} onClick={() => void apply(false)}>
+        <button
+          className={c.secondary}
+          disabled={!plan || over || busy || !!placementIssue}
+          onClick={() => void apply(false)}
+        >
           Lägg till som nytt lager
         </button>
       )}

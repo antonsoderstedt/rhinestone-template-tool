@@ -3,26 +3,30 @@
 import { useEffect, useState } from 'react';
 import { holes, bounds } from '../project';
 import { initialDesign, sources, sizes, type LetterDesign } from './data';
-import { planLetters } from './build';
+import { editLetters, planLetters } from './build';
+import AlphabetCompare from './AlphabetCompare';
 import c from '../Studio.module.css';
 import s from './SourcePicker.module.css';
 
 type Face = (typeof sources)[number];
 type Example = { box: string; path: string; d: number };
 const groups = {
+  original: 'Studio 3 · Typsnitt och schabloner',
   font: 'Strasstypsnitt',
   svg: 'SVG-schabloner',
   old: 'Studio 2 · Typsnitt',
   stencil: 'Studio 2 · Schabloner',
 };
 const defaultGroup = (source: string) =>
-  source.startsWith('svg:')
-    ? 'svg'
-    : source.startsWith('studio:stencil')
-      ? 'stencil'
-      : source.startsWith('studio:')
-        ? 'old'
-        : 'font';
+  source.startsWith('original:')
+    ? 'original'
+    : source.startsWith('svg:')
+      ? 'svg'
+      : source.startsWith('studio:stencil')
+        ? 'stencil'
+        : source.startsWith('studio:')
+          ? 'old'
+          : 'font';
 const targetFor = (face: Face, size: string) =>
   face.sizes.includes(size) ? size : face.sizes.find((k) => sizes.includes(k))!;
 const fold = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[-_ ]/g, '');
@@ -39,7 +43,7 @@ const style: Record<string, string> = {
 
 async function example(face: Face, ss: string, text: string): Promise<Example> {
   const d = holes[ss];
-  const result = await planLetters({ ...initialDesign, source: face.id, word: text, ss });
+  const result = await planLetters(editLetters(initialDesign, { source: face.id, word: text, ss }));
   if (result.kind !== 'cards') throw Error('Välj ett alfabet.');
   const dots = result.dots;
   const b = dots.length ? bounds(dots) : { x: 0, y: 0, w: 1, h: 1 };
@@ -74,7 +78,7 @@ function Sample({ face, ss, word }: { face: Face; ss: string; word: string }) {
           },
         );
       },
-      fixed ? 10 : 350,
+      fixed || face.id.startsWith('original:') ? 10 : 350,
     );
     return () => {
       live = false;
@@ -98,28 +102,33 @@ export default function SourcePicker({
 }) {
   const [group, setGroup] = useState(() => defaultGroup(design.source));
   const [query, search] = useState('');
-  const [mine, setMine] = useState(false);
+  const [mine, setMine] = useState(group === 'original');
+  const [compare, open] = useState(false);
   const [notice, tell] = useState('');
   const current = sources.find((a) => a.id === design.source);
-  const matches = sources.filter(
-    (a) =>
-      (defaultGroup(a.id) === group || !!query.trim()) &&
-      fold(
-        [
-          a.label,
-          a.id,
-          a.style,
-          style[a.style],
-          groups[defaultGroup(a.id)],
-          a.sizes.join(' '),
-          a.id.startsWith('font:')
+  const terms = query.trim().split(/\s+/).map(fold).filter(Boolean);
+  const matches = sources.filter((a) => {
+    if (!terms.length) return defaultGroup(a.id) === group;
+    const description = fold(
+      [
+        a.label,
+        a.id,
+        a.style,
+        a.tags,
+        style[a.style],
+        groups[defaultGroup(a.id)],
+        a.sizes.join(' '),
+        a.id.startsWith('original:')
+          ? 'strasstypsnitt rhinestone typsnitt fonts SVG schabloner stencils åäö hjärta siffror'
+          : a.id.startsWith('font:')
             ? 'rhinestone typsnitt fonts'
             : a.id.startsWith('svg:') || a.style === 'Schablon'
               ? 'stencils'
               : '',
-        ].join(' '),
-      ).includes(fold(query.trim())),
-  );
+      ].join(' '),
+    );
+    return terms.every((term) => description.includes(term));
+  });
   const select = (face: Face, trial = false) => {
     const ss = targetFor(face, design.ss);
     tell(
@@ -152,15 +161,41 @@ export default function SourcePicker({
         <input
           type="search"
           value={query}
-          placeholder="Bride, siffror, SS6 …"
+          placeholder="Skrivstil, tröjnummer, SS6 …"
           onChange={(e) => search(e.target.value)}
         />
       </label>
-      <label className={c.check}>
-        <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} />
-        Jämför med min text
-      </label>
-      <div className={s.catalog} role="group" aria-label="Välj alfabet">
+      <div className={c.between}>
+        <label className={c.check}>
+          <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} />
+          Jämför med min text
+        </label>
+        {group === 'original' && (
+          <button className={c.link} onClick={() => open(true)} aria-haspopup="dialog">
+            Jämför stort
+          </button>
+        )}
+      </div>
+      {compare && (
+        <AlphabetCompare
+          design={design}
+          close={() => open(false)}
+          choose={(choice) => {
+            patch(choice);
+            setGroup('original');
+            search('');
+            setMine(true);
+            tell('');
+            open(false);
+          }}
+        />
+      )}
+      <div
+        className={s.catalog}
+        data-originals={group === 'original' && !query.trim()}
+        role="group"
+        aria-label="Välj alfabet"
+      >
         {matches.map((face) => {
           const ss = targetFor(face, design.ss);
           const word = mine && design.word.trim() ? design.word.trim().slice(0, 64) : face.sample;
@@ -174,9 +209,11 @@ export default function SourcePicker({
               <Sample key={ss + ' ' + word} face={face} ss={ss} word={word} />
               <strong>{face.label}</strong>
               <span>
-                {face.id.startsWith('studio:')
-                  ? face.style + ' · ' + face.sizes.length + ' storlekar'
-                  : (face.id.startsWith('svg:') ? 'SVG' : 'Strass') + ' · ' + face.sizes.join(' / ')}
+                {face.id.startsWith('original:')
+                  ? face.style + ' · ' + ss
+                  : face.id.startsWith('studio:')
+                    ? face.style + ' · ' + face.sizes.length + ' storlekar'
+                    : (face.id.startsWith('svg:') ? 'SVG' : 'Strass') + ' · ' + face.sizes.join(' / ')}
               </span>
             </button>
           );
@@ -188,7 +225,9 @@ export default function SourcePicker({
       {current && (
         <div className={s.chosen}>
           <b>
-            {current.label} · {groups[defaultGroup(current.id)]} · {design.ss}
+            {current.label} ·{' '}
+            {current.id.startsWith('original:') ? current.style : groups[defaultGroup(current.id)]} ·{' '}
+            {design.ss}
           </b>
           <button className={c.link} onClick={() => select(current, true)}>
             Prova ”{current.sample}”

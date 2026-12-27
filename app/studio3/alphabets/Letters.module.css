@@ -54,6 +54,24 @@
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
+.kit {
+  display: grid;
+  gap: 7px;
+  font-size: 13px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #f4f2fc;
+  border: 1px solid #e4def6;
+}
+.kit > button {
+  width: 100%;
+}
+.height {
+  display: block;
+  font-size: 12px;
+  line-height: 1.5;
+  font-weight: 500;
+}
 .word,
 .sheet {
   border-radius: 10px;

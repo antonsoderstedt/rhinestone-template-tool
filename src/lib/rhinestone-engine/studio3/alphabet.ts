@@ -214,6 +214,13 @@ export function splitDotAlphabet(
   return glyphs;
 }
 
+export const cardMm = (n: number) => Number(n.toFixed(3));
+// SVG stores origin and extent separately. Fit both the exact rectangle and
+// its encoded edges on the sheet, including half-thousandth rounding ties.
+function frameEnd(start: number, length: number) {
+  return Math.max(start + length, cardMm(cardMm(start) + cardMm(length)));
+}
+
 export function buildLetterCards(
   word: string,
   glyphs: LetterGlyph[],
@@ -225,6 +232,8 @@ export function buildLetterCards(
     radius?: number;
     minWidth?: number;
     cardGap?: number;
+    /** Give separate runs of the same family a shared stencil baseline. */
+    familyFrames?: boolean;
     layout?: 'word' | 'preview' | 'cards';
   },
 ) {
@@ -272,8 +281,19 @@ export function buildLetterCards(
     }
   const cards: Card[] = [],
     dots: LetterDot[] = [];
-  const baseline = pad - top + extraHeight / 2,
-    height = bottom - top + 2 * pad + extraHeight;
+  // The word's leading still follows its actual letters, even on a project
+  // saved from the cards tab. Only reusable frames need the full envelope.
+  let frameTop = top,
+    frameBottom = bottom;
+  if (settings.familyFrames)
+    for (const g of glyphs)
+      for (const p of g.points) {
+        if (!valid(p.y, -1200, 1200)) throw Error('Kontrollera alfabetets höjd.');
+        frameTop = Math.min(frameTop, p.y - d / 2);
+        frameBottom = Math.max(frameBottom, p.y + d / 2);
+      }
+  const baseline = pad - frameTop + extraHeight / 2,
+    height = frameBottom - frameTop + 2 * pad + extraHeight;
   let cursor = 0,
     lineY = 0;
   const preview: Sheet = { cards: [], width: 0, height: 0, preview: true };
@@ -351,11 +371,11 @@ export function buildLetterCards(
     const card = cards[letterIndex++];
     if (card.width > 287 || height > 287)
       throw Error('Ett kort är större än 287 × 287 mm. Minska måttet eller välj ett annat alfabet.');
-    if (x + card.width > 287) {
+    if (frameEnd(x, card.width) > 287) {
       x = 0;
       y += height + cardGap;
     }
-    if (y + height > 287) {
+    if (frameEnd(y, height) > 287) {
       sheets.push({ cards: [], width: 0, height: 0 });
       x = 0;
       y = 0;
@@ -364,8 +384,8 @@ export function buildLetterCards(
     const sheet = sheets.at(-1)!;
     card.x = x;
     card.y = y;
-    sheet.width = Math.max(sheet.width, x + card.width);
-    sheet.height = y + height;
+    sheet.width = Math.max(sheet.width, frameEnd(x, card.width));
+    sheet.height = frameEnd(y, height);
     sheet.cards.push(card);
     x += card.width + cardGap;
   }
@@ -374,7 +394,7 @@ export function buildLetterCards(
 
 export function cardSvg(sheet: Sheet) {
   if (sheet.preview) throw Error('Välj Klippark för att skära lösa kort.');
-  const fixed = (n: number) => Number(n.toFixed(3));
+  const fixed = cardMm;
   const w = fixed(sheet.width),
     h = fixed(sheet.height);
   if (!valid(w, 1, 287) || !valid(h, 1, 287)) throw Error('Kontrollera kortarkets mått.');
@@ -401,8 +421,8 @@ export function cardSvg(sheet: Sheet) {
       ![x, y, width, height].every(Number.isFinite) ||
       x < 0 ||
       y < 0 ||
-      x + width > sheet.width + 0.0001 ||
-      y + height > sheet.height + 0.0001
+      frameEnd(x, width) > sheet.width + 0.0001 ||
+      frameEnd(y, height) > sheet.height + 0.0001
     )
       throw Error('Kortet går utanför arket.');
     frames.push(
@@ -452,9 +472,16 @@ export function cardSvg(sheet: Sheet) {
 
 // Construct marks only when the source lacks the composed glyph. Never draw
 // over a native accent or alter the base letter's baseline.
-export function nordicMarks(points: Point[], character: string, d: number) {
+export function nordicMarks(
+  points: Point[],
+  character: string,
+  d: number,
+  pitch = d + gap + 0.012,
+  shift = 0,
+) {
   if (!points.length || !/[ÅÄÖåäö]/u.test(character)) return points;
-  const pitch = d + gap + 0.012;
+  if (!Number.isFinite(pitch) || pitch < d + gap || !Number.isFinite(shift))
+    throw Error('Kontrollera måtten för ringar och prickar.');
   let left = Infinity,
     right = -Infinity,
     top = Infinity;
@@ -463,7 +490,7 @@ export function nordicMarks(points: Point[], character: string, d: number) {
     right = Math.max(right, p.x);
     top = Math.min(top, p.y);
   }
-  const x = (left + right) / 2,
+  const x = (left + right) / 2 + shift,
     y = top - pitch * 1.35;
   const offset = Math.max(0.65 * pitch, Math.min(1.45 * pitch, (right - left) * 0.31));
   const radius = 1.08 * pitch;

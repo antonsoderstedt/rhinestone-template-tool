@@ -366,7 +366,7 @@ const entries: Entry[] = [
     'Ändra Visa Crystal. Verktygen i sidolisten fungerar även när hon är dold.',
     'crystal stäng av assistent manuellt utan crystal',
   ],
-  ['alphabets','Strasstypsnitt och schabloner','Skriv ordet och välj alfabet. Behåll ordet eller dela upp det i kort.','mina rhinestone typsnitt font fonts stencil stencils schablon stentypsnitt stenfont strassalfabet svg bride script atletico real formbar text skrivstil klippark studio 2'],
+  ['alphabets','Strasstypsnitt och schabloner','Jämför ordet i olika stilar. Hämta lösa kort eller ett helt alfabet.','mina rhinestone typsnitt font fonts stencil stencils schablon stentypsnitt stenfont strassalfabet svg bride script atletico real formbar text skrivstil klippark studio 2 studio 3 dagg svala arena bubbelbokstäver silke eko dubbelkontur seriff enkelrad tröjnummer sport'],
   ['repeat','Egen mönsterdel och rader','Välj lager och jämför förslaget innan du lägger till det.','upprepa skarv kurva storlekar krans schack strössel'],
   ['parts','Plaggdelar och fria områden','Kontrollera passpunkter före uppdelning i ark.','ärm rygg byxben jeans söm nitar nacketikett utstansning skyddsyta'],
   ['registration','Passning av strass och vinyl','Granska båda materialen med samma nollpunkt.','htv kontur glipa passmärken'],

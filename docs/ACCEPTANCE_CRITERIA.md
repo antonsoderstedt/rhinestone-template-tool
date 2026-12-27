@@ -1189,3 +1189,10 @@ These must hold across all phases:
 - [x] Importera en lista två gånger utan extra poster. Kontrollera dubbletter, fel, lokala källor, bevarade tekniker, ändringar i annan flik och valfri överföring av privata uppgifter.
 - [x] Separera pappersmallar och runda provhål för häl och hattbrätte. Kontrollera att monteringsritningar för pärlor, spegelbitar och fjäll saknar skärhål.
 - [ ] Fysisk kontroll på vald maskin och material. Mät utskriften och provskär. Kontrollera borstning, lyft, vändning, passning på plagg och anpassning till det välvda föremålet.
+
+## Studio 3 · Etapp 9 · Strasstypsnitt och schabloner
+
+- [x] Sök upp Dagg, Svala, Arena, Bubbel, Silke och Eko. Jämför samma namn och mått per stil i SS6, SS8, SS10 och SS12. Prova val, avbryt, varning för saknade tecken och jämför på smal skärm. Kontrollera att äldre alfabet och egna tecken finns kvar.
+- [x] Kontrollera Åsa, Älskling, Örebro, LILLY, Habibi, 08 och 2026, sammansatta tecken, skrivstilens gemenpar och flerradig text. Uppdatera från båda kortvyerna och behåll ordets bredd, lägen, båge och teckenpar vid återöppning. Tillåt export av säkra kort även när själva ordet blir för tätt.
+- [x] Hämta alla 24 alfabetspaket utan nät eller AI. Läs tillbaka SVG och jämför teckenordning, baslinje, ramar, hål, marginaler, arkstorlek och läsanvisningar. Kontrollera att paketet har 80 kort per kombination och att nya kort med samma inställningar passar de tidigare.
+- [ ] Provskär i skala 100 % och kontrollera borstning och lyft separat per stil och stenstorlek. Dokumentera resultaten i Provprotokoll.csv. Kalibrera särskilt SS8 och SS12 på avsett material.

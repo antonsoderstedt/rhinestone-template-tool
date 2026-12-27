@@ -931,7 +931,7 @@ export default function Studio() {
           {tool === 'text' && <>
             <button className={w.jump} onClick={()=>choose('alphabets')}>
               <strong>Strasstypsnitt</strong>
-              <span>Studio 2, SVG-schabloner, egna alfabet och klippark →</span>
+              <span>Studio 3 och 2, SVG-schabloner, egna alfabet och klippark →</span>
             </button>
             <h3 className={w.sub}>Vanliga typsnitt</h3>
             <TextForm project={p} done={place} />

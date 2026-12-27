@@ -5,14 +5,31 @@
 ## Hitta strasstypsnitt och schabloner
 
 1. Öppna [Text → Strasstypsnitt](http://localhost:3031/studio3?tool=alphabets). Skriv ditt ord i **Din text**. På en liten skärm kan du rulla verktygsraden i sidled eller öppna förstoringsglaset och söka på *stencils*.
-2. Välj **Strasstypsnitt**, **SVG-schabloner**, **Studio 2 · Typsnitt** eller **Studio 2 · Schabloner**. Sökfältet söker i alla fyra samlingarna. Markera **Jämför med min text**. Prova siffror om du valt ett nummeralfabet.
+2. Under **Studio 3 · Typsnitt och schabloner** ser du sex exempel med ditt ord. Öppna **Jämför stort**, prova en stenstorlek och välj den ruta du vill använda. Escape stänger utan att ändra något. Sökfältet söker även i **Strasstypsnitt**, **SVG-schabloner**, **Studio 2 · Typsnitt** och **Studio 2 · Schabloner**.
 3. Välj **Helt ord** för att placera texten på plagget. Kontrollera stenstorlek, total bredd och förhandsvisning. Använd **Lägg ordet på plagget**. Markera lagret och välj **Redigera strasstext** för att ändra ordet. På en söm väljer du **Sparad söm** för att följa samma bana igen.
 4. Välj **Kort i rad** för att jämföra bokstäver eller **Klippark** för att få skärramar. Skriv exempelvis LILLY och välj **Hämta klippark som SVG**. Du får fem kort med en ram per bokstav. Flera ark hämtas som ZIP. Knappen för att lägga ordet på plagget sparar texten och inställningarna där.
 5. Under **Formbar text** formar du en eller två rader mellan kurvor. Under **Eget alfabet** kan du dela upp en bild med egna tecken, sätta baslinjen och granska varje tecken innan du använder det.
 
 Välj **Exportera → Namnlista** för att prova flera namn från ett textlager. Raka ord följer lagrets bredd. På en söm varierar ordets längd med namnet. Om ett namn blir för tätt får du ett meddelande vid den raden. Öka bredden eller välj mindre stenar.
 
-De lokala samlingarna kan innehålla samma familj i flera varianter. Privata typsnitt och schabloner kräver att biblioteket finns installerat på datorn. Studio Block, Studio Mix och Studio Bold följer med programmet.
+### Sex alfabet med egna klippark
+
+| Familj | När den passar |
+| --- | --- |
+| Dagg | Korta namn och små ytor med en rad stenar |
+| Svala | Sammanhängande skrivstil med små bokstäver. Använd **Helt ord** och originalavstånd |
+| Arena | Spelarnamn och tröjnummer |
+| Bubbel | Runda, fylliga bokstäver |
+| Silke | Namn med tunna och kraftiga drag och seriffer |
+| Eko | Två parallella konturer |
+
+Välj SS6, SS8, SS10 eller SS12 under **Stenstorlek**. Den rekommenderade minsta höjden mäts på H med originalavstånd. Måtten under varje bild i den stora jämförelsen gäller hela ordet. Bilderna anpassas efter rutan.
+
+Välj **Hämta hela alfabetet i ZIP** för 80 lösa kort med A–Ö, a–ö, 0–9 och tolv skiljetecken och symboler. Du kan skriva ♥, ♡ eller ❤️. ZIP-filen innehåller läsanvisningar med kortens ordning och mått. För upprepade bokstäver väljer du **Klippark** med hela ordet.
+
+Öppna SVG-arken i skala 100 %. Lägg kortens nederkanter i linje. Behåll samma stenstorlek, stenavstånd, marginal och extra höjd när du kompletterar. Provskär, borsta och kontrollera lyftet innan du gör hela serien. Kalibrera särskilt SS8 och SS12. Håldiametern för SS12 är preliminär.
+
+De sex nya familjerna fungerar offline med Crystal dold. Även Studio Block, Studio Mix och Studio Bold följer med programmet. Privata typsnitt och schabloner kräver det lokala biblioteket. Samma familj kan finnas i flera varianter.
 
 ## Hitta tidigare projekt
 

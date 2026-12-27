@@ -14,6 +14,12 @@ import {
   type WordPart,
 } from '@/src/lib/rhinestone-engine/studio3/alphabet';
 import { closest } from '@/src/lib/rhinestone-engine/studio3/dotPattern';
+import {
+  originalGlyphs,
+  originalText,
+  originalTracking,
+  kitCharacters,
+} from '@/src/lib/rhinestone-engine/studio3/originals';
 import { defaultSvgAlphabetGlyphLoader } from '@/src/lib/rhinestone-engine/svgAlphabet/svgAlphabetLoader';
 import type { SvgAlphabetGlyphLoader } from '@/src/lib/rhinestone-engine/svgAlphabet/svgAlphabetTemplate';
 import type { StoneSizeId } from '@/src/lib/rhinestone-engine/types/index';
@@ -26,6 +32,30 @@ import { assemble } from '../scene';
 import { type LetterDesign, validateLetterDesign } from './data';
 
 import { studioColor, studioGlyphs } from './studioFonts';
+
+export function defaultTracking(d: LetterDesign) {
+  return d.mode === 'registered' && d.source.startsWith('original:')
+    ? originalTracking(d.source, d.ss, d.factor)
+    : 2;
+}
+
+// Use identical spacing for the size comparison and the selected result.
+export function editLetters(prev: LetterDesign, edit: Partial<LetterDesign>): LetterDesign {
+  const next = { ...prev, ...edit };
+  if (
+    edit.tracking === undefined &&
+    (next.source !== prev.source ||
+      next.ss !== prev.ss ||
+      next.mode !== prev.mode ||
+      next.factor !== prev.factor) &&
+    prev.tracking === defaultTracking(prev)
+  )
+    next.tracking = defaultTracking(next);
+  if (next.word !== prev.word) next.pairs = [];
+  if (next.mode === 'warp' || next.layout !== 'word') delete next.seam;
+  if (next.width !== prev.width) next.widthOverride = 0;
+  return next;
+}
 
 const withoutSpaces = (s: string) => Array.from(s.normalize('NFC')).filter((c) => c !== ' ' && c !== '\n');
 function requireLetters(missing: string[]) {
@@ -152,20 +182,30 @@ export async function planLetters(
     return { kind: 'warp' as const, preview };
   }
   const studio = d.mode === 'registered' && d.source.startsWith('studio:');
-  const { glyphs, factor, missing } = studio
-    ? { glyphs: await studioGlyphs(d), factor: d.factor, missing: [] }
-    : d.mode === 'own'
-      ? {
-          glyphs: d.glyphs.map((g) => ({
-            ...g,
-            points: g.points.map((p) => ({ ...p, x: p.x * d.factor, y: p.y * d.factor })),
-          })),
-          factor: d.factor,
-          missing: [],
-        }
-      : await registeredGlyphs(d, loader);
-  const cards = buildLetterCards(d.word, glyphs, {
+  const original = d.mode === 'registered' && d.source.startsWith('original:');
+  const text = original ? originalText(d.word) : d.word;
+  const familyFrames = original && d.layout !== 'word';
+  const { glyphs, factor, missing } = original
+    ? {
+        glyphs: originalGlyphs(d.source, d.ss, familyFrames ? text + kitCharacters : text, d.factor),
+        factor: d.factor,
+        missing: [],
+      }
+    : studio
+      ? { glyphs: await studioGlyphs(d), factor: d.factor, missing: [] }
+      : d.mode === 'own'
+        ? {
+            glyphs: d.glyphs.map((g) => ({
+              ...g,
+              points: g.points.map((p) => ({ ...p, x: p.x * d.factor, y: p.y * d.factor })),
+            })),
+            factor: d.factor,
+            missing: [],
+          }
+        : await registeredGlyphs(d, loader);
+  const settings = {
     ...size,
+    familyFrames,
     pad: d.pad,
     tracking: d.tracking,
     lineSpacing: d.lineSpacing,
@@ -174,10 +214,23 @@ export async function planLetters(
     minWidth: d.minWidth,
     cardGap: d.cardGap,
     layout: d.layout,
-  });
+  };
+  const cards = buildLetterCards(text, glyphs, settings);
   const parts = cards.cards.map((c) => ({ character: c.character, count: c.points.length }));
-  if (d.layout === 'word') cards.dots = wordGeometry(d, parts, cards.dots);
-  return { kind: 'cards' as const, factor, parts, missing, ...cards };
+  // Hidden word settings must not invalidate safe, independent card frames.
+  // Garment geometry uses the true word settings from every tab.
+  let placementIssue: string | undefined;
+  try {
+    const word =
+      d.layout === 'word'
+        ? cards
+        : buildLetterCards(text, glyphs, { ...settings, layout: 'word', familyFrames: false });
+    cards.dots = wordGeometry({ ...d, word: text }, parts, word.dots);
+  } catch (e) {
+    if (d.layout === 'word') throw e;
+    placementIssue = e instanceof Error ? e.message : 'Kontrollera ordets mått.';
+  }
+  return { kind: 'cards' as const, factor, parts, missing, placementIssue, ...cards };
 }
 export type LetterPlan = Awaited<ReturnType<typeof planLetters>>;
 
@@ -207,6 +260,7 @@ export async function placeLetters(
   plan: LetterPlan,
 ) {
   validateLetterDesign(design);
+  if (plan.kind === 'cards' && plan.placementIssue) throw Error(plan.placementIssue);
   const target = targetId ? p.layers.find((l) => l.id === targetId) : undefined;
   if (targetId && (!target?.letterDesign || target.hidden || target.side !== p.garment.side))
     throw Error('Markera ett synligt bokstavslager på den här sidan.');
@@ -229,9 +283,17 @@ export async function placeLetters(
   delete stored.seam;
   const project = {
     ...next,
-    layers: next.layers.map((l) => (l.id === id ? {
-      ...l, letterDesign: stored, color: design.color, neckLabel: target?.neckLabel, punch: target?.punch,
-    } : l)),
+    layers: next.layers.map((l) =>
+      l.id === id
+        ? {
+            ...l,
+            letterDesign: stored,
+            color: design.color,
+            neckLabel: target?.neckLabel,
+            punch: target?.punch,
+          }
+        : l,
+    ),
   };
   const scene = assemble(project);
   if (scene.errors.length) throw Error(scene.errors[0] + ' Ändra mått eller frigör plats på plagget.');
