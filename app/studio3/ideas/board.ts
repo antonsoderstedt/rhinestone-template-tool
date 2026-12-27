@@ -125,6 +125,9 @@ export async function listReferences() {
   const items: Reference[] = await transaction('readonly', (cards) => cards.getAll());
   return items.filter(isReference).sort((a, b) => b.changed - a.changed);
 }
+function supportedImage(type: string, size: number) {
+  return size > 0 && size <= 12 * 1024 ** 2 && ['image/png', 'image/jpeg', 'image/webp'].includes(type);
+}
 function validateRecord(entry: Reference, file: File) {
   if (
     !isReference(entry) ||
@@ -138,21 +141,25 @@ function validateRecord(entry: Reference, file: File) {
     typeof entry.favorite !== 'boolean' ||
     (entry.prompt !== undefined && (typeof entry.prompt !== 'string' || entry.prompt.length > 600)) ||
     !(file instanceof File) ||
-    !file.size ||
-    file.size > 12 * 1024 ** 2 ||
-    !['image/png', 'image/jpeg', 'image/webp'].includes(file.type)
+    !supportedImage(file.type, file.size)
   )
     throw Error('Välj PNG, JPG eller WebP upp till 12 MB.');
+}
+// Private WebKit sessions can abort IndexedDB writes containing a File or Blob.
+// Read the bytes before opening the transaction so it stays active through add().
+async function storedImage(file: File) {
+  return { bytes: await file.arrayBuffer(), name: file.name, type: file.type, lastModified: file.lastModified };
 }
 // Validate every pair before opening the transaction. add() aborts the entire
 // import if a new ID collides, including any files already queued.
 export async function restoreReferences(entries: { card: Reference; file: File }[]): Promise<void> {
   if (!entries.length) return;
   for (const { card, file } of entries) validateRecord(card, file);
+  const originals = await Promise.all(entries.map(({ file }) => storedImage(file)));
   await transaction('readwrite', (cards, files) => {
     let result: IDBRequest<IDBValidKey>;
-    for (const { card, file } of entries) {
-      files.add(file, card.id);
+    for (const [index, { card }] of entries.entries()) {
+      files.add(originals[index], card.id);
       result = cards.add(card);
     }
     return result!;
@@ -164,6 +171,7 @@ export async function saveReference(entry: Reference, file: File) {
     return true;
   }
   validateRecord(entry, file);
+  const original = await storedImage(file);
   const pin = pinId(entry.pin);
   // The list on screen may be stale in another tab. Compare and add the
   // original and thumbnail under the same lock.
@@ -176,7 +184,7 @@ export async function saveReference(entry: Reference, file: File) {
         if (row.value.thumbnail === entry.thumbnail || (pin && pinId(row.value.pin) === pin)) return;
         row.continue();
       } else {
-        files.add(file, entry.id);
+        files.add(original, entry.id);
         cards.add(entry);
         inserted = true;
       }
@@ -203,8 +211,15 @@ export async function changeReference(entry: Reference) {
 }
 export async function originalFile(id: string): Promise<File> {
   const file = await transaction('readonly', (_, files) => files.get(id));
-  if (!(file instanceof File)) throw Error('Bilden finns inte längre kvar i den här webbläsaren.');
-  return file;
+  if (file instanceof File) return file; // Existing originals in the same store.
+  if (
+    file?.bytes instanceof ArrayBuffer &&
+    supportedImage(file.type, file.bytes.byteLength) &&
+    typeof file.name === 'string' &&
+    Number.isFinite(file.lastModified)
+  )
+    return new File([file.bytes], file.name, { type: file.type, lastModified: file.lastModified });
+  throw Error('Bilden finns inte längre kvar i den här webbläsaren.');
 }
 export async function deleteReference({id,changed}: Reference) {
   const record = await transaction('readwrite', (cards, files) => {

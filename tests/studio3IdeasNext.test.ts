@@ -6,7 +6,7 @@ import {
   writeStyleProfile,
 } from '../app/studio3/ideas/styleProfile';
 import { fusePixels, defaultMix } from '../app/studio3/ideas/fusion';
-import { boardEntry, restoreReferences } from '../app/studio3/ideas/board';
+import { boardEntry, originalFile, restoreReferences } from '../app/studio3/ideas/board';
 
 afterEach(() => vi.unstubAllGlobals());
 function source(ink: number[], w = 64, h = 64, bg = 255) {
@@ -114,6 +114,46 @@ it('validates all imported card/file pairs before opening storage', async () => 
     ]),
   ).rejects.toThrow();
   expect(open).not.toHaveBeenCalled();
+});
+
+it('round-trips original bytes without storing Blobs and still reads earlier File records', async () => {
+  const card = boardEntry({ name: 'Bild', tags: '', group: '' }, 'data:image/png;base64,QQ==');
+  const file = new File([new Uint8Array([0, 128, 255])], 'Frö.png', { type: 'image/png', lastModified: 17 });
+  const records = new Map<string, unknown>([['old', file]]);
+  const files = {
+    add(value: unknown, key: string) {
+      if (value instanceof Blob) throw new DOMException('Cannot store Blobs', 'UnknownError');
+      records.set(key, structuredClone(value));
+    },
+    get: (key: string) => ({ result: records.get(key) }),
+  };
+  const db = {
+    close: vi.fn(),
+    transaction() {
+      const tx = {
+        objectStore: (name: string) => name === 'files' ? files : { add: () => ({ result: card.id }) },
+        oncomplete: () => {},
+      };
+      queueMicrotask(() => tx.oncomplete());
+      return tx;
+    },
+  };
+  vi.stubGlobal('indexedDB', {
+    open() {
+      const request = { result: db, onsuccess: () => {} };
+      queueMicrotask(() => request.onsuccess());
+      return request;
+    },
+  });
+  await restoreReferences([{ card, file }]);
+  for (const id of ['old', card.id]) {
+    const original = await originalFile(id);
+    expect(original).toBeInstanceOf(File);
+    expect(original).toMatchObject({ name: 'Frö.png', type: 'image/png', lastModified: 17 });
+    expect(await original.arrayBuffer()).toEqual(await file.arrayBuffer());
+  }
+  records.set('broken', { bytes: new ArrayBuffer(0), name: 'broken', type: 'image/png', lastModified: 0 });
+  await expect(originalFile('broken')).rejects.toThrow(/finns inte/);
 });
 
 it('keeps chromatic ink recognisable when the reference uses a dark background', () => {

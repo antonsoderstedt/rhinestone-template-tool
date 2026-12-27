@@ -10,6 +10,12 @@ Dock öppnar den gemensamma startsidan på `http://localhost:3031/workspace`. Ad
 
 Det privata motivpaketet läses med den befintliga inloggningen på samma webbplats. Omdirigering till en annan adress avbryter läsningen. Pinterest-tavlor från datorn förblir lokala. På webben kan användaren konvertera egna bilder och använda Crystals direktkommandon. Fri bildgenerering och modellanalys startas i Mac-appen. Länkarna öppnar bara en bestämd lokal verktygsadress. Användaren väljer själv om text ska kopieras eller en projektfil flyttas. Inga externa AI-tjänster tillkommer.
 
+## Lokalt sparande
+
+Ett projektbyte låser redigeringen tills det nya utkastet har sparats. Om lagring nekas behålls en uttrycklig projektlänk så att den går att prova igen. En direktlänk till Crystal knyter första samtalet till utkastet så snart lagringen är tillgänglig.
+
+Inspirationsbilder ligger kvar i samma lokala databas. WebKit kan avbryta en hel transaktion om originalet är ett File-objekt. Därför läser vi in filens byte innan transaktionen börjar och sparar dem med filnamn, typ och ändringsdatum. Äldre File-objekt går att öppna direkt.
+
 ## Kontroll och återgång
 
 1. Kontrollera rättigheter, separat D1-export och återställning av nattkopian enligt ADR 0141. Spara nuvarande Workers-version och Mac-app. Håll kopior, konfiguration, testprofiler och privata bibliotek utanför Git.

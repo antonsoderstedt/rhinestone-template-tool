@@ -132,6 +132,8 @@ function Create({
     menuRequest?.mode === 'inspiration' ? initialMode : (menuRequest?.mode ?? initialMode),
   );
   const [idea, setIdea] = useState('');
+  const ideaInput = useRef<HTMLTextAreaElement>(null);
+  const lastImageIdea = useRef('');
   const [word, setWord] = useState('');
   const [width, setWidth] = useState('160');
   const [ss, setSs] = useState('SS6');
@@ -622,6 +624,7 @@ function Create({
         <label>
           Din idé
           <textarea
+            ref={ideaInput}
             rows={3}
             value={idea}
             maxLength={600}
@@ -774,8 +777,13 @@ function Create({
           {source ? 'Gör om min bild till strass utan AI' : 'Gör en strassmall av en bild'}
         </button>
         <button type="button" className={c.secondary} onClick={() => {
-          if (!idea && description.trim()) setIdea(description);
+          // Refresh the previous transfer without replacing a hand-edited motif.
+          if (!idea.trim() || idea === lastImageIdea.current) {
+            lastImageIdea.current = description;
+            setIdea(description);
+          }
           choose('motif');
+          requestAnimationFrame(() => ideaInput.current?.focus());
         }}>
           <Gem size={15} />
           Prova med redigerbara former

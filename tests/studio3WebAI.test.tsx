@@ -74,6 +74,25 @@ it('copies a prompt only on request, keeps edits on clipboard denial and still c
   expect(apply).not.toHaveBeenCalled();
   expect(request).not.toHaveBeenCalled();
 });
+it('focuses the latest web idea while preserving a hand-edited motif', async () => {
+  render(<IdeasPanel mode="ideas" initialMode="image" onApply={vi.fn()} />);
+  async function transfer(description: string) {
+    const field = await screen.findByRole('textbox', { name: 'Bildbeskrivning' });
+    fireEvent.change(field, { target: { value: description } });
+    fireEvent.click(button('Prova med redigerbara former'));
+    const idea = screen.getByRole('textbox', { name: 'Din idé' }) as HTMLTextAreaElement;
+    await waitFor(() => expect(document.activeElement).toBe(idea));
+    return idea;
+  }
+  expect((await transfer('En fjäril')).value).toBe('En fjäril');
+  fireEvent.click(button('Fri AI-bild'));
+  const next = await transfer('En rosa ros');
+  expect(next.value).toBe('En rosa ros');
+  fireEvent.change(next, { target: { value: 'Min egen ros' } });
+  fireEvent.click(button('Fri AI-bild'));
+  expect((await transfer('En stjärna')).value).toBe('Min egen ros');
+  expect(request).not.toHaveBeenCalled();
+});
 it('keeps a web reference and converts it directly without invoking Draw Things', async () => {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
   const rgba = new Uint8ClampedArray(32 * 48 * 4).fill(255);

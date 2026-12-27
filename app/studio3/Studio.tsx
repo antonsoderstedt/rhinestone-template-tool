@@ -119,6 +119,7 @@ export default function Studio() {
   const archiveFailed = useArchive();
   const [projectKey, setProjectKey] = useState('');
   const [ready, setReady] = useState(false);
+  const [switching, setSwitching] = useState(false);
   const [history, setHistory] = useState(() => historyOf(createProject()));
   const p = history.present;
   const [selected, select] = useState('l1');
@@ -287,6 +288,17 @@ export default function Studio() {
     draw(false);
   }
   async function openCopy(project: Project, frameArtwork = false, existing?: Draft, saveExample = true) {
+    // The previous canvas stays mounted until the new draft has committed.
+    // A fast rename here would otherwise modify the previous project.
+    if (switching) return;
+    setSwitching(true);
+    try {
+      await switchProject(project, frameArtwork, existing, saveExample);
+    } finally {
+      setSwitching(false);
+    }
+  }
+  async function switchProject(project: Project, frameArtwork: boolean, existing: Draft | undefined, saveExample: boolean) {
     try {
       checkEditableProject(project);
     } catch (error) {
@@ -333,7 +345,7 @@ export default function Studio() {
     }
     open(project, existing, frameArtwork);
   }
-  const resume = useEffectEvent((rows: Draft[]) => {
+  const resume = useEffectEvent((rows: Draft[] | undefined) => {
     if (edited.current) return;
     let assistantVisible = true;
     try {
@@ -345,7 +357,16 @@ export default function Studio() {
     const params = new URLSearchParams(location.search);
     const key = params.get('project');
     const requested = params.get('tool');
-    const d = key === null ? rows[0] : rows.find((row) => row.key === key);
+    if (!rows) {
+      setStatus(statusError);
+      tell('Kunde inte läsa lokala projekt. Tillåt lagring i webbläsaren och ladda om sidan.');
+      // Keep an explicit project URL intact for a retry. Standalone tools can still open.
+      if (key !== null || !requested) {
+        choose('projects');
+        return;
+      }
+    }
+    const d = key === null ? rows?.[0] : rows?.find((row) => row.key === key);
     if (key !== null && !d) {
       choose('projects');
       tell('Projektet finns inte i den här webbläsaren. Välj ett lokalt projekt eller öppna en fil.');
@@ -371,7 +392,8 @@ export default function Studio() {
       choose('projects');
       tell('Crystal är dold. Aktivera Visa Crystal på arbetsytan för att öppna henne.');
     } else if (requested && Object.hasOwn(tools, requested)) {
-      choose(requested as Tool);
+      // The first Crystal conversation needs a draft key before the ready render.
+      choose(requested as Tool, !!rows);
     }
     if (key !== null || requested) {
       const url = new URL(location.href);
@@ -383,11 +405,9 @@ export default function Studio() {
   useEffect(() => {
     let ignore = false;
     listDrafts()
+      .catch(() => undefined)
       .then((rows) => {
         if (!ignore) resume(rows);
-      })
-      .catch(() => {
-        if (!ignore) setStatus(statusError);
       })
       .finally(() => {
         if (!ignore) setReady(true);
@@ -436,8 +456,8 @@ export default function Studio() {
     window.addEventListener('beforeunload', pending);
     return () => window.removeEventListener('beforeunload', pending);
   }, [p]);
-  function choose(t: Tool | null) {
-    if (t === 'crystal' && !draft.current.key && ready && status !== statusError) {
+  function choose(t: Tool | null, canStartDraft = ready && status !== statusError) {
+    if (t === 'crystal' && !draft.current.key && canStartDraft) {
       draft.current.key = keyOf();
       setProjectKey(draft.current.key);
       edited.current = true;
@@ -545,6 +565,7 @@ export default function Studio() {
     if (Object.hasOwn(tools, destination)) choose(destination as Tool);
   }
   const keyPress = useEffectEvent((e: KeyboardEvent) => {
+    if (!ready || switching) return;
     if (
       !e.defaultPrevented &&
       (e.metaKey || e.ctrlKey) &&
@@ -709,7 +730,7 @@ export default function Studio() {
     if (id && narrow()) showDrawer(true);
   }
   return (
-    <main className={c.studio} lang="sv" aria-busy={!ready} inert={!ready} id="main-content" tabIndex={-1}>
+    <main className={c.studio} lang="sv" aria-busy={!ready || switching} inert={!ready || switching} id="main-content" tabIndex={-1}>
       <header className={c.head}>
         <button
           className={c.brand}
@@ -729,6 +750,7 @@ export default function Studio() {
         <input
           className={c.name}
           aria-label="Projektnamn"
+          disabled={!ready || switching}
           value={p.name}
           onChange={(e) => change({ ...p, name: e.target.value })}
           onBlur={() => {
