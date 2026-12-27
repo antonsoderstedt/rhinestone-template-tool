@@ -21,6 +21,8 @@ test('two-sided preview rotates independently of the physical design and saves a
   browserName,
 }) => {
   test.skip(browserName !== 'chromium', 'Headless GL requires the Chromium software renderer.');
+  // The runner renders both high-resolution PNGs in software.
+  if (process.env.CI) test.setTimeout(120_000);
   const posts = await start(page);
   await button(page, 'Plagg').click();
   await button(page, 'Hoodie').click();

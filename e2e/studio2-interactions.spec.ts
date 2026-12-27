@@ -54,6 +54,9 @@ test('Strassvy preserves selected layers, the saved revision and both history st
 });
 
 test('blank dimensions, keyboard focus, first garment placement and undo', async ({ page, browserName }) => {
+  // Exercise the whole keyboard session and its saved document together.
+  // The software-rendered CI run can take over a minute across the reload.
+  if (process.env.CI) test.setTimeout(120_000);
   const ui = studio(page), dialog = ui.locator('#dialog');
   // On macOS WebKit, Option+Tab includes buttons in sequential focus navigation.
   const tab = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';

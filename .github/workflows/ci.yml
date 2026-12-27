@@ -45,6 +45,12 @@ jobs:
     # or flaky browser step never hides the result of the unit tests.
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    # Each shard starts its own Worker and D1. Tests within a shard still
+    # run sequentially, including the ordered admin workflows.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
 
     steps:
       - name: Checkout
@@ -63,13 +69,13 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: End-to-end tests
-        run: npm run test:e2e
+        run: npm run test:e2e -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
       - name: Keep the report when a test fails
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: |
             playwright-report/
             test-results/

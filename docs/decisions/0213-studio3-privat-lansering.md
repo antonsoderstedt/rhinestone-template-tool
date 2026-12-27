@@ -18,6 +18,10 @@ Inspirationsbilder ligger kvar i samma lokala databas. WebKit kan avbryta en hel
 
 ## Kontroll och återgång
 
+GitHub kör webbläsartesterna i fyra grupper med varsin lokal Worker och D1. Varje grupp kör en testprocess i taget så att ordningen inom en testfil bevaras. Samtliga grupper måste lyckas. Ett samlat prov tog hela jobbets 45 minuter. Två längre prov får två minuter var i CI för tangentbordsflödet med återöppning av plagg respektive två högupplösta PNG-exporter med mjukvarurendering. Samma kontroller gäller lokalt och i CI.
+
+Vid återgång kan äldre läsare visa miniatyrer men sakna stöd för nya bildoriginal i IndexedDB. Exportera en profil med inspirationsbilder innan en sådan återgång om de behövs under tiden. Behåll databasen så att originalen kan läsas igen med den nya versionen.
+
 1. Kontrollera rättigheter, separat D1-export och återställning av nattkopian enligt ADR 0141. Spara nuvarande Workers-version och Mac-app. Håll kopior, konfiguration, testprofiler och privata bibliotek utanför Git.
 2. Kör typkontroll, lint, modellkontroll, tester, statisk paketering och webbläsarprov. Jämför autentiserade sidor med anonym åtkomst. Kontrollera att rätt Workers-underdomän är aktiv på kontot och att förhandsadresser är avstängda.
 3. Kör `scripts/deploy-private.sh --with-libs --stage=/absolut/ny/katalog` före publicering. Kontrollera Studio 3, länkade skript, tygfiler, typsnitt, index och frånvaro av lokala data. Kräv rätt Cloudflare Access-applikation på ingångar, synk och bibliotek samt matchande befintliga D1- och Access-bindningar. Ange `CF_STUDIO_ORIGIN` utan avslutande snedstreck för uppladdningen.
