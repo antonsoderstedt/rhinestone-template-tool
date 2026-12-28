@@ -5,12 +5,12 @@ import { bounds, isArabic, type Point } from '../project';
 const W = 176,
   H = 56;
 type Source = { widthPx: number; heightPx: number; rgba: Uint8ClampedArray };
-function descriptor(aspect: number, ink: Uint8Array) {
+function descriptor(aspect: number, ink: Uint8Array, limitation = '') {
   const edge = new Uint8Array(W * H);
   for (let i = 0; i < ink.length; i++)
     if (ink[i] && (!(i % W) || i % W === W - 1 || !ink[i - 1] || !ink[i + 1] || !ink[i + W] || !ink[i - W]))
       edge[i] = 1;
-  return { aspect, ink, edge };
+  return { aspect, ink, edge, limitation };
 }
 type Sample = ReturnType<typeof descriptor>;
 
@@ -18,23 +18,37 @@ type Sample = ReturnType<typeof descriptor>;
 // masks as cut geometry. The chosen editable font supplies all contours.
 export function photoSample(source: Source, invert = false): Sample {
   const { widthPx: w, heightPx: h } = source;
-  if (w < 8 || h < 8 || w * h > 4_000_000 || source.rgba.length !== 4 * w * h)
+  if (
+    !Number.isInteger(w) ||
+    !Number.isInteger(h) ||
+    w < 8 ||
+    h < 8 ||
+    w * h > 4_000_000 ||
+    source.rgba.length !== 4 * w * h
+  )
     throw Error('Välj en tydligare bild av ett ord.');
   const prepared = prepareArtwork(source);
   const pixels = prepared.image.rgba;
   const raw = new Uint8Array(w * h);
   const row = new Uint32Array(h),
     col = new Uint32Array(w);
-  let count = 0;
+  let count = 0,
+    foreground = 0,
+    background = 0;
   for (let i = 0; i < raw.length; i++) {
     const t = Math.round(0.2126 * pixels[i * 4] + 0.7152 * pixels[i * 4 + 1] + 0.0722 * pixels[i * 4 + 2]);
-    if (t <= prepared.threshold === (invert !== prepared.invert)) continue;
+    if (t <= prepared.threshold === (invert !== prepared.invert)) {
+      background += t;
+      continue;
+    }
+    foreground += t;
     raw[i] = 1;
     row[Math.floor(i / w)]++;
     col[i % w]++;
     count++;
   }
-  const first = (v: Uint32Array) => v.findIndex((n) => n >= Math.max(1, Math.min(4, Math.ceil(count * 0.00015))));
+  const first = (v: Uint32Array) =>
+    v.findIndex((n) => n >= Math.max(1, Math.min(4, Math.ceil(count * 0.00015))));
   const l = first(col),
     t = first(row),
     width = w - l - first(col.reverse()),
@@ -46,7 +60,16 @@ export function photoSample(source: Source, invert = false): Sample {
     for (let i = 0; i < W; i++)
       ink[j * W + i] =
         raw[(t + Math.floor(((j + 0.5) * height) / H)) * w + l + Math.floor(((i + 0.5) * width) / W)];
-  return descriptor(width / height, ink);
+  const contrast = Math.abs(foreground / count - background / (w * h - count));
+  const limitation =
+    l === 0 || t === 0 || l + width === w || t + height === h
+      ? 'Motivet når bildens kant. Ta med hela ordet och lite tyg runtom. Kontrollera också ljus och mörk text.'
+      : height < 18
+        ? 'Bokstäverna har få bildpunkter på höjden. Ta en närmare bild av hela ordet.'
+        : contrast < 36
+          ? 'Bilden har låg kontrast. Prova en ny bild i jämnt ljus utan reflexer.'
+          : '';
+  return descriptor(width / height, ink, limitation);
 }
 
 export function outlineSample(rings: Point[][]): Sample {
@@ -86,6 +109,24 @@ export function similarity(a: Sample, b: Sample) {
   );
 }
 export type FontMatch = { id: string; score: number; rings: Point[][] };
+// Scores compare silhouettes, edges and proportions. They are not calibrated
+// probabilities. Even a close match is a suggestion from the local catalogue.
+function adviceFor(photo: Sample, word: string, best: FontMatch[]) {
+  const [first, second] = best;
+  let reason = photo.limitation;
+  if (!reason && !second) reason = 'Bara en stil kunde visa ordet. Jämför gärna med fler lokala typsnitt.';
+  if (!reason && new Set(word.toLowerCase().match(/[\p{L}\p{N}]/gu)).size < 2)
+    reason = 'Prova ett längre ord med olika bokstäver eller siffror för en tydligare jämförelse.';
+  if (!reason && first.score < 0.85)
+    reason =
+      'Originalet kan saknas bland stilarna. Kontrollera stavningen och prova ett foto utan veck eller reflexer.';
+  if (!reason && first.score - second.score < 0.07)
+    reason = 'Flera stilar har liknande former. Jämför öppningar och ändar i bokstäverna.';
+  return {
+    uncertain: !!reason,
+    message: reason || 'Den första stilen ligger närmast i form. Kontrollera bokstäverna innan du väljer.',
+  };
+}
 export async function compareFonts(
   photo: Sample,
   word: string,
@@ -97,7 +138,8 @@ export async function compareFonts(
   if (isArabic(word)) throw Error('Tajawal Bold används för arabiska namn. Matchning jämför latinsk text.');
   const best: FontMatch[] = [];
   let skipped = 0;
-  for (const [i, id] of ids.entries()) {
+  const candidates = [...new Set(ids)];
+  for (const [i, id] of candidates.entries()) {
     signal.throwIfAborted();
     try {
       const layer = await makeText(word, 120, id);
@@ -115,5 +157,5 @@ export async function compareFonts(
   }
   signal.throwIfAborted();
   if (!best.length) throw Error('Inget lokalt typsnitt kunde visa hela ordet. Kontrollera tecknen.');
-  return { best, checked: ids.length - skipped, skipped };
+  return { best, checked: candidates.length - skipped, skipped, advice: adviceFor(photo, word, best) };
 }

@@ -57,7 +57,9 @@ export function editStones(entry: Entry, e: Edit, region?: Point[] | ReadonlySet
     throw Error('Välj ett lager med synliga stenar.');
   if (!region && e.remove) throw Error('Ringa in stenarna först. Hela lagret ligger kvar.');
   const chosen = region
-    ? Array.isArray(region) ? marked(entry, region) : region
+    ? Array.isArray(region)
+      ? marked(entry, region)
+      : region
     : new Set(entry.local.map((_, i) => i));
   if (!chosen.size) throw Error('Inga stenar i markeringen på det valda lagret. Ringa in igen.');
   const remove = new Set<number>();
@@ -114,7 +116,7 @@ export function editStones(entry: Entry, e: Edit, region?: Point[] | ReadonlySet
   if (e.color && !region) result.color = e.color;
   return result;
 }
-function patch(l: Layer, e: Edit, axis = 0) {
+function patch(l: Layer, e: Edit, axis?: number) {
   let q = { ...l };
   if (e.material) {
     if (l.kind !== 'shape' && l.kind !== 'text')
@@ -132,7 +134,11 @@ function patch(l: Layer, e: Edit, axis = 0) {
     if (e.accent) q.accent = e.color;
     else {
       q.color = e.color;
-      if (q.dots) q.dots = q.dots.map((d) => ({ ...d, color: e.color! }));
+      if (q.letterDesign) q.letterDesign = { ...q.letterDesign, color: e.color };
+      if (q.dots)
+        q.dots = q.dots.map((d) =>
+          l.letterDesign && d.color !== l.letterDesign.color ? d : { ...d, color: e.color! }
+        );
     }
   }
   if (e.ss) {
@@ -154,7 +160,7 @@ function patch(l: Layer, e: Edit, axis = 0) {
   if (e.flip) q.flip = !q.flip;
   if (e.pair !== undefined) {
     q.pair = e.pair;
-    if (e.pair && Math.abs(q.x - axis) < q.width / 2 + 3)
+    if (e.pair && axis !== undefined && Math.abs(q.x - axis) < q.width / 2 + 3)
       q.x = axis + (q.x > axis ? 1 : -1) * (q.width / 2 + 5);
   }
   if (e.seed) q.seed = (q.seed % 999999) + 1;
@@ -218,6 +224,49 @@ function position(ctx: Context, item: Layer) {
   return first!;
 }
 
+function pocketZone(ctx: Context, { pockets, pocketAnchor }: Edit) {
+  if (!pockets) return ctx.zone;
+  const { zones } = ground(ctx.p.garment);
+  if (pockets !== 'current' && pockets !== ctx.p.garment.side)
+    throw Error('Välj ' + (pockets === 'front' ? 'framsidan' : 'baksidan') + ' av plagget först.');
+  if (!zones.pL || !zones.pR) throw Error('Välj ett plagg med två fickor på den här sidan.');
+  return pocketAnchor ?? (ctx.zone === 'pR' ? 'pR' : 'pL');
+}
+
+// Validate the full hole disc against a pocket. The garment check alone
+// cannot catch spills onto the surrounding fabric.
+function pocketDetails(ctx: Context, entry: Entry, { pockets, pocketAnchor }: Edit) {
+  const { zones } = ground(ctx.p.garment);
+  const { pL, pR } = zones;
+  if (!pL || !pR || (!entry.layer.pair && !pocketAnchor)) return;
+  const targets = pocketAnchor ? [zones[pocketAnchor]] : [pL, pR];
+  const onPocket = targets.some(
+    ([, x, y, w, h]) => Math.abs(entry.layer.x - x) <= w / 2 && Math.abs(entry.layer.y - y) <= h / 2
+  );
+  if (!pockets && !onPocket) return;
+  const outside = entry.dots.filter(
+    (d) =>
+      !targets.some(
+        ([, x, y, w, h]) =>
+          Math.abs(d.x - x) + d.d / 2 <= w / 2 + 1e-6 && Math.abs(d.y - y) + d.d / 2 <= h / 2 + 1e-6
+      )
+  );
+  return {
+    label: pocketAnchor
+      ? zones[pocketAnchor][0]
+      : ctx.p.garment.side === 'back'
+        ? 'båda bakfickorna'
+        : 'båda framfickorna',
+    warning: outside.length
+      ? nice(outside.length, 0) +
+        (pocketAnchor
+          ? ' hål når utanför den uppskattade fickan.'
+          : ' hål når utanför de uppskattade fickorna.') +
+        ' Minska bredden eller flytta motivet.'
+      : undefined,
+  };
+}
+
 export async function propose(ctx: Context, e: Edit): Promise<Proposal> {
   const { p, scene, region } = ctx;
   let id = ctx.id,
@@ -231,7 +280,28 @@ export async function propose(ctx: Context, e: Edit): Promise<Proposal> {
     throw Error(
       'I en markering kan du byta färg eller storlek, glesa ut eller ta bort stenar. Avsluta markeringen för att ändra hela lagret.'
     );
-  if (e.border) {
+  const chosen = p.layers.find((l) => l.id === id && l.side === p.garment.side && !l.hidden);
+  const zone = pocketZone(ctx, e);
+  if (
+    e.alphabet ||
+    (chosen?.letterDesign &&
+      !region &&
+      !e.shape &&
+      !e.lettering &&
+      (e.ss || e.width !== undefined || e.scale !== undefined || e.budget !== undefined))
+  ) {
+    const word = await (await import('./word')).proposeWord({ ...ctx, zone }, e);
+    id = word.id;
+    const placed = word.project.layers.find((l) => l.id === id)!;
+    const anchor = !e.lettering && e.pockets && zone ? ground(p.garment).zones[zone] : undefined;
+    const adjusted = patch(
+      anchor ? { ...placed, x: anchor[1], y: anchor[2] } : placed,
+      { moveX: e.moveX, moveY: e.moveY, rotation: e.rotation, flip: e.flip, pair: e.pair },
+      scene.face.x
+    );
+    result = alter(word.project, id, adjusted);
+    note = word.note;
+  } else if (e.border) {
     if (p.layers.length >= 160) throw Error('Det finns redan 160 lager.');
     const outline = outlineVinyl(p, id, e.ss ?? 'SS6');
     id = outline.id;
@@ -250,7 +320,9 @@ export async function propose(ctx: Context, e: Edit): Promise<Proposal> {
       const copies = prepared.pair ? 2 : 1;
       prepared.limit = Math.floor(requireRange(e.budget, copies, 40000 * copies, 'Antal stenar') / copies);
     }
-    result = position(ctx, prepared);
+    // patch() receives no axis for a new motif. Its x,y still represent only
+    // the requested offset. position() sets the actual pair anchor once.
+    result = position({ ...ctx, zone }, prepared);
     id = result.layers.at(-1)!.id;
     note = 'Nytt lager. Befintliga motiv ligger kvar.';
   } else {
@@ -274,6 +346,10 @@ export async function propose(ctx: Context, e: Edit): Promise<Proposal> {
         : 'Lagret blir enskilda stenar. Du kan ångra för att få tillbaka originalet.';
       if (e.pair ?? l.pair) note += ' Ändringen gäller båda i paret.';
     }
+    if (e.pockets) {
+      const [, x, y] = ground(p.garment).zones[zone!];
+      q = { ...q, x, y };
+    }
     if (!region) q = patch(q, e, scene.face.x);
     if (JSON.stringify(q) === JSON.stringify(l))
       throw new Unchanged('Lagret har redan de värdena. Prova en annan ändring.');
@@ -294,12 +370,54 @@ export async function propose(ctx: Context, e: Edit): Promise<Proposal> {
     if (before.local.length !== entry.local.length)
       blocked = 'Antalet stenar skulle ändras. Välj en annan storlek.';
   }
-  return { p: result, id, scene: after, change: [count, size].filter(Boolean).join(' · '), note, blocked };
+  const pocket = entry && pocketDetails(ctx, entry, e);
+  const side = p.garment.side === 'back' ? 'Bak' : 'Fram';
+  if (entry) {
+    const l = entry.layer;
+    const zoneName = pocket?.label ?? (zone && ground(p.garment).zones[zone]?.[0]) ?? '';
+    const details = [
+      l.pair ? '2 motiv' : '1 motiv',
+      side,
+      zoneName || 'fri placering',
+      size,
+      l.material === 'stone' ? l.ss : '',
+      e.color,
+      e.style ? fills[e.style as keyof typeof fills] : '',
+      e.moveX ? nice(Math.abs(e.moveX)) + ' mm ' + (e.moveX < 0 ? 'vänster' : 'höger') : '',
+      e.moveY ? nice(Math.abs(e.moveY)) + ' mm ' + (e.moveY < 0 ? 'upp' : 'ner') : '',
+      e.rotation ? nice(e.rotation) + '°' : '',
+    ];
+    note = [details.filter(Boolean).join(' · '), note].filter(Boolean).join('. ');
+    if (pocket?.warning) {
+      if (e.pockets) blocked ??= pocket.warning;
+      else note += ' ' + pocket.warning;
+    }
+  }
+  if (e.color && Object.keys(e).every((key) => key === 'color' || key === 'accent')) {
+    // Include other layers, especially automatic fills that react to obstacles.
+    if (
+      after.dots.length !== scene.dots.length ||
+      scene.dots.some((d, i) => {
+        const q = after.dots[i];
+        return (
+          d.owner !== q.owner ||
+          Math.abs(d.x - q.x) > 1e-8 ||
+          Math.abs(d.y - q.y) > 1e-8 ||
+          d.d !== q.d ||
+          d.ss !== q.ss
+        );
+      })
+    )
+      blocked = 'Färgen skulle påverka stenarnas lägen. Välj färg för hela det markerade lagret.';
+  }
+  return { p: result, id, scene: after, change: count, note, blocked };
 }
 
 export function versions(l: Layer) {
   if (l.material === 'vinyl')
     return ['Gör 10 % mindre', 'Spegelvänd', 'Rotera 10 grader', 'Gör den guld', 'Byt till strass'];
+  if (l.letterDesign)
+    return ['Gör den guld', 'Gör den rosa', 'Gör 8 % större', 'Gör 15 % större', 'Rotera 5 grader'];
   if (l.dots || l.kind === 'stroke')
     return ['Gör den guld', '10 % färre stenar', '20 % färre stenar', 'Spegelvänd', 'Gör 15 % större'];
   if (l.recipe) return ['Bara kontur', 'Tät fyllning', 'Tona nedåt', 'Ny variant', 'Gör dekoren guld'];

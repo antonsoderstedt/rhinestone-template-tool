@@ -1,5 +1,5 @@
 import { profile } from '../project';
-import { emptyWorkshop, type Workshop } from './materials';
+import { emptyWorkshop, validOrder, type Workshop } from './materials';
 
 export const workshopKey = 'rhinestone-studio3.workshop.' + profile.id + '.v1';
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
@@ -20,9 +20,13 @@ export function validateWorkshop(value: Workshop) {
   }
   if (ok) for (const [ss, sample] of Object.entries(value.samples)) {
     const series = preset(ss)?.calibrationValuesMm;
+    const v=sample?.verified;
+    if(v!==undefined && (!record(v) || v.cutter!==profile.cutter || v.material!==profile.name ||
+      !Number.isFinite(v.diameter) || v.diameter!==sample.diameter)) ok=false;
     if (!series || !record(sample) || !text(sample.notes) ||
         (sample.diameter !== undefined && !series.includes(sample.diameter))) ok = false;
   }
+  if(ok && value.orders!==undefined && (!Array.isArray(value.orders) || value.orders.length>50 || !value.orders.every(validOrder))) ok=false;
   if (!ok) throw Error('Kontrollera lager, pris och provmått. Underlaget kunde inte läsas.');
   return value;
 }

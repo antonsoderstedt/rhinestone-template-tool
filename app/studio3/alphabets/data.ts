@@ -53,6 +53,7 @@ export type LetterDesign = {
   layout: 'word' | 'preview' | 'cards';
   lineSpacing: number;
   factor: number;
+  large?: true;
   extraHeight: number;
   radius: number;
   minWidth: number;
@@ -140,7 +141,11 @@ export function validateLetterDesign(value: unknown): void {
   const v = value as LetterDesign;
   if (
     !v ||
-    !onlyKeys(v, [...Object.keys(initialDesign), ...(Object.hasOwn(v, 'seam') ? ['seam'] : [])]) ||
+    !onlyKeys(v, [
+      ...Object.keys(initialDesign),
+      ...(Object.hasOwn(v, 'large') ? ['large'] : []),
+      ...(Object.hasOwn(v, 'seam') ? ['seam'] : []),
+    ]) ||
     !within(v.bend, -55, 55) ||
     !within(v.budget, 0, 40000) ||
     !Number.isSafeInteger(v.budget) ||
@@ -162,6 +167,11 @@ export function validateLetterDesign(value: unknown): void {
     !within(v.pad, 0, 20) ||
     !within(v.tracking, 0, 50) ||
     !within(v.lineSpacing, 0, 100) ||
+    (Object.hasOwn(v, 'large') &&
+      (v.large !== true ||
+        v.mode !== 'registered' ||
+        typeof v.source !== 'string' ||
+        !v.source.startsWith('original:'))) ||
     !within(v.factor, 1, 3) ||
     !within(v.extraHeight, 0, 60) ||
     !within(v.radius, 0, 15) ||

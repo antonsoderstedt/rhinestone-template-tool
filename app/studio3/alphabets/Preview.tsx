@@ -16,11 +16,15 @@ export function WordPreview({
   name,
   color,
   frame,
+  scale,
+  fabric,
 }: {
   points: (Point & { d: number; channel?: number })[];
   name: string;
   color: string;
   frame?: LetterDesign;
+  scale?: { w: number; h: number };
+  fabric?: string;
 }) {
   const d = points[0].d;
   let left = Infinity,
@@ -37,21 +41,34 @@ export function WordPreview({
     height = bottom - top;
   const background =
     [1, 3, 5].reduce((sum, i) => sum + parseInt(color.slice(i, i + 2), 16), 0) < 334 ? '#f3f3f8' : '#1a1c35';
-  const x = frame ? 0 : left,
-    y = frame ? Math.min(0, frame.upper) : top;
-  const w = frame ? frame.width : width,
-    h = frame ? frame.height + Math.max(0, frame.lower) - y : height;
+  const x = frame ? 0 : left - ((scale?.w ?? width) - width) / 2,
+    y = frame ? Math.min(0, frame.upper) : top - ((scale?.h ?? height) - height) / 2;
+  const w = frame ? frame.width : (scale?.w ?? width),
+    h = frame ? frame.height + Math.max(0, frame.lower) - y : (scale?.h ?? height);
   const padding = Math.max(w, h) * 0.04;
   return (
     <>
       <svg
         className={m.word}
-        style={{ background }}
+        style={{ background: fabric || background }}
         role="img"
         aria-label={name}
         viewBox={[x - padding, y - padding, w + 2 * padding, h + 2 * padding].join(' ')}
         fill={color}
       >
+        {scale && (
+          <g fill={color} aria-hidden="true" opacity=".95">
+            <path
+              stroke={color}
+              strokeWidth={padding * 0.16}
+              d={Array.from(
+                { length: Math.floor(w / 10) + 1 },
+                (_, i) =>
+                  'M' + (x + i * 10) + ' ' + (y + h + padding * 0.35) + 'v' + padding * (i % 5 ? 0.31 : 0.56),
+              ).join(' ')}
+            />
+          </g>
+        )}
         {frame && (
           <g fill="none" stroke={color} opacity=".42" strokeWidth=".75" strokeDasharray="2 2">
             <path

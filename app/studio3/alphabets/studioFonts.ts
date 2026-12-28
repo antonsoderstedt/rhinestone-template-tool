@@ -1,6 +1,7 @@
 import { atelierFaces } from '../../../studio2/atelierAlphabet';
 import { getDefaultMaterialProfile } from '@/src/lib/rhinestone-engine/profiles/materialProfiles';
 import { closest } from '@/src/lib/rhinestone-engine/studio3/dotPattern';
+import { latinBase } from '@/src/lib/rhinestone-engine/studio3/originals/latin';
 import type { LetterDesign } from './data';
 
 // The public 5 × 7 alphabet from studio2/mount.js also works without a private pack.
@@ -169,11 +170,16 @@ export async function studioGlyphs(design: Pick<LetterDesign, 'word' | 'ss' | 'f
   const letters = [...new Set(Array.from(design.word.normalize('NFC')).filter((c) => c.trim()))];
   const glyphs = letters.map((character) => {
     const mapped = face.g[character] ? character : character.toUpperCase();
-    const base = mapped.normalize('NFD')[0];
-    const nordic = /[ÅÄÖåäö]/u.test(character) && (!face.g[mapped] || face.g[mapped] === face.g[base]);
-    let key = nordic ? character.normalize('NFD')[0] : mapped;
+    const base = latinBase(mapped);
+    const unmarked =
+      base !== mapped &&
+      !!face.g[mapped] &&
+      (face.g[mapped] === face.g[base] || face.g[mapped] === face.g[base.toUpperCase()]);
+    const nordic = /[ÅÄÖåäö]/u.test(character) && (!face.g[mapped] || unmarked);
+    let key = nordic ? latinBase(character) : mapped;
     if (!face.g[key]) key = key.toUpperCase();
-    if (!face.g[key]) throw Error('Alfabetet saknar ' + character + '. Byt alfabet eller ändra ordet.');
+    if (!face.g[key] || (unmarked && !nordic))
+      throw Error('Alfabetet saknar ' + character + '. Byt alfabet eller ändra ordet.');
     const points = decode(face.g[key]);
     const top = Math.min(...points.map((q) => q.y)),
       bottom = Math.max(...points.map((q) => q.y));
@@ -200,7 +206,9 @@ export async function studioGlyphs(design: Pick<LetterDesign, 'word' | 'ss' | 'f
       pt.x -= minX;
       pt.y += lift;
     }
-    return { character, points };
+    // A composed å uses the case of its base but keeps the original ring.
+    const upper = face.g[key.toUpperCase()] === face.g[key];
+    return { character, points, shownAs: upper ? character.toUpperCase() : character };
   });
   const distance = Math.min(1, ...glyphs.map((g) => closest(g.points)));
   if (!Number.isFinite(distance) || distance < 0.29)

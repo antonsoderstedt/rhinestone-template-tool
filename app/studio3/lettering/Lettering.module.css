@@ -86,8 +86,21 @@
 }
 .sample {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   gap: 3px;
+}
+.rank {
+  display: flex;
+  width: 100%;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  text-align: left;
+}
+.rank > :last-child {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 .sample[aria-pressed='true'],
 .sample:hover,

@@ -34,6 +34,14 @@ test('two-sided preview rotates independently of the physical design and saves a
   await expect(slider).toBeVisible();
   await expect(dialog).toContainText('472 stenar');
   await expect(dialog).not.toContainText(/syns inte i vyn/);
+  const inspect = dialog.getByLabel('Närbild och kameravinkel');
+  for (const angle of [0, 90, 180, 270, 180]) {
+    await inspect.selectOption('angle-' + angle);
+    await expect(dialog.getByText(angle + '°', { exact: true }).first()).toBeVisible();
+  }
+  await inspect.selectOption('armL');
+  await expect(dialog.getByRole('button', { name: 'Zooma ut' })).toBeEnabled();
+  await inspect.selectOption('angle-180');
   const cloth = dialog.getByLabel('Tygfall', { exact: true });
   await expect(cloth).toHaveValue('35');
   await cloth.press('End');
@@ -134,6 +142,11 @@ test('no WebGL and no private pack still gives an offline preview and a working 
   );
   await expect(button(page, 'Spara PNG')).toBeEnabled();
   await expect(dialog.locator('canvas')).toBeVisible();
+  const light = dialog.getByRole('button', { name: 'Visa ljusinställningar' });
+  await expect(light).toHaveAttribute('aria-expanded', 'false');
+  await light.click();
+  await expect(dialog.getByRole('slider', { name: /Ljusvinkel/ })).toBeVisible();
+  await button(page, 'Dölj ljusinställningar').click();
   expect(await dialog.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThan(2);
   await button(page, 'Stäng').click();
   await button(page, 'Rita').click();

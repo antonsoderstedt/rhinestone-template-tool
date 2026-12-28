@@ -1,6 +1,13 @@
 import { getDefaultMaterialProfile } from '@/src/lib/rhinestone-engine/profiles/materialProfiles';
 import type { Layer } from '../project';
 
+export const outlineSizes = {
+  SS6: 'SS6',
+  SS8: 'SS8 · prov',
+  SS10: 'SS10',
+  SS12: 'SS12 · preliminär',
+  SS16: 'SS16',
+};
 export type Source = {
   designId: string;
   updatedAt: string;
@@ -8,6 +15,8 @@ export type Source = {
   zone: string;
   side: 'front' | 'back';
   ids: string[];
+  // Parallel source IDs identify retained layers after an HTV reorder.
+  layerIds?: string[];
 };
 export type Registration = { gap: number; sources: Source[] };
 export type OutlineLink = { source: string; geometry: string; gap: number };
@@ -45,7 +54,12 @@ export function validateRegistration(value: unknown): void {
         Array.isArray(s.ids) &&
         s.ids.length > 0 &&
         s.ids.length <= 160 &&
-        s.ids.every(id),
+        s.ids.every(id) &&
+        (s.layerIds === undefined ||
+          (Array.isArray(s.layerIds) &&
+            s.layerIds.length === s.ids.length &&
+            s.layerIds.every(label) &&
+            new Set(s.layerIds).size === s.ids.length)),
     ) ||
     new Set(v.sources.flatMap((s) => s.ids)).size !== v.sources.reduce((n, s) => n + s.ids.length, 0)
   )

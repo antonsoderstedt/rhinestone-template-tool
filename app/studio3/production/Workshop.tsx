@@ -3,7 +3,7 @@ import { Download, PackageMinus, Undo2 } from 'lucide-react';
 import { calibrationSample } from '../export';
 import { holes, nice, profile } from '../project';
 import { download, filename } from '../storage';
-import { consume, type Workshop, type estimate } from './materials';
+import { bookOrder, type Workshop, type estimate } from './materials';
 import c from '../Studio.module.css';
 import s from './Production.module.css';
 
@@ -18,7 +18,7 @@ export function Field({ label, value, set, min = 0, max = 1e8, integer = false }
   const [error, warn] = useState('');
   return (
     <label className={s.field}>
-      <span>{label.split(' SS')[0]}</span>
+      <span>{label.startsWith('Uttag') ? label : label.split(' SS')[0]}</span>
       <input key={String(value)} aria-label={label} inputMode={integer ? 'numeric' : 'decimal'}
         defaultValue={value === undefined ? '' : String(value).replace('.', ',')} placeholder="–"
         aria-invalid={!!error}
@@ -41,9 +41,11 @@ export function Field({ label, value, set, min = 0, max = 1e8, integer = false }
   );
 }
 
-function pickList(quote: Estimate, copies: number) {
+function pickList(quote: Estimate, copies: number, revision:string, reuse:boolean, minutes?:number) {
   return [
-    'Plocklista · ' + copies + ' plagg',
+    'Plocklista · ' + copies + ' plagg · orderrevision ' + revision,
+    profile.cutter + ' · ' + profile.name + (reuse ? ' · återanvänd flockmallar' : ' · nya flockmallar per plagg'),
+    minutes === undefined ? 'Arbetstid ej angiven' : 'Arbetstid för ordern ' + minutes + ' min',
     ...quote.lines.map(row => [
       row.ss, row.color, row.article, row.need + ' st', row.withReserve + ' med reserv',
       row.missing === undefined ? 'Okänt saldo' : 'Saknas ' + row.missing + ' st',
@@ -53,14 +55,21 @@ function pickList(quote: Estimate, copies: number) {
   ].join('\n');
 }
 
-export function Materials({ name, shop, save, quote, copies, setCopies, reuse, setReuse, canCut, writable, previous, remember }: Props & {
-  name: string; quote: Estimate; copies: number; setCopies: (n: number) => void;
+export function Materials({ project, revision, name, shop, save, quote, copies, setCopies, reuse, setReuse, canCut, writable, previous, remember }: Props & {
+  project:string; revision:string; name: string; quote: Estimate; copies: number; setCopies: (n: number) => void;
   reuse: boolean; setReuse: (v: boolean) => void; canCut: boolean; writable: boolean;
   previous?: Withdrawal; remember: (value?: Withdrawal) => void;
 }) {
-  const [confirm, ask] = useState(false);
-  const canUse = canCut && writable && quote.lines.length > 0 && quote.lines.every(line =>
-    line.available !== undefined && line.available >= line.need);
+  const [review, setReview] = useState('');
+  const [minutes, setMinutes] = useState<number>();
+  const [amounts, changeAmounts] = useState<Record<string,number>>({});
+  const confirm = review === revision;
+  function ask(value:boolean) { setReview(value ? revision : ''); changeAmounts({}); }
+  const last = shop.orders?.find(item=>item.project===project);
+  const canReview = canCut && writable && quote.lines.length > 0 && quote.lines.every(line=>line.available!==undefined);
+  const canUse = canReview && quote.lines.every(line=>
+    line.available! >= (amounts[line.key]??line.need));
+  const actual = quote.lines.reduce((sum,row)=>sum+(amounts[row.key]??row.need),0);
   const undo = previous?.after === shop;
   return (
     <div className={s.flow}>
@@ -77,6 +86,15 @@ export function Materials({ name, shop, save, quote, copies, setCopies, reuse, s
           <small>{quote.missingPrices ? 'Pris saknas för ' + quote.missingPrices + ' rader' :
             money(quote.cost / copies) + ' per plagg'}</small>
         </div>
+      </div>
+      <div className={s.line}>
+        <div className={s.grow}>
+          <strong>Orderrevision {revision}</strong>
+          {last && <p>{last.revision===revision?'Senaste uttag gäller denna revision.':'Senaste uttag gäller en tidigare revision.'}
+            {' '}{nice(last.actual)} st av {nice(last.planned)} planerade · {last.copies} plagg · {new Date(last.booked).toLocaleDateString('sv-SE')}
+            {last.minutes!==undefined && ' · '+last.minutes+' min'}</p>}
+        </div>
+        <Field label="Arbetstid för ordern (min)" value={minutes} set={setMinutes} integer />
       </div>
       {!canCut && <p className={s.danger}>Ofullständig beräkning. Rätta felen innan du planerar materialinköp.</p>}
       {quote.lines.map(row => {
@@ -122,22 +140,26 @@ export function Materials({ name, shop, save, quote, copies, setCopies, reuse, s
         Välj extra skärfiler för serien under Skärark → Antal och kopior.</p>
       <div className={s.bar}>
         <button className={c.secondary} disabled={!canCut} onClick={() =>
-          download(pickList(quote, copies), 'text/plain', filename(name) + '-plocklista.txt')}>
+          download(pickList(quote, copies, revision, reuse, minutes), 'text/plain', filename(name) + '-plocklista.txt')}>
           <Download size={15} />Hämta plocklista
         </button>
         {quote.lines.length > 0 && (undo ?
           <button className={c.secondary} onClick={() => {
             if (save(previous.before)) remember(undefined);
           }}><Undo2 size={15} />Ångra uttag</button> :
-          confirm && canUse ? <>
-            <span>Dra av {nice(quote.lines.reduce((sum, row) => sum + row.need, 0))} stenar utan reserv?</span>
-            <button className={c.primary} onClick={() => {
-              const next = consume(shop, quote.lines);
+          confirm && canReview ? <>
+            <p>Stäm av det faktiska uttaget per färg. Förslaget är utan reserv.</p>
+            {quote.lines.map(row=><Field key={row.key} label={'Uttag · '+row.ss+' '+row.color}
+              value={amounts[row.key]??row.need} integer min={1}
+              set={n=>changeAmounts(prev=>({...prev,[row.key]:n!}))} />)}
+            <strong>{canUse ? 'Dra av '+nice(actual)+' stenar?' : 'Uttaget överstiger lagersaldot.'}</strong>
+            <button className={c.primary} disabled={!canUse} onClick={() => {
+              const next = bookOrder(shop,quote,{project,revision,copies,reuse,minutes},amounts);
               if (save(next)) remember({ before: shop, after: next });
               ask(false);
             }}>Bekräfta uttag</button>
             <button className={c.link} onClick={() => ask(false)}>Avbryt</button>
-          </> : <button className={c.secondary} disabled={!canUse} onClick={() => ask(true)}>
+          </> : <button className={c.secondary} disabled={!canReview} onClick={() => ask(true)}>
             <PackageMinus size={15} />Bokför förbrukning
           </button>)}
       </div>
@@ -178,10 +200,16 @@ function SampleCard({ ss, shop, save }: Props & { ss: string }) {
       <div className={s.flow}>
         <label className={s.field}>Bäst passning {ss}
           <select value={result.diameter ?? ''} onChange={e =>
-            update({ diameter: e.target.value ? Number(e.target.value) : undefined })}>
+            update({ verified:undefined, diameter: e.target.value ? Number(e.target.value) : undefined })}>
             <option value="">Ej utprovad</option>
             {sample.values.map(d => <option key={d} value={d}>{nice(d, 2)} mm</option>)}
           </select>
+        </label>
+        <label className={s.tick}>
+          <input type="checkbox" disabled={!result.diameter} checked={!!result.verified}
+            onChange={e=>update({verified:e.target.checked && result.diameter
+              ? {cutter:profile.cutter,material:profile.name,diameter:result.diameter} : undefined})} />
+          Jag har provskurit {ss} på {profile.cutter} i {profile.name}
         </label>
         <label className={s.field}>Provanteckning {ss}
           <input key={result.notes ?? ''} defaultValue={result.notes} placeholder="Maskin, material, tryck" maxLength={160}
@@ -210,9 +238,9 @@ export function Trials({ shop, save, sizes, using, setUsing }: Props & {
       {sizes.length > 0 && <>
         <label className={s.tick}>
           <input type="checkbox" checked={using && current} disabled={!current} onChange={e => setUsing(e.target.checked)} />
-          Använd valda provmått i denna export
+          Använd valda provmått i detta öppna projekt
         </label>
-        <p>Provresultat sparas endast i den här webbläsaren. Valda mått gäller alla stenar av respektive storlek,
+        <p>Provresultat sparas endast i den här webbläsaren. Valda mått följer med till Passning och gäller alla stenar av respektive storlek,
           även importerade hål. Övriga behåller projektets mått. Alla avstånd kontrolleras igen.
           Projektet förblir oförändrat och skärfilerna är fortfarande märkta PROV.</p>
       </>}

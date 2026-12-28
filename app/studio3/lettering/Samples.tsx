@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ScanText } from 'lucide-react';
 import { useFontCatalogRevision } from '../../lib/useFontCatalog';
 import { type Picture, upload } from '../ideas/pictures';
@@ -125,6 +125,7 @@ export function LetterPreview({
 type Picker = { word: string; value: string; set: (font: string) => void };
 type Result = Awaited<ReturnType<typeof compareFonts>>;
 function Match({ word, value, set, library }: Picker & { library: Record<string, string> }) {
+  const scoreId = useId();
   const [photo, choose] = useState<Pick<Picture, 'preview' | 'image'>>();
   const [problem, warn] = useState('');
   const [inverted, invert] = useState(false);
@@ -169,8 +170,8 @@ function Match({ word, value, set, library }: Picker & { library: Record<string,
       </summary>
       <div className={s.body}>
         <small>
-          Skriv samma ord som på fotot, med rätt versaler. Välj en rak bild beskuren runt ordet. Jämförelsen görs
-          på din dator.
+          Skriv samma ord som på fotot, med rätt versaler. Ta med hela ordet och lite luft runtom.
+          Du får förslag på liknande typsnitt från din dator.
         </small>
         <label className={c.input}>
           Foto av text
@@ -248,20 +249,30 @@ function Match({ word, value, set, library }: Picker & { library: Record<string,
               </button>
             ) : (
               <>
-                <small role="status">
-                  {result.best[0].score < 0.53 ? 'Svag likhet. ' : ''}Närmast av {result.checked} stilar.{' '}
-                  {result.skipped ? result.skipped + ' kunde inte läsas. ' : ''}En uppskattning av bokstavsformen.
+                <small role="status" className={result.advice.uncertain ? c.warn : undefined}>
+                  {result.advice.uncertain && <strong>Osäker matchning. </strong>}
+                  {result.advice.message}
                 </small>
-                {result.best.map(({ id, rings }, i) => (
+                <small>
+                  {result.checked === 1 ? '1 stil jämförd. ' : result.checked + ' stilar jämförda. '}
+                  {result.skipped ? result.skipped + ' kunde inte visa ordet. ' : ''}
+                  Högre poäng betyder mer lika bokstavsformer. Välj en stil för att prova den.
+                </small>
+                {result.best.map(({ id, rings, score }, i) => (
                   <button
                     type="button"
                     className={s.sample}
                     key={id}
+                    aria-labelledby={scoreId + '-name-' + i}
+                    aria-describedby={scoreId + '-score-' + i}
                     aria-pressed={value === id}
                     onClick={() => set(id)}
                   >
                     <Word rings={rings} />
-                    {i + 1}. {fontName(id)}
+                    <span className={s.rank}>
+                      <span id={scoreId + '-name-' + i}>{i + 1}. {fontName(id)}</span>
+                      <span id={scoreId + '-score-' + i}>{Math.round(score * 100)} av 100</span>
+                    </span>
                   </button>
                 ))}
               </>

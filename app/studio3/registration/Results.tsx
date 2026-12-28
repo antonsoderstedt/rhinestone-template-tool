@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Download } from 'lucide-react';
+import { CutArea, ProfileNote, useCutProfile } from '../production/CutProfile';
 import { archive, faceLabel } from '../export';
 import { download, filename } from '../storage';
 import { nice, profile, type Project } from '../project';
@@ -88,10 +89,10 @@ export default function Results({
   blocked?: string[];
   verify?: () => Promise<boolean>;
 }) {
-  const [measured, setMeasured] = useState<Record<string, number>>({});
+  const { measured, setMeasured, mat, setMat } = useCutProfile();
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
-  const kit = useMemo(() => registrationKit(p, measured), [p, measured]);
+  const kit = useMemo(() => registrationKit(p, measured, mat), [p, measured, mat]);
   const current = useRef(kit);
   useEffect(() => {
     current.current = kit;
@@ -120,6 +121,9 @@ export default function Results({
         Mät X från plaggets mittlinje och Y nedåt från överkanten. Plusen finns på passmallarna. Skriv ut i
         100 %.
       </p>
+      <ProfileNote mat={mat} measured={measured} />
+      <CutArea mat={mat} setMat={setMat} />
+      {mat.pack && <p>Passning behåller placeringen på plagget. Packning gäller bara i Skärark.</p>}
       {errors.length > 0 && (
         <div role="alert" className={styles.warn}>
           {errors.map((message) => (
@@ -149,7 +153,7 @@ export default function Results({
                 setMeasured(next);
               }}
             >
-              <option value="">Standard · {nice(preset.holeDiameterMm, 3)} mm</option>
+              <option value="">Projektets hålmått</option>
               {preset.calibrationValuesMm?.map((n) => (
                 <option key={n} value={n}>
                   {nice(n, 3)} mm

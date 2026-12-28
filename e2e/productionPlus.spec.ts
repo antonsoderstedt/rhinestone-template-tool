@@ -36,9 +36,18 @@ test('production keeps stock local and trial measurements opt-in', async ({ page
   await enter();
   await click('Provskärning');
   await expect(dialog.getByLabel('Bäst passning SS6')).toHaveValue('2.49');
-  await expect(apply).not.toBeChecked();
+  await expect(apply).toBeChecked();
+  await expect(dialog.getByText(/Provmått · SS6/)).toBeVisible();
   await click('Material & lager');
   await expect(stock).toHaveValue('900');
+  await click('Stäng');
+  await page.getByRole('button', { name: 'Projekt', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Nytt projekt', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Former', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Cirkel', exact: true }).first().click();
+  await enter();
+  await click('Provskärning');
+  await expect(apply).not.toBeChecked();
 });
 
 test('front and back preview switch independently of the editor, including on narrow screens', async ({ page }) => {

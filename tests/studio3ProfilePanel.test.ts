@@ -112,3 +112,20 @@ it('prevents escape, backdrop and button dismissal during a write, then shows pa
   fireEvent.click(button('Stäng'));
   expect(screen.queryByRole('dialog')).toBeNull();
 });
+
+it('refuses a stale selection at export and shows the newly committed revision',async()=>{
+  const {ui,button,option}=await load();
+  await ui.findByText(/Importen är klar/);
+  fireEvent.click(button('Spara profil'));
+  await ui.findByText('2 markerade motiv.');
+  fireEvent.click(option(/^Projekt/));
+  const updated={key:'key0',revision:'second',changed:2,project:{...createProject(),name:'Ny från annan flik'}};
+  vi.mocked(listDrafts).mockResolvedValue([updated]);
+  fireEvent.click(button('Hämta profilfil'));
+  await ui.findByText(/Sparade projekt ändrades/);
+  expect(download).not.toHaveBeenCalled();
+  await ui.findByText('Ny från annan flik');
+  fireEvent.click(button('Hämta profilfil'));
+  await ui.findByText(/Profilfilen är hämtad/);
+  expect(JSON.parse(String(vi.mocked(download).mock.calls[0][0])).projects[1].name).toBe(updated.project.name);
+});

@@ -46,9 +46,9 @@ it.each([true, false])(
     const before = { ...analyzeDotPattern(source, 50), widthPx: 80, heightPx: 80 };
     expect(before.candidates).toHaveLength(16);
     expect(() =>
-      scanRegion(source, 0, before, { left: left ? 28 : 0, right: left ? 80 : 28, top: 0, bottom: 80 }),
+      scanRegion(source, 0, before, { left: left ? 28 : 0, right: left ? 80 : 28, top: 0, bottom: 80 })
     ).toThrow(/flytta.*kanten/i);
-  },
+  }
 );
 
 it.each([
@@ -74,7 +74,22 @@ it.each([
       [0, edge],
     ])
       expect(() => scanRegion(source, 0, before, { left, right, top: 0, bottom: 240 })).toThrow(
-        /flytta.*kanten/i,
+        /flytta.*kanten/i
       );
-  },
+  }
 );
+
+it('F13 retains manual additions and exclusions after regional and complete rescans and reports both types of difference', async () => {
+  const { correctDot, scanDifference } = await import('../app/studio3/ideas/pictures');
+  const removed = correctDot(scan, scan.candidates[0], true);
+  const point = { ...scan.candidates[0], x: 5.5, y: 5.5, uncertain: true };
+  const edited = correctDot(removed, point, false);
+  const first = scanRegion(image, 50, edited, undefined, 'local');
+  const second = scanRegion(image, 65, first, { left: 0, top: 0, right: 140, bottom: 140 }, 'inside');
+  expect(second.candidates).toHaveLength(100);
+  expect(second.candidates).toContainEqual(point);
+  const changes = scanDifference(scan.candidates, second.candidates);
+  expect(changes.gained).toEqual([point]);
+  expect(changes.lost).toEqual([scan.candidates[0]]);
+  expect(scanDifference([point], [point, point]).gained).toHaveLength(1);
+});

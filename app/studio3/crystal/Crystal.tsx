@@ -20,7 +20,7 @@ import type { IdeaRequest, Readiness } from '../ideas/Preview';
 import MacHandoff from '../ideas/MacHandoff';
 import { studioTask, explicitSteps, composeSteps, type Task } from './design';
 import DesignLab, { DesignTools } from './DesignLab';
-import { parseCommand, type Destination } from './commands';
+import { parseCommand, WidthChoice, type Destination, type Command } from './commands';
 import { marked, propose, versions, type Context, type Proposal } from './propose';
 import { CrystalFigure } from './Companion';
 import Variants from './Variants';
@@ -90,6 +90,13 @@ export default function Crystal({
 }: Props) {
   const layer = p.layers.find((l) => l.id === id && l.side === p.garment.side);
   const entry = scene.entries.find((e) => e.layer.id === id);
+  type Clarification =
+    | Extract<Command, { kind: 'distance' | 'swatch' }>
+    | { kind: 'width'; text: string; minimum: number }
+    | { kind: 'alphabet' };
+  const [clarification, askFor] = useState<Clarification>();
+  const [distance, setDistance] = useState('');
+  const [shade, setShade] = useState('#d51b59');
   const [message, say] = useState('');
   const [creator, create] = useState<Start>();
   const [lab, work] = useState<{ task: Task; prompt: string; project: Project }>();
@@ -125,6 +132,7 @@ export default function Crystal({
   useEffect(() => () => controller.current?.abort(), [p, id, area]);
   function reset() {
     controller.current?.abort();
+    askFor(undefined);
     update();
     show([]);
     loading(false);
@@ -158,20 +166,22 @@ export default function Crystal({
     reset();
     say('Ändringen är på plagget. Du kan ångra eller be mig justera mer.');
   }
-  async function run(raw: string, useModel = false, fromBase = false) {
+  async function run(raw: string, useModel = false, fromBase = false, minimumWidth?: number) {
     const value = raw.trim();
     if (!value || busy) return;
     function answerWith(answer: string) {
       say(answer);
       log(value, answer);
     }
+    askFor(undefined);
+    const exactRequest = /(?:båda (?:bak|fram)?fick|hallon|nyans|färg|en liten bit)/iu.test(value);
     const resume =
       /^(?:gör (?:den|det|högra|vänstra)|ta bort .+och ersätt|ersätt |byt .+ mot |jag har (?:bara )?\d)|behåll resten|anpassa designen/i.test(
         value
       )
         ? notebook.applied
         : undefined;
-    if (!q && !area && !currentLab && (resume || wantsDrawing(value, !!status?.text))) {
+    if (!q && !area && !currentLab && !exactRequest && (resume || wantsDrawing(value, !!status?.text))) {
       reset();
       write('');
       create({ project: p, prompt: value, auto: true, resume });
@@ -228,15 +238,32 @@ export default function Crystal({
       const direct = parseCommand(value);
       // The intent vocabulary has no colour parameter. Preserve explicit
       // palette choices the same way we preserve a hex value or a measurement.
-      const exact = literal || (direct.kind === 'edit' && !!direct.edit.color);
-      let command = useModel && !exact ? { kind: 'unknown' as const } : direct;
+      if (direct.kind === 'distance' || direct.kind === 'swatch') {
+        askFor(direct);
+        show([]);
+        setDistance('');
+        answerWith(
+          direct.kind === 'distance'
+            ? direct.direction
+              ? 'Hur långt ' + direct.direction + ' vill du flytta motivet?'
+              : 'Åt vilket håll vill du flytta motivet?'
+            : direct.prompt
+              ? 'Vilken nyans vill du använda till det nya motivet? Välj färg här.'
+              : 'Vilken nyans vill du använda? Välj färg för det markerade motivet.'
+        );
+        return;
+      }
+      const exact = literal || (direct.kind === 'edit' && (!!direct.edit.color || !!direct.edit.pockets));
+      let command: Command = useModel && !exact ? { kind: 'unknown' as const } : direct;
       let via = useModel && exact ? 'Jag behöll dina exakta uppgifter. ' : '';
       if (command.kind === 'unknown') {
         if (!status?.text) {
           offer(value);
-          answerWith(status?.web
-            ? 'Jag känner inte igen det direktkommandot. Prova ”gör den rosa” eller ”flytta 5 mm upp”.'
-            : 'Språkmodellen är inte ansluten. ' + fallback);
+          answerWith(
+            status?.web
+              ? 'Jag känner inte igen det direktkommandot. Prova ”gör den rosa” eller ”flytta 5 mm upp”.'
+              : 'Språkmodellen är inte ansluten. ' + fallback
+          );
           return;
         }
         const response = await localCall('crystal', task.signal, {
@@ -318,7 +345,10 @@ export default function Crystal({
       // refine a pending preview without storing intermediate steps in history.
       const refine = q && !fromBase && !area;
       const ctx = refine ? { p: q.p, id: q.id, scene: q.scene, zone } : { p, id, scene, zone, region: area };
-      const candidate = await propose(ctx, command.edit);
+      const candidate = await propose(
+        ctx,
+        minimumWidth ? { ...command.edit, width: minimumWidth } : command.edit
+      );
       if (task.signal.aborted) return;
       if (refine) {
         candidate.note = [q.note, candidate.note].filter(Boolean).join(' ');
@@ -327,14 +357,19 @@ export default function Crystal({
       }
       update({ ...current, proposal: candidate });
       if (!fromBase) show([]);
-      remember(refine ? prompt + ' · ' + value : value);
+      const requested = minimumWidth ? value + ' · justerat till ' + nice(minimumWidth) + ' mm' : value;
+      remember(refine ? prompt + ' · ' + requested : requested);
       log(value, via + (candidate.blocked || candidate.change));
       say(via);
       write('');
       requestAnimationFrame(() => anchor.current?.scrollIntoView({ block: 'nearest' }));
     } catch (err) {
-      if (!task.signal.aborted)
+      if (!task.signal.aborted) {
+        if (err instanceof WidthChoice) askFor({ kind: 'width', text: value, minimum: err.minimum });
+        else if (err instanceof Error && /alfabet|strasstypsnitt/i.test(err.message))
+          askFor({ kind: 'alphabet' });
         answerWith(err instanceof Error ? err.message : 'Kunde inte skapa förslaget. Försök igen.');
+      }
     } finally {
       if (task === controller.current) loading(false);
     }
@@ -531,7 +566,10 @@ export default function Crystal({
               ref={input}
               maxLength={600}
               value={text}
-              onChange={(e) => write(e.target.value)}
+              onChange={(e) => {
+                askFor(undefined);
+                write(e.target.value);
+              }}
               placeholder={area ? 'Gör dem guld…' : 'Flytta 5 mm upp och gör den rosa…'}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -597,7 +635,13 @@ export default function Crystal({
                 <Sparkles size={15} /> Tolka med lokal AI
               </button>
             ) : (
-              <small>{status?.web ? 'Direktkommandon på webben' : status ? 'Direktkommandon utan AI' : 'Kontrollerar lokal AI…'}</small>
+              <small>
+                {status?.web
+                  ? 'Direktkommandon på webben'
+                  : status
+                    ? 'Direktkommandon utan AI'
+                    : 'Kontrollerar lokal AI…'}
+              </small>
             )}
             {valid && !q && (
               <button className={c.link} onClick={draw}>
@@ -620,6 +664,77 @@ export default function Crystal({
               </button>
             )}
           </div>
+          {!busy && clarification?.kind === 'distance' && !clarification.direction && (
+            <div className={c.actions} role="group" aria-label="Välj riktning">
+              {(['upp', 'ner', 'vänster', 'höger'] as const).map((direction) => (
+                <button
+                  className={c.link}
+                  key={direction}
+                  onClick={() => {
+                    askFor({ kind: 'distance', direction });
+                    say('Hur långt ' + direction + ' vill du flytta motivet?');
+                  }}
+                >
+                  {direction}
+                </button>
+              ))}
+            </div>
+          )}
+          {!busy && clarification?.kind === 'distance' && clarification.direction && (
+            <div className={c.actions} role="group" aria-label="Välj avstånd">
+              {[2, 5, 10].map((amount) => (
+                <button
+                  className={c.link}
+                  key={amount}
+                  onClick={() => void run('Flytta ' + amount + ' mm ' + clarification.direction)}
+                >
+                  {amount} mm
+                </button>
+              ))}
+              <label>
+                Eget mått (mm){' '}
+                <input
+                  style={{ width: 80 }}
+                  inputMode="decimal"
+                  value={distance}
+                  onChange={(event) => setDistance(event.target.value)}
+                />
+              </label>
+              <button
+                className={c.submit}
+                disabled={!/^\d+(?:[.,]\d+)?$/.test(distance) || Number(distance.replace(',', '.')) <= 0}
+                onClick={() => void run('Flytta ' + distance + ' mm ' + clarification.direction)}
+              >
+                Prova måttet
+              </button>
+            </div>
+          )}
+          {!busy && clarification?.kind === 'swatch' && (
+            <div className={c.actions}>
+              <label>
+                Nyans <input type="color" value={shade} onChange={(ev) => setShade(ev.target.value)} />
+              </label>
+              <button
+                className={c.submit}
+                onClick={() => void run((clarification.prompt ?? 'Byt färg till') + ' ' + shade)}
+              >
+                Prova färgen
+              </button>
+            </div>
+          )}
+          {!busy && clarification?.kind === 'width' && (
+            <button
+              className={c.submit}
+              onClick={() => void run(clarification.text, false, false, clarification.minimum)}
+            >
+              Prova {nice(clarification.minimum)} mm
+            </button>
+          )}
+          {!busy && !q && (clarification?.kind === 'alphabet' || clarification?.kind === 'width') && (
+            <button className={c.link} onClick={() => navigate('alphabets')}>
+              Välj strasstypsnitt själv
+            </button>
+          )}
           {status?.web && !q && !area && <MacHandoff tool="crystal" prompt={text} />}
           {!q && !area && (
             <Notebook
@@ -683,7 +798,11 @@ export default function Crystal({
                 <span>
                   {status?.web ? 'Förbered en AI-bild' : 'Skapa en ny AI-bild'}
                   <small>
-                    {status?.web ? 'Beskriv här och skapa på din Mac' : status?.image ? 'Beskriv fritt · lokal modell redo' : 'Beskriv fritt · kräver Draw Things'}
+                    {status?.web
+                      ? 'Beskriv här och skapa på din Mac'
+                      : status?.image
+                        ? 'Beskriv fritt · lokal modell redo'
+                        : 'Beskriv fritt · kräver Draw Things'}
                   </small>
                 </span>
                 <ArrowUpRight size={15} />

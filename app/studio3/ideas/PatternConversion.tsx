@@ -5,7 +5,7 @@ import {
 } from '@/src/lib/rhinestone-engine/profiles/materialProfiles';
 import { getStoneSizeProfile } from '@/src/lib/rhinestone-engine/profiles/stoneSizes';
 import { groupDots, type DotGroup, type SizeBands } from '@/src/lib/rhinestone-engine/studio3/dotGroups';
-import type { DotScan, Picture } from './pictures';
+import { scanDifference, type DotScan, type Picture } from './pictures';
 import DotMap, { initialScan } from './DotMap';
 import { reviewPlans } from './patterns';
 import { Apply, Result, type Actions } from './Preview';
@@ -14,18 +14,42 @@ import styles from './DotMap.module.css';
 
 const mm = (n: number) => n.toLocaleString('sv-SE', { maximumFractionDigits: 2 });
 const sizes = getDefaultMaterialProfile().supportedStoneSizes;
+type Preferences = { scan: DotScan; groups: DotGroup[]; indices: number[] };
+// Match edited groups by surviving points, not their display order. A merge
+// with conflicting choices needs fresh approval and never inherits an arbitrary SS.
+function carryGroups(scan: DotScan, initial: DotGroup[], indices: number[], saved?: Preferences) {
+  if (!saved) return initial;
+  const matches = initial.map(() => new Set<number>());
+  const { links } = scanDifference(saved.scan.candidates, scan.candidates);
+  links.forEach((j, i) => {
+    if (j >= 0) matches[indices[i]].add(saved.indices[j]);
+  });
+  return initial.map((group, i) => {
+    const previous = [...matches[i]].map((j) => saved.groups[j]);
+    const first = previous[0];
+    if (!first || !previous.every((g) => g.ss === first.ss && g.color === first.color)) return group;
+    return { ...group, ss: first.ss, color: first.color };
+  });
+}
 type History = { scan: DotScan; previous?: DotScan; revision: number };
 
 export default function PatternConversion({
   picture,
   page,
   setPage,
+  updateScan,
   ...actions
-}: Actions & { picture: Picture; page: string; setPage: (s: string) => void }) {
+}: Actions & {
+  picture: Picture;
+  page: string;
+  setPage: (s: string) => void;
+  updateScan?: (scan: DotScan) => void;
+}) {
   const [{ scan, previous, revision }, setHistory] = useState<History>(() => ({
     scan: initialScan(picture),
     revision: 0,
   }));
+  const [saved, save] = useState<Preferences>();
   const [bands, setBands] = useState<SizeBands>('normal');
   const [busy, setBusy] = useState(false);
   return (
@@ -36,15 +60,22 @@ export default function PatternConversion({
         previous={previous}
         busy={busy}
         setBusy={setBusy}
-        revise={(data) => setHistory({ scan: data, previous: scan, revision: revision + 1 })}
-        undo={() => previous && setHistory({ scan: previous, revision: revision + 1 })}
+        revise={(data) => {
+          setHistory({ scan: data, previous: scan, revision: revision + 1 });
+          updateScan?.(data);
+        }}
+        undo={() => {
+          if (!previous) return;
+          setHistory({ scan: previous, revision: revision + 1 });
+          updateScan?.(previous);
+        }}
       />
       {scan.candidates.length >= 2 ? (
         <div className={c.stack} inert={busy} aria-busy={busy}>
           <strong>2 · Färg och storlek</strong>
           <small>
-            Storlekarna är förslag utifrån prickarnas proportioner. Upp till åtta färger kan urskiljas. Om du
-            rättar, ångrar eller grupperar om behöver du välja färg och storlek på nytt.
+            Storlekarna bygger på prickarnas proportioner. Upp till åtta färger kan urskiljas. Matchande
+            grupper behåller dina val. Kontrollera färg och storlek på nytt när grupper slås ihop.
           </small>
           <label>
             Skillnader i prickstorlek
@@ -56,6 +87,8 @@ export default function PatternConversion({
           </label>
           <Review
             key={revision + bands}
+            saved={saved}
+            save={save}
             scan={scan}
             bands={bands}
             page={page}
@@ -71,21 +104,23 @@ export default function PatternConversion({
   );
 }
 type ReviewProps = Actions & {
+  saved?: Preferences;
+  save: (next: Preferences) => void;
   scan: DotScan;
   bands: SizeBands;
   page: string;
   setPage: (s: string) => void;
   picture: Picture;
 };
-function Review({ scan, bands, page, setPage, picture, available, ...actions }: ReviewProps) {
+function Review({ scan, bands, page, setPage, picture, available, saved, save, ...actions }: ReviewProps) {
   const { name, preview: original } = picture;
   const measure = picture.correction?.measure;
   const [{ groups: initial, indices }] = useState(() => groupDots(scan.candidates, bands));
-  const [groups, setGroups] = useState(initial);
+  const [groups, setGroups] = useState(() => carryGroups(scan, initial, indices, saved));
   const [approved, approve] = useState<number[]>([]);
   const [scale, setScale] = useState('');
   const uncertain = scan.candidates.some((p) => p.uncertain) || !!scan.reason;
-  const needsReview = uncertain || groups.length > 1;
+  const needsReview = uncertain || groups.length > 1 || (!!saved && saved.scan !== scan);
   const ready = !needsReview || approved.length === groups.length;
   const { plans, error } = useMemo(() => {
     try {
@@ -96,7 +131,7 @@ function Review({ scan, bands, page, setPage, picture, available, ...actions }: 
           indices,
           groups,
           { name, widthPx: scan.widthPx, heightPx: scan.heightPx, measure },
-          width,
+          width
         ),
       };
     } catch (e) {
@@ -104,7 +139,9 @@ function Review({ scan, bands, page, setPage, picture, available, ...actions }: 
     }
   }, [scan, groups, indices, page, name, measure]);
   function change(i: number, values: Partial<DotGroup>) {
-    setGroups(groups.map((g, j) => (i === j ? { ...g, ...values } : g)));
+    const next = groups.map((g, j) => (i === j ? { ...g, ...values } : g));
+    setGroups(next);
+    save({ scan, indices, groups: next });
     approve(approved.filter((j) => i !== j));
     setScale('');
   }
@@ -113,7 +150,7 @@ function Review({ scan, bands, page, setPage, picture, available, ...actions }: 
     plans?.find(
       (p) =>
         p.id === 'faithful' &&
-        (!available || (p.item.width <= available.width && p.item.height <= available.height)),
+        (!available || (p.item.width <= available.width && p.item.height <= available.height))
     ) ??
     plans?.find((p) => p.id === 'exact') ??
     plans?.[0];

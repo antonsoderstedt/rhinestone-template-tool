@@ -2,6 +2,7 @@ import { validImage } from '../../../studio2/atelierRecipes';
 import {
   analyzeDotPattern,
   type DotAnalysis,
+  type DotBackground,
   type DotCandidate,
   type DotPattern,
 } from '../../../src/lib/rhinestone-engine/studio3/dotPattern';
@@ -23,10 +24,85 @@ export type Picture = {
   initial?: { invert: boolean; threshold: number; transparent: boolean };
 };
 
-export type DotScan = DotAnalysis & { widthPx: number; heightPx: number };
-function scanDots(pixels: Picture['image'], sensitivity = 50): DotScan {
+export type DotScan = DotAnalysis & {
+  widthPx: number;
+  heightPx: number;
+  corrections?: { added: DotCandidate[]; removed: DotCandidate[] };
+};
+
+// A scan may shift a centre within one source sample. Consume each reference
+// once, so that a duplicated hit never cancels out a missing neighbour.
+export function scanDifference(before: DotCandidate[], after: DotCandidate[]) {
+  const cells = new Map<number, number[]>();
+  const key = (p: DotCandidate) => Math.floor(p.x) + 10000 * Math.floor(p.y);
+  before.forEach((p, i) => {
+    const id = key(p);
+    const cell = cells.get(id);
+    if (cell) cell.push(i);
+    else cells.set(id, [i]);
+  });
+  const taken = new Set<number>();
+  const gained: DotCandidate[] = [];
+  const links = after.map((p) => {
+    let chosen = -1,
+      distance = 1 + 1e-8;
+    const id = key(p);
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const cell = cells.get(id + dx + 10000 * dy);
+        if (!cell) continue;
+        for (const index of cell) {
+          const old = before[index];
+          const d = (old.x - p.x) ** 2 + (old.y - p.y) ** 2;
+          if (!taken.has(index) && d < distance) {
+            chosen = index;
+            distance = d;
+          }
+        }
+      }
+    if (chosen < 0) gained.push(p);
+    else taken.add(chosen);
+    return chosen;
+  });
+  return { links, gained, lost: before.filter((_, i) => !taken.has(i)) };
+}
+
+export function correctDot(scan: DotScan, point: DotCandidate, remove: boolean): DotScan {
+  const { added = [], removed = [] } = scan.corrections ?? {};
+  const candidates = remove ? scan.candidates.filter((p) => p !== point) : [...scan.candidates, point];
+  return {
+    ...scan,
+    candidates,
+    pattern: null,
+    reason: candidates.length < 8 ? 'few' : scan.reason === 'ambiguous' ? 'ambiguous' : null,
+    corrections: {
+      added: remove ? added.filter((p) => p !== point) : [...added, point],
+      removed: remove ? [...removed, point] : removed,
+    },
+  };
+}
+
+function preserveCorrections(scan: DotScan, previous: DotScan): DotScan {
+  const corrections = previous.corrections;
+  if (!corrections) return scan;
+  if (scan.widthPx !== previous.widthPx || scan.heightPx !== previous.heightPx)
+    throw Error('Bildmåtten har ändrats. Kontrollera rättningarna innan du läser om bilden.');
+  const { added, removed } = corrections;
+  // Explicitly placed points win over a recovered automatic centre.
+  const automatic = scanDifference(added, scanDifference(removed, scan.candidates).gained).gained;
+  const candidates = [...automatic, ...added];
+  if (candidates.length > 40000) throw Error('Med rättningarna blir det fler än 40 000 prickar.');
+  return {
+    ...scan,
+    corrections,
+    pattern: null,
+    candidates,
+    reason: candidates.length < 8 ? 'few' : scan.reason === 'empty' ? 'ambiguous' : scan.reason,
+  };
+}
+function scanDots(pixels: Picture['image'], sensitivity = 50, background: DotBackground = 'auto'): DotScan {
   const { widthPx, heightPx } = pixels;
-  return { ...analyzeDotPattern(pixels, sensitivity), widthPx, heightPx };
+  return { ...analyzeDotPattern(pixels, sensitivity, background), widthPx, heightPx };
 }
 
 export type ScanBox = { left: number; top: number; right: number; bottom: number };
@@ -46,7 +122,7 @@ function checkBorder(box: ScanBox, before: DotCandidate[], after: DotCandidate[]
         Math.abs(p.x - box.left),
         Math.abs(p.x - box.right),
         Math.abs(p.y - box.top),
-        Math.abs(p.y - box.bottom),
+        Math.abs(p.y - box.bottom)
       ) > side
     )
       continue;
@@ -64,11 +140,11 @@ function checkBorder(box: ScanBox, before: DotCandidate[], after: DotCandidate[]
           list?.some(
             (q) =>
               inside(box, p) !== inside(box, q) &&
-              Math.hypot(p.x - q.x, p.y - q.y) < Math.max(p.diameter, q.diameter) / 2,
+              Math.hypot(p.x - q.x, p.y - q.y) < Math.max(p.diameter, q.diameter) / 2
           )
         )
           throw Error(
-            'En prick har flyttat sig över utsnittets gräns. Flytta kanten en bit från pricken och försök igen.',
+            'En prick har flyttat sig över utsnittets gräns. Flytta kanten en bit från pricken och försök igen.'
           );
       }
   }
@@ -81,8 +157,9 @@ export function scanRegion(
   sensitivity: number,
   previous: DotScan,
   box?: ScanBox,
+  background: DotBackground = 'auto'
 ): DotScan {
-  if (!box) return scanDots(pixels, sensitivity);
+  if (!box) return preserveCorrections(scanDots(pixels, sensitivity, background), previous);
   const { widthPx, heightPx } = pixels;
   const { left, right, top, bottom } = box;
   if (
@@ -108,7 +185,7 @@ export function scanRegion(
     const offset = ((row + y0) * widthPx + x0) * 4;
     rgba.set(pixels.rgba.subarray(offset, offset + 4 * w), row * w * 4);
   }
-  const crop = analyzeDotPattern({ widthPx: w, heightPx: h, rgba }, sensitivity);
+  const crop = analyzeDotPattern({ widthPx: w, heightPx: h, rgba }, sensitivity, background);
   const points = crop.candidates.map((p) => ({
     ...p,
     x: p.x + x0,
@@ -120,23 +197,32 @@ export function scanRegion(
   if (!hits.length) throw Error('Inga prickar i utsnittet. De tidigare markeringarna finns kvar.');
   const candidates = previous.candidates.filter((p) => !inside(box, p)).concat(hits);
   if (candidates.length > 40000) throw Error('Utsnittet ger fler än 40 000 prickar.');
-  return {
-    widthPx,
-    heightPx,
-    candidates,
-    reason: candidates.length < 8 ? 'few' : previous.reason === 'ambiguous' ? 'ambiguous' : null,
-    pattern: null,
-  };
+  return preserveCorrections(
+    {
+      widthPx,
+      heightPx,
+      candidates,
+      reason: candidates.length < 8 ? 'few' : previous.reason === 'ambiguous' ? 'ambiguous' : null,
+      pattern: null,
+    },
+    previous
+  );
 }
-export async function rescan(picture: Picture, sensitivity: number, previous: DotScan, box?: ScanBox) {
-  if (!picture.file) return scanRegion(picture.raw ?? picture.image, sensitivity, previous, box);
+export async function rescan(
+  picture: Picture,
+  sensitivity: number,
+  previous: DotScan,
+  box?: ScanBox,
+  background: DotBackground = 'auto'
+) {
+  if (!picture.file) return scanRegion(picture.raw ?? picture.image, sensitivity, previous, box, background);
   const url = URL.createObjectURL(picture.file);
   try {
     const image = await readImage(url);
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     if (!ctx) throw Error('Kunde inte läsa bildens pixlar.');
-    return scanRegion(inspectPixels(image, canvas, ctx), sensitivity, previous, box);
+    return scanRegion(inspectPixels(image, canvas, ctx), sensitivity, previous, box, background);
   } finally {
     URL.revokeObjectURL(url);
   }
@@ -225,7 +311,7 @@ export async function generate(
   imagePrompt: string,
   render: string,
   strength: number,
-  source?: Picture,
+  source?: Picture
 ) {
   const result = await localCall('image', signal, {
     imagePrompt,
@@ -283,7 +369,7 @@ export async function correctedPicture(
   source: Picture,
   corners: Corner[],
   measure?: Measurement,
-  bow?: Bow,
+  bow?: Bow
 ): Promise<Picture> {
   const original = source.correction?.original ?? source;
   const file = await correctedFile(original, corners, measure, bow);

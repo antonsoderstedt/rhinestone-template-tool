@@ -519,19 +519,31 @@ export function adjustWord(
     part = 0;
   for (const line of text.normalize('NFC').split('\n')) {
     let shift = 0,
+      previousAnchor = -Infinity,
       left = Infinity,
       right = -Infinity;
     const start = result.length;
     for (const c of line) {
       if (c === ' ') continue;
       if (parts[part]?.character !== c) throw Error('Teckenordningen stämmer inte med ordet.');
+      let first = Infinity,
+        last = -Infinity;
       for (let k = 0; k < parts[part].count; k++) {
         const p = dots[index++];
+        if (!p) throw Error('Teckenindelningen stämmer inte med stenarna.');
         const x = p.x + shift;
+        first = Math.min(first, x);
+        last = Math.max(last, x);
         left = Math.min(left, x);
         right = Math.max(right, x);
         result.push({ ...p, x });
       }
+      // Overhangs may overlap. The centres must still follow the typed order
+      // even when one glyph jumps over another without touching any stones.
+      const anchor = (first + last) / 2;
+      if (!Number.isFinite(anchor) || anchor <= previousAnchor)
+        throw Error('Avståndet ändrar tecknens läsordning. Öka avståndet före ' + c + '.');
+      previousAnchor = anchor;
       shift += pairs[part++] ?? 0;
     }
     if (bend && right > left)

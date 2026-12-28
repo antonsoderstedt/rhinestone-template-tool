@@ -9,13 +9,13 @@ import c from '../Studio.module.css';
 type Copy = Pick<Draft, 'key' | 'revision' | 'changed'> & { label: string; name: string };
 type Extra = { status: 'off' | 'ready' | 'failed'; count?: number; checked?: number };
 type Archive = { rows: Copy[]; healthy: boolean; extra?: Extra };
-type State = { status: 'off' | 'running' | 'ready' | 'failed'; rows: Copy[]; extra?: Extra };
+type State = { outstanding?: number; status: 'off' | 'running' | 'ready' | 'failed'; rows: Copy[]; extra?: Extra };
 const saved = 'studio3.copies';
 let state: State = { status: 'off', rows: [] };
 const listeners = new Set<() => void>();
 let active: Promise<boolean> | undefined;
 function broadcast(next: State) {
-  state = next;
+  state = { ...next, outstanding: queued + pending.size };
   for (const fn of listeners) fn();
 }
 function enabled() {
@@ -58,8 +58,14 @@ async function api<T>(action: string, data: object = {}): Promise<T> {
   return reply.json();
 }
 let queue = Promise.resolve();
+let queued = 0;
+function reportQueue() {
+  broadcast({...state, outstanding: queued + pending.size});
+}
 function sync(row?: Draft) {
   if (!enabled()) return;
+  queued++;
+  reportQueue();
   queue = queue
     .then(async () => {
       if (!(await available())) {
@@ -100,7 +106,8 @@ function sync(row?: Draft) {
         status: healthy && verified ? 'ready' : 'failed',
       });
     })
-    .catch(() => broadcast({ ...state, status: 'failed' }));
+    .catch(() => broadcast({ ...state, status: 'failed' }))
+    .finally(() => { queued--; reportQueue(); });
 }
 const pending = new Map<string, ReturnType<typeof setTimeout>>();
 export function copyDraft(row: Draft) {
@@ -113,6 +120,7 @@ export function copyDraft(row: Draft) {
       sync(row);
     }, 450)
   );
+  reportQueue();
 }
 export function useArchive() {
   const [failed, fail] = useState(false);
@@ -120,6 +128,8 @@ export function useArchive() {
     if (!enabled()) return;
     const listen = () => fail(state.status === 'failed');
     listeners.add(listen);
+    const imported = () => sync();
+    window.addEventListener('studio3:restored', imported);
     sync();
     const retry = () => {
       if (!document.hidden) sync();
@@ -127,6 +137,7 @@ export function useArchive() {
     document.addEventListener('visibilitychange', retry);
     const timer = setInterval(retry, 15 * 60 * 1000);
     return () => {
+      window.removeEventListener('studio3:restored', imported);
       clearInterval(timer);
       listeners.delete(listen);
       document.removeEventListener('visibilitychange', retry);
@@ -152,12 +163,15 @@ export function LocalCopies({ p, restore }: { p: Project; restore: (p: Project) 
   if (view.status === 'off') return null;
   const rows = view.rows;
   const selected = rows.find((r) => r.key + '/' + r.label === current) ?? rows[0];
-  const label = view.status === 'running' ? 'Kopierar…' : view.status === 'ready' ? 'Aktiv' : 'Kontrollera';
+  const label = view.status === 'failed' ? 'Kontrollera' : view.outstanding ? 'Kopierar…' : 'Aktiv';
   return (
     <details className={c.stack}>
       <summary>
         <HardDrive size={15} /> Nattlig säkerhetskopia · {label}
       </summary>
+      <p role="status">{view.outstanding
+        ? 'Väntar på bekräftelse för ' + view.outstanding + ' kopieringsjobb. Listan visar senast bekräftade versioner.'
+        : 'Bekräftade projektkopior på datorn · ' + rows.filter(r=>r.label==='latest').length}</p>
       <p>
         Senaste projektversionen sparas på din Mac. Klockan 02 eller vid nästa start sparas en dagskopia. Du
         kan gå tillbaka 14 sparade dagar.

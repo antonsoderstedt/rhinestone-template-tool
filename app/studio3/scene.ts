@@ -1,5 +1,5 @@
 import { offsetPattern, validPattern } from './pattern/spec';
-import { outlineVersion, staleOutline } from './registration/data';
+import { outlineSizes, outlineVersion, staleOutline } from './registration/data';
 import { brush, fill, collisions, segmentDistance, vinylEnvelope } from '@/src/lib/rhinestone-engine/studio3';
 import { vinylConflicts } from '@/src/lib/rhinestone-engine/studio3/vinyl';
 import { thinStones } from '@/src/lib/rhinestone-engine/project/studioGeometry';
@@ -273,6 +273,13 @@ export function assemble(p: Project) {
   for (const l of ordered) {
     try {
       const entry = place(l, face, dots);
+      // Count the actual pair after projection. Leave all dots visible so
+      // the user can see the cost and correct the word without losing work.
+      if (l.letterDesign?.budget && entry.dots.length > l.letterDesign.budget) {
+        issueIds.add(l.id);
+        errors.push(l.name + ' · ' + entry.dots.length + ' stenar överskrider stenbudgeten på ' +
+          l.letterDesign.budget + '. Ändra texten eller höj budgeten i Strasstypsnitt.');
+      }
       remainingChecks -= edges * entry.dots.length;
       if (remainingChecks<0) throw Error('För komplex utstansning. Dela upp skyddsytan.');
       if (l.kind === 'fabric' && (vinyl.length || l.protection || free || guards.length)) {
@@ -368,7 +375,7 @@ export function outlineVinyl(p: Project, id: string, ss = 'SS6', clearance = 1) 
   if (!source || source.material !== 'vinyl' || source.side !== p.garment.side || source.hidden)
     throw Error('Välj ett synligt vinyllager på den här sidan.');
   if (source.locked) throw Error('Lås upp vinyllagret först.');
-  if (!['SS6', 'SS10', 'SS16'].includes(ss)) throw Error('Välj SS6, SS10 eller SS16.');
+  if (!Object.hasOwn(outlineSizes,ss) || !holes[ss]) throw Error('Välj en kontursten med hålprofil.');
   if (p.layers.length >= 160) throw Error('Projektet har redan 160 lager.');
   // An automatic garment fill adapts to each new obstacle on the same side.
   if (p.layers.some((l) => l.kind === 'fabric' && l.side === source.side && l.locked && !l.hidden))

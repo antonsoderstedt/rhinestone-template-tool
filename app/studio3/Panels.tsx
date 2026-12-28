@@ -31,6 +31,7 @@ import {
   moveToModel,
   nice,
   parseProject,
+  fitsProjectText,
   rose,
   shape,
   shapes,
@@ -62,8 +63,12 @@ export function Modal({
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const el = ref.current!;
+    const opener = document.activeElement;
     el.showModal();
-    return () => el.close();
+    return () => {
+      el.close();
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({preventScroll: true});
+    };
   }, []);
   return (
     <dialog
@@ -191,13 +196,17 @@ export function Projects({
             const project = parseProject(await file.text());
             if (current()) open(project);
           } catch {
-            if (current()) setError('Kunde inte öppna projektet. Välj en .studio3.json-fil.');
+            if (current()) setError(file.size > 25e6 ? 'Projektfilen är större än 25 MB.' : 'Kunde inte öppna projektet. Välj en .studio3.json-fil.');
           }
         }}
       />
       <button
         className={c.secondary}
-        onClick={() => download(JSON.stringify(p), 'application/json', filename(p.name) + '.studio3.json')}
+        onClick={() => {
+          const raw = JSON.stringify(p);
+          if (!fitsProjectText(raw)) return setError('Projektet överskrider 25 MB. Dela upp det före export.');
+          download(raw, 'application/json', filename(p.name) + '.studio3.json');
+        }}
       >
         <Download size={16} />
         Spara projektfil

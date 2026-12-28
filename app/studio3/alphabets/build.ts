@@ -2,7 +2,12 @@ import {
   createLetterStencilTemplate,
   type LetterStencilSource,
 } from '@/src/lib/rhinestone-engine/letterStencil/letterStencilTemplate';
-import { loadRhinestoneFont } from '@/src/lib/rhinestone-engine/rhinestoneFont/rhinestoneFontLoader';
+import {
+  loadRhinestoneFont,
+  type LoadedRhinestoneFont,
+} from '@/src/lib/rhinestone-engine/rhinestoneFont/rhinestoneFontLoader';
+import { extractStonesFromGlyph } from '@/src/lib/rhinestone-engine/rhinestoneFont/glyphExtraction';
+import { latinBase } from '@/src/lib/rhinestone-engine/studio3/originals/latin';
 import {
   bendLetters,
   buildLetterCards,
@@ -42,6 +47,8 @@ export function defaultTracking(d: LetterDesign) {
 // Use identical spacing for the size comparison and the selected result.
 export function editLetters(prev: LetterDesign, edit: Partial<LetterDesign>): LetterDesign {
   const next = { ...prev, ...edit };
+  if (!next.large || next.mode !== 'registered' || !next.source.startsWith('original:')) delete next.large;
+  if (next.large !== prev.large) next.widthOverride = 0;
   if (
     edit.tracking === undefined &&
     (next.source !== prev.source ||
@@ -66,6 +73,34 @@ function requireLetters(missing: string[]) {
         '. Prova versaler, byt alfabet eller ändra ordet.',
     );
 }
+
+// Some OpenType sources duplicate the same stone drawing under different
+// glyph IDs. Compare the actual centres, including their baseline position.
+function glyphMatcher(font: LoadedRhinestoneFont['font']) {
+  const drawings = new Map<string, string>();
+  function drawing(c: string) {
+    let key = drawings.get(c);
+    if (key === undefined) {
+      key = extractStonesFromGlyph(font, c)
+        .stones.map(({ localX, localY }) => localX + ',' + localY)
+        .sort()
+        .join('|');
+      drawings.set(c, key);
+    }
+    return key;
+  }
+  return (a: string, b: string) => {
+    // Uppercasing ß, for example, produces two letters, not an alias for S.
+    if (a === b || Array.from(b).length !== 1) return false;
+    const left = font.charToGlyphIndex(a);
+    const right = font.charToGlyphIndex(b);
+    if (!left || !right) return false;
+    if (left === right) return true;
+    const shape = drawing(a);
+    return !!shape && shape === drawing(b);
+  };
+}
+
 async function verifiedText(design: LetterDesign, loader: SvgAlphabetGlyphLoader) {
   const [kind, id] = design.source.split(':');
   const original = design.word.normalize('NFC');
@@ -80,23 +115,31 @@ async function verifiedText(design: LetterDesign, loader: SvgAlphabetGlyphLoader
   const availability = await check(original);
   const nordic = /[åäöÅÄÖ]/u;
   const missing = [...availability.missing];
-  requireLetters(missing.filter((c) => !nordic.test(c)));
-  // Some fonts map Å and Ä to the very same glyph as A. The character
-  // exists in the font map, but its ring or dots still need to be composed.
-  if (kind === 'font' && availability.stones && nordic.test(original)) {
+  const aliases = new Set<string>();
+  if (kind === 'font' && (availability.stones || missing.length)) {
     const { font } = await loadRhinestoneFont(id, design.ss as StoneSizeId);
+    const same = glyphMatcher(font);
     for (const c of new Set(original)) {
-      if (!nordic.test(c) || missing.includes(c)) continue;
-      const index = font.charToGlyphIndex(c);
-      if (index && index === font.charToGlyphIndex(c.normalize('NFD')[0])) missing.push(c);
+      const base = latinBase(c);
+      // Only Swedish marks are composed here. Reject other aliases that
+      // silently drop a required mark instead of cutting a different name.
+      if (!missing.includes(c) && base !== c && (same(c, base) || same(c, base.toUpperCase())))
+        missing.push(c);
+      const key = missing.includes(c) ? base : c;
+      if (same(key, key.toUpperCase())) aliases.add(c);
     }
   }
-  const text = Array.from(original, (c) => (missing.includes(c) ? c.normalize('NFD')[0] : c)).join('');
+  requireLetters(missing.filter((c) => !nordic.test(c)));
+  const sourceCharacter = (c: string) => (missing.includes(c) ? latinBase(c) : c);
+  const text = Array.from(original, sourceCharacter).join('');
   const base = text === original ? availability : await check(text);
-  requireLetters(base.missing);
+  if (base.missing.length) {
+    const unsupported = Array.from(original).filter((c) => base.missing.includes(sourceCharacter(c)));
+    requireLetters(unsupported.length ? unsupported : base.missing);
+  }
   if (!base.stones)
     throw Error('Kunde inte läsa alfabetet här. Prova ett annat alfabet eller en annan stenstorlek.');
-  return { text, missing };
+  return { text, missing, aliases };
 }
 
 // Share the exact same writing baseline and native advances across both
@@ -109,7 +152,7 @@ async function registeredGlyphs(design: LetterDesign, loader: SvgAlphabetGlyphLo
       : { type: 'rhinestone-font', rhinestoneFontId: id };
   const targetStoneSizeId = design.ss as StoneSizeId;
   const d = holes[design.ss];
-  const { text, missing } = await verifiedText(design, loader);
+  const { text, missing, aliases } = await verifiedText(design, loader);
   const { template, cards, unsupportedCharacters } = await createLetterStencilTemplate({
     text,
     source,
@@ -146,7 +189,13 @@ async function registeredGlyphs(design: LetterDesign, loader: SvgAlphabetGlyphLo
       p.y *= factor;
     }
   }
-  return { glyphs: [...glyphs.values()], factor, missing };
+  return {
+    glyphs: [...glyphs.values()].map((g) =>
+      aliases.has(g.character) ? { ...g, shownAs: g.character.toUpperCase() } : g,
+    ),
+    factor,
+    missing,
+  };
 }
 
 function wordGeometry(d: LetterDesign, parts: WordPart[], points: LetterDot[]) {
@@ -187,7 +236,7 @@ export async function planLetters(
   const familyFrames = original && d.layout !== 'word';
   const { glyphs, factor, missing } = original
     ? {
-        glyphs: originalGlyphs(d.source, d.ss, familyFrames ? text + kitCharacters : text, d.factor),
+        glyphs: originalGlyphs(d.source, d.ss, familyFrames ? text + kitCharacters : text, d.factor, d.large),
         factor: d.factor,
         missing: [],
       }
@@ -215,6 +264,9 @@ export async function planLetters(
     cardGap: d.cardGap,
     layout: d.layout,
   };
+  const uppercase = glyphs
+    .filter((g) => 'shownAs' in g && g.shownAs === g.character.toUpperCase() && g.shownAs !== g.character)
+    .map((g) => g.character);
   const cards = buildLetterCards(text, glyphs, settings);
   const parts = cards.cards.map((c) => ({ character: c.character, count: c.points.length }));
   // Hidden word settings must not invalidate safe, independent card frames.
@@ -230,7 +282,7 @@ export async function planLetters(
     if (d.layout === 'word') throw e;
     placementIssue = e instanceof Error ? e.message : 'Kontrollera ordets mått.';
   }
-  return { kind: 'cards' as const, factor, parts, missing, placementIssue, ...cards };
+  return { kind: 'cards' as const, factor, parts, missing, uppercase, placementIssue, ...cards };
 }
 export type LetterPlan = Awaited<ReturnType<typeof planLetters>>;
 
@@ -258,13 +310,14 @@ export async function placeLetters(
   targetId: string | undefined,
   design: LetterDesign,
   plan: LetterPlan,
+  zone?: string,
 ) {
   validateLetterDesign(design);
   if (plan.kind === 'cards' && plan.placementIssue) throw Error(plan.placementIssue);
   const target = targetId ? p.layers.find((l) => l.id === targetId) : undefined;
   if (targetId && (!target?.letterDesign || target.hidden || target.side !== p.garment.side))
     throw Error('Markera ett synligt bokstavslager på den här sidan.');
-  if (design.budget && wordDots(plan, design).length > design.budget)
+  if (design.budget && wordDots(plan, design).length * (target?.pair ? 2 : 1) > design.budget)
     throw Error('Texten går över stenbudgeten. Ändra budget eller text.');
   const dots = wordDots(plan, design).map((dot) => ({
     x: dot.x,
@@ -277,7 +330,7 @@ export async function placeLetters(
     design.mode === 'warp' && design.paired
       ? design.word + ' / ' + design.second
       : design.word.replaceAll('\n', ' / ');
-  const next = await applyIdeas(p, [{ name, dots, showColors: true }], target);
+  const next = await applyIdeas(p, [{ name, dots, showColors: true }], target, target ? undefined : zone);
   const id = target?.id ?? next.layers.at(-1)!.id;
   const stored = { ...design };
   delete stored.seam;

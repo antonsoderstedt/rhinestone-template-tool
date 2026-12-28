@@ -123,6 +123,48 @@ export function portraitStudy(image: Source, { width, d, threshold, invert, focu
   for (let y = 0; y < h; y++) scan(y * w, 1, w, (y + 0.5) * mm, horizontal);
   for (let x = 0; x < w; x++) scan(x, w, h, (x + 0.5) * mm, vertical);
 
+  // Probe convex tips independently of contour generation. An exposed pixel
+  // with one compact arc of ink in eight directions is a possible corner,
+  // whereas a straight edge has a half-circle and a line crosses twice.
+  const tips = probes();
+  const radius = Math.max(2, Math.round((pitch * 0.65) / mm));
+  const diagonal = Math.round(radius / Math.SQRT2);
+  const offsets = [
+    [radius, 0],
+    [diagonal, diagonal],
+    [0, radius],
+    [-diagonal, diagonal],
+    [-radius, 0],
+    [-diagonal, -diagonal],
+    [0, -radius],
+    [diagonal, -diagonal],
+  ];
+  const cellsAcross = Math.ceil(w / radius);
+  const occupied = new Uint8Array(cellsAcross * Math.ceil(h / radius));
+  for (let y = 1; y < h - 1; y++)
+    for (let x = 1; x < w - 1; x++) {
+      const index = y * w + x;
+      if (!ink[index] || (ink[index - 1] && ink[index + 1] && ink[index - w] && ink[index + w])) continue;
+      const cell = Math.floor(x / radius) + cellsAcross * Math.floor(y / radius);
+      if (occupied[cell]) continue;
+      let bits = 0,
+        count = 0;
+      for (let j = 0; j < 8; j++) {
+        const i = x + offsets[j][0],
+          k = y + offsets[j][1];
+        if (i >= 0 && k >= 0 && i < w && k < h && ink[k * w + i]) {
+          bits |= 1 << j;
+          count++;
+        }
+      }
+      if (count < 1 || count > 3) continue;
+      const ends = bits & ~((bits << 1) | (bits >> 7));
+      if (ends && !(ends & (ends - 1))) {
+        tips.record((x + 0.5) * mm, (y + 0.5) * mm);
+        occupied[cell] = 1;
+      }
+    }
+
   function inspect(dots: readonly Dot[], span = width) {
     if (!(span > 0 && span <= 1200) || dots.length > 40000)
       throw new RangeError('Kontrollera motivets mått och antal.');
@@ -164,7 +206,11 @@ export function portraitStudy(image: Source, { width, d, threshold, invert, focu
         missed: missed.list,
       };
     }
-    return { lines: coverage(lines.list, false), open: coverage(open.list, true) };
+    return {
+      lines: coverage(lines.list, false),
+      open: coverage(open.list, true),
+      ...(tips.list.length ? { corners: coverage(tips.list, false) } : {}),
+    };
   }
 
   // Keep the medial and contour placements. Vary the interior by local
@@ -195,7 +241,9 @@ export function portraitStudy(image: Source, { width, d, threshold, invert, focu
     for (const p of dots) {
       const center = at(p.x, p.y);
       if (!rgba[center * 4 + 3] || alpha?.[center] === 0) continue;
-      let clear = 0, outer = 0, sides = 0;
+      let clear = 0,
+        outer = 0,
+        sides = 0;
       for (let i = 0; i < ring.length; i++) {
         const shift = ring[i];
         const x = p.x + shift.x,
@@ -231,8 +279,18 @@ export function portraitStudy(image: Source, { width, d, threshold, invert, focu
       const line = bits & (horizontal | vertical);
       // Opposite clear rays detect oblique strokes that the two axes miss.
       const fine = clear >= 10 || (clear >= 5 && (sides & (sides >> 4)) !== 0) || outer >= 7;
-      const weight = line === (horizontal | vertical) ? 96 : line ? 48 : fine ? 24
-        : ridge || (bits & besideGap) ? 6 : edge ? 3 : 1;
+      const weight =
+        line === (horizontal | vertical)
+          ? 96
+          : line
+            ? 48
+            : fine
+              ? 24
+              : ridge || bits & besideGap
+                ? 6
+                : edge
+                  ? 3
+                  : 1;
       const strength = bits & coversGap ? Math.max(1, weight / 16) : weight;
       const key = toneId + '/' + strength;
       let group = groups.get(key);
@@ -248,12 +306,12 @@ export function portraitStudy(image: Source, { width, d, threshold, invert, focu
     const keep = new Set<Dot>();
     if (density === undefined && focus.length) {
       // Preserve the editor's exact 3:1 stock split between regions.
-      const inside = cohorts.filter(g => g.focused);
-      const outside = cohorts.filter(g => !g.focused);
+      const inside = cohorts.filter((g) => g.focused);
+      const outside = cohorts.filter((g) => !g.focused);
       const near = inside.reduce((n, g) => n + g.points.length, 0);
       const far = outside.reduce((n, g) => n + g.points.length, 0);
       if (!near && !far) return [];
-      const count = Math.min(near, Math.max(budget - far, Math.ceil(budget * 3 * near / (3 * near + far))));
+      const count = Math.min(near, Math.max(budget - far, Math.ceil((budget * 3 * near) / (3 * near + far))));
       allocate(inside, count, keep);
       allocate(outside, budget - count, keep);
     } else allocate(cohorts, budget, keep);

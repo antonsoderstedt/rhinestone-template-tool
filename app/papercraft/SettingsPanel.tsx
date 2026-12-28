@@ -1,11 +1,13 @@
 'use client';
 
+import { useState } from 'react';
+import { downloadExportFile } from './papercraftExport';
 import { toolLink } from '../components/StudioToolSearch';
 
 import Link from 'next/link';
 import { Download, FileText, FolderHeart, History, Link2, RotateCcw, Save, Scissors } from 'lucide-react';
 import type { PapercraftResult } from '@/src/lib/papercraft-engine';
-import { useT } from '../lib/i18n';
+import { useLanguage, useT } from '../lib/i18n';
 import { CheckField, LengthField, NumberField, Section, SelectField } from './fields';
 import { formatRelativeTime } from '../lib/relativeTime';
 import { formatLength, formatSize, useUnit } from '../lib/units';
@@ -42,6 +44,20 @@ interface SettingsPanelProps {
 export default function SettingsPanel({ canExport, state, dispatch, run, save, onSave, onShare, onRestoreVersion, onExportPdf, onExportCricut, onExportSilhouette }: SettingsPanelProps) {
   const t = useT();
   const unit = useUnit();
+  const sv = useLanguage() === 'sv';
+  const [paperError, report] = useState('');
+  const [exporting, setExporting] = useState(false);
+  async function paperTrial() {
+    if (!run || !canExport || exporting) return;
+    report('');
+    setExporting(true);
+    try {
+      const {buildPaperKit} = await import('./paperKit');
+      downloadExportFile(buildPaperKit(run,state.projectName));
+    } catch (error) {
+      report(sv && error instanceof Error ? error.message : 'Check the paper layout and clearance for SS6 holes.');
+    } finally { setExporting(false); }
+  }
   const presetOptions: { value: PaperPreset; label: string }[] = [
     { value: 'a3', label: t('A3 sheet') },
     { value: 'a4', label: t('A4 sheet') },
@@ -279,6 +295,17 @@ export default function SettingsPanel({ canExport, state, dispatch, run, save, o
           <Scissors className="h-4 w-4" aria-hidden="true" />
           {t('Download DXF for Silhouette')}
         </button>
+        <details>
+          <summary className="cursor-pointer text-sm font-medium">{sv ? 'Passprov med strass' : 'Rhinestone alignment trial'}</summary>
+          <p className="my-2 text-xs leading-5">{sv
+            ? 'Hämta skärning, vikning, montering och flock separat i en ZIP. En SS6-sten i mitten av varje yta som har plats. Mät kontrollrutan på 100 mm. Plagg och 3D-modell följer inte med. Originalet ligger kvar här.'
+            : 'Separate cutting, scoring, assembly and flock files. One SS6 at the centre of each face with clearance. Measure the 100 mm square. The garment and 3D model are excluded. Your original stays here.'}</p>
+          <button type="button" onClick={paperTrial} disabled={!canExport || exporting}
+            className="rounded-md border border-violet-400/50 px-3 py-2 text-sm font-medium disabled:opacity-40">
+            {sv ? 'Hämta passprov SS6 · ZIP' : 'Download SS6 trial · ZIP'}
+          </button>
+          {paperError && <p role="alert">{paperError}</p>}
+        </details>
         <CheckField label={t('Cover page in the PDF (picture, facts, steps)')} tip={t('Adds a first page to the PDF with a picture of the model, how hard it is and the steps. It is not in the cutting files.')} checked={state.cover} onChange={(cover) => dispatch({ type: 'SET_COVER', cover })} />
         <p className="flex gap-2 text-xs leading-5 text-[var(--studio-ink-subtle)]">
           <Download className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />

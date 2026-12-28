@@ -132,6 +132,9 @@
   gap: 16px;
   align-items: center;
 }
+.panel .lightSwitch {
+  display: none;
+}
 .light label {
   flex: 1;
   min-width: 0;
@@ -156,7 +159,39 @@
 .hint [role='status'] {
   color: #785016;
 }
+.inspect {
+  position: absolute;
+  inset: 12px auto auto 12px;
+  max-width: 158px;
+  padding: 9px 8px;
+  border: 1px solid #dcdbe8;
+  border-radius: 9px;
+  box-shadow: 0 3px 15px #211a3514;
+  font: inherit;
+  font-weight: 600;
+  color: #383748;
+  background: #fffffff0;
+  cursor: pointer;
+}
+.inspect:focus-visible {
+  outline: 2px solid #5842d9;
+}
+.hint .locate {
+  display: inline-flex;
+  margin-left: 6px;
+  color: #5036c5;
+  background: #f1edff;
+}
 @container (max-width: 528px) {
+  .panel .lightSwitch {
+    display: flex;
+    justify-content: center;
+    background: #f3f2f8;
+    color: #5036c5;
+  }
+  .light[data-open='false'] {
+    display: none;
+  }
   .name {
     display: none;
   }
@@ -289,7 +324,7 @@
   .stage {
     display: flex;
     flex-direction: column;
-    min-height: 208px;
+    min-height: 246px;
   }
   .stage canvas {
     position: relative;
@@ -305,5 +340,13 @@
   }
   .turn {
     order: -1;
+  }
+  .inspect {
+    position: static;
+    order: -2;
+    width: 100%;
+    max-width: none;
+    box-shadow: none;
+    border-radius: 0;
   }
 }

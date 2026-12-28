@@ -126,6 +126,11 @@ export async function loadOutlineFont(
       return { definition, font };
     })();
     parsedFontCache.set(definition.fontId, existing);
+    // Share in-flight loads, but let the next attempt recover from a failed request.
+    const pending = existing;
+    void pending.catch(() => {
+      if (parsedFontCache.get(definition.fontId) === pending) parsedFontCache.delete(definition.fontId);
+    });
   }
 
   const loaded = await existing;

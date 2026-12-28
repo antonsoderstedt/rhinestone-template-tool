@@ -41,8 +41,8 @@ const blank = {
   garment: { ...createProject().garment, model: 'relaxed', size: 'XXL' },
   layers: [],
 };
-it('keeps existing sources alongside six new offline families', () => {
-  expect(sources.filter((s) => s.id.startsWith('original:'))).toHaveLength(6);
+it('keeps existing sources alongside twelve offline families', () => {
+  expect(sources.filter((s) => s.id.startsWith('original:'))).toHaveLength(12);
   expect(sources.filter((s) => !s.id.startsWith('original:')).length).toBeGreaterThanOrEqual(73);
 });
 

@@ -1,6 +1,8 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { fills, holes, shapes, type Layer } from '../project';
+import StudyPanel from './StudyPanel';
+import { studyDefaults } from './study';
+import {type Project, fills, holes, shapes, type Layer } from '../project';
 import { renderLayer } from '../scene';
 import { listReferences, type Reference } from '../ideas/board';
 import { initialTechnique, techniqueLayer, type Technique } from '../ideas/techniques';
@@ -19,13 +21,13 @@ import w from '../Workshop.module.css';
 const empty: SourceNote = { board: '', url: '', title: '', format: 'Bild', tags: '', notes: '', frames: [] };
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Kunde inte läsa lokala källor.');
 function Details({
-  item,
+  item,open,
   save,
   back,
   pictures,
   place,
 }: {
-  item: SourceNote;
+  item: SourceNote;open:(p:Project)=>void;
   save: (item?: SourceNote) => void;
   back: () => void;
   pictures: Reference[];
@@ -100,17 +102,19 @@ function Details({
       </button>
       {item.url && (
         <a href={item.url} target="_blank" rel="noreferrer">
-          Öppna källan på Pinterest ↗
+          Öppna källan på {item.url.startsWith('https://www.etsy.com/')?'Etsy':'Pinterest'} ↗
         </a>
       )}
       {field('title', 'Visuell observation', true)}
       {field('tags', 'Tekniker och sökord', true)}
       {field('notes', 'Arbetsgång och anteckningar', true)}
+      <label className={c.check}><input type="checkbox" checked={!!row.study} onChange={e=>set({...row,study:e.target.checked?studyDefaults:undefined})}/>Prova bokstäver och krans</label>
+      {row.study && <StudyPanel value={row.study} change={study=>set({...row,study})} open={open}/>}
       <details open={!item.url}>
         <summary>
           {row.board || 'Källa'} · {row.format}
         </summary>
-        {field('url', 'Pinterest-länk (valfri)')}
+        {field('url', 'Pinterest eller Etsy-produkt (valfri)')}
         {field('board', 'Tavla eller egen samling')}
         {field('format', 'Format')}
         <small>
@@ -262,11 +266,12 @@ function Details({
 
 type Preview = ReturnType<typeof importPins>;
 export default function SourcesPanel({
-  place,
+  place,open,
   onReference,
 }: {
   place: (l: Layer) => void;
   onReference: () => void;
+  open:(p:Project)=>void;
 }) {
   const [data, setData] = useState<SourceNote[]>([]);
   const [draft, edit] = useState<SourceNote>();
@@ -338,7 +343,7 @@ export default function SourcesPanel({
       )}
       {draft ? (
         <Details
-          item={draft}
+          item={draft} open={open}
           back={() => edit(undefined)}
           pictures={pictures}
           place={place}
@@ -449,6 +454,7 @@ export default function SourcesPanel({
               >
                 <small>
                   {r.board} · {r.format}
+                  {r.study && ' · '+r.study.word+' '+r.study.ss}
                   {r.technique ? ' · Sparad teknik' : ''}
                 </small>
                 <strong>{r.title}</strong>

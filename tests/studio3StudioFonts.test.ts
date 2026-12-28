@@ -14,6 +14,18 @@ const blank: Project = {
   layers: [],
 };
 const settings = { ...initialDesign, word: 'ABC', source: 'studio:studio-block' };
+it.each(['block', 'mix', 'bold'])('reports only real case substitutions in Swedish Studio %s', async (id) => {
+  const source = 'studio:studio-' + id;
+  const lower = await planLetters({ ...settings, source, word: 'a\u030aäöå' });
+  const upper = await planLetters({ ...settings, source, word: 'ÅÄÖÅ' });
+  if (lower.kind !== 'cards' || upper.kind !== 'cards') throw Error('Expected letters');
+  expect(lower.uppercase).toEqual(id === 'block' ? ['å', 'ä', 'ö'] : []);
+  expect(upper.uppercase).toEqual([]);
+  expect(lower.cards.map((c) => c.character).join('')).toBe('åäöå');
+  if (id === 'block') expect(lower.dots).toEqual(upper.dots);
+  else expect(lower.dots).not.toEqual(upper.dots);
+});
+
 it('opens the workshop by name and retains the complete Studio 2 lists', () => {
   for (const phrase of ['var hittar jag mina rhinestone typsnitt?', 'Visa schablonerna', 'Stencils'])
     expect(parseCommand(phrase)).toEqual({ kind: 'open', tool: 'alphabets' });
@@ -102,7 +114,7 @@ it('preserves primary and accent channels even when the first stone is an accent
     Response.json({
       stoneFonts: {
         'stencil-29': { name: 'Example', g },
-        'otf-cheer-block': { name: 'Cheer', g: repeated },
+        'otf-cheer-block': { name: 'Cheer', g: { ...repeated, E: g.A, é: g.A, ø: g.A } },
       },
     }),
   );
@@ -111,6 +123,13 @@ it('preserves primary and accent channels even when the first stone is an accent
       const settingsSv = { ...settings, source: 'studio:otf-cheer-block', word };
       const result = await planLetters(settingsSv);
       expect(wordDots(result, settingsSv)).toHaveLength(9 + 6 + 2 + 2);
+      if (result.kind !== 'cards') throw Error('Expected letters');
+      expect(result.uppercase).toEqual(word === 'åäö' ? ['å', 'ä', 'ö'] : []);
+    }
+    for (const word of ['é', 'ø']) {
+      await expect(planLetters({ ...settings, source: 'studio:otf-cheer-block', word })).rejects.toThrow(
+        'Alfabetet saknar ' + word,
+      );
     }
     const design = { ...settings, source: 'studio:stencil-29', word: 'AAA', color: '#ffffff' };
     const next = await placeLetters(blank, undefined, design, await planLetters(design));

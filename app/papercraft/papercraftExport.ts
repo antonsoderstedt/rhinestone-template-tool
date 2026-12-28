@@ -23,7 +23,7 @@ export function exportBaseName(projectName: string): string {
   return cleaned.length > 0 ? cleaned : 'papercraft';
 }
 
-function checkedPages(run: PapercraftResult, pageNumbers = false) {
+export function checkedPages(run: PapercraftResult, pageNumbers = false) {
   const drawings = renderPages(run.layout.pages, run.pattern.parts, { pageNumbers });
   if (checkPaper(run, drawings)) throw new Error('Unsafe Papercraft layout');
   return drawings;

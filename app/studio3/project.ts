@@ -8,7 +8,7 @@ import { validPattern, type Pattern } from './pattern/spec';
 import { cleanRecipe, kinds } from '../../studio2/atelierRecipes';
 import { models, measured, sizeFor } from '../../studio2/wardrobe';
 import { getDefaultMaterialProfile } from '../../studio2/cutEngine';
-import { ground, validGarmentExtras, validProtection, type Guard, type Garment } from './preview/ground';
+import { ground, garmentOrigin, validGarmentExtras, validProtection, type Guard, type Garment } from './preview/ground';
 import { arabicFont, fonts, localId } from './lettering/fonts';
 import { validTextPath } from './lettering/path';
 export { arabicFont, fonts };
@@ -294,17 +294,69 @@ function transferPanel(g: Garment, other: Garment, face: ReturnType<typeof groun
   const noSleeves = style === 'tank' || style === 'strap';
   return { x: face.x, y: face.y + 0.08 * face.h, w: face.w * (noSleeves ? 0.8 : 0.54), h: face.h * 0.78 };
 }
-export function moveToModel(p: Project, garment: Garment): Project {
-  const layers = p.layers.map((l) => {
-    const a = ground({ ...p.garment, side: l.side }).face;
-    const b = ground({ ...garment, side: l.side }).face;
-    if (l.kind === 'fabric') return { ...l, x: b.x, y: b.y, width: b.w };
-    if (l.locked || a === b) return l;
-    const from = transferPanel({ ...p.garment, side: l.side }, garment, a);
-    const to = transferPanel({ ...garment, side: l.side }, p.garment, b);
-    return { ...l, x: to.x + ((l.x - from.x) * to.w) / from.w, y: to.y + ((l.y - from.y) * to.h) / from.h };
-  });
-  return { ...p, garment, layers };
+// Grouping, an HTV source and its linked contours can overlap. Form their
+// connected components on each face, including hidden members. One component
+// gets one translation in mm, even across two garment zones.
+function transferUnits(p: Project) {
+  const units = new Map<string, Layer[]>(p.layers.map(l => [l.id, [l]]));
+  const join = (a: Layer, b: Layer) => {
+    if (a.side !== b.side || a.kind === 'fabric' || b.kind === 'fabric') return;
+    const left = units.get(a.id)!, right = units.get(b.id)!;
+    if (left === right) return;
+    const together = [...left, ...right];
+    for (const member of together) units.set(member.id, together);
+  };
+  for (const a of p.layers) {
+    for (const b of p.layers) {
+      if ((a.group && a.group === b.group) || a.outlineLink?.source === b.id) join(a, b);
+    }
+  }
+  for (const source of p.registration?.sources ?? []) {
+    const members = p.layers.filter(l => l.side === source.side && source.ids.includes(l.id));
+    for (const l of members.slice(1)) join(members[0], l);
+  }
+  return new Set(units.values());
+}
+
+export function moveToModel(p: Project, garment: Garment, mode?: 'auto'|'relative'|'exact'): Project {
+  const moved = new Map<string, Layer>();
+  for (const members of transferUnits(p)) {
+    const first = members[0], side = first.side;
+    const a = ground({ ...p.garment, side });
+    const b = ground({ ...garment, side });
+    if (first.kind === 'fabric') {
+      moved.set(first.id, { ...first, x: b.face.x, y: b.face.y, width: b.face.w });
+      continue;
+    }
+    const locked = members.some(l => l.locked);
+    if (locked && !mode) continue;
+    const { x, y } = bounds(members);
+    let dx: number, dy: number;
+    if (mode === 'exact' || locked) {
+      const start = garmentOrigin(a.face), end = garmentOrigin(b.face);
+      dx = end.x - start.x;
+      dy = end.y - start.y;
+    } else {
+      const match = mode === 'auto' && Object.keys(a.zones).filter(id => {
+        const [,cx,cy,w,h] = a.zones[id];
+        return id !== 'free' && b.zones[id] && Math.abs(x-cx)<=w/2 && Math.abs(y-cy)<=h/2;
+      }).sort((i,j) => a.zones[i][3]*a.zones[i][4] - a.zones[j][3]*a.zones[j][4])[0];
+      if (match) {
+        dx = b.zones[match][1] - a.zones[match][1];
+        dy = b.zones[match][2] - a.zones[match][2];
+      } else {
+        const from = transferPanel({ ...p.garment, side }, garment, a.face);
+        const to = transferPanel({ ...garment, side }, p.garment, b.face);
+        dx = to.x + ((x - from.x) * to.w) / from.w - x;
+        dy = to.y + ((y - from.y) * to.h) / from.h - y;
+      }
+    }
+    // A pair mirrors around the garment axis. Translating only its primary
+    // by dx would move the second half in the opposite direction.
+    if (members.length > 1 && members.some(l => l.pair)) dx = b.face.x - a.face.x;
+    for (const l of members) moved.set(l.id, { ...l, x: l.x + dx, y: l.y + dy });
+  }
+  return { ...p, garment, layers: p.layers.map(l => moved.get(l.id) ?? l) };
 }
 
 type History = { past: Project[]; present: Project; next: Project[] };
@@ -320,7 +372,7 @@ export const next = (h: History): History =>
 
 // The file is data only. No links, SVG fragments, styles or model responses are executed.
 export function parseProject(raw: string): Project {
-  if (raw.length >= 25_000_000) throw Error('Projektfilen är för stor.');
+  if (!fitsProjectText(raw)) throw Error('Projektfilen är för stor.');
   return validateProject(JSON.parse(raw));
 }
 
@@ -331,9 +383,12 @@ export function checkEditableProject(p: Project) {
     throw Error('Projektet skulle bli för stort att öppna. Spara en kopia och dela upp arbetet.');
 }
 
-function fitsProjectFile(p: Project) {
-  const raw = JSON.stringify(p);
-  return raw.length < 25_000_000 &&
+export function fitsProjectFile(p: Project) {
+  return fitsProjectText(JSON.stringify(p));
+}
+
+export function fitsProjectText(raw: string) {
+  return raw.length <= 25_000_000 &&
     (raw.length < 8_333_333 || new TextEncoder().encode(raw).length <= 25_000_000);
 }
 

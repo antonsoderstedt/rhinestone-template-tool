@@ -5,70 +5,52 @@ import { holes, bounds } from '../project';
 import { initialDesign, sources, sizes, type LetterDesign } from './data';
 import { daggSeries } from '@/src/lib/rhinestone-engine/studio3/originals/catalog';
 import { editLetters, planLetters } from './build';
+import { OpenKit } from './AlphabetKit';
 import AlphabetCompare from './AlphabetCompare';
 import c from '../Studio.module.css';
 import s from './SourcePicker.module.css';
 
-type Face = (typeof sources)[number];
-type Example = { box: string; path: string; d: number };
-const groups = {
-  original: 'Studio 3 · Typsnitt och schabloner',
-  font: 'Strasstypsnitt',
-  svg: 'SVG-schabloner',
-  old: 'Studio 2 · Typsnitt',
-  stencil: 'Studio 2 · Schabloner',
-};
-const defaultGroup = (source: string) =>
-  source.startsWith('original:')
-    ? 'original'
-    : source.startsWith('svg:')
-      ? 'svg'
-      : source.startsWith('studio:stencil')
-        ? 'stencil'
-        : source.startsWith('studio:')
-          ? 'old'
-          : 'font';
+import { studioColor } from './studioFonts';
+import { groups, defaultGroup, matchFace, categories, querySize, withoutSize, type Face } from './categories';
+type Example = { box: string; layers: [number, string][]; d: number };
 const targetFor = (face: Face, size: string) =>
   face.sizes.includes(size) ? size : face.sizes.find((k) => sizes.includes(k))!;
-const fold = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[-_ ]/g, '');
-const style: Record<string, string> = {
-  Block: 'Block',
-  Script: 'Skrivstil',
-  Varsity: 'Sport',
-  Digits: 'Siffror',
-  Retro: 'Retro',
-  Line: 'Enkelrad',
-  Gothic: 'Gotisk',
-  Bubble: 'Bubblor',
-};
-
-async function example(face: Face, ss: string, text: string): Promise<Example> {
+async function example(face: Face, ss: string, text: string, large: boolean): Promise<Example> {
   const d = holes[ss];
-  const result = await planLetters(editLetters(initialDesign, { source: face.id, word: text, ss }));
+  const result = await planLetters(
+    editLetters(initialDesign, { source: face.id, word: text, ss, large: large ? true : undefined }),
+  );
   if (result.kind !== 'cards') throw Error('Välj ett alfabet.');
   const dots = result.dots;
   const b = dots.length ? bounds(dots) : { x: 0, y: 0, w: 1, h: 1 };
   const box = [b.x - b.w / 2 - d, b.y - b.h / 2 - d, b.w + 2 * d, b.h + 2 * d].join(' ');
+  const layers = new Map<number, string[]>();
+  for (const pt of dots) {
+    const channel = pt.channel ?? 0;
+    const paths = layers.get(channel) ?? [];
+    paths.push('M' + pt.x.toFixed(2) + ' ' + pt.y.toFixed(2) + 'h.001');
+    layers.set(channel, paths);
+  }
   return {
     box,
-    path: dots.map((pt) => 'M' + pt.x.toFixed(2) + ' ' + pt.y.toFixed(2) + 'h.001').join(''),
+    layers: Array.from(layers, ([channel, paths]) => [channel, paths.join('')]),
     d,
   };
 }
 const samples = new Map<string, Promise<Example>>();
-function Sample({ face, ss, word }: { face: Face; ss: string; word: string }) {
+function Sample({ face, ss, word, large }: { face: Face; ss: string; word: string; large: boolean }) {
   const [data, setData] = useState<Example | string>();
   useEffect(() => {
     let live = true;
-    const key = face.id + ' ' + ss;
+    const key = face.id + ' ' + ss + (large ? ' large' : '');
     const fixed = word === face.sample;
     const load = window.setTimeout(
       () => {
-        const pending = (fixed ? samples.get(key) : undefined) ?? example(face, ss, word);
+        const pending = (fixed ? samples.get(key) : undefined) ?? example(face, ss, word, large);
         if (fixed) samples.set(key, pending);
         pending.then(
           (result) => {
-            if (fixed && !result.path) samples.delete(key);
+            if (fixed && !result.layers.length) samples.delete(key);
             if (live) setData(result);
           },
           (error: unknown) => {
@@ -85,53 +67,57 @@ function Sample({ face, ss, word }: { face: Face; ss: string; word: string }) {
       live = false;
       window.clearTimeout(load);
     };
-  }, [face, ss, word]);
+  }, [face, ss, word, large]);
   if (!data || typeof data === 'string') return <span className={s.dots}>{data ?? '…'}</span>;
-  if (!data.path) return <span className={s.dots}>Inga tecken</span>;
+  if (!data.layers.length) return <span className={s.dots}>Inga tecken</span>;
   return (
-    <svg className={s.dots} role="img" aria-label={word + ' i ' + face.label} viewBox={data.box}>
-      <path d={data.path} stroke="white" strokeLinecap="round" strokeWidth={data.d} fill="none" />
-    </svg>
+    <>
+      <svg className={s.dots} role="img" aria-label={word + ' i ' + face.label} viewBox={data.box}>
+        {data.layers.map(([channel, path]) => (
+          <path
+            key={channel}
+            d={path}
+            stroke={studioColor({ channel }, '#ffffff')}
+            strokeLinecap="round"
+            strokeWidth={data.d}
+            fill="none"
+          />
+        ))}
+      </svg>
+      {data.layers.length > 1 && <span>{data.layers.length} färglager</span>}
+    </>
   );
 }
 export default function SourcePicker({
   design,
   patch,
+  children,
+  copies = 1,
+  comparison,
 }: {
   design: LetterDesign;
+  copies?: number;
+  comparison?: { active: boolean; set: (active: boolean) => void };
+  children?: React.ReactNode;
   patch: (d: Partial<LetterDesign>) => void;
 }) {
   const [group, setGroup] = useState(() => defaultGroup(design.source));
   const [query, search] = useState('');
   const [mine, setMine] = useState(group === 'original');
-  const [compare, open] = useState(false);
+  const [localOpen, setLocal] = useState(false);
+  const compare = comparison?.active ?? localOpen;
+  const open = comparison?.set ?? setLocal;
   const [notice, tell] = useState('');
   const current = sources.find((a) => a.id === design.source);
-  const terms = query.trim().split(/\s+/).map(fold).filter(Boolean);
-  const matches = sources.filter((a) => {
-    if (!terms.length) return defaultGroup(a.id) === group;
-    const description = fold(
-      [
-        a.label,
-        a.id,
-        a.style,
-        a.tags,
-        style[a.style],
-        groups[defaultGroup(a.id)],
-        a.sizes.join(' '),
-        a.id.startsWith('original:')
-          ? 'strasstypsnitt rhinestone typsnitt fonts SVG schabloner stencils åäö hjärta siffror'
-          : a.id.startsWith('font:')
-            ? 'rhinestone typsnitt fonts'
-            : a.id.startsWith('svg:') || a.style === 'Schablon'
-              ? 'stencils'
-              : '',
-      ].join(' '),
-    );
-    return terms.every((term) => description.includes(term));
-  });
+  const [category, setCategory] = useState('');
+  const [selectedSize, setSize] = useState('');
+  const size = querySize(query) || selectedSize;
+  const filtering = !!(query.trim() || category || size);
+  const matches = sources.filter((face) =>
+    filtering ? matchFace(face, query, category, size) : defaultGroup(face.id) === group,
+  );
   const select = (face: Face, trial = false) => {
-    const ss = targetFor(face, design.ss);
+    const ss = targetFor(face, size || design.ss);
     tell(
       ss !== design.ss
         ? face.label + ' finns i ' + face.sizes.join(' och ') + '. Storleken ändrades till ' + ss + '.'
@@ -142,21 +128,37 @@ export default function SourcePicker({
   };
   return (
     <div className={c.stackSm}>
-      <div className={s.groups}>
-        {(Object.keys(groups) as (keyof typeof groups)[]).map((k) => (
-          <button
-            key={k}
-            className={c.secondary}
-            aria-pressed={!query.trim() && k === group}
-            onClick={() => {
-              setGroup(k);
-              search('');
-            }}
-          >
-            {groups[k]} · {sources.filter((f) => defaultGroup(f.id) === k).length}
+      <div className={c.between}>
+        <label className={c.check}>
+          <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} />
+          Jämför med min text
+        </label>
+
+        {(!comparison || filtering) && (
+          <button className={c.link} onClick={() => open(true)} aria-haspopup="dialog">
+            {comparison ? 'Jämför träffar' : 'Jämför stort'}
           </button>
-        ))}
+        )}
       </div>
+      {compare && (
+        <AlphabetCompare
+          design={design}
+          copies={copies}
+          initial={{ group: filtering ? '' : group, category, query, size }}
+          close={() => open(false)}
+          choose={(choice) => {
+            patch(choice);
+            setGroup(defaultGroup(choice.source));
+            setSize('');
+            setCategory('');
+            search('');
+            setMine(true);
+            tell('');
+            open(false);
+          }}
+        />
+      )}
+      {children}
       <label className={c.input}>
         Sök i alla alfabet
         <input
@@ -166,54 +168,73 @@ export default function SourcePicker({
           onChange={(e) => search(e.target.value)}
         />
       </label>
-      <div className={c.between}>
-        <label className={c.check}>
-          <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} />
-          Jämför med min text
+      <div className={s.controls}>
+        <label className={c.input}>
+          Stil
+          <select value={category} onChange={(e) => setCategory(e.target.value)}>
+            <option value="">Alla stilar</option>
+            {categories.map((name) => (
+              <option key={name}>{name}</option>
+            ))}
+          </select>
         </label>
-        {group === 'original' && (
-          <button className={c.link} onClick={() => open(true)} aria-haspopup="dialog">
-            Jämför stort
-          </button>
-        )}
+        <label className={c.input}>
+          Finns i
+          <select
+            value={size}
+            onChange={(e) => {
+              search(withoutSize(query));
+              setSize(e.target.value);
+            }}
+          >
+            <option value="">Alla SS</option>
+            {sizes.map((name) => (
+              <option key={name}>{name}</option>
+            ))}
+          </select>
+        </label>
       </div>
-      {compare && (
-        <AlphabetCompare
-          design={design}
-          close={() => open(false)}
-          choose={(choice) => {
-            patch(choice);
-            setGroup('original');
-            search('');
-            setMine(true);
-            tell('');
-            open(false);
-          }}
-        />
-      )}
-      <div
-        className={s.catalog}
-        data-originals={group === 'original' && !query.trim()}
-        role="group"
-        aria-label="Välj alfabet"
-      >
+      <div className={s.groups}>
+        {(Object.keys(groups) as (keyof typeof groups)[]).map((k) => (
+          <button
+            key={k}
+            className={c.secondary}
+            aria-pressed={!filtering && k === group}
+            onClick={() => {
+              setSize('');
+              setCategory('');
+              setGroup(k);
+              search('');
+            }}
+          >
+            {groups[k]} · {sources.filter((f) => defaultGroup(f.id) === k).length}
+          </button>
+        ))}
+      </div>
+      <div className={s.catalog} role="group" aria-label="Välj alfabet">
         {matches.map((face) => {
-          const ss = targetFor(face, design.ss);
+          const ss = targetFor(face, size || design.ss);
           const word = mine && design.word.trim() ? design.word.trim().slice(0, 64) : face.sample;
           return (
             <button
               key={face.id}
               className={s.face}
               onClick={() => select(face)}
-              aria-pressed={design.source === face.id}
+              aria-pressed={design.source === face.id && design.ss === ss}
             >
-              <Sample key={ss + ' ' + word} face={face} ss={ss} word={word} />
+              <Sample
+                key={ss + ' ' + word + String(design.large)}
+                large={!!design.large && face.id.startsWith('original:')}
+                face={face}
+                ss={ss}
+                word={word}
+              />
               <strong>{face.label}</strong>
               <span>
                 {face.id.startsWith('original:')
                   ? face.style + ' · ' + ss
                   : face.id.startsWith('studio:')
-                    ? face.style + ' · ' + face.sizes.length + ' storlekar'
+                    ? groups[defaultGroup(face.id)] + ' · ' + ss
                     : (face.id.startsWith('svg:') ? 'SVG' : 'Strass') + ' · ' + face.sizes.join(' / ')}
               </span>
             </button>
@@ -254,6 +275,17 @@ export default function SourcePicker({
         </div>
       )}
       {notice && <small role="status">{notice}</small>}
+      <OpenKit
+        apply={(d) => {
+          patch(d);
+          setGroup('original');
+          search('');
+          setCategory('');
+          setSize('');
+          setMine(true);
+          tell('Kontrollerade kortmått inlästa.');
+        }}
+      />
     </div>
   );
 }

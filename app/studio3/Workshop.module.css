@@ -137,3 +137,10 @@
   background: #edeafd;
   color: #432daa;
 }
+.switcher summary {
+  color: #5841be;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 4px 0 12px;
+  cursor: pointer;
+}

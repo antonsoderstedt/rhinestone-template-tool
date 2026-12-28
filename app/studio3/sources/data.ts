@@ -1,3 +1,4 @@
+import { readStudy, type Study } from './study';
 import { pinterestLink } from '../ideas/pinterest';
 import { readTechnique, type Technique } from '../ideas/techniques';
 
@@ -11,6 +12,7 @@ export type SourceNote = {
   format: string;
   frames: Frame[];
   technique?: Technique;
+  study?: Study;
 };
 const storageKey = 'studio3.sources.v1';
 const normal = (s: string) => s.normalize('NFC').toLowerCase().trim();
@@ -34,13 +36,15 @@ function safeLink(raw: string) {
   const link = text(raw, 2048);
   if (/^https:\/\/(?:(?:www|[a-z]{2})\.)?pinterest\.com\/pin\/[A-Za-z0-9_-]{40,150}\/?$/u.test(link))
     return link.replace(/\/?$/, '/');
-  throw Error('Ange en giltig Pinterest-länk.');
+  const listing=link.match(/^https:\/\/(?:www\.)?etsy\.com\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?listing\/(\d{1,24})(?:[/?#]|$)/iu);
+  if (listing) return 'https://www.etsy.com/listing/'+listing[1];
+  throw Error('Ange en giltig Pinterest-länk eller Etsy-produkt.');
 }
 export function sourceKey(r: SourceNote) {
   if (!r.url) return JSON.stringify(['local', normal(r.title), normal(r.board)]);
   const url = new URL(r.url);
   return JSON.stringify([
-    url.hostname === 'pin.it' ? 'short' : 'pin',
+    url.hostname === 'www.etsy.com' ? 'etsy' : url.hostname === 'pin.it' ? 'short' : 'pin',
     url.pathname.replace(/\/$/, ''),
     normal(r.board),
   ]);
@@ -74,6 +78,7 @@ function readNote(s: SourceNote, local: boolean): SourceNote {
     notes: text(s.notes, 3000),
     tags: text(s.tags, 600),
     frames,
+    ...(s.study !== undefined && { study:readStudy(s.study) }),
     ...(s.technique !== undefined && { technique: readTechnique(s.technique) }),
   };
 }
@@ -124,6 +129,7 @@ export function searchSources(rows: SourceNote[], query: string) {
         r.format,
         r.technique?.style,
         r.technique?.shape,
+        r.study?.word, r.study?.source, r.study?.measure, r.study?.ss, r.study?.ring?'krans':'',
         ...r.frames.map((f) => [f.index, f.seconds, f.title].join(' ')),
       ].join(' '),
     );

@@ -443,11 +443,18 @@ export function rasterVariant(request: VariantRequest) {
         );
   const dx = points[0][0] - dots[0].x;
   const dy = points[0][1] - dots[0].y;
-  const quality = study?.inspect(
-    selected.map((p) => ({ ...p, x: p.x + dx, y: p.y + dy })),
-    contour === 'detail' ? width : width - getRecommendedHoleDiameter(ss)
-  );
-  return { item: final, quality, fullCount: fullCount ?? points.length };
+  const aligned = study ? selected.map((p) => ({ ...p, x: p.x + dx, y: p.y + dy })) : undefined;
+  const span = contour === 'detail' ? width : width - getRecommendedHoleDiameter(ss);
+  const quality = aligned && study?.inspect(aligned, span);
+  // Keep comparison geometry in the complete image frame instead of zooming
+  // each tightly cropped result independently. It is never stored on the layer.
+  const ratio = request.image.heightPx / request.image.widthPx;
+  const inset = (width - span) / 2;
+  const comparison = aligned && {
+    name, width, height: width * ratio, displayHoles: true,
+    dots: aligned.map((p) => ({...p, x:p.x+inset, y:p.y+inset*ratio})),
+  };
+  return { item: final, comparison, quality, fullCount: fullCount ?? points.length };
 }
 function convert({
   image,

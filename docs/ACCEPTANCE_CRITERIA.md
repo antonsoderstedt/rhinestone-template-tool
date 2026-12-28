@@ -1205,3 +1205,19 @@ These must hold across all phases:
 - [x] Återställ en verifierad nattlig D1-kopia i en isolerad databas. Prova även en Studio 3-kopia, avbruten lagring, okända bilagor och separata ägare. Projekt med egna foton kan flyttas som fil.
 - [x] Kontrollera samtliga alfabet, tidigare motivkatalog och lokala resurser i det privata paketet. Granska att personliga profiler, Pinterest-tavlor, modellvikter och SQL-filer hålls utanför.
 - Följ kontrollerna i ADR 0213 vid varje driftsättning. Dokumentera GitHub-kontrollerna, privat versionsnummer, åtkomst, återställning och lokalt byggnummer i lanseringsprotokollet. Den fysiska provskärningen görs separat.
+
+## Studio 3 · Etapp 11–18 · Digitala prov och uppföljning
+
+Se [uppmätta resultat och återstående prov](STUDIO3_OMPROV_11_18.md). Utgå från [planen per etapp](STUDIO3_PLAN_11_18.md) och [reproduktionsproven F01–F15](STUDIO3_GRANSKNING_11_18.md). Kontrollera manuellt, med Crystals direktkommandon och med lokal modell där det är tillämpligt.
+
+- [x] **11.** Stoppa tyst stilbyte, omkastning, felaktigt spegelpar, delad materialgrupp och för stort ark. Prova utkast, fokus, avbrott, två flikar och återläsning vid filgränsen.
+- [x] **12.** Kontrollera unika centrum, falska träffar, öppningar och skyddade detaljer i syntetiska referensprov. Jämför verkliga SS i samma skala.
+- [ ] **12.** Komplettera med egna närbilder av färdiga strassmotiv på textil.
+- [x] **13.** Jämför samma ändring med och utan Crystal per hål. Bekräfta att oklar färg eller flytt kräver förtydligande och att avbryt bevarar arbetet.
+- [x] **14.** Spara och återanvänd en teknik offline utan att privata förlagor eller länkar följer med i delade prov.
+- [x] **15.** Kontrollera hela motivet mot respektive plaggdel, bevara gruppavstånd och jämför skärfil före och efter rotation.
+- [ ] **16.** Låt fem personer prova 20 ord per stil. Bedöm även träffsäkerhet på riktiga plaggfoton.
+- [x] **16.** Jämför verklig bredd på helt ord och lösa kort, bevara baslinjer, tecken, hål och ramar vid återläsning. Prova namnlista och alla stödda SS.
+- [x] **17.** Återmontera 20 + 21 hål på liten matta mot 41 på stor matta inom 0,01 mm. Kontrollera flera material, provdiameter och angiven revision.
+- [x] **18.** Kör HTV → Passning → Kombinera med ändrad källa, ångra och öppna igen. Låt en oberoende granskare spåra alla 51 fall.
+- [ ] **18.** Komplettera tillämpliga fall med saknade prov till återöppnad fil med och utan Crystal före nästa webbsläpp. Genomför separata materialprov.

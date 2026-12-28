@@ -75,3 +75,27 @@ describe('Local storage for workshop values', () => {
     expect(() => saveWorkshop(store(), null, { ...workshop, reserve: NaN })).toThrow();
   });
 });
+
+it('books the actual quantities against a revision with physical sheets, allowance and time', async()=>{
+  const {bookOrder}=await import('../app/studio3/production/materials');
+  const quote=estimate(plan,workshop,2,true);
+  const items={project:'1-2',revision:'34-56',copies:2,minutes:42,reuse:true};
+  const after=bookOrder(workshop,quote,items,{[first]:135,[second]:81});
+  expect(after.inventory[first].available).toBe(9);
+  expect(after.inventory[second].available).toBe(9);
+  expect(after.orders?.[0]).toMatchObject({...items,flock:0.03,vinyl:0.2,reserve:10,planned:214,actual:216});
+  expect(()=>bookOrder(workshop,quote,items,{[first]:156})).toThrow();
+  expect(()=>bookOrder(workshop,quote,items,{[first]:-1})).toThrow();
+  expect(()=>bookOrder(workshop,quote,{...items,minutes:-1},{})).toThrow();
+});
+
+it('binds a physical test to machine, material and diameter',async()=>{
+  const {validateWorkshop}=await import('../app/studio3/production/local');
+  const {profile}=await import('../app/studio3/project');
+  const verified={cutter:profile.cutter,material:profile.name,diameter:2.59};
+  const record=(changes:Partial<typeof verified>)=>({...emptyWorkshop(),samples:{SS6:{diameter:2.59,verified:{...verified,...changes}}}});
+  expect(validateWorkshop(record({})).samples.SS6.verified).toEqual(verified);
+  for(const v of [{cutter:'other'}, {material:'other'}, {diameter:2.49}]){
+    expect(()=>validateWorkshop(record(v))).toThrow();
+  }
+});

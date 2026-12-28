@@ -8,10 +8,6 @@
   scrollbar-gutter: stable;
   align-items: stretch;
 }
-.catalog[data-originals='true'] {
-  max-height: none;
-  scrollbar-gutter: auto;
-}
 .face {
   border-radius: 10px;
   border: 1px solid #d7daea;
@@ -142,4 +138,26 @@
   .controls {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+.filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(165px, 100%), 1fr));
+  align-items: end;
+  gap: 10px;
+  margin: 12px 0;
+}
+.filters label,
+.filters select,
+.filters input,
+.controls label,
+.controls select {
+  min-width: 0;
+  max-width: 100%;
+}
+.blocked {
+  color: #952918;
+  font-weight: 650;
+}
+.compare .face > svg {
+  flex: none;
 }

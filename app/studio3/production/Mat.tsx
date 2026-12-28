@@ -2,6 +2,7 @@ import { RotateCcw } from 'lucide-react';
 import { defaultMat, faceLabel, matUnit, type Mat, type ProductionPlan, type Sheet } from '../export';
 import { nice, type Project } from '../project';
 import { Field } from './Workshop';
+import { CutArea } from './CutProfile';
 import c from '../Studio.module.css';
 import s from './Production.module.css';
 
@@ -47,26 +48,7 @@ export function MatControls({
       {!!units.size && (
         <>
           <div className={s.settings}>
-            <label className={s.field}>
-              Skäryta för flock
-              <select
-                value={mat.height}
-                onChange={(e) => change({ height: +e.target.value as Mat['height'] })}
-              >
-                <option value="290">29 × 29 cm</option>
-                <option value="590">29 × 59 cm</option>
-              </select>
-            </label>
-            <label className={s.field}>
-              Kantmarginal
-              <select value={mat.pad} onChange={(e) => change({ pad: +e.target.value as Mat['pad'] })}>
-                {[3, 5, 8, 10].map((n) => (
-                  <option value={n} key={n}>
-                    {n} mm
-                  </option>
-                ))}
-              </select>
-            </label>
+            <CutArea mat={mat} setMat={setMat} />
             <label className={s.tick}>
               <input
                 type="checkbox"

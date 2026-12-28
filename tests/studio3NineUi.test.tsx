@@ -18,7 +18,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
-it('compares six variants locally, discards a cancelled draft and selects text, family and size together', async () => {
+it('compares all Studio 3 variants locally, discards a cancelled draft and selects text, family and size together', async () => {
   const fetch = vi.fn(),
     patch = vi.fn();
   vi.stubGlobal('fetch', fetch);
@@ -35,7 +35,7 @@ it('compares six variants locally, discards a cancelled draft and selects text, 
     />,
   );
   const group = within(screen.getByRole('group', { name: 'Välj alfabet' }));
-  expect(group.getAllByRole('button')).toHaveLength(6);
+  expect(group.getAllByRole('button')).toHaveLength(12);
   for (const face of originalFaces) await group.findByRole('img', { name: 'Åsa i ' + face.label });
   const search = screen.getByRole('searchbox');
   fireEvent.change(search, { target: { value: 'tröjnummer' } });
@@ -54,7 +54,7 @@ it('compares six variants locally, discards a cancelled draft and selects text, 
   fireEvent.change(dialog.getByLabelText('Din jämförelsetext'), { target: { value: 'A漢' } });
   await dialog.findByText(/Alfabetet saknar 漢/);
   fireEvent.change(dialog.getByLabelText('Din jämförelsetext'), { target: { value: 'ÅΣЇ漢' } });
-  await dialog.findByText(/Ingen av de sex stilarna/);
+  await dialog.findByText(/Ingen av stilarna/);
   expect(dialog.getByRole('status').textContent).toMatch(/Kontrollera/);
   fireEvent.change(dialog.getByLabelText('Din jämförelsetext'), { target: { value: 'Σοφία' } });
   await dialog.findByRole('img', { name: 'Σοφία i Dagg' });

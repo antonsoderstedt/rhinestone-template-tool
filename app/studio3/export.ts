@@ -205,6 +205,8 @@ function sideSheets(scene: Scene, plan: SidePlan, mat: Mat, layout?:PanelLayout)
     for (const f of result.files) {
       const name = root + 'strass/' + (part?part+'/':'') + f.name;
       const meta = readSheet(f.svg);
+      if (meta.w > 290 || meta.h > mat.height)
+        throw Error('Arket är ' + nice(meta.w,3) + ' × ' + nice(meta.h,3) + ' mm med marginal. Minska motivet eller välj en större skäryta.');
       if (f.parts) {
         const transfers = f.parts.map(({ indices, dx, dy }) => {
           const source = indices.map((i) => scene.dots[i]);
@@ -304,6 +306,8 @@ export function productionPlan(project: Project, measured: Record<string, number
     stock: [], sheets: [], errors: [], files: [],
   };
   try {
+    if (![290,590].includes(mat.height) || ![3,5,8,10].includes(mat.pad))
+      throw Error('Välj giltig skäryta och kantmarginal för flock.');
     const p = parseProject(JSON.stringify(project));
     if (Object.entries(measured).some(([ss, d]) => !trialValues(ss).includes(d)))
       throw Error('Välj ett hålmått från provbiten.');

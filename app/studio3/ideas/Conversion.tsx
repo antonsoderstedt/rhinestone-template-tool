@@ -9,7 +9,7 @@ import DetailPanel from './DetailPanel';
 import { imageLimits, sizes } from '../../../studio2/atelierRecipes';
 import { rasterVariant, type Recipe, type ImageSettings } from './ideas';
 import type { Reflow } from './composition';
-import type { Picture } from './pictures';
+import type { Picture, DotScan } from './pictures';
 import PatternConversion from './PatternConversion';
 import { trimArtwork } from './artwork';
 import { Apply, Preview, Result, type Actions } from './Preview';
@@ -141,7 +141,12 @@ function WidthStudy({
                       Täckta glipor · {quality.open!.lost} av {gaps}
                     </small>
                   )}
-                  {!samples && !gaps && <small>Inga smala detaljer att mäta.</small>}
+                  {quality.corners && (
+                    <small>
+                      Möjliga hörn utan sten · {quality.corners.lost} av {quality.corners.samples}
+                    </small>
+                  )}
+                  {!samples && !gaps && !quality.corners && <small>Inga smala detaljer att mäta.</small>}
                 </span>
               </button>
             );
@@ -177,7 +182,14 @@ function Measures({ quality }: { quality: Quality }) {
           Fria glipor <strong>{quality.open.percent} %</strong>
         </span>
       )}
-      {!quality.lines && !quality.open && <span>Inga smala linjer eller glipor att mäta.</span>}
+      {quality.corners && (
+        <span>
+          Hörn <strong>{quality.corners.percent} %</strong>
+        </span>
+      )}
+      {!quality.lines && !quality.open && !quality.corners && (
+        <span>Inga smala linjer eller glipor att mäta.</span>
+      )}
     </div>
   );
 }
@@ -194,6 +206,7 @@ export default function Conversion(props: Props) {
   const { picture } = props;
   const [keep, setKeep] = useState(!!picture.pattern);
   const [both, setBoth] = useState(false);
+  const [scan, updateScan] = useState<DotScan | undefined>(picture.scan);
   const [page, setPage] = useState(String(picture.correction?.measure?.width ?? ''));
   function selectDots(next: boolean) {
     if (next !== keep) setBoth(true);
@@ -217,14 +230,19 @@ export default function Conversion(props: Props) {
       {(keep || both) && (
         <Activity mode={keep ? 'visible' : 'hidden'}>
           <div className={c.stack}>
-            <PatternConversion {...props} page={page} setPage={setPage} />
+            <PatternConversion {...props} page={page} setPage={setPage} updateScan={updateScan} />
           </div>
         </Activity>
       )}
       {(!keep || both) && (
         <Activity mode={keep ? 'hidden' : 'visible'}>
           <div className={c.stack}>
-            <RasterConversion {...props} page={Number(page.replace(',', '.'))} />
+            <RasterConversion
+              {...props}
+              page={Number(page.replace(',', '.'))}
+              scan={scan}
+              inspectDots={() => selectDots(true)}
+            />
           </div>
         </Activity>
       )}
@@ -237,8 +255,10 @@ function RasterConversion({
   source,
   available,
   page,
+  scan,
+  inspectDots,
   ...actions
-}: Props & { page: number }) {
+}: Props & { page: number; scan?: DotScan; inspectDots: () => void }) {
   const [baseThreshold, setBaseThreshold] = useState(picture.initial?.threshold ?? 165);
   const [strongThreshold, setStrongThreshold] = useState(128);
   const [invert, setInvert] = useState(picture.pattern?.inverted ?? picture.initial?.invert ?? false);
@@ -300,7 +320,7 @@ function RasterConversion({
   const info = useMemo(() => assess(frame.image, level, invert), [frame, level, invert]);
   const rec = useMemo(() => recommend(info, ss, available, mode !== 'detail'), [info, ss, available, mode]);
   const [value, setWidth] = useState(
-    String(picture.settings?.width ?? picture.correction?.measure?.width ?? rec.suggested),
+    String(picture.settings?.width ?? picture.correction?.measure?.width ?? rec.suggested)
   );
   const narrow = spans.filter((s) => s * Number(value) < rec.pitch).length;
   const nativeWidth = (frame.image.widthPx * picture.image.widthPx) / art.widthPx;
@@ -382,6 +402,24 @@ function RasterConversion({
       }
     });
   }, [frame, picture.name, value, ss, level, invert, requested, budget, color, portrait, shade]);
+  const dotsForComparison = useMemo(() => {
+    const width = Number(value);
+    const source = scan ?? picture.pattern;
+    if (!compare || !source || !Number.isFinite(width) || width < 40 || width > 1200) return;
+    const observations = 'candidates' in source ? source.candidates : source.points;
+    const d = getRecommendedHoleDiameter(ss);
+    const height = (width * frame.image.heightPx) / frame.image.widthPx;
+    const dots = observations
+      .map((point) => ({
+        x: (((point.x / source.widthPx) * art.widthPx - (frame.left ?? 0)) * width) / frame.image.widthPx,
+        y: (((point.y / source.heightPx) * art.heightPx - (frame.top ?? 0)) * width) / frame.image.widthPx,
+        d,
+        ss,
+        color: '#ecf3ff',
+      }))
+      .filter((pt) => pt.x >= 0 && pt.y >= 0 && pt.x <= width && pt.y <= height);
+    if (dots.length) return { name: 'Befintliga prickar', dots, width, height, displayHoles: true };
+  }, [compare, scan, picture.pattern, value, ss, art, frame]);
   const current = options.find((option) => option.key === mode)!;
   const { item, error, reflow, quality, fullCount } = current;
   // Risks are measured in the cropped frame. The editable map always
@@ -480,7 +518,29 @@ function RasterConversion({
         <small>
           Välj ett utseende. Förslaget uppdateras direkt. Granska det innan du lägger till det på plagget.
         </small>
-        <div className={c.options}>
+        {compare && (
+          <small>
+            Samma bildutsnitt och skala · {ss} · {value} mm.{' '}
+            {dotsForComparison &&
+              'Befintliga prickar visar källans centrum. Granska deras mått och färger före placering.'}
+          </small>
+        )}
+        <div
+          className={c.options}
+          style={dotsForComparison ? { gridTemplateColumns: 'repeat(2,minmax(0,1fr))' } : undefined}
+        >
+          {dotsForComparison && (
+            <button
+              type="button"
+              className={c.variant}
+              onClick={inspectDots}
+              aria-label="Granska befintliga prickar"
+            >
+              <Preview item={dotsForComparison} small />
+              Befintliga prickar
+              <small>{dotsForComparison.dots.length.toLocaleString('sv-SE')} st</small>
+            </button>
+          )}
           {(Object.keys(modes) as (keyof typeof modes)[]).map((m) => {
             const other = options.find((o) => o.key === m);
             return (
@@ -492,7 +552,7 @@ function RasterConversion({
                 aria-pressed={mode === m}
                 onClick={() => setMode(m)}
               >
-                {compare && other?.item && <Preview item={other.item} small />}
+                {compare && other?.comparison && <Preview item={other.comparison} small />}
                 {modes[m][0]}
                 {m === 'detail' && portrait && compare && <small>Porträtt</small>}
                 {compare && (
@@ -502,6 +562,7 @@ function RasterConversion({
                 )}
                 {compare && other?.quality?.lines && <small>Linjer {other.quality.lines.percent} %</small>}
                 {compare && other?.quality?.open && <small>Fria glipor {other.quality.open.percent} %</small>}
+                {compare && other?.quality?.corners && <small>Hörn {other.quality.corners.percent} %</small>}
               </button>
             );
           })}
@@ -616,7 +677,8 @@ function RasterConversion({
             <small>
               Studion läser bilden vågrätt och lodrätt vid ditt tröskelvärde. Linjer visar andelen mätpunkter
               längs tunna streck som har en sten inom ¾ stensteg. Fria glipor visar andelen mätpunkter i smala
-              mellanrum som ligger utanför alla hål.
+              mellanrum som ligger utanför alla hål. Hörn är en uppskattning av hur många spetsar och
+              ytterhörn som har en sten inom ¾ stensteg. Jämför flera bredder om en spets saknas.
             </small>
             <small>
               Rådet väger samman båda andelarna när det finns minst tolv mätpunkter av varje sort. Annars

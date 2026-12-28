@@ -27,8 +27,8 @@ const samples = [
 ];
 const holes: Record<string, number> = { SS6: 2.54, SS8: 3, SS10: 3.43, SS12: 3.8 };
 
-it('has six distinct original alphabets and normalizes marks without losing unsupported letters', () => {
-  expect(new Set(originalFaces.map((f) => f.id)).size).toBe(6);
+it('has twelve distinct original alphabets and normalizes marks without losing unsupported letters', () => {
+  expect(new Set(originalFaces.map((f) => f.id)).size).toBe(12);
   expect(new Set(text).size).toBe(text.length);
   expect(text).toContain('ÅÄÖ');
   expect(text).toContain('åäö');

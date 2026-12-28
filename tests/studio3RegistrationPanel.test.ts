@@ -136,3 +136,52 @@ it('opens Kombinera via a verified key and revision and refuses a stale tab', as
   expect(await screen.findByText(/Vänta tills projektet/)).toBeTruthy();
   expect(push).toHaveBeenCalledOnce();
 });
+
+it('reviews and cancels a refresh, rejects changes during review and commits only the approved version', async () => {
+  const { vinylCopy } = await import('../app/studio3/registration/handoff');
+  const vector = createHtvVectorLayer({
+    id: 'a',
+    naturalWidthMm: 17,
+    naturalHeightMm: 11,
+    sourceKind: 'svg-upload',
+    polylines: [
+      {
+        points: [
+          { x: 0, y: 0 },
+          { x: 17, y: 0 },
+          { x: 17, y: 11 },
+        ],
+        closed: true,
+      },
+    ],
+  });
+  const design = buildHtvDesignEntry({ ...DEFAULT_HTV_STATE, layers: [vector] });
+  const p = await vinylCopy(create().project, design, 'full-front', 'front', 'free');
+  const change = vi.fn<(p: Project) => boolean>(() => true);
+  const update = (scale: number) => {
+    design.snapshot.layers[0].scale = scale;
+    localStorage.setItem(
+      WORKSPACE_VAULT_STORAGE_KEY,
+      JSON.stringify({ ...EMPTY_WORKSPACE_VAULT, htvDesigns: [design] }),
+    );
+  };
+  update(2);
+  render(createElement(RegistrationPanel, { p, change, id: '', projectKey: 'test' }));
+  async function checkPreview() {
+    fireEvent.click(await screen.findByRole('button', { name: /Jämför med sparad HTV/ }));
+    await screen.findByRole('img', { name: 'Ny HTV-version' });
+  }
+  await checkPreview();
+  click(/Avbryt uppdatering/);
+  expect(change).not.toHaveBeenCalled();
+  await checkPreview();
+  update(3);
+  click(/Uppdatera HTV-kopian/);
+  expect(change).not.toHaveBeenCalled();
+  expect(screen.getByText(/Källan ändrades igen/)).toBeTruthy();
+  fireEvent.focus(window);
+  await checkPreview();
+  click(/Uppdatera HTV-kopian/);
+  expect(change).toHaveBeenCalledOnce();
+  expect(change.mock.calls[0][0].layers.at(-1)?.width).toBeCloseTo(51);
+});

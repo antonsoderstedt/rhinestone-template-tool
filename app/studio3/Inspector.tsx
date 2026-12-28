@@ -1,5 +1,6 @@
 'use client';
 import { useMemo, useState } from 'react';
+import { outlineSizes } from './registration/data';
 import PatternEditor from './pattern/PatternEditor';
 import {
   AlertTriangle,
@@ -160,15 +161,17 @@ export function Palette({
 }
 
 export function TextForm({
-  initial,
+  initial, draft, remember,
   done,
   project,
 }: {
   initial?: Layer;
+  draft?: string;
+  remember?: (text: string) => void;
   project: Project;
   done: (l: Layer, onPath?: boolean, guideId?: string, source?: Layer) => void;
 }) {
-  const [word, setWord] = useState(initial?.text ?? '');
+  const [word, setWord] = useState(initial?.text ?? draft ?? '');
   const [font, setFont] = useState(
     initial?.font && initial.font !== arabicFont ? initial.font : 'archivo-black'
   );
@@ -192,6 +195,7 @@ export function TextForm({
     [error, setError] = useState('');
   const changeWord = (next: string) => {
     setWord(next);
+    remember?.(next);
     setError('');
   };
   return (
@@ -412,9 +416,10 @@ function VinylContour({ p, id, change }: Pick<Props, 'p' | 'id' | 'change'>) {
   return (
     <div className={c.stackSm}>
       <div className={c.cols}>
-        <Options label="Kontursten" values={stoneOptions} value={size} onChange={setSize} />
+        <Options label="Kontursten" values={outlineSizes} value={size} onChange={setSize} />
         <NumberBox label="Avstånd (mm)" value={clearance} min={0.6} max={25} onChange={setClearance} />
       </div>
+      {['SS8', 'SS12'].includes(size) && <p>Provskär först. SS12 har preliminärt hålmått. Kontrollera SS8 mot dina stenar.</p>}
       <button type="button" className={c.secondary} onClick={insert}>
         <Gem size={15} />
         Lägg till strasskontur

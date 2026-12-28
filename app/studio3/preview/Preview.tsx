@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Move3d, Wind, Box, Camera, Download, Focus, Minus, Plus, RotateCcw, Sun } from 'lucide-react';
 import { garmentName, photoFor } from './ground';
-import {measureText} from '../parts/data';
-import { detailBox, viewSide, wrap, studioModel, textile } from './fit';
+import { measureText } from '../parts/data';
+import { viewSide, wrap, studioModel, textile } from './fit';
 import { photographic } from '../../../studio2/wardrobe';
-import { clamp, dimensions, focus, initialView, type Print, type View } from './framing';
+import { clamp, dimensions, initialView, type Frame, type Print, type View } from './framing';
+import { cameraBearing, inspectArea, targetZones } from './inspection';
 import { materials, type Materials, type Renderer } from './materials';
 import { fabrics, lighting, type Fabric, type Lighting } from './finishes';
 import styles from './Preview.module.css';
@@ -34,8 +35,11 @@ export default function Preview({
   const [view, setView] = useState(initialView);
   const [space, setSpace] = useState(initial3d);
   const [wind, setWind] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const lightId = useId();
   const [swatch, setSwatch] = useState<{ scene?: symbol; fabric: Fabric; failed: boolean }>();
   const face = space ? viewSide(garment.side, view.yaw) : garment.side;
+  const bearing = (Math.round(view.yaw) + (garment.side === 'front' ? 360 : 540)) % 360;
   const missing = active?.renderer.missingBySide?.[face] ?? active?.renderer.missing ?? 0;
   const otherFace = face === 'back' ? 'front' : 'back';
   const otherMissing = active?.renderer.missingBySide?.[otherFace] ?? 0;
@@ -48,7 +52,9 @@ export default function Preview({
   const shown = face === garment.side ? source : active?.reverse;
   const current =
     source?.print.garment === garment && source.print.dots === dots && source.print.vinyl === vinyl;
-  const ready = !!active && current && active.space === space;
+  const ready =
+    !!active && current && active.space === space && (!space || active.reverse?.print === reverse);
+  const zones = useMemo(() => targetZones({ ...garment, side: face }), [garment, face]);
   const fabric = view.fabric ?? textile(garment);
   const needsSwatch = ready && !!active.renderer.prepareFabric;
   const sampled = !needsSwatch || (swatch?.scene === active?.scene && swatch?.fabric === fabric);
@@ -169,6 +175,23 @@ export default function Preview({
 
   function update(changes: Partial<View>) {
     setView((prev) => ({ ...prev, ...changes }));
+  }
+  function inspect(side: Print['garment']['side'], region: Frame) {
+    const c = canvas.current;
+    const opposite = garment.side !== side;
+    const target = opposite ? active?.reverse : source;
+    if (!ready || !target || !c?.clientWidth || !c.clientHeight) return;
+    const box = (opposite ? active.renderer.reverseBox : active.renderer.focusBox) ?? target.box;
+    update(
+      inspectArea(
+        box,
+        region,
+        target.print.garment,
+        c.clientWidth / c.clientHeight,
+        space && !custom,
+        garment.side
+      )
+    );
   }
   function zoomBy(factor: number, x = 0, y = 0) {
     setView((prev) => {
@@ -371,6 +394,47 @@ export default function Preview({
             {notice || (space ? 'Laddar 3D…' : 'Förbereder plagget…')}
           </span>
         )}
+        {ready && (
+          <select
+            className={styles.inspect}
+            aria-label="Närbild och kameravinkel"
+            value=""
+            onChange={(e) => {
+              const key = e.target.value;
+              if (key.startsWith('angle-')) {
+                update({
+                  zoom: 1,
+                  pitch: 0,
+                  panX: 0,
+                  panY: 0,
+                  yaw: cameraBearing(garment.side, Number(key.slice(6))),
+                });
+                return;
+              }
+              const selected = zones.find((item) => item.id === key);
+              if (selected) inspect(face, selected.region);
+            }}
+          >
+            <option value="" disabled>
+              {space ? 'Vinkel & närbild' : 'Närbild'}
+            </option>
+            {space && (
+              <optgroup label="Vrid hela plagget">
+                <option value="angle-0">0° · Fram</option>
+                <option value="angle-90">90° · Profil</option>
+                <option value="angle-180">180° · Bak</option>
+                <option value="angle-270">270° · Profil</option>
+              </optgroup>
+            )}
+            <optgroup label={face === 'front' ? 'Närbild fram' : 'Närbild bak'}>
+              {zones.map(({ id, label }) => (
+                <option key={id} value={id}>
+                  {label}
+                </option>
+              ))}
+            </optgroup>
+          </select>
+        )}
         {space && ready && (
           <div className={styles.turn}>
             <label>
@@ -378,12 +442,13 @@ export default function Preview({
               <input
                 type="range"
                 aria-label="Vrid plagget"
+                aria-valuetext={bearing + '°'}
                 min="-180"
                 max="180"
                 value={Math.round(view.yaw)}
                 onChange={(e) => update({ yaw: Number(e.target.value) })}
               />
-              <output>{Math.round(view.yaw)}°</output>
+              <output>{bearing}°</output>
             </label>
             <button type="button" aria-pressed={wind} onClick={() => setWind(!wind)}>
               <Wind size={16} />
@@ -407,21 +472,7 @@ export default function Preview({
           <button
             type="button"
             disabled={!ready || !shown?.region}
-            onClick={() => {
-              const c = canvas.current;
-              if (shown?.region && c) {
-                const opposite = garment.side !== face;
-                const box = (opposite ? active?.renderer.reverseBox : active?.renderer.focusBox) ?? shown.box;
-                update({
-                  ...focus(
-                    box,
-                    space && !custom ? detailBox(shown.region, shown.print.garment) : shown.region,
-                    c.clientWidth / c.clientHeight
-                  ),
-                  yaw: opposite ? 180 : 0,
-                });
-              }
-            }}
+            onClick={() => shown?.region && inspect(face, shown.region)}
           >
             <Focus size={16} />
             Detalj
@@ -431,7 +482,17 @@ export default function Preview({
           </button>
         </div>
       </div>
-      <div className={styles.light}>
+      <button
+        type="button"
+        className={styles.lightSwitch}
+        aria-expanded={expanded}
+        aria-controls={lightId}
+        onClick={() => setExpanded(!expanded)}
+      >
+        <Sun size={16} />
+        {expanded ? 'Dölj' : 'Visa'} {space ? 'ljus och tyg' : 'ljusinställningar'}
+      </button>
+      <div className={styles.light} id={lightId} data-open={expanded}>
         {space && (
           <div className={styles.samples}>
             <label>
@@ -504,7 +565,8 @@ export default function Preview({
       </div>
       <div className={styles.hint}>
         <span>
-          <strong>{measureText({...garment,side:face})}</strong> · {instructions} {illustrated && !space ? 'Tygmodell. ' : ''}
+          <strong>{measureText({ ...garment, side: face })}</strong> · {instructions}{' '}
+          {!space && !photoFor(garment) && (illustrated ? 'Tygmodell. ' : 'Plaggfoto. ')}
           {garment.photos?.[face]
             ? 'Eget foto med mått för vald sida. '
             : garment.photo && 'Samma egna foto används som bakgrund på båda sidor. '}
@@ -553,6 +615,26 @@ export default function Preview({
               (otherMissing === 1 ? ' sten' : ' stenar') +
               ' i 3D-bilden.'}
           {ready && shown && shown.outside > 0 && ' Kontrollera stenar utanför plagget.'}
+          {ready && (missing > 0 || otherMissing > 0) && (
+            <>
+              {' '}
+              Skärfilen behåller stenarna.
+              {(['front', 'back'] as const).map((side) => {
+                const region = active.renderer.missingRegion?.[side];
+                return region ? (
+                  <button
+                    key={side}
+                    type="button"
+                    className={styles.locate}
+                    onClick={() => inspect(side, region)}
+                  >
+                    <Focus size={14} />
+                    Visa området {side === 'front' ? 'fram' : 'bak'}
+                  </button>
+                ) : null;
+              })}
+            </>
+          )}
           {currentPrint.vinyl.length > 0 && ' Vinyl visas bara på tyget.'}
         </span>
       </div>

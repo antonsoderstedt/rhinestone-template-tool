@@ -1,5 +1,5 @@
 import { getDefaultMaterialProfile, getRecommendedHoleDiameter } from '../../profiles/materialProfiles';
-import { buildLetterCards, nordicMarks, type LetterGlyph } from '../alphabet';
+import { buildLetterCards, nordicMarks, type LetterGlyph, type LetterPoint } from '../alphabet';
 import { collisions, reserve, type Point } from '../spacing';
 import { kitCharacters, kitSeries, originalSizes, originalText, type DaggSeries } from './catalog';
 import { greek } from './greek';
@@ -7,6 +7,10 @@ import { cyrillic } from './cyrillic';
 import { line, script } from './lines';
 import { sport, bubble } from './sport';
 import { double, serif } from './serif';
+import { signature } from './signature';
+import { blackletter, varsity } from './angular';
+import { deco, retro, monogram } from './curves';
+import { latinBase, latinMarks } from './latin';
 export * from './catalog';
 
 type Drawing = (character: string, pitch: number, ss: string) => Point[];
@@ -17,6 +21,12 @@ const drawings = new Map<string, Drawing>([
   ['original:bubble', bubble],
   ['original:serif', serif],
   ['original:double', double],
+  ['original:signature', signature],
+  ['original:blackletter', blackletter],
+  ['original:varsity', varsity],
+  ['original:deco', deco],
+  ['original:retro', retro],
+  ['original:monogram', monogram],
 ]);
 const clearance = getDefaultMaterialProfile().minimumEdgeSpacingMm + reserve;
 // Edge-to-edge targets, in mm. These are design allowances, not a calibration.
@@ -34,7 +44,12 @@ function family(id: string, size: string) {
 export function originalTracking(id: string, ss: string, factor = 1) {
   const { d, pitch } = family(id, ss);
   // Continuous entries and exits in Svala use the same step as the pen.
-  const steps = id === 'original:script' ? 1 : id === 'original:double' ? 2 : 1.75;
+  const steps =
+    id === 'original:script' || id === 'original:signature'
+      ? 1
+      : id === 'original:double' || id === 'original:varsity'
+        ? 2
+        : 1.75;
   return Number((steps * factor * pitch - d).toFixed(3));
 }
 
@@ -160,7 +175,38 @@ function symbol(c: string, cap: number, pitch: number): Point[] {
   return (locations[c] ?? []).map(([x, h]) => ({ x: x * pitch * step, y: -h * pitch * step }));
 }
 
-export function originalGlyphs(id: string, size: string, text: string, factor = 1): LetterGlyph[] {
+// The display cut keeps the reference anchors, at double the distance. Split
+// short, same-colour strokes at their midpoint, never a diagonal across a
+// corner. Existing anchors have priority, then the shortest strokes. The
+// ordinary material clearance check still runs on the entire result.
+function displayCut(points: LetterPoint[], step: number, minimum: number): LetterPoint[] {
+  const result = points.map((p) => ({ ...p, x: p.x * 2, y: p.y * 2 }));
+  const gaps: { point: LetterPoint; distance: number }[] = [];
+  for (const [i, a] of points.entries())
+    for (let j = 0; j < i; j++) {
+      const b = points[j];
+      if ((a.channel ?? 0) !== (b.channel ?? 0)) continue;
+      const distance = Math.hypot(a.x - b.x, a.y - b.y);
+      if (distance > 1.48 * step || distance < minimum) continue;
+      const x = a.x + b.x,
+        y = a.y + b.y;
+      if (points.some((p) => p !== a && p !== b && Math.hypot(2 * p.x - x, 2 * p.y - y) < distance * 1.17))
+        continue;
+      gaps.push({ point: { ...a, x, y }, distance });
+    }
+  for (const { point } of gaps.sort((a, b) => a.distance - b.distance)) {
+    if (!result.some((p) => Math.hypot(p.x - point.x, p.y - point.y) < minimum)) result.push(point);
+  }
+  return result;
+}
+
+export function originalGlyphs(
+  id: string,
+  size: string,
+  text: string,
+  factor = 1,
+  large = false,
+): LetterGlyph[] {
   if (!Number.isFinite(factor) || factor < 1 || factor > 3)
     throw Error('Välj ett stenavstånd mellan 1 och 3.');
   const { draw, ss, d, pitch } = family(id, size);
@@ -170,7 +216,7 @@ export function originalGlyphs(id: string, size: string, text: string, factor = 
   const absent: string[] = [];
   for (const character of new Set(originalText(text))) {
     if (character === ' ' || character === '\n') continue;
-    const base = /[ÅÄÖåäö]/.test(character) ? character.normalize('NFD')[0] : character;
+    const base = latinBase(character);
     let raw: Point[];
     if (/^[a-zA-Z0-9]$/.test(base)) raw = draw(base, step, ss);
     else if (id === 'original:line' && /\p{Script=Greek}/u.test(base)) raw = greek(base, step, ss);
@@ -182,7 +228,22 @@ export function originalGlyphs(id: string, size: string, text: string, factor = 
     }
     // The capital's apex is to the right of the optical centre in Svala.
     const offset = base === 'A' ? 2.45 : base === 'O' ? 1.1 : 0.45;
-    const points = nordicMarks(raw, character, d, step, id === 'original:script' ? offset * step : 0);
+    const tilt =
+      id === 'original:script'
+        ? offset
+        : id === 'original:signature'
+          ? base === base.toUpperCase()
+            ? 0.9
+            : 0.5
+          : id === 'original:retro'
+            ? 1
+            : id === 'original:blackletter'
+              ? 0.45
+              : 0;
+    const marked = /[ÅÄÖåäö]/u.test(character)
+      ? nordicMarks(raw, character, d, step, tilt * step)
+      : latinMarks(raw, character, step, tilt);
+    const points = large ? displayCut(marked, step, d + clearance) : marked;
     if (
       collisions(
         points.map((p) => ({ ...p, d, ss })),
@@ -210,11 +271,18 @@ export function originalKit(
   frames: FrameSettings = standardFrames,
   factor = 1,
   series?: DaggSeries,
+  large = false,
 ) {
   const { d } = family(id, ss);
   const { groups } = kitSeries(id, series);
   // Supplementary cards must also align with the original 80-card set.
-  const glyphs = originalGlyphs(id, ss, series ? kitCharacters + groups.join('') : kitCharacters, factor);
+  const glyphs = originalGlyphs(
+    id,
+    ss,
+    series ? kitCharacters + groups.join('') : kitCharacters,
+    factor,
+    large,
+  );
   return groups.flatMap(
     (word) =>
       buildLetterCards(word, glyphs, {

@@ -3,8 +3,10 @@
 import { useEffect, useMemo, useReducer, useState } from 'react';
 import { Check, ClipboardCheck, Download, Shirt, FileDown, Layers2, LocateFixed, PackageOpen, Scissors, Users } from 'lucide-react';
 import { garmentName } from '../preview/ground';
+import { fingerprint } from '../registration/data';
 import { savedHtv,sourceWarnings } from '../registration/handoff';
 import { archive, defaultMat, productionPlan, seriesFiles, type Side } from '../export';
+import { useCutProfile, ProfileNote } from './CutProfile';
 import { MatControls } from './Mat';
 import { nice, type Project } from '../project';
 import { assemble, reduceConflicts, type Scene } from '../scene';
@@ -20,6 +22,7 @@ import s from './Production.module.css';
 
 type Props = {
   p: Project;
+  projectKey?: string;
   scene: Scene;
   change: (project: Project) => void;
   onLocate?: Locate;
@@ -72,16 +75,16 @@ function Repair({ p, scene, change }: Props) {
   );
 }
 
-export default function Review({ p, scene, change, onLocate, onCopy }: Props) {
+export default function Review({ p, projectKey, scene, change, onLocate, onCopy }: Props) {
   const [tab, open] = useState<Tab>('Översikt');
   const [side, select] = useState<Side>(p.garment.side);
   const [state, update] = useState(load);
   const [previous, remember] = useState<Withdrawal>();
-  const [mat, setMat] = useState(defaultMat);
+  const {mat, setMat, measured: overrides, setMeasured} = useCutProfile();
   const [series, setSeries] = useState(false);
   const [copies, setCopies] = useState(1);
   const [reuse, setReuse] = useState(true);
-  const [using, setUsing] = useState(false);
+
   const [notice, setNotice] = useState('');
   const shop = state.value;
   const original = useMemo(() => productionPlan(p), [p]);
@@ -99,14 +102,15 @@ export default function Review({ p, scene, change, onLocate, onCopy }: Props) {
   }, [linked]);
   const stale = linked ? sourceWarnings(p, savedHtv()) : [];
   const sizes = useMemo(() => Array.from(new Set(original.stock.map(row => row.ss))), [original]);
-  const overrides = useMemo(() => {
+  const using = sizes.some(ss=>!!overrides[ss]) && sizes.every(ss => overrides[ss] === shop.samples[ss]?.diameter);
+  function setUsing(enabled: boolean) {
     const picked: Record<string, number> = {};
-    if (using) for (const ss of sizes) {
+    if (enabled) for (const ss of sizes) {
       const d = shop.samples[ss]?.diameter;
       if (d) picked[ss] = d;
     }
-    return picked;
-  }, [using, shop.samples, sizes]);
+    setMeasured(picked);
+  }
   const plan = useMemo(() => Object.keys(overrides).length || mat !== defaultMat
     ? productionPlan(p, overrides, mat) : original, [p, overrides, original, mat]);
   const batch = useMemo(() => {
@@ -115,6 +119,8 @@ export default function Review({ p, scene, change, onLocate, onCopy }: Props) {
     catch (error) { return { files: [], error: error instanceof Error ? error.message : 'Välj en mindre serie.' }; }
   }, [series, copies, plan, reuse]);
   const quote = useMemo(() => estimate(plan, shop, copies, reuse), [plan, shop, copies, reuse]);
+  const project = useMemo(()=>fingerprint(projectKey || p.name),[projectKey,p.name]);
+  const revision = useMemo(()=>fingerprint([p,mat,overrides,copies,reuse,shop.reserve]),[p,mat,overrides,copies,reuse,shop.reserve]);
   const count = plan.stock.reduce((sum, row) => sum + row.count, 0);
   const ready = !plan.errors.length && !!plan.sheets.length;
   // Old punches are unlinked dot layers. The original name is a hint only,
@@ -208,12 +214,13 @@ export default function Review({ p, scene, change, onLocate, onCopy }: Props) {
             <button className={c.secondary} onClick={() => open('Skärark')}>Visa skärfiler</button>
           </div>
         </>}
-        {tab === 'Material & lager' && <Materials name={p.name} shop={shop} save={save} quote={quote}
+        {tab === 'Material & lager' && <Materials revision={revision} project={project} name={p.name} shop={shop} save={save} quote={quote}
           copies={copies} setCopies={setCopies} reuse={reuse} setReuse={setReuse} canCut={ready} writable={!state.warning}
           previous={previous} remember={remember} />}
         {tab === 'Placering' && <Placement p={p} scene={scene} plan={plan} select={select}
           row={plan.sides.find(r => r.side === side)!} onLocate={onLocate} />}
         {tab === 'Skärark' && <>
+          <ProfileNote mat={mat} measured={overrides} />
           <MatControls p={p} mat={mat} setMat={setMat} plan={plan} copies={copies} setCopies={setCopies}
             series={series} setSeries={setSeries} reuse={reuse} setReuse={setReuse}/>
           <Sheets p={p} scene={scene} plan={plan} />

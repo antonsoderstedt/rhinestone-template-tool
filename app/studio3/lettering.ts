@@ -11,7 +11,9 @@ import { localId, scripts, straightFonts } from './lettering/fonts';
 async function latinLayout(text: string, font: string, curve: number) {
   const script = Object.hasOwn(scripts, font) || localId(font);
   if (!script && !Object.hasOwn(straightFonts, font)) throw Error('Okänt typsnitt.');
-  const face = script ? await letterFace(font) : (await loadOutlineFont(font)).font;
+  const face = script ? await letterFace(font) : (await loadOutlineFont(font).catch(() => {
+    throw Error('Typsnittet kunde inte läsas. Försök igen med samma ord eller välj ett annat typsnitt.');
+  })).font;
   if (!face) throw Error('Kunde inte läsa det lokala typsnittet. Välj ett annat.');
   const missing = findUnsupportedCharacters(face, text);
   if (missing.length) throw Error('Typsnittet saknar ' + missing.join(' ') + '. Välj ett annat.');

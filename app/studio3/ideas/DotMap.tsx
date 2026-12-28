@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
-import type { DotCandidate } from '@/src/lib/rhinestone-engine/studio3/dotPattern';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { DotCandidate, DotBackground } from '@/src/lib/rhinestone-engine/studio3/dotPattern';
 import { analyzeDotPattern } from '@/src/lib/rhinestone-engine/studio3/dotPattern';
-import { rescan, type DotScan, type Picture, type ScanBox } from './pictures';
+import { rescan, scanDifference, correctDot, type DotScan, type Picture, type ScanBox } from './pictures';
 import c from './ideas.module.css';
 import styles from './DotMap.module.css';
 
@@ -15,7 +15,7 @@ export function initialScan(picture: Picture): DotScan {
   }
   const { widthPx, heightPx, diameter } = pattern;
   const candidates = pattern.points.map(
-    (p): DotCandidate => ({ ...p, diameter, uncertain: false, rgb: [255, 255, 255] }),
+    (p): DotCandidate => ({ ...p, diameter, uncertain: false, rgb: [255, 255, 255] })
   );
   return { widthPx, heightPx, pattern, reason: null, candidates };
 }
@@ -45,6 +45,11 @@ export default function DotMap({ picture, scan, previous, revise, undo, busy, se
   const [anchor, setAnchor] = useState<Point>();
   const [area, setArea] = useState<ScanBox>();
   const [cursor, setCursor] = useState<Point>();
+  const [background, setBackground] = useState<DotBackground>('auto');
+  const changes = useMemo(
+    () => (previous ? scanDifference(previous.candidates, candidates) : undefined),
+    [previous, candidates]
+  );
   const [sensitivity, setSensitivity] = useState(50);
   const [warning, setWarning] = useState('');
   const [status, setStatus] = useState('');
@@ -81,6 +86,36 @@ export default function DotMap({ picture, scan, previous, revise, undo, busy, se
           ctx.fillRect(p.x * sx - 1.75, p.y * sy - 1.75, 3.5, 3.5);
         }
       }
+    if (show && changes) {
+      for (const [list, regained] of [
+        [changes.gained, true],
+        [changes.lost, false],
+      ] as const) {
+        for (const point of list) {
+          const x = point.x * sx,
+            y = point.y * sy,
+            r = Math.max(5, point.diameter * sx * 0.5 + 2);
+          ctx.beginPath();
+          if (regained) {
+            ctx.moveTo(x - r, y);
+            ctx.lineTo(x + r, y);
+            ctx.moveTo(x, y - r);
+            ctx.lineTo(x, y + r);
+          } else {
+            ctx.moveTo(x - r, y - r);
+            ctx.lineTo(x + r, y + r);
+            ctx.moveTo(x + r, y - r);
+            ctx.lineTo(x - r, y + r);
+          }
+          ctx.strokeStyle = '#142341';
+          ctx.lineWidth = 4;
+          ctx.stroke();
+          ctx.strokeStyle = regained ? '#54d8ff' : '#ff658e';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+      }
+    }
     if (area) {
       ctx.strokeStyle = '#7859ff';
       ctx.lineWidth = 4;
@@ -88,7 +123,7 @@ export default function DotMap({ picture, scan, previous, revise, undo, busy, se
         area.left * sx,
         area.top * sy,
         (area.right - area.left) * sx,
-        (area.bottom - area.top) * sy,
+        (area.bottom - area.top) * sy
       );
     }
     for (const p of [anchor, cursor])
@@ -97,7 +132,7 @@ export default function DotMap({ picture, scan, previous, revise, undo, busy, se
         ctx.lineWidth = 3;
         ctx.strokeRect(p.x * sx - 6, p.y * sy - 6, 12, 12);
       }
-  }, [w, h, scale, candidates, area, show, anchor, cursor]);
+  }, [w, h, scale, candidates, area, show, anchor, cursor, changes]);
   function select(next: typeof tool) {
     choose(next);
     setShow(true);
@@ -148,17 +183,9 @@ export default function DotMap({ picture, scan, previous, revise, undo, busy, se
       rgb: nearest?.rgb ?? [255, 255, 255],
       uncertain: true,
     };
-    const revised = removing ? candidates.filter((v) => v !== nearest) : [...candidates, point];
-    revise({
-      ...scan,
-      pattern: null,
-      reason: revised.length < 8 ? 'few' : scan.reason === 'ambiguous' ? 'ambiguous' : null,
-      candidates: revised,
-    });
+    revise(correctDot(scan, removing ? nearest! : point, removing));
     setStatus(
-      removing
-        ? 'En prick togs bort.'
-        : 'En prick lades till i närmaste grupp. Kontrollera färg och storlek.',
+      removing ? 'En prick togs bort.' : 'En prick lades till i närmaste grupp. Kontrollera färg och storlek.'
     );
   }
   async function run() {
@@ -166,7 +193,8 @@ export default function DotMap({ picture, scan, previous, revise, undo, busy, se
     setWarning('');
     setStatus('');
     try {
-      const next = await rescan(picture, sensitivity, scan, area);
+      const next = await rescan(picture, sensitivity, scan, area, background);
+      setShow(true);
       revise(next);
       setStatus(area ? 'Utsnittet är avläst. Övriga prickar är kvar.' : 'Hela bilden är avläst.');
     } catch (e) {
@@ -229,7 +257,7 @@ export default function DotMap({ picture, scan, previous, revise, undo, busy, se
             setCursor({
               x: Math.max(
                 0,
-                Math.min(w, p.x + (e.key === 'ArrowLeft' ? -d : e.key === 'ArrowRight' ? d : 0)),
+                Math.min(w, p.x + (e.key === 'ArrowLeft' ? -d : e.key === 'ArrowRight' ? d : 0))
               ),
               y: Math.max(0, Math.min(h, p.y + (e.key === 'ArrowUp' ? -d : e.key === 'ArrowDown' ? d : 0))),
             });
@@ -254,6 +282,12 @@ export default function DotMap({ picture, scan, previous, revise, undo, busy, se
           ))}
         </div>
       </div>
+      {changes && (
+        <small role="status">
+          Mot föregående markeringar · rosa × {changes.lost.length} bortfall · blå + {changes.gained.length}{' '}
+          nya. Verifiera mot originalet. En förflyttning över en bildpunkt visas som två markeringar.
+        </small>
+      )}
       <div className={c.cols}>
         <button
           type="button"
@@ -303,6 +337,19 @@ export default function DotMap({ picture, scan, previous, revise, undo, busy, se
         </small>
       )}
       <label>
+        Bakgrund vid nästa avläsning
+        <select
+          value={background}
+          disabled={busy}
+          onChange={(e) => setBackground(e.target.value as DotBackground)}
+        >
+          <option value="auto">Automatisk · upptäck ram</option>
+          <option value="edge">Bildens ytterkant</option>
+          <option value="inside">Innanför ramen</option>
+          <option value="local">Lokalt · ojämnt ljus och veck</option>
+        </select>
+      </label>
+      <label>
         Känslighet · {sensitivity}
         <input
           type="range"
@@ -314,8 +361,8 @@ export default function DotMap({ picture, scan, previous, revise, undo, busy, se
         />
       </label>
       <small>
-        Högre värde tar med svagare prickar. En ny avläsning ersätter markeringarna{' '}
-        {area ? 'i utsnittet' : 'i hela bilden'} och räknar om grupperna.
+        Höj känsligheten för bleka prickar. En ny avläsning räknar om grupperna{' '}
+        {area ? 'i utsnittet' : 'i hela bilden'}. Dina tillagda och borttagna prickar behålls.
       </small>
       <button type="button" className={c.secondary} disabled={busy || tool === 'box'} onClick={run}>
         {busy ? 'Läser…' : area ? 'Läs om utsnittet' : 'Läs om hela bilden'}

@@ -1,5 +1,9 @@
 # Studio 3 · Från referens till redigerbar design
 
+**Aktuell plan 28 december 2026.** Efter den privata lanseringen i etapp 10 gäller [etapp 11–18](STUDIO3_PLAN_11_18.md). Börja med säker text och placering i 11 samtidigt som de första originalorden ritas i 16A. Se [den oberoende granskningen med och utan Crystal](STUDIO3_GRANSKNING_11_18.md) för öppna fynd och tillfälliga arbetsvägar.
+
+## Bakgrund till etapp 1–9
+
 Den här planen prioriterar nästa utvecklingsomgång efter genomgången av 970 sparade referenser. Underlaget för funktionsjämförelsen är version `88280d5`. Filmklippen granskades visuellt med tidsbilder utan ljud. Upprepade motiv förekommer. Prioriteringen utgår från risken att förlora motivet och hur många arbetsflöden som kan använda samma förbättring. En observation är ett förslag till test, ingen garanti för tillverkning.
 
 Källänkar och observationer finns i ett separat privat register. Använd egen geometri och egna eller godkända bilder för tester i projektet. [Manuella verktyg](STUDIO3_PARITY.md) och [nuvarande arbetssätt](STUDIO3.md) beskriver det som går att göra i dag.
@@ -16,7 +20,7 @@ En användare ska kunna upptäcka om studion tappat en färg eller en detalj inn
 - [x] Visa säkra och osäkra träffar över originalet före förslag om fyllning eller fysisk bredd. Låt användaren korrigera ett utsnitt, välja känt mått och bekräfta respektive färg- och storleksgrupp. Prova både stora marginaler och figurer som når bildkanten. Kräv exakt en träff per känt centrum och inga extra punkter. Behåll 378 kända centrum, två färger och två diametergrupper genom import och återöppning. Pixelstorlek i en bild kan inte ensam fastställa en fysisk stenstorlek.
 - [x] Jämför upp till tre bredder inom den uppmätta ytan med samma stenprofil. Visa höjd, stenantal, förlorade detaljer och minsta kantavstånd. Skydda ögon, mun och tunna stygn i ett porträttprov. Om inget alternativ ryms, förklara varför. Ett stentak kräver ett uttryckligt beslut om ändringen.
 
-**Digital kontroll 27 december 2026.** Alla fem delarna finns i den lokala Mac-versionen. Se [slutkontrollen](STUDIO3_RELEASE_AUDIT.md), [arbetsgången](STUDIO3.md#från-bild-till-mall) och [beslut 0204](decisions/0204-studio3-bild-och-hal.md). Användaren ansvarar för fysisk provskärning. Första återstående utvecklingsdelen är **Egen mönsterdel**.
+**Digital kontroll 27 december 2026.** Alla fem delarna finns i den lokala Mac-versionen. Se [slutkontrollen](STUDIO3_RELEASE_AUDIT.md), [arbetsgången](STUDIO3.md#från-bild-till-mall) och [beslut 0204](decisions/0204-studio3-bild-och-hal.md). Användaren ansvarar för fysisk provskärning.
 
 ## Verkstad i Studio 3
 
@@ -79,6 +83,14 @@ De sex originalritade familjerna finns bredvid de tidigare alfabeten. Se [använ
 - [x] Gör typsnitt och schabloner sökbara i Text → Strasstypsnitt och användbara offline utan Crystal. Redovisa digital kontroll, fysisk provskärning, borstning och lyft separat per familj och storlek.
 - [x] Komplettera Dagg med två separata teckenserier. Testa nygrekiska samt kyrilliska för ukrainska och ryska, inklusive blandade namn, sökning, återöppning och passning med de svenska korten i alla fyra storlekar.
 - [ ] Provskär på valt material och dokumentera borstning och lyft för varje kombination i Provprotokoll.csv.
+
+## 10. Privat lansering
+
+Den privata lanseringens kontroller finns i [beslut 0213](decisions/0213-studio3-privat-lansering.md) och [beslut 0214](decisions/0214-studio3-privata-projektkopior.md). Resultat från lanseringen finns i det lokala protokollet. Fynd från efterföljande granskning följs upp separat.
+
+## 11–18. Text, arbetsflöden och produktion
+
+[Planen för etapp 11–18](STUDIO3_PLAN_11_18.md) följer upp [F01–F15](STUDIO3_GRANSKNING_11_18.md). [Oberoende omprov och kompletterande kontroller](STUDIO3_OMPROV_11_18.md) redovisar alla 51 användningsfall och vilka prov som återstår. [Beslut 0219](decisions/0219-studio3-jamfor-typsnitt.md) beskriver hur man hittar och jämför tolv originalalfabet i två höjder och skapar redigerbara schablonpaket.
 
 ## Kontroll för varje leverans
 

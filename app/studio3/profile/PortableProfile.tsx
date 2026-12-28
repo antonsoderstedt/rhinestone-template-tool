@@ -43,7 +43,10 @@ function Selection({items,chosen,toggle,busy}:{items:string[];chosen:number[];to
 }
 
 type Props={p:Project; refresh:(d:Draft[])=>void; onWriting:(active:boolean)=>void;initialRead?:boolean};
-type Source={projects:Project[];garments:OwnGarment[];references:Reference[];favorites:number;style:boolean;boards:number;techniques:number;sources:number;shown:SourceNote[]};
+function revisions(rows: Draft[]) {
+  return JSON.stringify(rows.map(({key,revision,changed})=>[key,revision,changed]).sort(([a],[b])=>String(a).localeCompare(String(b))));
+}
+type Source={revisions?:string; projects:Project[];garments:OwnGarment[];references:Reference[];favorites:number;style:boolean;boards:number;techniques:number;sources:number;shown:SourceNote[]};
 type Import={data:Portable;local:ReturnType<typeof snapshot>};
 
 const subscribe=()=>()=>{};
@@ -75,6 +78,7 @@ function MoveGuide({reading,openRead,busy}:{reading:boolean;openRead:()=>void;bu
 }
 
 export default function PortableProfile({p,refresh,onWriting,initialRead=false}:Props) {
+  const [reload,readAgain]=useState(0);
   const [source,setSource]=useState<Source>();
   const [warning,warn]=useState('');
   const [reading,setReading]=useState(initialRead);
@@ -121,12 +125,12 @@ export default function PortableProfile({p,refresh,onWriting,initialRead=false}:
       chooseProjects(projects.map((_,i)=>i));
       chooseGarments(garments.map((_,i)=>i));
       chooseCards(references.map((_,i)=>i));
-      setSource({projects,garments,references,favorites,style:!!readStyleProfile(),boards,techniques,sources:shown.length,shown});
+      setSource({revisions:drafts.status==='fulfilled'?revisions(drafts.value):undefined,projects,garments,references,favorites,style:!!readStyleProfile(),boards,techniques,sources:shown.length,shown});
       warn([unavailable.length ? 'Kunde inte läsa '+unavailable.join(' och ')+'.' : '',
         wardrobe.status==='fulfilled' ? wardrobe.value.warning : ''].filter(Boolean).join(' '));
     });
     return ()=>{stop=true;};
-  },[p,reading]);
+  },[p,reading,reload]);
 
   const enabled=keys.filter(key=>selected[key]);
   const sections=keys.filter(key=>reading? incoming?.data[key]!==undefined :
@@ -167,6 +171,17 @@ export default function PortableProfile({p,refresh,onWriting,initialRead=false}:
       } else if(!reading && source) {
         const data=await createBackup(selected,projects.map(i=>source.projects[i]),cards.map(i=>source.references[i]),current,
           garments.map(i=>source.garments[i]),source.shown);
+        if (selected.projects && source.revisions !== undefined && data && current()) {
+          const latest = await listDrafts();
+          if (!current()) return;
+          if (source.revisions !== revisions(latest)) {
+            // The selection uses indexes. Never apply the old indexes to a different list.
+            setSource(undefined);
+            pick({...empty, projects: true});
+            readAgain(n=>n+1);
+            throw Error('Sparade projekt ändrades i en annan flik. Kontrollera de nya versionerna och välj på nytt vad som ska följa med.');
+          }
+        }
         if(data && current()){
           download(data,'application/json','Studio 3.studio3-profile.json');
           report('Profilfilen är hämtad. På nästa enhet väljer du Projekt → Flytta profil → Läs profil.');

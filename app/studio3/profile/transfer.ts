@@ -102,6 +102,7 @@ export async function restore(
   startWriting?.();
   if(selected.projects && data.projects) {
     await restoreDrafts(data.projects);
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event('studio3:restored'));
     done('projects');
   }
   if(selected.garments && data.garments) {

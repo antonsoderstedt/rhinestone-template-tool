@@ -65,3 +65,27 @@ it('keeps instructions and settings independently of private stills and refuses 
   expect(() => readSources([note, note])).toThrow();
   expect(() => readSources([{ ...note, url: 'javascript:alert()' }])).toThrow();
 });
+
+it('preserves the technique without leaking a personal reference into the shareable design', async()=>{
+  const {studyProject,studyDefaults}=await import('../app/studio3/sources/study');
+  const {parseProject}=await import('../app/studio3/project');
+  const {assemble}=await import('../app/studio3/scene');
+  const note = {...importPins(csv, []).added[0],url:'https://www.etsy.com/se-en/listing/12345/sample?secret=abc',notes:'PRIVAT',study:studyDefaults};
+  const local=readSources([note]);
+  expect(local[0].url).toBe('https://www.etsy.com/listing/12345');
+  expect(searchSources(local,'nova SS6')).toHaveLength(1);
+  expect(()=>readSources([note,{...note,url:'https://etsy.com/listing/12345'}])).toThrow(/redan/);
+  expect(readSources([{...note,url:''}])[0].study).toEqual(studyDefaults);
+  for(const [word,source] of [['Nova','signature'],['NOIR','blackletter'],['S','monogram'],['LILLY','line']]){
+    for(const raised of [false,true])for(const ring of [false,true]){
+      const result=await studyProject({...studyDefaults,word,source:'original:'+source,ring,raised,cards:word==='LILLY',limit:4});
+      const raw=JSON.stringify(result.project);
+      expect(raw).not.toMatch(/PRIVAT|etsy|secret|pinterest/);
+      expect(result.over).toBe(true);
+      const p=parseProject(raw);
+      expect(p.layers).toHaveLength(ring?2:1);
+      expect(p.layers[0].letterDesign?.word).toBe(word);
+      expect(assemble(p).errors).toEqual([]);
+    }
+  }
+});

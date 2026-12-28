@@ -1575,3 +1575,21 @@ One set contains 29 uppercase letters, 29 lowercase letters, 10 digits and 12 sy
 Dagg also supports two optional series at all four sizes. The 69 monotonic Greek letters include final sigma and combined marks. The 74 Cyrillic letters cover the Russian and Ukrainian alphabets. Use NFC before lookup. Keep both sets within the original Dagg envelope and include the base glyphs when measuring the frame. Each supplementary archive contains only its own letters. Retain the original source ID, text and case in saved projects, including mixed words.
 
 Apply width, line spacing, tracking, pair edits and bend to the garment word independently of card layout. If these settings result in an unsafe word, block placement and allow independently valid cards to export. Keep a single SVG circle per hole and a separate cutting frame per card. Bound each sheet to 287 × 287 mm. Use the sum of serialized frame origins and spans for sheet bounds and use those same mm values in the guide. The browser and the complete archive share the same generator.
+
+### Additional stone alphabets (ADR 0215)
+
+Signatur, Spira, Läktare, Gala, Rök and Initial use separate source IDs and the same four nominal pitches and 80-card repertoire as ADR 0212. Keep optional symbols separate. Sample curves in units of the active pitch and check the chords before conversion to mm. Merge only shared stroke positions during drawing. In Läktare the main ink owns intersections. Preserve the second channel through word placement. Compose supported Latin accents and crossed letters before sizing cards. Keep earlier source IDs, frames and existing glyphs stable.
+
+For left-to-right stone words, compute the horizontal midpoint of each occurrence's outermost centres after cumulative pair adjustments. Reject non-finite or non-increasing midpoints on each line before applying bend. Reset the midpoint and adjustment at every new line. Keep the separate hole-clearance and final-width checks.
+
+### Rechecking source observations (ADR 0216)
+
+Keep source measurements in pixels until the user selects a physical size. Support edge, inner and local background estimates. Ignore a likely frame only when it runs along all four sides. For an opaque local background use the median of 25 neighbouring samples per channel at 12-pixel intervals and interpolate between reference points. Preserve alpha contrast on clear backgrounds. Match each observed centre at most once within one pixel when reporting changes. Replay manual additions and exclusions on a new reading of the same image.
+
+Estimate exposed corners separately from thin lines and small openings. Sample eight directions at about 0.65 pitch and keep at most one probe per cell of that radius when one to three adjacent directions contain ink. Check support within 0.75 pitch. Probes affect feedback only. Compare candidates in the complete input frame before cropping each output. Preserve the selected SS and apply existing minimum hole clearance and material checks to the resulting geometry.
+
+### Two original alphabet heights at a fixed stone size (ADR 0219)
+
+Default to the original cut when the optional large flag is absent. For the large version, apply diacritics first. Double the anchor coordinates in mm while preserving hole diameters, channels and the material clearance. Let the step equal the nominal pitch times the spacing factor. For each same-channel pair in the original cut with distance between diameter plus clearance and 1.48 steps inclusive, propose the midpoint of its doubled anchors. Reject that proposal if another doubled anchor lies closer than 1.17 times the original pair distance to the midpoint. This avoids shortcuts across corners. Visit remaining proposals by increasing original distance, with stable ties. Retain a new point only if it clears every previously retained hole. Perform the ordinary glyph and whole-word collision checks including after placement. Keep the selected height in each editable source and card manifest. For large capitals the physical height is twice the original cap height minus one hole diameter.
+
+The estimated empty circle used in text comparison is informational. It cannot change exported positions, sizes, budget checks or material tolerances.

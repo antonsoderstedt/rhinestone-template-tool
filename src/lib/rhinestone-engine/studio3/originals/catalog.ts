@@ -39,6 +39,48 @@ export const originalFaces = [
     sample: '2026',
     tags: 'dubbel kontur double outline',
   },
+  {
+    id: 'original:signature',
+    label: 'Signatur',
+    style: 'Handstil',
+    sample: 'Habibi',
+    tags: 'smal liten handskriven handstil skrivstil kursiv namn script handwriting',
+  },
+  {
+    id: 'original:blackletter',
+    label: 'Spira',
+    style: 'Gotisk',
+    sample: 'NOIR',
+    tags: 'gotisk fraktur blackletter old english gothic spira',
+  },
+  {
+    id: 'original:varsity',
+    label: 'Läktare',
+    style: 'Sport',
+    sample: '08',
+    tags: 'sport smal tvåfärgad siffror tröjnummer college varsity jersey block numbers',
+  },
+  {
+    id: 'original:deco',
+    label: 'Gala',
+    style: 'Art déco',
+    sample: 'VÅGA',
+    tags: 'art deco rubrik modern elegant smal kontrast',
+  },
+  {
+    id: 'original:retro',
+    label: 'Rök',
+    style: 'Retro',
+    sample: 'Baby',
+    tags: 'retro mjuk rund lutande tjock groovy bold',
+  },
+  {
+    id: 'original:monogram',
+    label: 'Initial',
+    style: 'Monogram',
+    sample: 'SJ',
+    tags: 'monogram klassisk initialer elegant seriff serif',
+  },
 ].map((face) => ({ ...face, sizes: originalSizes }));
 
 export const kitSections = {

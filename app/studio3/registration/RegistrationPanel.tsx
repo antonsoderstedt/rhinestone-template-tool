@@ -4,14 +4,16 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowUpRight, Check, RefreshCw } from 'lucide-react';
 import type { Direction } from '@/src/lib/rhinestone-engine/studio3/registration';
 import type { HtvDesignEntry } from '../../lib/workspaceVault';
+import { transferCut, useCutProfile } from '../production/CutProfile';
 import { faceLabel, type Side } from '../export';
 import { ground } from '../preview/ground';
 import { gap, nice, type Project } from '../project';
 import { assemble, outlineVinyl } from '../scene';
 import { listDrafts } from '../storage';
-import { staleOutline, zoneNames } from './data';
+import { outlineSizes, staleOutline, zoneNames } from './data';
 import { designZones, savedHtv, sourceWarnings, vinylCopy } from './handoff';
 import { positionVinyl, rebuildOutline, setClearance } from './kit';
+import SourceUpdate from './SourceUpdate';
 import Results from './Results';
 import s from './Registration.module.css';
 
@@ -38,7 +40,7 @@ function Transfer({
   const [chosen, pick] = useState(requested);
   const [placement, setPlacement] = useState('');
   const [chosenSide, setSide] = useState<Side>();
-  const [area, setArea] = useState('free');
+  const [area, setArea] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, tell] = useState('');
   const [preview, show] = useState<{ base: Project; next: Project; issues: string[] }>();
@@ -47,6 +49,8 @@ function Transfer({
   const zone = zones.find((z) => z === placement) ?? zones[0];
   const side = chosenSide ?? (zone === 'full-back' ? 'back' : 'front');
   const zonesOnGarment = useMemo(() => ground({ ...p.garment, side }).zones, [p.garment, side]);
+  // The centre of a trouser's full extent is often air between the legs.
+  const target = area || (zonesOnGarment.thighL ? 'thighL' : 'free');
   const ready = preview?.base === p ? preview : undefined;
   async function prepare() {
     if (!source || !zone) return;
@@ -54,7 +58,7 @@ function Transfer({
     tell('');
     show(undefined);
     try {
-      const next = await vinylCopy(p, source, zone, side, area);
+      const next = await vinylCopy(p, source, zone, side, target);
       const issues = assemble(next).errors;
       show({ base: p, next, issues });
     } catch (e) {
@@ -85,8 +89,8 @@ function Transfer({
       <summary>Hämta vinyl från HTV</summary>
       <div className={s.stack}>
         <p>
-          Kopiera en sparad zon till {p.name}. Storlek, hål och färger följer med. Text blir redigerbara
-          former.
+          Kopiera en sparad zon till {p.name}. Storlek, hål och färger följer med. Flytta och färga former
+          här. Ändra ord och typsnitt i HTV och jämför sedan kopian.
         </p>
         <fieldset
           disabled={busy}
@@ -104,7 +108,7 @@ function Transfer({
                 pick(e.target.value);
                 setPlacement('');
                 setSide(undefined);
-                setArea('free');
+                setArea('');
               }}
             >
               <option value="">Välj sparat projekt</option>
@@ -125,7 +129,7 @@ function Transfer({
                   onChange={(e) => {
                     setPlacement(e.target.value);
                     setSide(undefined);
-                    setArea('free');
+                    setArea('');
                   }}
                 >
                   {zones.map((z) => (
@@ -141,7 +145,7 @@ function Transfer({
                   value={side}
                   onChange={(e) => {
                     setSide(e.target.value as Side);
-                    setArea('free');
+                    setArea('');
                   }}
                 >
                   <option value="front">Fram</option>
@@ -150,7 +154,7 @@ function Transfer({
               </label>
               <label>
                 Centrera på
-                <select value={area} onChange={(e) => setArea(e.target.value)}>
+                <select value={target} onChange={(e) => setArea(e.target.value)}>
                   {Object.entries(zonesOnGarment).map(([k, [title]]) => (
                     <option key={k} value={k}>
                       {title}
@@ -244,11 +248,18 @@ function Align({ p, change, id }: Props) {
           <label>
             Kontur runt {vinyl.name}
             <select value={ss} onChange={(e) => size(e.target.value)}>
-              {['SS6', 'SS10', 'SS16'].map((v) => (
-                <option key={v}>{v}</option>
+              {Object.entries(outlineSizes).map(([v, label]) => (
+                <option key={v} value={v}>
+                  {label}
+                </option>
               ))}
             </select>
           </label>
+          {['SS8', 'SS12'].includes(ss) && (
+            <p>
+              Provskär i din flock. SS12 har preliminärt hålmått och SS8 behöver kontrolleras mot dina stenar.
+            </p>
+          )}
           <button onClick={() => apply(() => outlineVinyl(p, vinyl.id, ss, n).project, true)}>
             Skapa strasskontur
           </button>
@@ -289,6 +300,7 @@ function Align({ p, change, id }: Props) {
 
 export default function RegistrationPanel(props: Props) {
   const router = useRouter();
+  const settings = useCutProfile();
   const { p, change, projectKey } = props;
   const [designs, setDesigns] = useState<HtvDesignEntry[]>([]);
   const [requested, request] = useState('');
@@ -312,7 +324,10 @@ export default function RegistrationPanel(props: Props) {
       const draft = (await listDrafts()).find((d) => d.key === projectKey);
       if (!draft || JSON.stringify(draft.project) !== JSON.stringify(p))
         throw Error('Vänta tills projektet är sparat lokalt och försök igen.');
-      router.push('/combine?' + new URLSearchParams({ studio3: draft.key, revision: draft.revision }));
+      const params = new URLSearchParams({ studio3: draft.key, revision: draft.revision });
+      const token = transferCut(draft.key, draft.revision, settings);
+      if (token) params.set('cut', token);
+      router.push('/combine?' + params);
     } catch (e) {
       tell(message(e));
     }
@@ -332,10 +347,8 @@ export default function RegistrationPanel(props: Props) {
             <strong>
               {design?.name ?? 'HTV'} · {zoneNames[source.zone] ?? source.zone} · {faceLabel(source.side)}
             </strong>
-            <p>
-              För att ersätta kopian, ta bort dess lager och hämta zonen igen. Frigör om du vill arbeta vidare
-              oberoende av HTV.
-            </p>
+            {design && <SourceUpdate p={p} source={source} design={design} change={change} />}
+            <p>Frigör kopian för att behålla egna ändringar och sluta följa HTV-projektet.</p>
             <button
               onClick={() =>
                 change({

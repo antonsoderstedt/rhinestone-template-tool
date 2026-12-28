@@ -1,7 +1,7 @@
 // Run after the project and geometry tests. Keep generated cut files outside Git.
 import { writeFileSync } from 'node:fs';
 import { strToU8, zipSync, unzipSync } from 'fflate';
-import { kitFiles } from '../app/studio3/alphabets/kit';
+import { kitFiles, readKit } from '../app/studio3/alphabets/kit';
 import {
   originalFaces,
   originalSizes,
@@ -21,8 +21,11 @@ const report = [
 function sv(value: number) {
   return value.toLocaleString('sv-SE', { maximumFractionDigits: 3 });
 }
-const extras = process.argv[3] === '--extra';
-if (process.argv[3] && !extras) throw Error('Använd --extra för Dagg på grekiska och kyrilliska.');
+const options = process.argv.slice(3);
+const extras = options.includes('--extra');
+const large = options.includes('--large');
+if (options.some((v) => !['--large', '--extra'].includes(v)))
+  throw Error('Använd --extra för fler språk i Dagg och --large för den stora höjden.');
 const packs: { face: (typeof originalFaces)[number]; series?: DaggSeries }[] = [];
 for (const face of originalFaces) {
   if (!extras) packs.push({ face });
@@ -33,7 +36,7 @@ for (const { face: f, series } of packs)
   for (const size of originalSizes) {
     const { label, groups } = kitSeries(f.id, series);
     const title = label ? f.label + '-' + label : f.label;
-    const entries = kitFiles(f.id, size, undefined, 1, series);
+    const entries = kitFiles(f.id, size, undefined, 1, series, large);
     const { d, capHeight } = faceMetrics(f.id, size);
     let cards = 0,
       stones = 0,
@@ -42,6 +45,7 @@ for (const { face: f, series } of packs)
       const path = title + '/' + size + '/' + name;
       if (files[path]) throw Error('Dubblerat filnamn i ' + path);
       files[path] = strToU8(data);
+      if (name === 'alfabet.studio3.json') readKit(data);
       if (!name.endsWith('.svg')) continue;
       const holes = Array.from(data.matchAll(/<circle cx="[^"]+" cy="[^"]+" r="([^"]+)"/gu));
       if (!holes.length || !holes.every((h) => Number(h[1]) * 2 === d))
@@ -57,7 +61,7 @@ for (const { face: f, series } of packs)
         f.style,
         size,
         sv(d),
-        sv(capHeight),
+        sv(large ? 2 * capHeight - d : capHeight),
         cards,
         sheets,
         stones,
@@ -71,7 +75,7 @@ for (const { face: f, series } of packs)
 files['Provprotokoll.csv'] = strToU8('\uFEFF' + report.join('\r\n') + '\r\n');
 files['START.txt'] = strToU8(
   [
-    'Rhinestone Studio 3 · Schabloner',
+    'Rhinestone Studio 3 · Schabloner · ' + (large ? 'Stor' : 'Normal'),
     '',
     'Välj en familj och sedan den stenstorlek du tänker använda. Läs LAS-MIG i den mappen.',
     ...(extras
@@ -85,6 +89,7 @@ files['START.txt'] = strToU8(
             ' kort, ett per tecken. Bygg ordet genom att lägga nederkanterna i linje.',
           'För sammanhängande skrift, öppna Text → Strasstypsnitt i studion och välj Svala och Helt ord.',
         ]),
+    'Öppna alfabet.studio3.json via Text → Strasstypsnitt → Öppna alfabetspaket för att redigera måtten.',
     'Provprotokoll.csv har en rad per familj och storlek. Fyll i de tre sista kolumnerna när du provat materialet.',
     'Kontrollera särskilt SS8 och SS12. SS12 har ett preliminärt hålmått.',
     '',

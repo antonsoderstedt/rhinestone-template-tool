@@ -45,10 +45,52 @@ it.each(['SS6', 'SS10'])('adds Nordic marks to OpenType aliases only at %s', asy
     const plan = await planLetters({ ...design, layout });
     if (plan.kind !== 'cards') throw Error('Expected letters');
     expect(plan.missing).toEqual(['Å', 'Ä', 'å', 'ä', 'ö']);
+    expect(plan.uppercase).toEqual(['å', 'ä', 'ö']);
     expect(plan.parts.map((p) => p.count)).toEqual([2, 8, 4, 4, 8, 4, 4, 8]);
     if (layout === 'cards')
       expect(plan.sheets.flatMap((s) => cardSvg(s).match(/<circle\b/g))).toHaveLength(42);
   }
+});
+
+it('detects duplicated uppercase stone positions under different glyph IDs and keeps genuine lowercase', async () => {
+  const base = [[100, 100], [300, 100]];
+  const bytes = new opentype.Font({
+    familyName: 'Duplicates', styleName: 'Regular', unitsPerEm: 1000, ascender: 800, descender: -200,
+    glyphs: [
+      glyph('.notdef', '\0', []),
+      glyph('A', 'A', base),
+      glyph('a', 'a', [...base].reverse()),
+      glyph('O', 'O', base),
+      glyph('o', 'o', [[100, 100], [100, 300]]),
+      glyph('e', 'e', base),
+      glyph('eacute', 'é', [...base, [100, 325]]),
+      glyph('germandbls', 'ß', base),
+      glyph('S', 'S', base),
+    ],
+  }).toArrayBuffer();
+  vi.stubGlobal('window', {});
+  vi.stubGlobal('fetch', async () => new Response(bytes));
+  const word = 'åäa a\u030a\nöoéß';
+  const plan = await planLetters({ ...initialDesign, word });
+  if (plan.kind !== 'cards') throw Error('Expected letters');
+  expect(plan.uppercase).toEqual(['å', 'ä', 'a']);
+  expect(plan.missing).toEqual(['å', 'ä', 'ö']);
+  expect(plan.cards.map((c) => c.character).join('')).toBe('åäaåöoéß');
+});
+
+it('reports unmarked language aliases instead of silently dropping the accent or slash', async () => {
+  const bytes = new opentype.Font({
+    familyName: 'Unmarked', styleName: 'Regular', unitsPerEm: 1000, ascender: 800, descender: -200,
+    glyphs: [
+      glyph('.notdef', '\0', []),
+      glyph('E', 'Eeé', [[100, 100], [300, 100]]),
+      glyph('O', 'Ooø', [[100, 100], [300, 100]]),
+    ],
+  }).toArrayBuffer();
+  vi.stubGlobal('window', {});
+  vi.stubGlobal('fetch', async () => new Response(bytes));
+  await expect(planLetters({ ...initialDesign, word: 'e\u0301ø' })).rejects.toThrow(/saknar é ø/);
+  await expect(planLetters({ ...initialDesign, word: 'åäå' })).rejects.toThrow(/saknar å ä\./);
 });
 
 // A mix of millimetres and hundredths of a millimetre in separate SVG files.

@@ -93,3 +93,27 @@ it('offers manual correction even when there were no original detections', () =>
   expect(apply.mock.calls[0][0][0].dots).toHaveLength(2);
   expect(fetch).not.toHaveBeenCalled();
 });
+
+it('F13 keeps selected SS, colour and point corrections through changing background and the four previews', async () => {
+  const apply = vi.fn();
+  render(<Conversion picture={source(20)} generated={false} onApply={apply} />);
+  fireEvent.change(screen.getByLabelText('Färg för grupp 2'), { target: { value: '#abc123' } });
+  fireEvent.change(screen.getByLabelText('Stenstorlek för grupp 2'), { target: { value: 'SS10' } });
+  click('Rätta prickar');
+  fireEvent.keyDown(button('Lägg till prick i bilden'), { key: 'Enter' });
+  expect(screen.getByText(/Granska 21 prickar/)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText(/Bakgrund vid nästa/), { target: { value: 'inside' } });
+  click('Läs om hela bilden');
+  await screen.findByText(/Hela bilden är avläst/);
+  expect(screen.getByText(/Granska 21 prickar/)).toBeTruthy();
+  expect(screen.getByText(/rosa × 0 bortfall · blå .*0 nya/)).toBeTruthy();
+  expect((screen.getByLabelText('Färg för grupp 2') as HTMLInputElement).value).toBe('#abc123');
+  expect((screen.getByLabelText('Stenstorlek för grupp 2') as HTMLSelectElement).value).toBe('SS10');
+  click('Tolka om bilden');
+  click('Jämför tre förslag');
+  expect(screen.getByText(/Samma bildutsnitt och skala/)).toBeTruthy();
+  click('Granska befintliga prickar');
+  expect(screen.getByText(/Granska 21 prickar/)).toBeTruthy();
+  expect(apply).not.toHaveBeenCalled();
+  expect(fetch).not.toHaveBeenCalled();
+});

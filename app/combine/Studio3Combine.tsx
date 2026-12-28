@@ -3,12 +3,14 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, RefreshCw } from 'lucide-react';
 import { listDrafts, readableDraft, type Draft } from '../studio3/storage';
 import { currentProject, savedHtv, sourceWarnings } from '../studio3/registration/handoff';
+import { CutProfileProvider, readCut } from '../studio3/production/CutProfile';
 import Results from '../studio3/registration/Results';
 import s from '../studio3/registration/Registration.module.css';
 
 type Props = { projectKey: string; revision: string; htv: string; close: () => void };
 
 export default function Studio3Combine({ projectKey, revision, htv, close }: Props) {
+  const [token, setToken] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [notice, tell] = useState('');
@@ -22,6 +24,8 @@ export default function Studio3Combine({ projectKey, revision, htv, close }: Pro
     selected.current = d;
     tell('');
     const url = new URL(location.href);
+    setToken(null);
+    url.searchParams.delete('cut');
     url.searchParams.set('studio3', d?.key ?? '');
     url.searchParams.set('revision', d?.revision ?? '');
     if (htv) url.searchParams.set('htv', htv);
@@ -41,6 +45,7 @@ export default function Studio3Combine({ projectKey, revision, htv, close }: Pro
           const d = projectKey ? rows.find((item) => item.key === projectKey) : rows[0];
           if (!d && projectKey) tell('Det överförda projektet finns inte i den här webbläsaren.');
           else if (d) {
+            setToken(new URLSearchParams(location.search).get('cut'));
             selected.current = d;
             select(d);
             if (revision && revision !== d.revision)
@@ -76,6 +81,7 @@ export default function Studio3Combine({ projectKey, revision, htv, close }: Pro
     tell('Studio 3 har ändrats. Läs in den senaste versionen.');
     return false;
   }
+  const settings = token && shown ? readCut(shown.key, shown.revision, token) : undefined;
   const latest = drafts.find((d) => d.key === shown?.key);
   const query = new URLSearchParams({ tool: 'registration' });
   if (shown) query.set('project', shown.key);
@@ -89,6 +95,10 @@ export default function Studio3Combine({ projectKey, revision, htv, close }: Pro
   )
     blocked.push('Kopiera det valda HTV-projektet till plagget via Passning i Studio 3.');
   if (notice) blocked.push(notice);
+  if (token && !settings)
+    blocked.push(
+      'Skärinställningarna hör till en annan version eller flik. Kontrollera startmåtten innan du fortsätter.',
+    );
   return (
     <div className={s.combine} data-no-translate="">
       <div className={s.view}>
@@ -138,7 +148,18 @@ export default function Studio3Combine({ projectKey, revision, htv, close }: Pro
             </button>
           )}
         </div>
-        {shown && <Results key={shown.revision} p={shown.project} blocked={blocked} verify={verify} />}
+        {token && !settings && shown && (
+          <button onClick={() => choose(shown)}>Använd standardmatta och projektets hålmått</button>
+        )}
+        {shown && (
+          <CutProfileProvider
+            key={shown.key + '-' + shown.revision}
+            session={shown.revision}
+            initial={settings}
+          >
+            <Results p={shown.project} blocked={blocked} verify={verify} />
+          </CutProfileProvider>
+        )}
       </div>
     </div>
   );

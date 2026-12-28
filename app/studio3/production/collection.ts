@@ -1,5 +1,5 @@
 import { models, sizes } from '../../../studio2/wardrobe';
-import { ground, garmentOrigin, type Garment } from '../preview/ground';
+import { type Garment } from '../preview/ground';
 import { moveToModel, parseProject, projectName, type Project } from '../project';
 import { productionPlan } from '../export';
 import { filename } from '../storage';
@@ -16,28 +16,8 @@ export function transfer(p:Project,target:Target,mode:Strategy) {
   if (p.layers.some(l=>l.locked && l.kind==='fabric'))
     throw Error('Ett låst heltäckande lager skulle räknas om. Lås upp eller gör det till enskilda stenar först.');
   const garment: Garment = {model,size,tone:models[model][4],side:p.garment.side};
-  const next = moveToModel(p,garment);
-  const layers = next.layers.map((l,i)=>{
-    const source=p.layers[i];
-    if (l.kind==='fabric') return l;
-    if (mode==='exact' || source.locked) {
-      const from=garmentOrigin(ground({...p.garment,side:l.side}).face);
-      const to=garmentOrigin(ground({...garment,side:l.side}).face);
-      return {...source,x:source.x+(to.x-from.x),y:source.y+(to.y-from.y)};
-    }
-    if (mode==='relative') return l;
-    const a = ground({...p.garment,side:l.side}).zones;
-    const b = ground({...garment,side:l.side}).zones;
-    // Pick the narrowest matching pocket or panel. Preserve physical offsets
-    // within that zone so grouped accents keep their original spacing.
-    const match = Object.keys(a).filter(id=>{
-      const [,x,y,w,h] = a[id];
-      return id!=='free' && b[id] && Math.abs(source.x-x)<=w/2 && Math.abs(source.y-y)<=h/2;
-    }).sort((x,y)=>a[x][3]*a[x][4]-a[y][3]*a[y][4])[0];
-    if (!match) return l;
-    return {...l,x:b[match][1]+(source.x-a[match][1]),y:b[match][2]+(source.y-a[match][2])};
-  });
-  return {...next,name:projectName(labelFor(target)+' · '+p.name),layers};
+  const next = moveToModel(p,garment,mode);
+  return {...next,name:projectName(labelFor(target)+' · '+p.name)};
 }
 
 export async function makeCollection(

@@ -12,6 +12,7 @@ import { photoFor } from './ground';
 import { fitFor, fromModel, mapPrint, textile, viewSide } from './fit';
 import type { Frame, View } from './framing';
 import type { Materials, Renderer } from './materials';
+import { lostDots } from './inspection';
 
 function texture(source: HTMLCanvasElement) {
   const tex = new T.CanvasTexture(source);
@@ -101,7 +102,14 @@ function weave(body: T.Group, brushed: boolean) {
     if (!(o instanceof T.Mesh) || !(o.material instanceof T.MeshStandardMaterial)) return;
     const m = o.material;
     m.map = swatch;
-    if (!m.normalMap) {
+    if (m.normalMap) {
+      // The hoodie shares one normal map across four panels. Regenerate
+      // its tangent basis after sizing the mesh and read normals as vectors.
+      m.normalMap.colorSpace = T.NoColorSpace;
+      const geo = o.geometry;
+      if (geo.index && geo.hasAttribute('uv') && geo.hasAttribute('normal') && !geo.hasAttribute('tangent'))
+        geo.computeTangents();
+    } else {
       m.bumpMap = swatch;
       m.bumpScale = 0.16;
     }
@@ -278,13 +286,15 @@ export async function spatialView(
         layout.origin = 0;
       }
       const misses = new Set(f.flat.misses);
+      const indices: number[] = [];
       const stones = f.print.dots.flatMap((p, i) => {
         if (misses.has(i)) return [];
+        indices.push(i);
         const pos = mapPrint(p, layout);
         const x = pos.x * layout.side;
         return [{ ...p, x, y: -pos.y, zone: pos.sleeve ? (x < 0 ? 'armL' : 'armR') : undefined }];
       });
-      return { side: layout.side, stones };
+      return { side: layout.side, stones, indices };
     });
     // The outlines of two measured photos can differ. A rear photo and its
     // decorations must never extend through the outline of the facing photo.
@@ -303,9 +313,11 @@ export async function spatialView(
           return projection.misses[0];
         })
       : mountStones(body, sections).misses;
+    const lost = faces.map((f, i) => lostDots(f.print.dots, f.flat.misses, sections[i].indices, misses[i]));
     const missingBySide = Object.fromEntries(
-      faces.map((f, i) => [f.print.garment.side, f.flat.misses.length + misses[i].length])
+      faces.map((f, i) => [f.print.garment.side, lost[i].indices.length])
     );
+    const missingRegion = Object.fromEntries(faces.map((f, i) => [f.print.garment.side, lost[i].region]));
     const missing = missingBySide.front + missingBySide.back;
     if (!custom) body.add(...decals);
     body.traverse((o) => {
@@ -405,6 +417,7 @@ export async function spatialView(
       dispose,
       missing,
       missingBySide,
+      missingRegion,
       canDrape: !!fold,
       prepareFabric: custom ? undefined : finish.prepare,
       focusBox,

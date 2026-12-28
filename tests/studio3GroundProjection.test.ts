@@ -43,7 +43,7 @@ function sample(model: string, side: Garment['side']): Materials {
     cloth: {} as HTMLCanvasElement,
     foil: {} as HTMLCanvasElement,
     print: { garment, dots: [dot, { ...dot, x: x + 6 }], vinyl: [{ color: '#ffffff', path: 'M1 1h2v3Z' }] },
-    flat: { draw: vi.fn(), missing: 1, misses: [1], dispose: vi.fn() },
+    flat: { draw: vi.fn(), missing: 1, misses: [1], missingRegion: {}, dispose: vi.fn() },
   };
 }
 
@@ -89,6 +89,13 @@ describe('Studio 3 two-sided 3D projection', () => {
         try {
           expect(render.missing).toBe(2);
           expect(render.missingBySide).toEqual({ front: 1, back: 1 });
+          for (const print of [sampleData.print, opposite.print]) {
+            const missed = print.dots[1];
+            const region = render.missingRegion?.[print.garment.side];
+            expect(region?.x).toBeCloseTo(missed.x);
+            expect(region?.y).toBeCloseTo(missed.y);
+            expect(region?.w).toBeCloseTo(missed.d);
+          }
           render.draw(target, { ...initialView, yaw: 0, pitch: 0 });
           const [scene, camera] = gpu.capture.mock.calls.at(-1)!;
           const sign = side === 'front' ? 1 : -1;

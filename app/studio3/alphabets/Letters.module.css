@@ -80,6 +80,7 @@
   max-height: 245px;
   min-height: 76px;
 }
+.word {max-height: clamp(86px,16dvh,160px);}
 .sheet {
   background: #eeeff7;
 }

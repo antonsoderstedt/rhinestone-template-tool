@@ -4,6 +4,7 @@ import { ground } from './ground';
 import { loadPictures } from './GroundArt';
 import { artwork, pictureKey } from './art';
 import { dimensions, frame, onImage, type Frame, type Print, type View } from './framing';
+import { lostDots } from './inspection';
 import type { Fabric } from './finishes';
 
 export type Renderer = {
@@ -11,6 +12,7 @@ export type Renderer = {
   dispose: () => void;
   missing: number;
   missingBySide?: Partial<Record<'front' | 'back', number>>;
+  missingRegion?: Partial<Record<'front' | 'back', Frame | null>>;
   focusBox?: Frame;
   reverseBox?: Frame;
   step?: (dt: number, wind: number, stiffness: number) => void;
@@ -155,5 +157,6 @@ function photographicView(
     );
     ctx.restore();
   }
-  return { draw, missing: photo.misses.length, misses: photo.misses, dispose() {} };
+  const missingRegion = { [print.garment.side]: lostDots(print.dots, photo.misses, [], []).region };
+  return { draw, missing: photo.misses.length, misses: photo.misses, missingRegion, dispose() {} };
 }

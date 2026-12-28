@@ -27,7 +27,14 @@ import AlphabetKit from './AlphabetKit';
 import c from '../Studio.module.css';
 import m from './Letters.module.css';
 
-type Props = { p: Project; id: string; change: (p: Project, id?: string) => boolean };
+type Props = {
+  zone?: string;
+  draft?: { word: string; letters?: LetterDesign };
+  remember?: (d: LetterDesign) => void;
+  p: Project;
+  id: string;
+  change: (p: Project, id?: string) => boolean;
+};
 type Patch = (d: Partial<LetterDesign>) => void;
 type Review = { plan: LetterPlan; issue?: never } | { issue: string; plan?: never };
 type Results = { draft: LetterDesign; results: Record<string, Review> };
@@ -184,6 +191,19 @@ function Pairs({ d, patch }: { d: LetterDesign; patch: Patch }) {
 function LetterSettings({ d, patch }: { d: LetterDesign; patch: Patch }) {
   return (
     <div className={c.stackSm}>
+      {d.mode === 'registered' && d.source.startsWith('original:') && (
+        <>
+          <div role="group" aria-label="Bokstavshöjd" className={c.segments}>
+            <button aria-pressed={!d.large} onClick={() => patch({ large: undefined })}>
+              Normal
+            </button>
+            <button aria-pressed={!!d.large} onClick={() => patch({ large: true })}>
+              Stor
+            </button>
+          </div>
+          <small>Stor lägger till stenar längs strecken. Samma håldiameter i båda höjderna.</small>
+        </>
+      )}
       <label className={c.input}>
         Stenavstånd · {d.factor.toLocaleString('sv-SE', { maximumFractionDigits: 2 })}×
         <input
@@ -322,7 +342,12 @@ function MeasureSizes({
               {status}
               {original && (
                 <span className={m.height}>
-                  Rek. minsta H · {faceMetrics(d.source, ss).capHeight.toLocaleString('sv-SE')} mm
+                  H ·{' '}
+                  {(
+                    (faceMetrics(d.source, ss).capHeight - holes[ss]) * (d.large ? 2 : 1) * d.factor +
+                    holes[ss]
+                  ).toLocaleString('sv-SE', { maximumFractionDigits: 2 })}{' '}
+                  mm
                 </span>
               )}
             </span>
@@ -336,7 +361,7 @@ function MeasureSizes({
       {original && (
         <>
           <span className={m.info}>
-            H är höjden på ett stort H med originalavstånd. Ringar och prickar kan göra ordet högre.
+            H är höjden på ett stort H med valt stenavstånd. Ringar och prickar kan göra ordet högre.
           </span>
           <span className={m.info}>
             {source.label} · {d.ss} har kontrollerats digitalt vid originalmått. Provskärning, borstning och
@@ -352,6 +377,17 @@ function MeasureSizes({
       )}
     </div>
   );
+}
+
+function cardSpan(sheet: Extract<LetterPlan, { kind: 'cards' }>['sheets'][number]) {
+  let left = Infinity,
+    right = -Infinity;
+  for (const card of sheet.cards)
+    for (const point of card.points) {
+      left = Math.min(left, card.x + point.x);
+      right = Math.max(right, card.x + point.x);
+    }
+  return right - left + sheet.cards[0].points[0].d;
 }
 
 function Cards({
@@ -386,7 +422,15 @@ function Cards({
     <div className={c.stackSm}>
       <SheetPreview sheet={sheet} />
       <div className={m.info}>
-        {plan.cards.length} kort · {mm(sheet.width)} × {mm(sheet.height)} mm
+        {plan.cards.length} kort · Yttermått {mm(sheet.width)} × {mm(sheet.height)} mm
+        <br />
+        {plan.placementIssue ? null : (
+          <>
+            Helt ord · {mm(dotBounds(plan.dots).w)} mm
+            <br />
+          </>
+        )}
+        Hål på arket · {mm(cardSpan(sheet))} mm i bredd
         <br />
         Korthöjd {mm(plan.cards[0].height)} mm · baslinje {mm(plan.cards[0].baseline)} mm
       </div>
@@ -442,29 +486,34 @@ function Cards({
   );
 }
 
-export default function AlphabetPanel({ p, id, change }: Props) {
+export default function AlphabetPanel({ p, id, zone, change, draft: pending, remember }: Props) {
   const layer = p.layers.find((l) => l.id === id && l.letterDesign);
-  const saved = layer?.letterDesign ?? newWord;
+  const saved =
+    layer?.letterDesign ??
+    (pending ? editLetters(pending.letters ?? newWord, { word: pending.word }) : newWord);
   const [state, setState] = useState(() =>
       layer?.dots && Math.abs(dotBounds(layer.dots).w - layer.width) > 0.01
         ? { ...saved, widthOverride: layer.width }
         : saved,
     ),
+    [budget, setBudget] = useState(saved.budget),
     [color, setColor] = useState(saved.color),
     [variant, setVariant] = useState(saved.variant);
   const [issue, setIssue] = useState('');
   const [busy, setBusy] = useState(false);
+  const [comparing, setComparing] = useState(false);
   const draft = useMemo(
     () => (state.mode === 'own' || !state.glyphs.length ? state : { ...state, glyphs: [] }),
     [state],
   );
-  const d = { ...draft, color, variant };
+  const d = { ...draft, color, variant, budget };
   const results = useReview(draft);
   const active = results?.[d.ss],
     plan = active?.plan;
   const placementIssue = plan?.kind === 'cards' ? plan.placementIssue : undefined;
   const warp = d.mode === 'warp';
-  const count = plan ? wordDots(plan, d).length : 0;
+  const single = plan ? wordDots(plan, d).length : 0;
+  const count = single * (layer?.pair ? 2 : 1);
   const over = d.budget > 0 && count > d.budget;
   const minimum = useMemo(
     () => (plan?.kind === 'cards' && d.layout === 'word' ? minimumWordWidth(plan.dots) : null),
@@ -472,7 +521,9 @@ export default function AlphabetPanel({ p, id, change }: Props) {
   );
   const patch: Patch = (edit) => {
     setIssue('');
-    setState((prev) => editLetters(prev, edit));
+    const next = editLetters(d, edit);
+    setState(next);
+    if (!layer) remember?.(next);
   };
   const uppercase = d.word
     .normalize('NFC')
@@ -494,7 +545,7 @@ export default function AlphabetPanel({ p, id, change }: Props) {
     setBusy(true);
     setIssue('');
     try {
-      const placed = await placeLetters(p, update ? layer?.id : undefined, d, plan);
+      const placed = await placeLetters(p, update ? layer?.id : undefined, d, plan, zone);
       if (!change(placed.project, placed.id))
         setIssue('Kunde inte lägga till texten. Kontrollera projektet.');
     } catch (e) {
@@ -503,8 +554,22 @@ export default function AlphabetPanel({ p, id, change }: Props) {
       setBusy(false);
     }
   }
-  return (
-    <div className={c.stack}>
+  const switches = (
+    <>
+      <button
+        className={c.link}
+        disabled={
+          uppercase === d.word && (!warp || !d.paired || d.second.toLocaleUpperCase('sv-SE') === d.second)
+        }
+        onClick={() =>
+          patch({
+            word: uppercase,
+            ...(warp && d.paired ? { second: d.second.toLocaleUpperCase('sv-SE') } : {}),
+          })
+        }
+      >
+        Versaler
+      </button>
       <div className={m.modes}>
         {(Object.keys(labels) as (keyof typeof labels)[]).map((mode) => (
           <button
@@ -517,6 +582,10 @@ export default function AlphabetPanel({ p, id, change }: Props) {
           </button>
         ))}
       </div>
+    </>
+  );
+  return (
+    <div className={c.stack}>
       {!warp && (
         <div className={c.segments}>
           {(Object.keys(layouts) as (keyof typeof layouts)[]).map((layout) => (
@@ -538,7 +607,7 @@ export default function AlphabetPanel({ p, id, change }: Props) {
         ) : (
           <textarea
             className={m.text}
-            rows={2}
+            rows={1}
             value={d.word}
             maxLength={64}
             spellCheck={false}
@@ -546,54 +615,40 @@ export default function AlphabetPanel({ p, id, change }: Props) {
           />
         )}
       </label>
-      <button
-        className={c.secondary}
-        disabled={
-          uppercase === d.word && (!warp || !d.paired || d.second.toLocaleUpperCase('sv-SE') === d.second)
-        }
-        onClick={() =>
-          patch({
-            word: uppercase,
-            ...(warp && d.paired ? { second: d.second.toLocaleUpperCase('sv-SE') } : {}),
-          })
-        }
-      >
-        Versaler
-      </button>
-      {d.mode === 'registered' && <SourcePicker design={d} patch={patch} />}
-      {(warp || d.layout === 'word') && d.widthOverride > 0 && (
-        <div className={c.stackSm}>
-          <span className={m.info}>
-            Behåll lagrets bredd, {mm(d.widthOverride)} mm. Hålstorleken är låst.
-          </span>
-          <button className={c.secondary} onClick={() => patch({ widthOverride: 0 })}>
-            Använd originalbredd
-          </button>
-        </div>
-      )}
-      {d.mode !== 'registered' && (
-        <Options
-          label="Stenstorlek"
-          value={d.ss}
-          values={Object.fromEntries(
-            sizes.map((size) => [size, size + ' · hål ' + holes[size].toLocaleString('sv-SE') + ' mm']),
-          )}
-          onChange={(ss) => patch({ ss })}
-        />
-      )}
-      {d.mode === 'own' && <AlphabetSource design={d} patch={patch} />}
-      {warp && <Curves d={d} patch={patch} />}
       <div className={c.stackSm} aria-live="polite">
+        {d.mode === 'registered' && (
+          <div className={c.between}>
+            <strong>
+              {sources.find((a) => a.id === d.source)?.label} · {d.ss}
+              {d.large ? ' · Stor' : ''}
+            </strong>
+            <button className={c.link} aria-haspopup="dialog" onClick={() => setComparing(true)}>
+              Jämför stort
+            </button>
+          </div>
+        )}
         {!active && <span className={m.info}>Mäter bokstäverna…</span>}
         {active?.issue && <div className={c.warn}>{active.issue}</div>}
         {plan && (
           <>
             {plan.kind === 'warp' && (
               <div className={c.segments}>
-                <button aria-pressed={variant === 'stroke'} onClick={() => setVariant('stroke')}>
+                <button
+                  aria-pressed={variant === 'stroke'}
+                  onClick={() => {
+                    setVariant('stroke');
+                    patch({ variant: 'stroke' });
+                  }}
+                >
                   Mittlinje · {plan.preview.stroke.dots.length}
                 </button>
-                <button aria-pressed={variant === 'outline'} onClick={() => setVariant('outline')}>
+                <button
+                  aria-pressed={variant === 'outline'}
+                  onClick={() => {
+                    setVariant('outline');
+                    patch({ variant: 'outline' });
+                  }}
+                >
                   Dubbel kontur · {plan.preview.outline.dots.length}
                 </button>
               </div>
@@ -614,6 +669,9 @@ export default function AlphabetPanel({ p, id, change }: Props) {
                 {plan.preview[variant].blocked} för täta placeringar bortvalda.
               </span>
             )}
+            {plan.kind === 'cards' && plan.uppercase.length > 0 && (
+              <small>Visas som versaler i den här källan · {plan.uppercase.join(' ')}</small>
+            )}
             {plan.kind === 'cards' && plan.missing.length > 0 && (
               <span className={m.info}>
                 Ringar och prickar har lagts till för {plan.missing.join(', ')}. Granska tecknen innan du
@@ -630,58 +688,15 @@ export default function AlphabetPanel({ p, id, change }: Props) {
           </>
         )}
       </div>
-      {minimum !== null && (
-        <button
-          className={c.secondary}
-          disabled={minimum > 5000}
-          onClick={() => patch({ widthOverride: minimum })}
-        >
-          Minsta bredd · {minimum.toLocaleString('sv-SE')} mm
-        </button>
+      {plan && layer?.pair && (
+        <small>
+          Spegelpar · {single} stenar per ord, {count} totalt.
+        </small>
       )}
-      <div className={c.stackSm}>
-        <NumberBox
-          label="Stenbudget för texten · 0 är fritt"
-          value={d.budget}
-          min={0}
-          max={40000}
-          step={1}
-          onChange={(budget) => patch({ budget })}
-        />
-        {over && (
-          <>
-            <div role="status" className={c.warn}>
-              Texten har {count} stenar. Alla finns kvar. Ändra texten eller höj budgeten från {d.budget}.
-            </div>
-            <button className={c.secondary} onClick={() => patch({ budget: count })}>
-              Tillåt alla {count} stenar
-            </button>
-          </>
-        )}
-      </div>
-      {d.mode === 'registered' && <MeasureSizes d={d} patch={patch} results={results} />}
-      <AlphabetKit
-        measuring={!active}
-        key={[d.mode, d.source, d.ss, d.factor, d.pad, d.minWidth, d.cardGap, d.radius, d.extraHeight].join()}
-        d={d}
-      />
-      {!warp && <LetterSettings d={d} patch={patch} />}
-      <Palette label="Stenfärg" value={color} set={setColor} />
-      {!over && plan?.kind === 'cards' && d.layout === 'word' && (
-        <WordTools p={p} id={id} change={change} design={d} parts={plan.parts} dots={plan.dots} />
-      )}
-      {layer && (
-        <span className={m.info}>
-          {layer.letterDesign?.seam
-            ? 'Välj Uppdatera längs söm för att behålla sömbanan. Räta ut tar bort banan.'
-            : 'Uppdatera bygger om bokstäverna på samma plats.'}{' '}
-          Manuella stenändringar ersätts.
-        </span>
-      )}
-      {!warp && d.layout !== 'word' && (
-        <span className={m.info}>
-          På plagget sparas ordet och kortinställningarna. Hämta ramarna via Klippark.
-        </span>
+      {over && (
+        <small className={c.warn}>
+          {count} stenar överstiger din budget på {d.budget}. Ändra ordet eller budgeten nedan.
+        </small>
       )}
       {issue && (
         <div className={c.warn} role="alert">
@@ -705,10 +720,125 @@ export default function AlphabetPanel({ p, id, change }: Props) {
             ? 'Uppdatera texten'
             : 'Lägg ordet på plagget'}
       </button>
+      {d.mode === 'registered' ? (
+        <SourcePicker
+          design={d}
+          patch={patch}
+          copies={layer?.pair ? 2 : 1}
+          comparison={{ active: comparing, set: setComparing }}
+        >
+          {switches}
+        </SourcePicker>
+      ) : (
+        switches
+      )}
+      {(warp || d.layout === 'word') && d.widthOverride > 0 && (
+        <div className={c.stackSm}>
+          <span className={m.info}>
+            Behåll lagrets bredd, {mm(d.widthOverride)} mm. Hålstorleken är låst.
+          </span>
+          <button className={c.secondary} onClick={() => patch({ widthOverride: 0 })}>
+            Använd originalbredd
+          </button>
+        </div>
+      )}
+      {d.mode !== 'registered' && (
+        <Options
+          label="Stenstorlek"
+          value={d.ss}
+          values={Object.fromEntries(
+            sizes.map((size) => [size, size + ' · hål ' + holes[size].toLocaleString('sv-SE') + ' mm']),
+          )}
+          onChange={(ss) => patch({ ss })}
+        />
+      )}
+      {d.mode === 'own' && <AlphabetSource design={d} patch={patch} />}
+      {warp && <Curves d={d} patch={patch} />}
+      {minimum !== null && (
+        <button
+          className={c.secondary}
+          disabled={minimum > 5000}
+          onClick={() => patch({ widthOverride: minimum })}
+        >
+          Minsta bredd · {minimum.toLocaleString('sv-SE')} mm
+        </button>
+      )}
+      <div className={c.stackSm}>
+        <NumberBox
+          label="Stenbudget för texten · 0 är fritt"
+          value={d.budget}
+          min={0}
+          max={40000}
+          step={1}
+          onChange={(value) => {
+            setBudget(value);
+            if (!layer) remember?.({ ...d, budget: value });
+          }}
+        />
+        {over && (
+          <>
+            <div role="status" className={c.warn}>
+              Texten har {count} stenar. Alla finns kvar. Ändra texten eller höj budgeten från {d.budget}.
+            </div>
+            <button
+              className={c.secondary}
+              disabled={count > 40000}
+              onClick={() => {
+                setBudget(count);
+                if (!layer) remember?.({ ...d, budget: count });
+              }}
+            >
+              Tillåt alla {count} stenar
+            </button>
+          </>
+        )}
+      </div>
+      {d.mode === 'registered' && <MeasureSizes d={d} patch={patch} results={results} />}
+      <AlphabetKit
+        measuring={!active}
+        key={[
+          d.mode,
+          d.source,
+          d.ss,
+          d.large,
+          d.factor,
+          d.pad,
+          d.minWidth,
+          d.cardGap,
+          d.radius,
+          d.extraHeight,
+        ].join()}
+        d={d}
+      />
+      {!warp && <LetterSettings d={d} patch={patch} />}
+      <Palette
+        label="Stenfärg"
+        value={color}
+        set={(value) => {
+          setColor(value);
+          if (!layer) remember?.({ ...d, color: value });
+        }}
+      />
+      {!over && plan?.kind === 'cards' && d.layout === 'word' && (
+        <WordTools p={p} id={id} change={change} design={d} parts={plan.parts} dots={plan.dots} />
+      )}
+      {layer && (
+        <span className={m.info}>
+          {layer.letterDesign?.seam
+            ? 'Välj Uppdatera längs söm för att behålla sömbanan. Räta ut tar bort banan.'
+            : 'Uppdatera bygger om bokstäverna på samma plats.'}{' '}
+          Manuella stenändringar ersätts.
+        </span>
+      )}
+      {!warp && d.layout !== 'word' && (
+        <span className={m.info}>
+          På plagget sparas ordet och kortinställningarna. Hämta ramarna via Klippark.
+        </span>
+      )}
       {layer && (
         <button
           className={c.secondary}
-          disabled={!plan || over || busy || !!placementIssue}
+          disabled={!plan || (d.budget > 0 && single > d.budget) || busy || !!placementIssue}
           onClick={() => void apply(false)}
         >
           Lägg till som nytt lager

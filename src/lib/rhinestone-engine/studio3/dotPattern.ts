@@ -2,6 +2,7 @@ import { ALL_OVER_MAX_STONES } from '../allOver/allOverTemplate';
 import { collisions, placements, reserve, type Dot, type Point, type Size } from './spacing';
 
 type Raster = { widthPx: number; heightPx: number; rgba: ArrayLike<number> };
+export type DotBackground = 'auto' | 'edge' | 'inside' | 'local';
 export type DotPattern = {
   widthPx: number;
   heightPx: number;
@@ -34,10 +35,81 @@ function checkDimensions(w: number, h: number) {
       Math.max(w, h) > 8192 || w * h > maxPixels) throw new RangeError('Kontrollera bildens storlek.');
 }
 
+// Look for a uniform border on all four sides. A stripe on just one edge
+// may be part of the design and must still participate in the ambiguity test.
+function frameInsets({ widthPx: w, heightPx: h, rgba }: Raster, key: number) {
+  function scan(vertical: boolean, end: boolean) {
+    const span = vertical ? h : w,
+      depth = vertical ? w : h;
+    for (let i = 0; i < Math.floor(depth / 5); i++) {
+      const at = end ? depth - 1 - i : i;
+      let mismatch = 0;
+      for (let j = 0; j < span; j++) {
+        const k = 4 * (vertical ? j * w + at : at * w + j);
+        const bin =
+          rgba[k + 3] < 128 ? 4096 : (rgba[k] >> 4) * 256 + (rgba[k + 1] >> 4) * 16 + (rgba[k + 2] >> 4);
+        if (bin !== key && ++mismatch > span * 0.03) return i;
+      }
+    }
+    return Math.floor(depth / 5);
+  }
+  const left = scan(true, false),
+    top = scan(false, false),
+    right = scan(true, true),
+    bottom = scan(false, true);
+  return left && top && right && bottom ? { left, top, right: w - right, bottom: h - bottom } : undefined;
+}
+
+// A median sample lattice rejects isolated marks. Bilinear interpolation keeps
+// gradual changes in fabric lighting from becoming rectangular component edges.
+function localMatte(
+  { widthPx: w, heightPx: h, rgba }: Raster,
+  area: { left: number; top: number; right: number; bottom: number }
+) {
+  const step = 12,
+    cols = Math.ceil(w / step) + 1,
+    rows = Math.ceil(h / step) + 1;
+  const field = new Float32Array(cols * rows * 3);
+  const channels = [new Uint8Array(25), new Uint8Array(25), new Uint8Array(25)];
+  for (let iy = 0; iy < rows; iy++)
+    for (let ix = 0; ix < cols; ix++) {
+      let n = 0;
+      for (let dy = -8; dy <= 8; dy += 4)
+        for (let dx = -8; dx <= 8; dx += 4) {
+          const x = Math.max(area.left, Math.min(area.right - 1, ix * step + dx));
+          const y = Math.max(area.top, Math.min(area.bottom - 1, iy * step + dy));
+          const k = (y * w + x) * 4;
+          for (let c = 0; c < 3; c++) channels[c][n] = rgba[k + c];
+          n++;
+        }
+      for (let c = 0; c < 3; c++) field[(iy * cols + ix) * 3 + c] = channels[c].sort()[12];
+    }
+  return (x: number, y: number, offset: number) => {
+    const fx = x / step,
+      fy = y / step,
+      ix = Math.floor(fx),
+      iy = Math.floor(fy);
+    const u = fx - ix,
+      v = fy - iy;
+    let contrast = 0;
+    const base = (iy * cols + ix) * 3;
+    for (let c = 0; c < 3; c++) {
+      const k = base + c,
+        j = k + cols * 3;
+      const reference =
+        (field[k] * (1 - u) + field[k + 3] * u) * (1 - v) + (field[j] * (1 - u) + field[j + 3] * u) * v;
+      contrast = Math.max(contrast, Math.abs(rgba[offset + c] - reference));
+    }
+    return contrast;
+  };
+}
+
 /** Estimate the matte from the most frequent coarse RGB bin on the frame.
  * A thin, differently coloured border should not become the whole matte.
  * Keep the actual channel means, not the quantised colour, for contrast. */
-function foreground({ widthPx: w, heightPx: h, rgba }: Raster, sensitivity: number) {
+function foreground(image:Raster, sensitivity: number, background:DotBackground) {
+  const {widthPx:w,heightPx:h,rgba}=image;
+  if(!['auto','edge','inside','local'].includes(background)) throw new RangeError('Välj en bakgrundsmetod.');
   checkDimensions(w, h);
   if (rgba.length !== 4 * w * h) throw new RangeError('Fel antal bildpunkter.');
   if (!(sensitivity >= 0 && sensitivity <= 100)) throw new RangeError('Kontrollera känsligheten.');
@@ -63,7 +135,11 @@ function foreground({ widthPx: w, heightPx: h, rgba }: Raster, sensitivity: numb
     if (frame[k] > frame[key]) key = k;
     if (bins[k] > bins[most]) most = k;
   }
-  if (bins[key] < 0.03 * w * h && bins[most] > 0.35 * w * h) key = most;
+  const border = background !== 'edge' && key !== most &&
+    (background !== 'auto' || bins[most] > 0.35*w*h) ? frameInsets(image,key) : undefined;
+  if (border || background === 'inside' || (background === 'auto' && bins[key] < 0.03 * w * h && bins[most] > 0.35 * w * h)) key = most;
+  const area = border ?? {left:0,top:0,right:w,bottom:h};
+  const local = background === 'local' && key !== clear ? localMatte(image,area) : undefined;
   const transparent = key === clear;
   const r = reds[key] / bins[key], g = greens[key] / bins[key], b = blues[key] / bins[key];
   const stride = w + 2;
@@ -72,10 +148,10 @@ function foreground({ widthPx: w, heightPx: h, rgba }: Raster, sensitivity: numb
   // Raising sensitivity lowers the noise floor without changing the shape tests.
   const threshold = Math.round(16 + 32 * ((100 - sensitivity) / 50) ** 2);
   let ink = 0, light = 0;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+  for (let y = area.top; y < area.bottom; y++) for (let x = area.left; x < area.right; x++) {
     const j = (y * w + x) * 4, alpha = rgba[j + 3];
     const strength = transparent ? alpha : alpha / 255 *
-      Math.max(Math.abs(rgba[j] - r), Math.abs(rgba[j + 1] - g), Math.abs(rgba[j + 2] - b));
+      (local ? local(x,y,j) : Math.max(Math.abs(rgba[j] - r), Math.abs(rgba[j + 1] - g), Math.abs(rgba[j + 2] - b)));
     if (strength < threshold) continue;
     mask[(y + 1) * stride + x + 1] = Math.round(strength);
     light += 54 * rgba[j] + 183 * rgba[j + 1] + 19 * rgba[j + 2];
@@ -200,8 +276,8 @@ function reject(reason: NonNullable<DotAnalysis['reason']>, candidates: DotCandi
 
 /** A rejected layout can still have useful evidence for manual correction.
  * For accepted layouts the candidate ordering always matches pattern.points. */
-export function analyzeDotPattern(image: Raster, sensitivity = 50): DotAnalysis {
-  const { mask, stride, inverted, ink, threshold } = foreground(image, sensitivity);
+export function analyzeDotPattern(image: Raster, sensitivity = 50, background:DotBackground='auto'): DotAnalysis {
+  const { mask, stride, inverted, ink, threshold } = foreground(image, sensitivity, background);
   const { widthPx, heightPx } = image;
   if (!ink) return reject('empty');
   if (ink >= widthPx * heightPx * 0.8) return reject('ambiguous');

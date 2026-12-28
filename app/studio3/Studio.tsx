@@ -49,6 +49,7 @@ import {
   alter,
   commit,
   checkEditableProject,
+  fitsProjectFile,
   createProject,
   crystal,
   historyOf,
@@ -68,6 +69,9 @@ import c from './Studio.module.css';
 import w from './Workshop.module.css';
 import RepeatPanel from './repeat/RepeatPanel';
 import AlphabetPanel from './alphabets/AlphabetPanel';
+import ManualReview from './crystal/ManualReview';
+import { CutProfileProvider } from './production/CutProfile';
+import type { LetterDesign } from './alphabets/data';
 import RegistrationPanel from './registration/RegistrationPanel';
 import PartsPanel from './parts/PartsPanel';
 import SourcesPanel from './sources/SourcesPanel';
@@ -186,6 +190,8 @@ export default function Studio() {
   const [notice, tell] = useState('');
   const [status, setStatus] = useState('Lokalt utkast');
   const [session, start] = useState(0);
+  const [textDraft, remember] = useState<{session:number; word:string; letters?: LetterDesign}>();
+  const pendingWord = textDraft?.session === session ? textDraft : undefined;
   const [frame, setFrame] = useState<{ area: ReturnType<typeof dotBounds>; garment: Garment }>();
   const [drawing, draw] = useState(false);
   const draft = useRef({
@@ -233,6 +239,10 @@ export default function Studio() {
   }
   function change(result: Project, id?: string) {
     if (result === p) return;
+    if (result.name !== p.name && !fitsProjectFile(result)) {
+      tell('Projektet skulle bli större än 25 MB. Korta namnet eller dela upp arbetet.');
+      return;
+    }
     if (result.layers.length > 160) {
       tell('Högst 160 lager i ett projekt. Spara en kopia och dela upp arbetet.');
       return;
@@ -729,7 +739,11 @@ export default function Studio() {
     if (id && p.layers.some((a) => a.side === face && a.id === id)) select(id);
     if (id && narrow()) showDrawer(true);
   }
+  const switchTools = <nav className={w.menu} aria-label="Verkstad">
+    {workshop.map(k => <button key={k} aria-pressed={tool===k} onClick={()=>choose(k)}>{tools[k][0]}</button>)}
+  </nav>;
   return (
+    <CutProfileProvider session={session}>
     <main className={c.studio} lang="sv" aria-busy={!ready || switching} inert={!ready || switching} id="main-content" tabIndex={-1}>
       <header className={c.head}>
         <button
@@ -855,16 +869,14 @@ export default function Studio() {
               <X />
             </button>
           </div>
-          {inWorkshop(tool) && (
-            <nav className={w.menu} aria-label="Verkstad">
-              {workshop.map(k => <button key={k} aria-pressed={tool===k} onClick={()=>choose(k)}>{tools[k][0]}</button>)}
-            </nav>
-          )}
+          {tool === 'alphabets' ? (
+            <details className={w.switcher}><summary>Verkstad · Byt verktyg</summary>{switchTools}</details>
+          ) : inWorkshop(tool) && switchTools}
           {tool === 'repeat' && <RepeatPanel key={[session, selected, p.garment.side].join()} p={p} id={selected} change={change}/>}
-          {tool === 'alphabets' && <AlphabetPanel key={[session, selected, p.garment.side, active?.width, active?.color, JSON.stringify(active?.letterDesign)].join()} p={p} id={selected} change={(next,id)=>!!change(next,id)}/>}
+          {tool === 'alphabets' && <AlphabetPanel zone={zone} draft={pendingWord} remember={(letters)=>remember({session,word:letters.word,letters})} key={[session, selected, p.garment.side, active?.width, active?.color, JSON.stringify(active?.letterDesign)].join()} p={p} id={selected} change={(next,id)=>!!change(next,id)}/>}
           {tool === 'registration' && <RegistrationPanel key={session} p={p} id={selected} projectKey={projectKey} change={change}/>}
           {tool === 'parts' && <PartsPanel key={[session, selected, p.garment.side, JSON.stringify(p.panels), JSON.stringify(active?.punch)].join()} p={p} id={selected} change={change}/>}
-          {tool === 'sources' && <SourcesPanel key={session} place={place} onReference={()=>openFromCrystal('inspiration')}/>}
+          {tool === 'sources' && <SourcesPanel key={session} open={(candidate)=>void openCopy(candidate,true)} place={place} onReference={()=>openFromCrystal('inspiration')}/>}
           {tool === 'curved' && <CurvedPanel key={[session,JSON.stringify(p.curved)].join()} p={p} change={change}/>}
           {tool === 'crystal' && (
             <>
@@ -943,6 +955,7 @@ export default function Studio() {
                   storlekar.
                 </p>
               </div>
+              <ManualReview key={[session, selected, p.garment.side].join()} p={p} id={selected} scene={scene} apply={(q) => change(q.p, q.id)} locate={locate} review={review} />
               <Projects
                 p={p}
                 open={(project, existing) => void openCopy(project, false, existing, false)}
@@ -973,7 +986,7 @@ export default function Studio() {
               <span>Studio 3 och 2, SVG-schabloner, egna alfabet och klippark →</span>
             </button>
             <h3 className={w.sub}>Vanliga typsnitt</h3>
-            <TextForm project={p} done={place} />
+            <TextForm key={session} project={p} done={place} draft={pendingWord?.word} remember={(word)=>remember({...pendingWord,session,word})} />
           </>}
           {tool === 'draw' && (
             <>
@@ -1186,7 +1199,7 @@ export default function Studio() {
           {dialog !== 'review' ? (
             <Look p={p} scene={scene} initial3d={dialog === 'rotate'} />
           ) : (
-            <Review p={p} scene={scene} change={change} onLocate={locate} onCopy={openCopy} />
+            <Review p={p} projectKey={projectKey} scene={scene} change={change} onLocate={locate} onCopy={openCopy} />
           )}
         </Modal>
       )}
@@ -1222,5 +1235,6 @@ export default function Studio() {
         </Modal>
       )}
     </main>
+    </CutProfileProvider>
   );
 }

@@ -616,6 +616,36 @@ function Create({
       Kontrollera igen
     </button>
   );
+  const startAction = (<>
+          {busy ? (
+            <div className={c.stack}>
+              <div role="status" className={c.status}>
+                <LoaderCircle size={16} />
+                {busy}
+              </div>
+              <button className={c.secondary} type="button" onClick={cancel}>
+                Avbryt
+              </button>
+            </div>
+          ) : webImage ? null : !hasResult && !direct ? (
+            <button
+              type="button"
+              className={imageMode ? c.primary + ' ' + c.sticky : c.primary}
+              onClick={generateResult}
+              disabled={!canStart}
+            >
+              {imageMode ? <Sparkles size={16} /> : <ArrowRight size={16} />}
+              {action}
+            </button>
+          ) : (
+            imageMode && status?.image && (
+              <button className={c.secondary} type="button" onClick={generateResult}>
+                <RefreshCw size={15} />
+                {count === 1 ? 'Rita en ny variant' : 'Rita tre nya varianter'}
+              </button>
+            )
+          )}
+  </>);
   let body: ReactNode;
   if (motif)
     body = (
@@ -798,6 +828,33 @@ function Create({
             ? 'Gör prickar, konturer eller fyllda ytor till strass. Behåll bildens proportioner utan AI.'
             : 'Draw Things ritar en ny bild på din dator. Du får se både bilden och strassförslaget.'}
         </p>
+        {imageMode && <>
+            <label ref={promptLabel}>
+              {fusing ? 'Vad ska bilderna bli?' : source ? 'Vad vill du förändra?' : 'Vad ska AI:n rita?'}
+              <textarea
+                rows={3}
+                value={description}
+                maxLength={600}
+                placeholder={
+                  source
+                    ? 'T.ex. gör linjerna kraftigare och lägg till stjärnor'
+                    : 'T.ex. en ballonghund med änglavingar'
+                }
+                onChange={(e) => change(e.target.value)}
+              />
+            </label>
+            <StyleChoice
+              hint={hint}
+              memory={memory}
+              automatic={automatic}
+              pick={(words) => {
+                reset();
+                setHint(words);
+                setRender('free');
+              }}
+            />
+          {startAction}
+        </>}
         {imageMode && memory && (automatic || !hint) && (
           <label className={c.check}>
             <input
@@ -996,20 +1053,6 @@ function Create({
                     : 'Din bild vägleder AI:n. Den nya varianten kan få andra detaljer. Originalet finns kvar.'}
               </small>
             )}
-            <label ref={promptLabel}>
-              {fusing ? 'Vad ska bilderna bli?' : source ? 'Vad vill du förändra?' : 'Vad ska AI:n rita?'}
-              <textarea
-                rows={3}
-                value={description}
-                maxLength={600}
-                placeholder={
-                  source
-                    ? 'T.ex. gör linjerna kraftigare och lägg till stjärnor'
-                    : 'T.ex. en ballonghund med änglavingar'
-                }
-                onChange={(e) => change(e.target.value)}
-              />
-            </label>
             {!description && (
               <button
                 type="button"
@@ -1058,16 +1101,6 @@ function Create({
                 ))}
               </select>
             </label>
-            <StyleChoice
-              hint={hint}
-              memory={memory}
-              automatic={automatic}
-              pick={(words) => {
-                reset();
-                setHint(words);
-                setRender('free');
-              }}
-            />
             {status?.text ? (
               <label className={c.check}>
                 <input
@@ -1233,34 +1266,7 @@ function Create({
             }}
           />
           {body}
-          {busy ? (
-            <div className={c.stack}>
-              <div role="status" className={c.status}>
-                <LoaderCircle size={16} />
-                {busy}
-              </div>
-              <button className={c.secondary} type="button" onClick={cancel}>
-                Avbryt
-              </button>
-            </div>
-          ) : webImage ? null : !hasResult && !direct ? (
-            <button
-              type="button"
-              className={imageMode ? c.primary + ' ' + c.sticky : c.primary}
-              onClick={generateResult}
-              disabled={!canStart}
-            >
-              {imageMode ? <Sparkles size={16} /> : <ArrowRight size={16} />}
-              {action}
-            </button>
-          ) : (
-            imageMode && status?.image && (
-              <button className={c.secondary} type="button" onClick={generateResult}>
-                <RefreshCw size={15} />
-                {count === 1 ? 'Rita en ny variant' : 'Rita tre nya varianter'}
-              </button>
-            )
-          )}
+          {(!imageMode || webImage) && startAction}
           <div ref={proposal} inert={!!busy} className={c.stack} style={{ scrollMarginTop: 68 }}>
             {imageMode && (!!history.length || pin) && (
               <ImageHistory

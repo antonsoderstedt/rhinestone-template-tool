@@ -1,0 +1,83 @@
+.panel,
+.report,
+.report > div,
+.cards {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+}
+.panel {
+  padding: 12px;
+  margin: 12px 0;
+  border: 1px solid #dddce9;
+  border-radius: 14px;
+  background: #fbfaff;
+  overflow-wrap: anywhere;
+}
+.panel p,
+.panel small {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #535774;
+}
+.panel button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background: #fff;
+  color: #473694;
+  border: 1px solid #d7d4ed;
+  padding: 8px 9px;
+  min-height: 36px;
+  border-radius: 9px;
+  font-weight: 600;
+  font-size: 13px;
+  white-space: normal;
+  flex: 1 1 auto;
+}
+.panel .main {
+  background: var(--accent);
+  color: white;
+  border-color: transparent;
+}
+.panel button:disabled {
+  opacity: 0.56;
+  cursor: default;
+}
+.panel button:enabled:hover {
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cards {
+  grid-template-columns: repeat(auto-fit, minmax(min(110px, 100%), 1fr));
+}
+.cards button {
+  flex-direction: column;
+  justify-content: flex-start;
+  min-width: 0;
+  padding: 6px;
+  text-align: left;
+  align-items: stretch;
+}
+.cards button[aria-pressed='true'] {
+  background: #efecff;
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.cards small {
+  font-weight: 500;
+}
+.cards canvas {
+  width: 100%;
+  height: auto;
+  background: #393a54;
+  border-radius: 5px;
+}
+.cards .issue {
+  color: #9d2f45;
+}

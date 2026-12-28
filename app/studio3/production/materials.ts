@@ -1,13 +1,16 @@
 import type { ProductionPlan } from '../export';
 
 type Bin = { available?: number; per100?: number; article?: string };
-export type Sample = { diameter?: number; notes?: string };
+export type Sample = { diameter?: number; notes?: string; verified?:{cutter:string;material:string;diameter:number} };
+type OrderInput = {project:string; revision:string; copies:number; minutes?:number; reuse:boolean};
+export type Order = OrderInput & {flock:number;vinyl:number;reserve:number;planned:number;actual:number;booked:number};
 export type Workshop = {
   version: 1;
   reserve: number;
   inventory: Record<string, Bin>;
   prices: { flock?: number; vinyl?: number };
   samples: Record<string, Sample>;
+  orders?: Order[];
 };
 
 export function emptyWorkshop(): Workshop {
@@ -58,4 +61,30 @@ export function consume(shop: Workshop, lines: ReturnType<typeof estimate>['line
     inventory[key] = { ...inventory[key], available: available - need };
   }
   return { ...shop, inventory };
+}
+
+export function validOrder(order: Order) {
+  const amount = (n:number) => Number.isSafeInteger(n) && n>0;
+  return !!order && typeof order.project==='string' && /^\d+-\d+$/.test(order.project) &&
+    typeof order.revision==='string' && /^\d+-\d+$/.test(order.revision) &&
+    amount(order.copies) && order.copies<=1000 && typeof order.reuse==='boolean' &&
+    (order.minutes===undefined || (Number.isSafeInteger(order.minutes) && order.minutes>=0 && order.minutes<=1e8)) &&
+    Number.isInteger(order.reserve) && order.reserve>=0 && order.reserve<=100 &&
+    [order.flock,order.vinyl].every(n=>Number.isFinite(n) && n>=0) &&
+    amount(order.booked) && order.booked<8.64e15 && amount(order.planned) && amount(order.actual);
+}
+
+// The local receipt and the balance are saved in a single workshop write,
+// so a rejected stale write or an undo also restores the previous receipt.
+export function bookOrder(shop:Workshop,quote:ReturnType<typeof estimate>,input:OrderInput,counts:Record<string,number>) {
+  const lines=quote.lines.map(row=>({...row,need:counts[row.key]??row.need}));
+  const order:Order={
+    ...input,...quote.area,reserve:shop.reserve,
+    planned:quote.lines.reduce((sum,row)=>sum+row.need,0),
+    actual:lines.reduce((sum,row)=>sum+row.need,0),
+    booked:Date.now(),
+  };
+  if(!validOrder(order)) throw Error('Kontrollera underlaget och arbetstiden.');
+  const used=consume(shop,lines);
+  return {...used,orders:[order,...(shop.orders??[])].slice(0,50)};
 }

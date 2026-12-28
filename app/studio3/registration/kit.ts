@@ -5,8 +5,16 @@ import {
   registrationMarks,
   type Direction,
 } from '@/src/lib/rhinestone-engine/studio3/registration';
-import { defaultMat, faceLabel, productionPlan, type FileEntry, type Sheet, type Side } from '../export';
-import { bounds, checkEditableProject, gap, nice, type Project, type Stone } from '../project';
+import {
+  defaultMat,
+  faceLabel,
+  productionPlan,
+  type FileEntry,
+  type Mat,
+  type Sheet,
+  type Side,
+} from '../export';
+import { bounds, checkEditableProject, gap, nice, profile, type Project, type Stone } from '../project';
 import { assemble, dotBounds, outlineVinyl, type Foil } from '../scene';
 
 export function setClearance(p: Project, distance: number): Project {
@@ -178,14 +186,23 @@ function makeGuides(face: RegistrationFace, clearance: number): FileEntry[] {
   return files;
 }
 
-export function registrationKit(p: Project, measured: Record<string, number> = {}): Kit {
-  const plan = productionPlan(p, measured, { ...defaultMat, height: 590 });
+export function registrationKit(
+  p: Project,
+  measured: Record<string, number> = {},
+  mat: Mat = defaultMat,
+): Kit {
+  // Packed groups require independent placement. Registration always retains
+  // their original coordinates, with the same material and margins.
+  const plan = productionPlan(p, measured, { ...defaultMat, height: mat.height, pad: mat.pad });
   if (plan.errors.length) return { faces: [], files: [], errors: plan.errors };
   const clearance = p.registration?.gap ?? gap;
   const files = [...plan.files],
     faces: RegistrationFace[] = [];
   const readme = [
     'PASSNING · PROV · 1:1',
+    profile.name + ' · 290 × ' + mat.height + ' mm · kantmarginal ' + mat.pad + ' mm.',
+    'Vinyl har en egen gräns på 287 × 577 mm motiv per färg och sida.',
+    ...Object.entries(measured).map(([ss, d]) => ss + ' · valt provmått ' + nice(d, 3) + ' mm.'),
     'X mäts åt höger från plaggets mittlinje. Y mäts nedåt från plaggets överkant.',
     'Skriv ut passmallarna i 100 %. Kontrollera måtten. Registrera de tre kryssen på papper och rikta in arkens kanter mot de streckade rutorna.',
     'Märkena sitter utanför motivet. Skär endast filerna i vinyl och strass. Spegla inget ytterligare.',
@@ -194,10 +211,20 @@ export function registrationKit(p: Project, measured: Record<string, number> = {
     'Minsta glipa mellan vinyl och hålkant är ' + nice(clearance, 3) + ' mm.',
     'I passning-mm.json mäts cutMarks från skärfilens övre vänstra hörn, även utanför arket. Kontrollera material och passning med ett prov.',
   ];
-  for (const { side } of plan.sides) {
+  for (const { side, stoneCount, vinylCount } of plan.sides) {
     const sheets = plan.sheets
       .filter((s) => s.side === side)
       .sort((a, b) => Number(a.material === 'flock') - Number(b.material === 'flock'));
+    if (
+      sheets.some((s) => !plan.files.some((file) => file.name === s.name)) ||
+      sheets.filter((s) => s.material === 'flock').reduce((n, s) => n + s.count, 0) !== stoneCount ||
+      sheets.filter((s) => s.material === 'vinyl').reduce((n, s) => n + s.count, 0) !== vinylCount
+    )
+      return {
+        faces: [],
+        files: [],
+        errors: ['Ett skärark saknas eller har fel antal. Kontrollera samtliga lager före export.'],
+      };
     if (!sheets.length) continue;
     const source = plan.files.find((f) => f.name === faceLabel(side) + '/guide/placering-mm.json');
     if (!source || sheets.some((s) => s.transfers))
