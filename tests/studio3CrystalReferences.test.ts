@@ -72,7 +72,7 @@ it('assigns three editable roles locally and gives the colour reference preceden
   expect(roles).toEqual(['placement', 'mood', 'colour']);
   expect(screen.getAllByRole('img')).toHaveLength(3);
   expect((screen.getByLabelText('Stilord för bild 1') as HTMLInputElement).value).toMatch(/vänster/i);
-  expect(taste()?.palette).toEqual(['#300022']);
+  await waitFor(() => expect(taste()?.palette).toEqual(['#300022']));
   expect(Object.keys(taste()!).sort()).toEqual(['palette', 'words']);
   expect(JSON.stringify(changes.mock.calls)).not.toMatch(/private|data:image|.png/i);
   expect(reviewImage).not.toHaveBeenCalled();
@@ -185,7 +185,8 @@ it('only uses the saved Inspiration profile and individually selected favorites 
   change('Välj favorit från Inspiration', '0');
   await screen.findByLabelText('Roll för bild 1');
   expect(originalFile).toHaveBeenCalledWith('0');
-  expect(taste()?.palette).toEqual(['#300022']);
+  // The photo's controls mount before the effect that notifies the parent.
+  await waitFor(() => expect(taste()?.palette).toEqual(['#300022']));
   expect(JSON.stringify(changes.mock.calls)).not.toMatch(/prompt|favorit/i);
   expect(readStyleProfile()).toEqual(profile);
   expect(readTaste()).toBeUndefined();
