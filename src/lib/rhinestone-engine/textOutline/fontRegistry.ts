@@ -30,6 +30,8 @@ export interface OutlineFontDefinition {
   fontId: string;
   sourceKind?: 'bundled' | 'workspace-installed' | 'browser-uploaded';
   displayName: string;
+  familyName?: string;
+  variantName?: string;
   category: OutlineFontCategory;
   fontFamily: string;
   previewFontFamily: string;
@@ -242,6 +244,8 @@ interface UploadedWorkspaceFontRecord {
   sourceKind?: 'browser-uploaded' | 'workspace-installed';
   category?: string;
   styleLabel?: string;
+  familyName?: string;
+  variantName?: string;
   previewFamily: string;
   previewText?: string;
   licenseSource?: string;
@@ -300,6 +304,7 @@ export interface FontCatalogFont {
   id: string;
   name: string;
   family?: string;
+  variant?: string;
   category?: string;
   /** Left out of the lists a person picks from, but still found by its id (a saved design may use it). */
   hidden?: boolean;
@@ -317,6 +322,8 @@ export function setFontCatalog(fonts: readonly FontCatalogFont[], aliases: Reado
   catalogFonts = fonts.map((font) => ({
     fontId: font.id,
     name: font.name,
+    familyName: font.family,
+    variantName: font.variant,
     sourceKind: 'workspace-installed' as const,
     category: font.category,
     styleLabel: 'Imported',
@@ -379,6 +386,8 @@ function createUploadedOutlineFontDefinition(record: UploadedWorkspaceFontRecord
     fontId: record.fontId,
     sourceKind: record.sourceKind,
     displayName: record.name,
+    familyName: record.familyName,
+    variantName: record.variantName,
     category: resolveUploadedCategory(record.category),
     fontFamily: record.name,
     previewFontFamily: record.previewFamily,

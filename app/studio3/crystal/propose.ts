@@ -1,3 +1,4 @@
+import { paint } from '../alphabets/paint';
 import { collisions } from '@/src/lib/rhinestone-engine/studio3';
 import { thinStones } from '@/src/lib/rhinestone-engine/project/studioGeometry';
 import { pointInPolygon } from '@/src/lib/rhinestone-engine/fill/polygonFill';
@@ -9,6 +10,7 @@ import {
   centered,
   fills,
   holes,
+  isArabic,
   layerBase,
   nice,
   parseProject,
@@ -133,12 +135,8 @@ function patch(l: Layer, e: Edit, axis?: number) {
   if (e.color) {
     if (e.accent) q.accent = e.color;
     else {
-      q.color = e.color;
+      Object.assign(q,paint(l,e.color));
       if (q.letterDesign) q.letterDesign = { ...q.letterDesign, color: e.color };
-      if (q.dots)
-        q.dots = q.dots.map((d) =>
-          l.letterDesign && d.color !== l.letterDesign.color ? d : { ...d, color: e.color! }
-        );
     }
   }
   if (e.ss) {
@@ -267,6 +265,23 @@ function pocketDetails(ctx: Context, entry: Entry, { pockets, pocketAnchor }: Ed
   };
 }
 
+async function ordinaryText(e: Edit, current?: Layer) {
+  const { defaultTextSpacing, makeText } = await import('../lettering');
+  const word = e.lettering ?? e.replacement ?? current?.text;
+  if (!word) throw Error('Markera texten du vill ändra på plagget.');
+  const curve = requireRange(e.bend ?? current?.curve ?? 0, -60, 60, 'Böjningen i grader');
+  const previous = isArabic(word) ? undefined : current?.tracking;
+  const tracking = e.letterSpacing ?? (e.letterShift !== undefined
+    ? (previous ?? defaultTextSpacing(current?.font ?? 'archivo-black')) + e.letterShift
+    : previous);
+  const next = await makeText(
+    word, current?.width ?? 95, current?.font, curve, current?.ss, current?.textPath, tracking
+  );
+  if (!current) return next;
+  const { text, name, font, rings } = next;
+  return { ...current, text, name, font, rings, curve, tracking };
+}
+
 export async function propose(ctx: Context, e: Edit): Promise<Proposal> {
   const { p, scene, region } = ctx;
   let id = ctx.id,
@@ -281,9 +296,29 @@ export async function propose(ctx: Context, e: Edit): Promise<Proposal> {
       'I en markering kan du byta färg eller storlek, glesa ut eller ta bort stenar. Avsluta markeringen för att ändra hela lagret.'
     );
   const chosen = p.layers.find((l) => l.id === id && l.side === p.garment.side && !l.hidden);
+  if (e.variant) {
+    // For a shape or ordinary type these two commands still change the
+    // stone fill. Only Sport's editable alphabet has named variants.
+    const { variant, ...rest } = e;
+    if (chosen?.letterDesign && (await import('../alphabets/families')).sportExtra(chosen.letterDesign) !== undefined)
+      e = { ...rest, alphabet: variant };
+    else if (variant === 'sport-outline' || variant === 'sport-filled')
+      e = { ...rest, style: variant === 'sport-outline' ? 'contour' : 'hex' };
+    else throw Error('Markera en text i Simple Sport Narrow för att byta variant.');
+  }
   const zone = pocketZone(ctx, e);
-  if (
+  const editText = e.bend !== undefined || e.replacement !== undefined ||
+    e.letterSpacing !== undefined || e.letterShift !== undefined;
+  if (editText && (e.shape || e.keep !== undefined || e.remove || e.isolated || e.border))
+    throw Error('Ändra texten först. Gör övriga ändringar i nästa steg.');
+  if (e.letterMove) {
+    if (Object.keys(e).length > 1) throw Error('Flytta en bokstav i taget. Gör andra ändringar i nästa steg.');
+    const { index, delta } = e.letterMove;
+    result = await (await import('../letterAdjust')).moveLetter(p, id, index, delta);
+    note = 'Bokstav ' + (index + 1) + ' · ' + nice(Math.abs(delta), 2) + ' mm åt ' + (delta < 0 ? 'vänster' : 'höger') + ' i ordet.';
+  } else if (
     e.alphabet ||
+    (editText && !e.lettering && chosen?.kind !== 'text') ||
     (chosen?.letterDesign &&
       !region &&
       !e.shape &&
@@ -311,7 +346,7 @@ export async function propose(ctx: Context, e: Edit): Promise<Proposal> {
     if (p.layers.length >= 160) throw Error('Det finns redan 160 lager.');
     const item = e.shape
       ? layerBase('shape', shapes[e.shape], { width: 60, rings: centered([shape(e.shape)], 60).rings })
-      : await (await import('../lettering')).makeText(e.lettering!, 95);
+      : await ordinaryText(e);
     if (e.keep !== undefined || e.remove || e.isolated)
       throw Error('Lägg till motivet först. Sedan kan du välja vilka stenar som ska tas bort.');
     const prepared = patch(item, e);
@@ -330,7 +365,8 @@ export async function propose(ctx: Context, e: Edit): Promise<Proposal> {
     if (!l || l.hidden) throw Error('Klicka på motivet du vill ändra på plagget.');
     if (l.locked) throw Error('Lagret är låst. Lås upp det under Lager först.');
     const entry = scene.entries.find((a) => a.layer.id === id);
-    let q = l;
+    if (editText && e.budget !== undefined) throw Error('Ändra texten först. Ange stenbudgeten i nästa steg.');
+    let q = editText ? await ordinaryText(e, l) : l;
     if (
       region ||
       e.keep !== undefined ||
@@ -340,6 +376,8 @@ export async function propose(ctx: Context, e: Edit): Promise<Proposal> {
       (l.dots && e.ss)
     ) {
       if (!entry) throw Error('Rätta lagrets placering först.');
+      if (l.letterDesign?.seam)
+        throw Error('Texten följer en söm. Redigera hela texten eller dela upp ordet i Text → Strasstypsnitt innan du ändrar enskilda stenar.');
       q = editStones(entry, e, region);
       note = l.dots
         ? 'Fasta stenlägen.'
@@ -382,6 +420,10 @@ export async function propose(ctx: Context, e: Edit): Promise<Proposal> {
       size,
       l.material === 'stone' ? l.ss : '',
       e.color,
+      l.kind === 'text' && e.bend !== undefined ? 'böjning ' + nice(e.bend) + '°' : '',
+      l.kind === 'text' && (e.letterSpacing !== undefined || e.letterShift !== undefined)
+        ? 'teckenavstånd ' + nice(l.tracking!) + ' före anpassning till textens bredd'
+        : '',
       e.style ? fills[e.style as keyof typeof fills] : '',
       e.moveX ? nice(Math.abs(e.moveX)) + ' mm ' + (e.moveX < 0 ? 'vänster' : 'höger') : '',
       e.moveY ? nice(Math.abs(e.moveY)) + ' mm ' + (e.moveY < 0 ? 'upp' : 'ner') : '',

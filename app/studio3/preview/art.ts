@@ -11,6 +11,20 @@ export function pictureKey(g: Garment) {
   return kind === 'jeans' ? style : kind + '-' + g.side;
 }
 
+// Apply a luminance-based dye only to the photo. Preserve its alpha, crop and
+// original data so the project can always return to the photographed colour.
+function photoFilter(uid: string, tone: string, enabled?: boolean) {
+  if (!enabled) return { defs: '', attr: '' };
+  const matrix = [1, 3, 5].map((i) => {
+    const channel = parseInt(tone.slice(i, i + 2), 16) / 255;
+    return [0.299 * 0.44, 0.587 * 0.44, 0.114 * 0.44, 0, channel * 0.76 - 0.1].join(' ');
+  }).join(' ');
+  return {
+    defs: `<defs><filter id="${uid}" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="${matrix} 0 0 0 1 0"/></filter></defs>`,
+    attr: ` filter="url(#${uid})"`,
+  };
+}
+
 // Shared by the SVG editor and the optical renderers. Neither the model name nor
 // an external URL may enter this markup. IDs are unique across thumbnail grids.
 export function artwork(g: Garment, prefix: string, pictures: Pictures = {}) {
@@ -24,6 +38,7 @@ export function artwork(g: Garment, prefix: string, pictures: Pictures = {}) {
   const tone = /^#[a-f\d]{6}$/i.test(g.tone) ? g.tone : color;
   const shot = g.photos?.[g.side];
   if (shot && raster.test(shot.src)) {
+    const tint = photoFilter(uid, tone, g.tintPhotos);
     const crop = cropOf(shot.points);
     const width = face.w / crop.w,
       height = face.h / crop.h;
@@ -31,11 +46,13 @@ export function artwork(g: Garment, prefix: string, pictures: Pictures = {}) {
       y = face.y - face.h / 2 - crop.y * height;
     return (
       `<defs><clipPath id="${uid}cut"><path d="${path(face)}" clip-rule="evenodd"/></clipPath></defs>` +
-      `<image href="${shot.src}" x="${x}" y="${y}" width="${width}" height="${height}" preserveAspectRatio="none" clip-path="url(#${uid}cut)"/>`
+      tint.defs +
+      `<image href="${shot.src}" x="${x}" y="${y}" width="${width}" height="${height}" preserveAspectRatio="none" clip-path="url(#${uid}cut)"${tint.attr}/>`
     );
   }
   if (g.photo && raster.test(g.photo)) {
-    return `<image href="${g.photo}" x="${face.x - face.w / 2}" y="${face.y - face.h / 2}" width="${face.w}" height="${face.h}" preserveAspectRatio="none"/>`;
+    const tint = photoFilter(uid, tone, g.tintPhotos);
+    return tint.defs + `<image href="${g.photo}" x="${face.x - face.w / 2}" y="${face.y - face.h / 2}" width="${face.w}" height="${face.h}" preserveAspectRatio="none"${tint.attr}/>`;
   }
   const key = pictureKey(g);
   const denimFallback =

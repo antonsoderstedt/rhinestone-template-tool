@@ -27,6 +27,10 @@ import {
 } from 'lucide-react';
 import { models } from '../../studio2/wardrobe';
 import LayoutPanel from './layout/LayoutPanel';
+import { arrange, groupMembers, movable } from './layout/arrange';
+import Toolbar, { type Proof } from './toolbar/Toolbar';
+import { letterEditIssue } from './letterAdjust';
+import { editDrawing } from './drawing/model';
 import ToolFinder from './ToolFinder';
 import StoneTools from './layout/StoneTools';
 import PatternPanel from './pattern/PatternPanel';
@@ -100,7 +104,7 @@ const tools = {
 } as const;
 type Tool = keyof typeof tools;
 const workshop = ['repeat', 'alphabets', 'parts', 'registration', 'sources', 'curved'] as const;
-const inWorkshop = (t: Tool | null) => workshop.some(k => k === t);
+const inWorkshop = (t: Tool | null) => workshop.some((k) => k === t);
 type Transfer = { candidate: Project; separate?: Project; id: string; reason: string };
 const getSelected = (p: Project) => p.layers.find((l) => l.side === p.garment.side && !l.hidden)?.id ?? '';
 const statusError = 'Kunde inte spara · hämta projektfil';
@@ -126,7 +130,33 @@ export default function Studio() {
   const [switching, setSwitching] = useState(false);
   const [history, setHistory] = useState(() => historyOf(createProject()));
   const p = history.present;
-  const [selected, select] = useState('l1');
+  const [selected, setSelected] = useState('l1');
+  const [picks, setPicks] = useState<string[]>();
+  const [letters, editLetters] = useState(false);
+  const [proof, preview] = useState<Proof>();
+  const [collapsed, hideLayers] = useState(false);
+  const [desktop, wide] = useState(false);
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 1131px)');
+    const resize = () => wide(media.matches);
+    resize();
+    media.addEventListener('change', resize);
+    return () => media.removeEventListener('change', resize);
+  }, []);
+  function select(id: string) {
+    setSelected(id);
+    setPicks(undefined);
+    editLetters(false);
+  }
+  function pickMany(ids: string[]) {
+    const next = Array.from(new Set(ids)).filter((id) => p.layers.some((l) => l.id === id && movable(p, l)));
+    setSelected(next[0] ?? '');
+    setPicks(next);
+    editLetters(false);
+  }
+  function toggleSelection(id: string) {
+    pickMany(selectedIds.includes(id) ? selectedIds.filter((v) => v !== id) : [...selectedIds, id]);
+  }
   const [tool, setTool] = useState<Tool | null>('reference');
   const [manual, trace] = useState<{
     project: Project;
@@ -190,7 +220,7 @@ export default function Studio() {
   const [notice, tell] = useState('');
   const [status, setStatus] = useState('Lokalt utkast');
   const [session, start] = useState(0);
-  const [textDraft, remember] = useState<{session:number; word:string; letters?: LetterDesign}>();
+  const [textDraft, remember] = useState<{ session: number; word: string; letters?: LetterDesign }>();
   const pendingWord = textDraft?.session === session ? textDraft : undefined;
   const [frame, setFrame] = useState<{ area: ReturnType<typeof dotBounds>; garment: Garment }>();
   const [drawing, draw] = useState(false);
@@ -212,6 +242,57 @@ export default function Studio() {
   );
   const l = p.layers.find((item) => item.id === selected && item.side === p.garment.side);
   const active = l?.locked || l?.hidden ? undefined : l;
+  const selectedIds = useMemo(() => {
+    if (!l) return [];
+    if (!movable(p, l)) return [l.id];
+    const group = picks ?? groupMembers(p, l.id);
+    return [
+      l.id,
+      ...group.filter((v) => v !== l.id && p.layers.some((item) => item.id === v && movable(p, item))),
+    ];
+  }, [l, p, picks]);
+  const chosen = useMemo(
+    () => selectedIds.map((id) => p.layers.find((item) => item.id === id)!),
+    [p, selectedIds]
+  );
+  const letterMode =
+    letters && selectedIds.length === 1 && !letterEditIssue(active) && !candidate && !mark && !drawing;
+  const visibleProof =
+    proof?.source === p && proof.selection === selectedIds.join(',') && !candidate && !mark && !drawing
+      ? proof
+      : undefined;
+  const expanded = desktop ? !collapsed : drawer;
+  function closeInspector() {
+    if (desktop) hideLayers(true);
+    showDrawer(false);
+  }
+  function editSelected() {
+    if (drawing) {
+      setTool('draw');
+      return;
+    }
+    if (selectedIds.length > 1) return choose('arrange');
+    if (l?.letterDesign) return choose('alphabets');
+    if (l?.drawing) {
+      choose('draw');
+      setPen(editDrawing(pen, l));
+      return;
+    }
+    if (l?.repeat) return choose('repeat');
+    if (l?.kind === 'dots' && !l.pattern) return choose('stones');
+    inspect();
+    requestAnimationFrame(() =>
+      document
+        .getElementById('studio3-properties')
+        ?.querySelector('section')
+        ?.scrollIntoView({ block: 'start' })
+    );
+  }
+  function toggleLetters() {
+    if (!letterMode && narrow()) choose(null);
+    showDrawer(false);
+    editLetters(!letterMode);
+  }
   const area = zones[zone] ?? zones.mid ?? Object.values(zones)[0];
   const available = useMemo(() => ({ label: area[0], width: area[3], height: area[4] }), [area]);
   const currentRecipe = useMemo(
@@ -247,8 +328,13 @@ export default function Studio() {
       tell('Högst 160 lager i ett projekt. Spara en kopia och dela upp arbetet.');
       return;
     }
-    if (p.layers !== result.layers || p.garment !== result.garment || p.panels !== result.panels ||
-      p.registration !== result.registration || p.curved !== result.curved) {
+    if (
+      p.layers !== result.layers ||
+      p.garment !== result.garment ||
+      p.panels !== result.panels ||
+      p.registration !== result.registration ||
+      p.curved !== result.curved
+    ) {
       try {
         checkEditableProject(result);
       } catch (error) {
@@ -308,7 +394,12 @@ export default function Studio() {
       setSwitching(false);
     }
   }
-  async function switchProject(project: Project, frameArtwork: boolean, existing: Draft | undefined, saveExample: boolean) {
+  async function switchProject(
+    project: Project,
+    frameArtwork: boolean,
+    existing: Draft | undefined,
+    saveExample: boolean
+  ) {
     try {
       checkEditableProject(project);
     } catch (error) {
@@ -474,6 +565,7 @@ export default function Studio() {
       start((i) => i + 1);
     }
     trace(undefined);
+    editLetters(false);
     if (drawing && t !== 'draw') clearDrawing();
     setDraftChange(undefined);
     minimize(false);
@@ -522,16 +614,45 @@ export default function Studio() {
     } else choose(dest as Tool);
   }
   function inspect() {
+    if (drawing && pen.draft) {
+      tell('Avsluta ritningen eller avbryt den först.');
+      return;
+    }
+    hideLayers(false);
+    editLetters(false);
     if (drawing) clearDrawing();
     showDrawer(true);
     if (narrow()) setTool(null);
     draw(false);
   }
   function remove() {
-    if (active) change({ ...p, layers: p.layers.filter((it) => it !== active) }, '');
+    if (l && !l.locked) change({ ...p, layers: p.layers.filter((it) => !selectedIds.includes(it.id)) }, '');
   }
   function copy() {
     if (!l) return;
+    if (selectedIds.length > 1) {
+      const copies = p.layers
+        .filter((it) => selectedIds.includes(it.id))
+        .map((it) => ({
+          ...it,
+          name: it.name.slice(0, 270) + ' · kopia',
+          neckLabel: undefined,
+          sleeveArc: undefined,
+          x: it.x + 10,
+          y: it.y + 10,
+        }));
+      const result = add(p, copies);
+      const fresh = result.layers.slice(p.layers.length).map((item) => item.id);
+      try {
+        const next = chosen.every((a) => a.group && a.group === l.group)
+          ? arrange(result, fresh, { type: 'group' })
+          : result;
+        if (change(next, fresh[0])) setPicks(fresh);
+      } catch (error) {
+        tell(failure(error));
+      }
+      return;
+    }
     const { height } = renderLayer(l, scene.face);
     const result = add(p, [
       {
@@ -547,6 +668,10 @@ export default function Studio() {
     change(result, result.layers.at(-1)!.id);
   }
   function travel(back: boolean) {
+    if (drawing && pen.draft) {
+      clearDrawing();
+      return;
+    }
     trace(undefined);
     setDraftChange(undefined);
     const h = back ? past(history) : next(history);
@@ -576,6 +701,7 @@ export default function Studio() {
   }
   const keyPress = useEffectEvent((e: KeyboardEvent) => {
     if (!ready || switching) return;
+    if (letterMode && !(e.metaKey || e.ctrlKey)) return;
     if (
       !e.defaultPrevented &&
       (e.metaKey || e.ctrlKey) &&
@@ -659,12 +785,17 @@ export default function Studio() {
     ) {
       e.preventDefault();
       const d = e.shiftKey ? 10 : 1;
-      change(
-        alter(p, active.id, {
-          x: active.x + (key === 'arrowright' ? d : key === 'arrowleft' ? -d : 0),
-          y: active.y + (key === 'arrowdown' ? d : key === 'arrowup' ? -d : 0),
-        })
-      );
+      const x = key === 'arrowright' ? d : key === 'arrowleft' ? -d : 0;
+      const y = key === 'arrowdown' ? d : key === 'arrowup' ? -d : 0;
+      try {
+        change(
+          selectedIds.length > 1
+            ? arrange(p, selectedIds, { type: 'shift', x, y })
+            : alter(p, active.id, { x: active.x + x, y: active.y + y }, false)
+        );
+      } catch (error) {
+        tell(failure(error));
+      }
     }
   });
   useEffect(() => {
@@ -739,502 +870,691 @@ export default function Studio() {
     if (id && p.layers.some((a) => a.side === face && a.id === id)) select(id);
     if (id && narrow()) showDrawer(true);
   }
-  const switchTools = <nav className={w.menu} aria-label="Verkstad">
-    {workshop.map(k => <button key={k} aria-pressed={tool===k} onClick={()=>choose(k)}>{tools[k][0]}</button>)}
-  </nav>;
+  const switchTools = (
+    <nav className={w.menu} aria-label="Verkstad">
+      {workshop.map((k) => (
+        <button key={k} aria-pressed={tool === k} onClick={() => choose(k)}>
+          {tools[k][0]}
+        </button>
+      ))}
+    </nav>
+  );
   return (
     <CutProfileProvider session={session}>
-    <main className={c.studio} lang="sv" aria-busy={!ready || switching} inert={!ready || switching} id="main-content" tabIndex={-1}>
-      <header className={c.head}>
-        <button
-          className={c.brand}
-          title="Mina projekt"
-          aria-label="Mina projekt"
-          onClick={() => choose('projects')}
-        >
-          <Gem size={23} />
-        </button>
-        <a
-          className={c.version}
-          href={(process.env.NEXT_PUBLIC_BASE_PATH ?? '') + '/workspace'}
-          title="Till startsidan och alla verktyg"
-        >
-          Alla studior
-        </a>
-        <input
-          className={c.name}
-          aria-label="Projektnamn"
-          disabled={!ready || switching}
-          value={p.name}
-          onChange={(e) => change({ ...p, name: e.target.value })}
-          onBlur={() => {
-            if (p.name !== projectName(p.name)) change({ ...p, name: projectName(p.name) });
-          }}
-          maxLength={72}
-        />
-        <button
-          className={c.saved}
-          data-error={status === statusError || archiveFailed}
-          onClick={() => choose('projects')}
-        >
-          {status === statusError || archiveFailed ? <AlertTriangle size={16} /> : <Check size={16} />}
-          {archiveFailed && status !== statusError ? 'Kontrollera backup' : status}
-        </button>
-        <div className={c.row}>
+      <main
+        className={c.studio}
+        lang="sv"
+        aria-busy={!ready || switching}
+        inert={!ready || switching}
+        id="main-content"
+        tabIndex={-1}
+      >
+        <header className={c.head}>
           <button
-            className={c.icon}
-            aria-label="Ångra"
-            title="Ångra · ⌘Z"
-            disabled={!history.past.length}
-            onClick={() => travel(true)}
+            className={c.brand}
+            title="Mina projekt"
+            aria-label="Mina projekt"
+            onClick={() => choose('projects')}
           >
-            <Undo2 />
+            <Gem size={23} />
           </button>
+          <a
+            className={c.version}
+            href={(process.env.NEXT_PUBLIC_BASE_PATH ?? '') + '/workspace'}
+            title="Till startsidan och alla verktyg"
+          >
+            Alla studior
+          </a>
+          <input
+            className={c.name}
+            aria-label="Projektnamn"
+            disabled={!ready || switching}
+            value={p.name}
+            onChange={(e) => change({ ...p, name: e.target.value })}
+            onBlur={() => {
+              if (p.name !== projectName(p.name)) change({ ...p, name: projectName(p.name) });
+            }}
+            maxLength={72}
+          />
           <button
-            className={c.icon}
-            aria-label="Gör om"
-            title="Gör om · ⇧⌘Z"
-            disabled={!history.next.length}
-            onClick={() => travel(false)}
+            className={c.saved}
+            data-error={status === statusError || archiveFailed}
+            onClick={() => choose('projects')}
           >
-            <Redo2 />
+            {status === statusError || archiveFailed ? <AlertTriangle size={16} /> : <Check size={16} />}
+            {archiveFailed && status !== statusError ? 'Kontrollera backup' : status}
           </button>
-        </div>
-        <div className={c.spacer} />
-        <button
-          className={c.icon}
-          onClick={() => showFinder(true)}
-          aria-label="Hitta verktyg"
-          title="Hitta verktyg · ⌘/"
-        >
-          <Search size={18} />
-        </button>
-        <button className={c.ai} aria-label="Skapa med AI" onClick={() => choose('image')}>
-          <Sparkles size={17} />
-          <span>Skapa med AI</span>
-        </button>
-        <button
-          className={c.secondary}
-          aria-label="Förhandsvisa"
-          title="Förhandsvisa i foto eller 3D"
-          onClick={() => openFromCrystal('preview')}
-        >
-          <Eye size={17} />
-          <span>Foto & 3D</span>
-        </button>
-        <button className={c.primary} aria-label="Exportera" onClick={review}>
-          <Download size={16} />
-          <span>Exportera</span>
-        </button>
-      </header>
-      <div className={c.body} data-open={!!tool}>
-        <nav className={c.tools} aria-label="Verktyg">
-          {(Object.keys(tools) as Tool[]).map((key) => {
-            if (key === 'crystal' && !showCrystal) return null;
-            if (inWorkshop(key) && key !== 'repeat') return null;
-            const current = key === 'repeat' ? inWorkshop(tool) : tool === key;
-            const [label, Icon] = tools[key];
-            return (
-              <button
-                key={key}
-                title={key === 'crystal' ? 'Fråga Crystal · ⌘K' : undefined}
-                data-crystal={key === 'crystal'}
-                aria-pressed={current}
-                onClick={() => choose(current ? null : key)}
-              >
-                <Icon size={20} />
-                {key === 'repeat' ? 'Verkstad' : label}
-              </button>
-            );
-          })}
-          <button className={c.mobile} aria-pressed={drawer} onClick={inspect}>
-            <Layers size={20} />
-            Lager
-          </button>
-        </nav>
-        <aside
-          data-pen={tool === 'draw'}
-          data-minimized={
-            tracing || (tool === 'crystal' && (candidate?.tracing || (!!proposal && minimized)))
-          }
-          ref={panel}
-          className={c.panel}
-          hidden={!tool}
-          id="studio-tool-panel"
-          aria-label="Verktygspanel"
-        >
-          <div className={c.title}>
-            <h2>{tool ? tools[tool][2] : ''}</h2>
-            <button className={c.icon} aria-label="Stäng verktyg" onClick={() => choose(null)}>
-              <X />
+          <div className={c.row}>
+            <button
+              className={c.icon}
+              aria-label="Ångra"
+              title="Ångra · ⌘Z"
+              disabled={!history.past.length && !pen.draft}
+              onClick={() => travel(true)}
+            >
+              <Undo2 />
+            </button>
+            <button
+              className={c.icon}
+              aria-label="Gör om"
+              title="Gör om · ⇧⌘Z"
+              disabled={!history.next.length || !!pen.draft}
+              onClick={() => travel(false)}
+            >
+              <Redo2 />
             </button>
           </div>
-          {tool === 'alphabets' ? (
-            <details className={w.switcher}><summary>Verkstad · Byt verktyg</summary>{switchTools}</details>
-          ) : inWorkshop(tool) && switchTools}
-          {tool === 'repeat' && <RepeatPanel key={[session, selected, p.garment.side].join()} p={p} id={selected} change={change}/>}
-          {tool === 'alphabets' && <AlphabetPanel zone={zone} draft={pendingWord} remember={(letters)=>remember({session,word:letters.word,letters})} key={[session, selected, p.garment.side, active?.width, active?.color, JSON.stringify(active?.letterDesign)].join()} p={p} id={selected} change={(next,id)=>!!change(next,id)}/>}
-          {tool === 'registration' && <RegistrationPanel key={session} p={p} id={selected} projectKey={projectKey} change={change}/>}
-          {tool === 'parts' && <PartsPanel key={[session, selected, p.garment.side, JSON.stringify(p.panels), JSON.stringify(active?.punch)].join()} p={p} id={selected} change={change}/>}
-          {tool === 'sources' && <SourcesPanel key={session} open={(candidate)=>void openCopy(candidate,true)} place={place} onReference={()=>openFromCrystal('inspiration')}/>}
-          {tool === 'curved' && <CurvedPanel key={[session,JSON.stringify(p.curved)].join()} p={p} change={change}/>}
-          {tool === 'crystal' && (
-            <>
-              {proposal && (
-                <button className={c.mobileCompare} onClick={() => minimize(true)}>
-                  Se förslaget på plagget
+          <div className={c.spacer} />
+          <button
+            className={c.icon}
+            onClick={() => showFinder(true)}
+            aria-label="Hitta verktyg"
+            title="Hitta verktyg · ⌘/"
+          >
+            <Search size={18} />
+          </button>
+          <button className={c.ai} aria-label="Skapa med AI" onClick={() => choose('image')}>
+            <Sparkles size={17} />
+            <span>Skapa med AI</span>
+          </button>
+          <button
+            className={c.secondary}
+            aria-label="Förhandsvisa"
+            title="Förhandsvisa i foto eller 3D"
+            onClick={() => openFromCrystal('preview')}
+          >
+            <Eye size={17} />
+            <span>Foto & 3D</span>
+          </button>
+          <button className={c.primary} aria-label="Exportera" onClick={review}>
+            <Download size={16} />
+            <span>Exportera</span>
+          </button>
+        </header>
+        <div className={c.body} data-open={!!tool} data-collapsed={collapsed}>
+          <nav className={c.tools} aria-label="Verktyg">
+            {(
+              [
+                'crystal',
+                'projects',
+                'garment',
+                'shapes',
+                'reference',
+                'text',
+                'draw',
+                'library',
+                'image',
+                'stones',
+                'patterns',
+                'fabric',
+                'arrange',
+                'repeat',
+              ] as Tool[]
+            ).map((key) => {
+              if (key === 'crystal' && !showCrystal) return null;
+              if (inWorkshop(key) && key !== 'repeat') return null;
+              const current =
+                key === 'repeat'
+                  ? inWorkshop(tool) && tool !== 'alphabets'
+                  : key === 'text'
+                    ? tool === 'text' || tool === 'alphabets'
+                    : tool === key;
+              const [label, Icon] = tools[key];
+              return (
+                <button
+                  key={key}
+                  title={key === 'crystal' ? 'Fråga Crystal · ⌘K' : undefined}
+                  data-crystal={key === 'crystal'}
+                  data-break={['shapes', 'stones', 'arrange'].includes(key)}
+                  aria-pressed={current}
+                  onClick={() => choose(current && tool !== 'alphabets' ? null : key)}
+                >
+                  <Icon size={20} />
+                  {key === 'repeat' ? 'Verkstad' : label}
                 </button>
-              )}
-              <Crystal
-                projectKey={projectKey}
+              );
+            })}
+            <button className={c.mobile} aria-pressed={drawer} onClick={inspect}>
+              <Layers size={20} />
+              Lager
+            </button>
+          </nav>
+          <aside
+            data-pen={tool === 'draw'}
+            data-minimized={
+              tracing || (tool === 'crystal' && (candidate?.tracing || (!!proposal && minimized)))
+            }
+            ref={panel}
+            className={c.panel}
+            hidden={!tool}
+            id="studio-tool-panel"
+            aria-label="Verktygspanel"
+          >
+            <div className={c.title}>
+              <h2>{tool ? tools[tool][2] : ''}</h2>
+              <button className={c.icon} aria-label="Stäng verktyg" onClick={() => choose(null)}>
+                <X />
+              </button>
+            </div>
+            {tool === 'alphabets' ? (
+              <details className={w.switcher}>
+                <summary>Verkstad · Byt verktyg</summary>
+                {switchTools}
+              </details>
+            ) : (
+              inWorkshop(tool) && switchTools
+            )}
+            {tool === 'repeat' && (
+              <RepeatPanel
                 key={[session, selected, p.garment.side].join()}
                 p={p}
                 id={selected}
-                scene={scene}
-                zone={zone}
-                onThinking={setThinking}
-                text={messages[messageKey] ?? ''}
-                write={(value) => setMessages((m) => ({ ...m, [messageKey]: value }))}
-                draft={candidate}
-                status={readiness}
-                update={(d) => {
-                  minimize(false);
-                  setDraftChange(d);
-                }}
-                apply={(q, preview = q) => {
-                  if (preview !== proposal || preview.blocked || q.p.layers !== preview.p.layers ||
-                    q.blocked || !change(q.p, q.id)) return false;
-                  if (candidate?.whole) setFrame(undefined);
-                }}
-                undo={() => travel(true)}
-                canUndo={history.past.length > 0}
-                navigate={openFromCrystal}
-              />
-            </>
-          )}
-          <div hidden={!under}>
-            <IdeasPanel
-              mode={tool === 'library' ? 'library' : 'ideas'}
-              initialMode="reference"
-              menuRequest={request}
-              onStatus={setReadiness}
-              onModeChange={(mode) =>
-                setTool((prev) =>
-                  prev === 'library' || prev === 'reference' || prev === 'image'
-                    ? mode === 'reference'
-                      ? 'reference'
-                      : 'image'
-                    : prev
-                )
-              }
-              available={available}
-              selected={active?.name}
-              selectedRecipe={currentRecipe}
-              libraryContext={{ p, active, zone }}
-              onTechnique={place}
-              onApply={apply}
-            />
-          </div>
-          {tool === 'projects' && (
-            <>
-              <label className={c.assistantToggle}>
-                <input
-                  type="checkbox"
-                  checked={showCrystal}
-                  onChange={(e) => toggleCrystal(e.target.checked)}
-                />
-                Visa Crystal på arbetsytan
-              </label>
-              <div className={c.demo}>
-                <button className={c.secondary} onClick={() => void openCopy(techniqueProject(), true)}>
-                  <Jewel size={17} />
-                  Prova sex stenfyllningar
-                </button>
-                <p>
-                  Öppna ett eget exempel med sex cirklar på 60 mm. Jämför ringar, spiral och blandade
-                  storlekar.
-                </p>
-              </div>
-              <ManualReview key={[session, selected, p.garment.side].join()} p={p} id={selected} scene={scene} apply={(q) => change(q.p, q.id)} locate={locate} review={review} />
-              <Projects
-                p={p}
-                open={(project, existing) => void openCopy(project, false, existing, false)}
-                copy={openCopy}
-                profile={profileTab}
-                clearProfile={() => showProfile(undefined)}
-              />
-            </>
-          )}
-          {tool === 'garment' && <button className={w.jump} onClick={()=>choose('parts')}>Plaggdelar · passpunkter och ärmbåge</button>}
-          {tool === 'library' && <button className={w.jump} onClick={()=>choose('sources')}>Teknikbibliotek · Pinterest och egna källor</button>}
-          {tool === 'patterns' && <button className={w.jump} onClick={()=>choose('repeat')}>Egen mönsterdel och rader längs en kurva</button>}
-          {tool === 'fabric' && <button className={w.jump} onClick={()=>choose('parts')}>Dela upp fram, bak och ben</button>}
-          {tool === 'arrange' && active?.punch && <button className={w.jump} onClick={()=>choose('parts')}>Redigera skyddsytan</button>}
-          {tool === 'garment' && (
-            <Wardrobe
-              rotate={() => setDialog('rotate')}
-              p={p}
-              change={change}
-              zone={zone}
-              setZone={setZone}
-            />
-          )}
-          {tool === 'shapes' && <ShapeChooser place={place} />}
-          {tool === 'text' && <>
-            <button className={w.jump} onClick={()=>choose('alphabets')}>
-              <strong>Strasstypsnitt</strong>
-              <span>Studio 3 och 2, SVG-schabloner, egna alfabet och klippark →</span>
-            </button>
-            <h3 className={w.sub}>Vanliga typsnitt</h3>
-            <TextForm key={session} project={p} done={place} draft={pendingWord?.word} remember={(word)=>remember({...pendingWord,session,word})} />
-          </>}
-          {tool === 'draw' && (
-            <>
-              <Draw
-                pen={pen}
-                set={setPen}
-                finish={() => choose(null)}
-                paint={() => setTool(null)}
-                p={p}
-                scene={scene}
-                selected={selected}
                 change={change}
-                notice={tell}
-                describeSeam={
-                  !showCrystal
-                    ? undefined
-                    : () => {
-                        setMessages((m) => ({
-                          ...m,
-                          [messageKey]: m[messageKey] || 'Skapa två rader kristaller längs yttersömmen',
-                        }));
-                        ask();
-                      }
-                }
               />
-            </>
-          )}
-          {tool === 'arrange' && (
-            <LayoutPanel
-              key={[session, selected, p.garment.side].join()}
-              p={p}
-              scene={scene}
-              id={selected}
-              change={change}
-            />
-          )}
-          {tool === 'stones' && (
-            <StoneTools
-              key={[session, selected, p.garment.side].join()}
-              p={p}
-              scene={scene}
-              id={selected}
-              change={change}
-              region={mark?.points}
-              tracing={tracing}
-              onTrace={() => beginTrace()}
-              clearTrace={() => trace(undefined)}
-            />
-          )}
-          {tool === 'patterns' && (
-            <PatternPanel
-              key={[session, selected, p.garment.side].join()}
-              p={p}
-              id={selected}
-              zone={zone}
-              change={(project, id) => {
-                const ok = change(project, id);
-                if (ok) setFrame(undefined);
-                return ok;
-              }}
-              region={mark?.points}
-              tracing={tracing}
-              traceMode={mark?.mode}
-              onTrace={beginTrace}
-              clearTrace={() => trace(undefined)}
-            />
-          )}
-          {tool === 'fabric' && (
-            <Fabric
-              p={p}
-              change={(proj, id) => {
-                change(proj, id);
-                if (narrow()) choose(null);
-              }}
-            />
-          )}
-        </aside>
-        <Canvas
-          wardrobe={tool === 'garment'}
-          key={[session, p.garment.model, p.garment.side, p.garment.size].join()}
-          project={projected}
-          overview={candidate?.traceMode ? p : candidate?.whole ? proposal?.p : undefined}
-          frame={
-            frame &&
-            frame.garment.model === p.garment.model &&
-            frame.garment.size === p.garment.size &&
-            frame.garment.side === p.garment.side
-              ? frame.area
-              : undefined
-          }
-          scene={projectedScene}
-          selected={otherFace ? '' : (show?.id ?? selected)}
-          ask={showCrystal ? ask : undefined}
-          companion={
-            showCrystal && (
-              <Companion
-                open={tool === 'crystal' && !minimized}
-                busy={thinking}
-                blocked={!!proposal?.blocked}
-                review={!!proposal}
-                compact={drawing || minimized}
-                activate={() => ask()}
+            )}
+            {tool === 'alphabets' && (
+              <AlphabetPanel
+                zone={zone}
+                draft={pendingWord}
+                remember={(letters) => remember({ session, word: letters.word, letters })}
+                key={[
+                  session,
+                  selected,
+                  p.garment.side,
+                  active?.width,
+                  active?.color,
+                  JSON.stringify(active?.letterDesign),
+                ].join()}
+                p={p}
+                id={selected}
+                change={(next, id) => {
+                  if (!change(next, id)) return false;
+                  if (narrow()) choose(null);
+                  return true;
+                }}
               />
-            )
-          }
-          region={mark?.points ?? candidate?.region}
-          traceMode={mark?.mode ?? candidate?.traceMode}
-          lasso={
-            tracing && mark
-              ? (points) => trace({ ...mark, points })
-              : candidate?.tracing
-                ? (region) => setDraftChange({ source: p, selected, region, traceMode: candidate.traceMode })
-                : undefined
-          }
-          preview={proposal ? (show ? 'proposal' : 'original') : undefined}
-          select={select}
-          change={change}
-          side={proposal && candidate ? (viewing) => setDraftChange({ ...candidate, viewing }) : side}
-          pen={drawing ? pen : undefined}
-          setPen={setPen}
-          zone={zone}
-          notice={tell}
-          inspect={inspect}
-        />
-        {tracing && (
-          <button className={c.miniAction} onClick={() => trace(undefined)}>
-            Avbryt markering
-          </button>
-        )}
-        {candidate?.tracing && (
-          <button className={c.miniAction} onClick={() => setDraftChange(undefined)}>
-            Avbryt markering
-          </button>
-        )}
-        {proposal && minimized && (
-          <button className={c.miniAction} onClick={() => ask()}>
-            Tillbaka till Crystal
-          </button>
-        )}
-        <div className={c.inspector} data-show={drawer} inert={!!candidate}>
-          <Inspector
-            openAlphabet={()=>choose('alphabets')}
-            key={session}
-            p={candidate?.whole ? projected : p}
-            scene={candidate?.whole ? projectedScene : scene}
-            id={candidate?.whole ? (otherFace ? '' : (show?.id ?? selected)) : selected}
-            select={select}
-            change={change}
-            close={() => showDrawer(false)}
-            copy={copy}
-            remove={remove}
-            review={review}
-          />
-        </div>
-      </div>
-      {drawing && !tool && (
-        <button className={c.finish} onClick={() => choose(pen.draft ? 'draw' : null)}>
-          {pen.draft ? 'Visa ritverktygen' : 'Klar med penseln'}
-        </button>
-      )}
-      <footer className={c.foot}>
-        <button onClick={() => choose('garment')}>
-          <Shirt size={15} />
-          <span className={garmentStyles.active} title={garmentName(p.garment)}>{garmentName(p.garment)}</span>
-          <ChevronRight size={14} />
-        </button>
-        <span>
-          {projected.garment.photos?.[projected.garment.side] ? 'Mått för fotot' :
-            projected.garment.measurement ? 'Egna mått' : 'Uppskattade mått'}{' '}
-          · {nice(projectedScene.face.w, 1)} × {nice(projectedScene.face.h, 1)} mm
-        </span>
-        <div className={c.spacer} />
-        <button className={c.layers} onClick={inspect}>
-          <Layers size={15} />
-          Lager
-        </button>
-        <button data-error={!!projectedScene.errors.length} onClick={review}>
-          {projectedScene.errors.length ? (
-            <>
-              <AlertTriangle size={15} />
-              Kontrollera placering
-            </>
-          ) : (
-            <>
-              <Gem size={15} />
-              {nice(projectedScene.dots.length)} stenar
-            </>
-          )}
-          <ChevronRight size={14} />
-        </button>
-      </footer>
-      {notice && (
-        <div className={c.toast} role="status" onClick={() => tell('')}>
-          {notice}
-        </div>
-      )}
-      {finder && (
-        <Modal title="Hitta verktyg" close={() => showFinder(false)}>
-          <ToolFinder go={goToTool} close={() => showFinder(false)} />
-        </Modal>
-      )}
-      {dialog && (
-        <Modal
-          wide
-          title={
-            dialog !== 'review' ? 'Förhandsvisning · ' + models[p.garment.model][0] : 'Kontroll och export'
-          }
-          close={() => setDialog(undefined)}
-        >
-          {dialog !== 'review' ? (
-            <Look p={p} scene={scene} initial3d={dialog === 'rotate'} />
-          ) : (
-            <Review p={p} projectKey={projectKey} scene={scene} change={change} onLocate={locate} onCopy={openCopy} />
-          )}
-        </Modal>
-      )}
-      {transfer && (
-        <Modal title="Behåll motivets storlek" close={() => offer(undefined)}>
-          <div className={c.stack}>
-            <p>{transfer.reason}</p>
-            {transfer.separate && (
+            )}
+            {tool === 'registration' && (
+              <RegistrationPanel key={session} p={p} id={selected} projectKey={projectKey} change={change} />
+            )}
+            {tool === 'parts' && (
+              <PartsPanel
+                key={[
+                  session,
+                  selected,
+                  p.garment.side,
+                  JSON.stringify(p.panels),
+                  JSON.stringify(active?.punch),
+                ].join()}
+                p={p}
+                id={selected}
+                change={change}
+              />
+            )}
+            {tool === 'sources' && (
+              <SourcesPanel
+                key={session}
+                open={(candidate) => void openCopy(candidate, true)}
+                place={place}
+                onReference={() => openFromCrystal('inspiration')}
+              />
+            )}
+            {tool === 'curved' && (
+              <CurvedPanel key={[session, JSON.stringify(p.curved)].join()} p={p} change={change} />
+            )}
+            {tool === 'crystal' && (
               <>
-                <p>
-                  Motivet får plats på ryggen av en oversize T-shirt i {transfer.separate.garment.size}. Det
-                  nuvarande projektet ligger kvar under Projekt.
-                </p>
-                <button className={c.primary} onClick={() => void openCopy(transfer.separate!)}>
-                  Öppna på ny T-shirt
-                </button>
+                {proposal && (
+                  <button className={c.mobileCompare} onClick={() => minimize(true)}>
+                    Se förslaget på plagget
+                  </button>
+                )}
+                <Crystal
+                  projectKey={projectKey}
+                  key={[session, selected, p.garment.side].join()}
+                  p={p}
+                  id={selected}
+                  scene={scene}
+                  zone={zone}
+                  onThinking={setThinking}
+                  text={messages[messageKey] ?? ''}
+                  write={(value) => setMessages((m) => ({ ...m, [messageKey]: value }))}
+                  draft={candidate}
+                  status={readiness}
+                  update={(d) => {
+                    minimize(false);
+                    setDraftChange(d);
+                  }}
+                  apply={(q, preview = q) => {
+                    if (
+                      preview !== proposal ||
+                      preview.blocked ||
+                      q.p.layers !== preview.p.layers ||
+                      q.blocked ||
+                      !change(q.p, q.id)
+                    )
+                      return false;
+                    if (candidate?.whole) setFrame(undefined);
+                  }}
+                  undo={() => travel(true)}
+                  canUndo={history.past.length > 0}
+                  navigate={openFromCrystal}
+                />
               </>
             )}
-            <button
-              className={c.secondary}
-              onClick={() => {
-                change(transfer.candidate, transfer.id);
-                offer(undefined);
-                if (narrow()) choose(null);
-              }}
-            >
-              Placera här och justera själv
-            </button>
-            <button className={c.link} onClick={() => offer(undefined)}>
-              Tillbaka till förslaget
-            </button>
+            <div hidden={!under}>
+              <IdeasPanel
+                mode={tool === 'library' ? 'library' : 'ideas'}
+                initialMode="reference"
+                menuRequest={request}
+                onStatus={setReadiness}
+                onModeChange={(mode) =>
+                  setTool((prev) =>
+                    prev === 'library' || prev === 'reference' || prev === 'image'
+                      ? mode === 'reference'
+                        ? 'reference'
+                        : 'image'
+                      : prev
+                  )
+                }
+                available={available}
+                selected={active?.name}
+                selectedRecipe={currentRecipe}
+                libraryContext={{ p, active, zone }}
+                onTechnique={place}
+                onApply={apply}
+              />
+            </div>
+            {tool === 'projects' && (
+              <>
+                <label className={c.assistantToggle}>
+                  <input
+                    type="checkbox"
+                    checked={showCrystal}
+                    onChange={(e) => toggleCrystal(e.target.checked)}
+                  />
+                  Visa Crystal på arbetsytan
+                </label>
+                <div className={c.demo}>
+                  <button className={c.secondary} onClick={() => void openCopy(techniqueProject(), true)}>
+                    <Jewel size={17} />
+                    Prova sex stenfyllningar
+                  </button>
+                  <p>
+                    Öppna ett eget exempel med sex cirklar på 60 mm. Jämför ringar, spiral och blandade
+                    storlekar.
+                  </p>
+                </div>
+                <ManualReview
+                  key={[session, selected, p.garment.side].join()}
+                  p={p}
+                  id={selected}
+                  scene={scene}
+                  apply={(q) => change(q.p, q.id)}
+                  locate={locate}
+                  review={review}
+                />
+                <Projects
+                  p={p}
+                  open={(project, existing) => void openCopy(project, false, existing, false)}
+                  copy={openCopy}
+                  profile={profileTab}
+                  clearProfile={() => showProfile(undefined)}
+                />
+              </>
+            )}
+            {tool === 'garment' && (
+              <button className={w.jump} onClick={() => choose('parts')}>
+                Plaggdelar · passpunkter och ärmbåge
+              </button>
+            )}
+            {tool === 'library' && (
+              <button className={w.jump} onClick={() => choose('sources')}>
+                Teknikbibliotek · Pinterest och egna källor
+              </button>
+            )}
+            {tool === 'patterns' && (
+              <button className={w.jump} onClick={() => choose('repeat')}>
+                Egen mönsterdel och rader längs en kurva
+              </button>
+            )}
+            {tool === 'fabric' && (
+              <button className={w.jump} onClick={() => choose('parts')}>
+                Dela upp fram, bak och ben
+              </button>
+            )}
+            {tool === 'arrange' && active?.punch && (
+              <button className={w.jump} onClick={() => choose('parts')}>
+                Redigera skyddsytan
+              </button>
+            )}
+            {tool === 'garment' && (
+              <Wardrobe
+                rotate={() => setDialog('rotate')}
+                p={p}
+                change={change}
+                zone={zone}
+                setZone={setZone}
+              />
+            )}
+            {tool === 'shapes' && <ShapeChooser place={place} />}
+            {tool === 'text' && (
+              <>
+                <button className={w.jump} onClick={() => choose('alphabets')}>
+                  <strong>Strasstypsnitt</strong>
+                  <span>Studio 3 och 2, SVG-schabloner, egna alfabet och klippark →</span>
+                </button>
+                <h3 className={w.sub}>Vanliga typsnitt</h3>
+                <TextForm
+                  key={session}
+                  project={p}
+                  done={place}
+                  draft={pendingWord?.word}
+                  remember={(word) => remember({ ...pendingWord, session, word })}
+                />
+              </>
+            )}
+            {tool === 'draw' && (
+              <>
+                <Draw
+                  pen={pen}
+                  set={setPen}
+                  finish={() => choose(null)}
+                  paint={() => setTool(null)}
+                  p={p}
+                  scene={scene}
+                  selected={selected}
+                  change={change}
+                  notice={tell}
+                  describeSeam={
+                    !showCrystal
+                      ? undefined
+                      : () => {
+                          setMessages((m) => ({
+                            ...m,
+                            [messageKey]: m[messageKey] || 'Skapa två rader kristaller längs yttersömmen',
+                          }));
+                          ask();
+                        }
+                  }
+                />
+              </>
+            )}
+            {tool === 'arrange' && (
+              <LayoutPanel
+                key={[session, p.garment.side].join()}
+                selectedIds={selectedIds}
+                pickMany={pickMany}
+                toggleSelection={toggleSelection}
+                p={p}
+                scene={scene}
+                id={selected}
+                change={change}
+              />
+            )}
+            {tool === 'stones' && (
+              <StoneTools
+                key={[session, selected, p.garment.side].join()}
+                p={p}
+                scene={scene}
+                id={selected}
+                change={change}
+                region={mark?.points}
+                tracing={tracing}
+                onTrace={() => beginTrace()}
+                clearTrace={() => trace(undefined)}
+              />
+            )}
+            {tool === 'patterns' && (
+              <PatternPanel
+                key={[session, selected, p.garment.side].join()}
+                p={p}
+                id={selected}
+                zone={zone}
+                change={(project, id) => {
+                  const ok = change(project, id);
+                  if (ok) setFrame(undefined);
+                  return ok;
+                }}
+                region={mark?.points}
+                tracing={tracing}
+                traceMode={mark?.mode}
+                onTrace={beginTrace}
+                clearTrace={() => trace(undefined)}
+              />
+            )}
+            {tool === 'fabric' && (
+              <Fabric
+                p={p}
+                change={(proj, id) => {
+                  change(proj, id);
+                  if (narrow()) choose(null);
+                }}
+              />
+            )}
+          </aside>
+          <div className={c.workarea}>
+            <Toolbar
+              key={[session, ...selectedIds, p.garment.side, drawing].join()}
+              p={p}
+              scene={scene}
+              chosen={chosen}
+              preview={preview}
+              change={change}
+              onEdit={editSelected}
+              onLetters={toggleLetters}
+              letters={letterMode}
+              inspect={inspect}
+              expanded={expanded}
+              toggleLayers={expanded ? closeInspector : inspect}
+              blocked={
+                mark
+                  ? 'Avsluta markeringen på plagget'
+                  : candidate
+                    ? 'Granska ändringen med Crystal'
+                    : undefined
+              }
+              notice={tell}
+              pen={drawing ? pen : undefined}
+              setPen={setPen}
+            />
+            <Canvas
+              letterMode={letterMode}
+              closeLetters={() => editLetters(false)}
+              selectedIds={candidate || mark || visibleProof?.selected ? undefined : selectedIds}
+              toggleSelection={candidate || mark || drawing ? undefined : toggleSelection}
+              quickActions={
+                active && !candidate && !mark && !drawing && !visibleProof
+                  ? { copy, remove, edit: editSelected }
+                  : undefined
+              }
+              wardrobe={tool === 'garment'}
+              key={[session, p.garment.model, p.garment.side, p.garment.size].join()}
+              project={visibleProof?.project ?? projected}
+              overview={candidate?.traceMode ? p : candidate?.whole ? proposal?.p : undefined}
+              frame={
+                frame &&
+                frame.garment.model === p.garment.model &&
+                frame.garment.size === p.garment.size &&
+                frame.garment.side === p.garment.side
+                  ? frame.area
+                  : undefined
+              }
+              scene={visibleProof?.scene ?? projectedScene}
+              selected={otherFace ? '' : (visibleProof?.selected ?? show?.id ?? selected)}
+              ask={showCrystal ? ask : undefined}
+              companion={
+                showCrystal && (
+                  <Companion
+                    open={tool === 'crystal' && !minimized}
+                    busy={thinking}
+                    blocked={!!proposal?.blocked}
+                    review={!!proposal}
+                    compact={drawing || minimized}
+                    activate={() => ask()}
+                  />
+                )
+              }
+              region={mark?.points ?? candidate?.region}
+              traceMode={mark?.mode ?? candidate?.traceMode}
+              lasso={
+                tracing && mark
+                  ? (points) => trace({ ...mark, points })
+                  : candidate?.tracing
+                    ? (region) =>
+                        setDraftChange({ source: p, selected, region, traceMode: candidate.traceMode })
+                    : undefined
+              }
+              preview={proposal ? (show ? 'proposal' : 'original') : undefined}
+              select={select}
+              change={change}
+              side={proposal && candidate ? (viewing) => setDraftChange({ ...candidate, viewing }) : side}
+              pen={drawing ? pen : undefined}
+              setPen={setPen}
+              zone={zone}
+              notice={tell}
+              inspect={inspect}
+            />
+            {tracing && (
+              <button className={c.miniAction} onClick={() => trace(undefined)}>
+                Avbryt markering
+              </button>
+            )}
+            {candidate?.tracing && (
+              <button className={c.miniAction} onClick={() => setDraftChange(undefined)}>
+                Avbryt markering
+              </button>
+            )}
+            {proposal && minimized && (
+              <button className={c.miniAction} onClick={() => ask()}>
+                Tillbaka till Crystal
+              </button>
+            )}
           </div>
-        </Modal>
-      )}
-    </main>
+          <div id="studio3-properties" className={c.inspector} data-show={drawer} inert={!!candidate}>
+            <Inspector
+              selectedIds={candidate ? undefined : selectedIds}
+              pickMany={pickMany}
+              toggleSelection={toggleSelection}
+              openAlphabet={() => choose('alphabets')}
+              key={session}
+              p={candidate?.whole ? projected : p}
+              scene={candidate?.whole ? projectedScene : scene}
+              id={candidate?.whole ? (otherFace ? '' : (show?.id ?? selected)) : selected}
+              select={select}
+              change={change}
+              close={closeInspector}
+              copy={copy}
+              remove={remove}
+              review={review}
+            />
+          </div>
+        </div>
+        {drawing && !tool && (
+          <button className={c.finish} onClick={() => choose(pen.draft ? 'draw' : null)}>
+            {pen.draft ? 'Visa ritverktygen' : 'Klar med penseln'}
+          </button>
+        )}
+        <footer className={c.foot}>
+          <button onClick={() => choose('garment')}>
+            <Shirt size={15} />
+            <span className={garmentStyles.active} title={garmentName(p.garment)}>
+              {garmentName(p.garment)}
+            </span>
+            <ChevronRight size={14} />
+          </button>
+          <span>
+            {projected.garment.photos?.[projected.garment.side]
+              ? 'Mått för fotot'
+              : projected.garment.measurement
+                ? 'Egna mått'
+                : 'Uppskattade mått'}{' '}
+            · {nice(projectedScene.face.w, 1)} × {nice(projectedScene.face.h, 1)} mm
+          </span>
+          <div className={c.spacer} />
+          <button className={c.layers} onClick={inspect}>
+            <Layers size={15} />
+            Lager
+          </button>
+          <button data-error={!!projectedScene.errors.length} onClick={review}>
+            {projectedScene.errors.length ? (
+              <>
+                <AlertTriangle size={15} />
+                Kontrollera placering
+              </>
+            ) : (
+              <>
+                <Gem size={15} />
+                {nice(projectedScene.dots.length)} stenar
+              </>
+            )}
+            <ChevronRight size={14} />
+          </button>
+        </footer>
+        {notice && (
+          <div className={c.toast} role="status" onClick={() => tell('')}>
+            {notice}
+          </div>
+        )}
+        {finder && (
+          <Modal title="Hitta verktyg" close={() => showFinder(false)}>
+            <ToolFinder go={goToTool} close={() => showFinder(false)} />
+          </Modal>
+        )}
+        {dialog && (
+          <Modal
+            wide
+            title={
+              dialog !== 'review' ? 'Förhandsvisning · ' + models[p.garment.model][0] : 'Kontroll och export'
+            }
+            close={() => setDialog(undefined)}
+          >
+            {dialog !== 'review' ? (
+              <Look p={p} scene={scene} initial3d={dialog === 'rotate'} />
+            ) : (
+              <Review
+                p={p}
+                projectKey={projectKey}
+                scene={scene}
+                change={change}
+                onLocate={locate}
+                onCopy={openCopy}
+              />
+            )}
+          </Modal>
+        )}
+        {transfer && (
+          <Modal title="Behåll motivets storlek" close={() => offer(undefined)}>
+            <div className={c.stack}>
+              <p>{transfer.reason}</p>
+              {transfer.separate && (
+                <>
+                  <p>
+                    Motivet får plats på ryggen av en oversize T-shirt i {transfer.separate.garment.size}. Det
+                    nuvarande projektet ligger kvar under Projekt.
+                  </p>
+                  <button className={c.primary} onClick={() => void openCopy(transfer.separate!)}>
+                    Öppna på ny T-shirt
+                  </button>
+                </>
+              )}
+              <button
+                className={c.secondary}
+                onClick={() => {
+                  change(transfer.candidate, transfer.id);
+                  offer(undefined);
+                  if (narrow()) choose(null);
+                }}
+              >
+                Placera här och justera själv
+              </button>
+              <button className={c.link} onClick={() => offer(undefined)}>
+                Tillbaka till förslaget
+              </button>
+            </div>
+          </Modal>
+        )}
+      </main>
     </CutProfileProvider>
   );
 }

@@ -259,6 +259,13 @@ export default function AlphabetSource({ design, patch }: Props) {
       )}
       {glyphs.length > 0 && (
         <>
+          {design.kerning && (
+            <span className={m.info}>
+              {design.kerning.joins
+                ? 'I ett ord följer stenarna bokstävernas avslut. Ett mellanslag bryter förbindelsen.'
+                : 'Avståndet anpassas automatiskt efter bokstäverna du skriver.'}
+            </span>
+          )}
           <span className={m.info}>Infoga ett tecken i slutet av ordet</span>
           <div className={m.keys}>
             {glyphs.map((g) => (
@@ -276,7 +283,7 @@ export default function AlphabetSource({ design, patch }: Props) {
             className={c.secondary}
             onClick={() =>
               download(
-                JSON.stringify({ type: 'studio3-alphabet-1', ss, tracking, glyphs }),
+                JSON.stringify({ type: 'studio3-alphabet-1', ss, tracking, glyphs, kerning: design.kerning }),
                 'application/json',
                 'strassalfabet-' + ss + '.json',
               )

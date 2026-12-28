@@ -1,4 +1,5 @@
 'use client';
+import { paint } from './alphabets/paint';
 import { useMemo, useState } from 'react';
 import { outlineSizes } from './registration/data';
 import PatternEditor from './pattern/PatternEditor';
@@ -13,12 +14,10 @@ import {
   EyeOff,
   FlipHorizontal2,
   Gem,
-  Layers,
   Lock,
   LockOpen,
   Trash2,
   Type,
-  X,
 } from 'lucide-react';
 import { placementStats } from '@/src/lib/rhinestone-engine/studio3';
 import { cleanRecipe, decor, styles, wings, fills as recipeFills, signs } from '../../studio2/atelierRecipes';
@@ -41,10 +40,14 @@ import { ground } from './preview/ground';
 import Protection from './preview/Protection';
 import { describePoints, outlineVinyl, path, type Entry, type Scene } from './scene';
 import { useJob } from './jobs';
-import { makeText } from './lettering';
+import { defaultTextSpacing, makeText } from './lettering';
 import { FontPicker, LetterPreview } from './lettering/Samples';
 import { GuideControl, type Guide } from './lettering/Guide';
+import { movable } from './layout/arrange';
+import type { LayerSelection } from './layout/layerSelection';
+import { LayerTabs, MultiProperties, swatchName } from './layout/LayerTabs';
 import c from './Studio.module.css';
+import panel from './layout/LayerTabs.module.css';
 
 export function NumberBox({
   value,
@@ -136,9 +139,7 @@ export function Palette({
             aria-label={
               label +
               ' ' +
-              (options === swatches
-                ? ['Kristall', 'Rosa', 'Rubin', 'Ametist', 'Safir', 'Mint', 'Guld', 'Jet'][i]
-                : col)
+              (options === swatches ? swatchName(col) : col)
             }
             aria-pressed={value === col}
             style={{ background: col }}
@@ -176,6 +177,8 @@ export function TextForm({
     initial?.font && initial.font !== arabicFont ? initial.font : 'archivo-black'
   );
   const arabic = isArabic(word);
+  const [manualTracking, setTracking] = useState(initial?.tracking);
+  const tracking = arabic ? undefined : manualTracking;
   const [curve, setCurve] = useState(initial?.curve ?? 0);
   const [material, setMaterial] = useState(initial?.material ?? 'vinyl');
   const [guide, setGuide] = useState<Guide | undefined>(() =>
@@ -187,8 +190,8 @@ export function TextForm({
   const stale = !!source && (!project.layers.includes(source) || source.side !== project.garment.side);
   const begin = useJob(
     useMemo(
-      () => ({ project, word, font, curve, material, guide }),
-      [project, word, font, curve, material, guide]
+      () => ({ project, word, font, curve, material, guide, tracking }),
+      [project, word, font, curve, material, guide, tracking]
     )
   );
   const [pending, setPending] = useState(false),
@@ -208,7 +211,7 @@ export function TextForm({
         setError('');
         setPending(true);
         try {
-          const letter = await makeText(word, width, font, curve, initial?.ss, guide);
+          const letter = await makeText(word, width, font, curve, initial?.ss, guide, tracking);
           if (!current()) return;
           const next = {
             ...initial,
@@ -268,6 +271,7 @@ export function TextForm({
           width={width}
           font={font}
           curve={curve}
+          tracking={tracking}
           ss={initial?.ss ?? 'SS6'}
           guide={guide}
           material={material}
@@ -287,6 +291,23 @@ export function TextForm({
             setFont(id);
           }}
         />
+      )}
+      {!arabic && (
+        <label className={c.input}>
+          Teckenavstånd · {nice(tracking ?? defaultTextSpacing(font))}
+          <input
+            type="range"
+            min={-4}
+            max={30}
+            step={0.5}
+            value={tracking ?? defaultTextSpacing(font)}
+            onChange={(event) => {
+              setError('');
+              setTracking(+event.target.value);
+            }}
+          />
+          <small>Ordet behåller sin bredd. Mer luft ger mindre bokstäver.</small>
+        </label>
       )}
       <GuideControl
         value={guide}
@@ -334,7 +355,7 @@ export function TextForm({
   );
 }
 
-type Props = {
+type Props = LayerSelection & {
   p: Project;
   scene: Scene;
   id: string;
@@ -434,8 +455,16 @@ function VinylContour({ p, id, change }: Pick<Props, 'p' | 'id' | 'change'>) {
   );
 }
 
-export default function Inspector({ p, scene, id, select, change, close, copy, remove, review,openAlphabet }: Props) {
+export default function Inspector({
+  p, scene, id, select, change, close, copy, remove, review, openAlphabet,
+  selectedIds, toggleSelection, pickMany,
+}: Props) {
   const layers = p.layers.filter((l) => l.side === p.garment.side);
+  const ids = selectedIds?.length ? selectedIds : id ? [id] : [];
+  const marked = layers.filter((item) => ids.includes(item.id));
+  const selectable = layers.filter((item) => movable(p, item)).map((item) => item.id);
+  const many = marked.length > 1;
+  const all = selectable.length > 0 && selectable.every((key) => ids.includes(key));
   const l = layers.find((l) => l.id === id),
     e = scene.entries.find((entry) => entry.layer.id === id);
   const { zones, face } = ground(p.garment);
@@ -447,7 +476,7 @@ export default function Inspector({ p, scene, id, select, change, close, copy, r
   const zone = l
     ? Object.keys(zones).find((k) => Math.hypot(l.x - zones[k][1], l.y - zones[k][2]) < 0.1)
     : undefined;
-  const patch = (edits: Partial<Layer>) => change(alter(p, id, edits));
+  const patch = (edits: Partial<Layer>) => change(alter(p, id, edits, selectedIds?.length !== 1));
   const rec = (edits: object) => patch({ recipe: cleanRecipe({ ...l?.recipe, ...edits }) });
   const reorder = (offset: number) => {
     if (!l) return;
@@ -460,16 +489,21 @@ export default function Inspector({ p, scene, id, select, change, close, copy, r
   };
   const list = (
     <div className={c.stackSm}>
-      <div className={c.between}>
-        <h3>
-          <Layers size={16} />
-          Lager · {layers.length}
-        </h3>
+      {layers.length > 1 && <div className={c.between}>
+        {pickMany && selectable.length > 0 && (
+          <button
+            className={c.link}
+            aria-label={all ? 'Avmarkera alla lager' : 'Markera alla tillgängliga lager'}
+            onClick={() => pickMany(all ? [] : selectable)}
+          >
+            {all ? 'Avmarkera alla' : 'Markera alla'}
+          </button>
+        )}
         <div className={c.row}>
           <button
             title="Flytta upp"
             aria-label="Flytta upp"
-            disabled={!l || l.locked || l === layers.at(-1)}
+            disabled={!l || many || l.locked || l === layers.at(-1)}
             className={c.icon}
             onClick={() => reorder(1)}
           >
@@ -478,29 +512,31 @@ export default function Inspector({ p, scene, id, select, change, close, copy, r
           <button
             title="Flytta ned"
             aria-label="Flytta ned"
-            disabled={!l || l.locked || l === layers[0]}
+            disabled={!l || many || l.locked || l === layers[0]}
             className={c.icon}
             onClick={() => reorder(-1)}
           >
             <ArrowDown />
           </button>
-          <button
-            title="Stäng egenskaper"
-            aria-label="Stäng egenskaper"
-            className={c.closeMobile}
-            onClick={close}
-          >
-            <X size={17} />
-          </button>
         </div>
-      </div>
+      </div>}
       {layers.length === 0 && <p>Den här sidan är tom. Välj en bild, text eller form.</p>}
       <div className={c.layerList}>
         {[...layers].reverse().map((item) => {
           const a = scene.entries.find((r) => r.layer.id === item.id);
+          const included = ids.includes(item.id);
+          const canPick = movable(p, item);
           return (
-            <div key={item.id} data-active={item === l} className={c.layer}>
-              <button onClick={() => select(item.id)} aria-pressed={item === l}>
+            <div key={item.id} data-active={included} className={c.layer + ' ' + (toggleSelection ? panel.row : '')}>
+              <button
+                title={item.name}
+                aria-pressed={included}
+                onClick={(event) => {
+                  if (toggleSelection && canPick && (event.shiftKey || event.metaKey || event.ctrlKey))
+                    toggleSelection(item.id);
+                  else select(item.id);
+                }}
+              >
                 <span className={c.thumb}>
                   {a && (
                     <svg
@@ -539,10 +575,25 @@ export default function Inspector({ p, scene, id, select, change, close, copy, r
                         ? 'Vinyl'
                         : nice(a?.dots.length ?? 0) + ' st'}
                     {item.pair ? ' · Par' : ''}
+                    {item.group ? ' · Grupp ' + item.group.slice(1) : ''}
                   </small>
                 </span>
                 {scene.issueIds.has(item.id) && <AlertTriangle size={14} color="#c04a25" />}
               </button>
+              {toggleSelection && (
+                <label
+                  className={panel.check}
+                  title={canPick ? 'Välj flera lager · Skift-klick' : 'Flerval gäller synliga, olåsta motiv.'}
+                >
+                  <input
+                    type="checkbox"
+                    aria-label={'Markera ' + item.name + ' tillsammans med andra lager'}
+                    checked={included && canPick}
+                    disabled={!canPick}
+                    onChange={() => toggleSelection(item.id)}
+                  />
+                </label>
+              )}
               <button
                 title={item.locked ? 'Lås upp' : 'Lås'}
                 aria-label={(item.locked ? 'Lås upp ' : 'Lås ') + item.name}
@@ -564,15 +615,26 @@ export default function Inspector({ p, scene, id, select, change, close, copy, r
     </div>
   );
   return (
-    <aside className={c.properties} aria-label="Lager och egenskaper">
-      {list}
+    <aside className={c.properties + ' ' + panel.panel} aria-label="Lager och egenskaper">
+      <LayerTabs p={p} scene={scene} count={layers.length} ids={ids} select={select} pickMany={pickMany} close={close}>
+        {list}
+      </LayerTabs>
       {scene.errors.length > 0 && (
         <button className={c.warn} onClick={review}>
           <AlertTriangle size={16} />
           {scene.errors[0]} Visa kontroll
         </button>
       )}
-      {l ? (
+      {many ? (
+        <MultiProperties
+          key={ids.join(',')}
+          p={p}
+          layers={marked}
+          change={change}
+          copy={copy}
+          remove={remove}
+        />
+      ) : l ? (
         <section className={c.stack} key={l.id}>
           <div className={c.between}>
             <h3>{l.name}</h3>
@@ -618,6 +680,7 @@ export default function Inspector({ p, scene, id, select, change, close, copy, r
                       l.text,
                       l.font,
                       l.curve,
+                      l.tracking,
                       l.material,
                       l.rotation,
                       JSON.stringify(l.textPath),
@@ -630,6 +693,7 @@ export default function Inspector({ p, scene, id, select, change, close, copy, r
                         rings: letter.rings,
                         font: letter.font,
                         curve: letter.curve,
+                        tracking: letter.tracking,
                         textPath: letter.textPath,
                         rotation: letter.rotation,
                         material: letter.material,
@@ -862,10 +926,7 @@ export default function Inspector({ p, scene, id, select, change, close, copy, r
               )}
               <Palette
                 value={l.letterDesign?.color ?? l.color}
-                set={(color) =>
-                  patch({ color, ...(l.dots ? { dots: l.dots.map((d) =>
-                    l.letterDesign && d.color !== l.letterDesign.color ? d : { ...d, color }) } : {}) })
-                }
+                set={(color)=>patch(paint(l,color))}
                 label={l.letterDesign ? 'Textens grundfärg' : l.dots ? 'Färga alla stenar' : l.material === 'vinyl' ? 'Vinylfärg' : 'Stenfärg'}
               />
               {l.material === 'stone' &&

@@ -1,9 +1,10 @@
 import { archive, productionPlan } from '../export';
 import { makeText } from '../lettering';
 import { placeLetters, planLetters } from '../alphabets/build';
+import { sportExtra, sportWord } from '../alphabets/families';
 import { seamProposal } from '../alphabets/wordModel';
 import { centreScale, dotBounds } from '../scene';
-import { parseProject, type Layer, type Project } from '../project';
+import { isArabic, parseProject, type Layer, type Project } from '../project';
 import { filename } from '../storage';
 
 export const listLimit = 65_536;
@@ -89,9 +90,10 @@ export async function prepareNames(
       let replacement: Layer;
       if (layer.letterDesign) {
         const saved = layer.letterDesign;
+        const word = sportExtra(saved) === undefined ? name : sportWord(name);
         const design = {
-          ...saved, word: name, layout: 'word' as const,
-          pairs: saved.word === name ? saved.pairs : [],
+          ...saved, word, layout: 'word' as const,
+          pairs: saved.word === word ? saved.pairs : [],
           widthOverride: saved.seam ? saved.widthOverride : layer.width,
         };
         const page = { ...original, garment: { ...original.garment, side: layer.side } };
@@ -109,14 +111,18 @@ export async function prepareNames(
           replacement = next.project.layers.find(l => l.id === layer.id)!;
         }
       } else {
-      const generated = layer.textPath
-        ? await makeText(name, layer.width, layer.font, 0, layer.ss, layer.textPath)
-        : await makeText(name, layer.width, layer.font, layer.curve, layer.ss);
-      signal.throwIfAborted();
-      // Keep the resolved font with its contours, including script-specific
-      // substitutions. The template still owns the placement and material.
-      const text = generated.text ?? name;
-      replacement = { ...layer, name: text, text, font: generated.font ?? layer.font, rings: generated.rings };
+        const tracking = isArabic(name) ? undefined : layer.tracking;
+        const generated = layer.textPath || tracking !== undefined
+          ? await makeText(name, layer.width, layer.font, layer.textPath ? 0 : layer.curve, layer.ss, layer.textPath, tracking)
+          : await makeText(name, layer.width, layer.font, layer.curve, layer.ss);
+        signal.throwIfAborted();
+        // Carry the resolved layout into each copy, including script-specific
+        // substitutions. The template still owns the placement and material.
+        const text = generated.text ?? name;
+        replacement = {
+          ...layer, name: text, text, font: generated.font ?? layer.font,
+          tracking: generated.tracking, rings: generated.rings,
+        };
       }
       signal.throwIfAborted();
       const variant: Project = {

@@ -1,101 +1,37 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { holes, bounds } from '../project';
-import { initialDesign, sources, sizes, type LetterDesign } from './data';
+import { useState } from 'react';
+import { sources, sizes, type LetterDesign } from './data';
 import { daggSeries } from '@/src/lib/rhinestone-engine/studio3/originals/catalog';
-import { editLetters, planLetters } from './build';
+import { familyDesign } from './families';
 import { OpenKit } from './AlphabetKit';
 import AlphabetCompare from './AlphabetCompare';
 import c from '../Studio.module.css';
 import s from './SourcePicker.module.css';
 
-import { studioColor } from './studioFonts';
-import { groups, defaultGroup, matchFace, categories, querySize, withoutSize, type Face } from './categories';
-type Example = { box: string; layers: [number, string][]; d: number };
+import { Sample } from './Sample';
+import {
+  localSources,
+  groups,
+  defaultGroup,
+  matchFace,
+  categories,
+  querySize,
+  withoutSize,
+  type Face,
+} from './categories';
 const targetFor = (face: Face, size: string) =>
   face.sizes.includes(size) ? size : face.sizes.find((k) => sizes.includes(k))!;
-async function example(face: Face, ss: string, text: string, large: boolean): Promise<Example> {
-  const d = holes[ss];
-  const result = await planLetters(
-    editLetters(initialDesign, { source: face.id, word: text, ss, large: large ? true : undefined }),
-  );
-  if (result.kind !== 'cards') throw Error('Välj ett alfabet.');
-  const dots = result.dots;
-  const b = dots.length ? bounds(dots) : { x: 0, y: 0, w: 1, h: 1 };
-  const box = [b.x - b.w / 2 - d, b.y - b.h / 2 - d, b.w + 2 * d, b.h + 2 * d].join(' ');
-  const layers = new Map<number, string[]>();
-  for (const pt of dots) {
-    const channel = pt.channel ?? 0;
-    const paths = layers.get(channel) ?? [];
-    paths.push('M' + pt.x.toFixed(2) + ' ' + pt.y.toFixed(2) + 'h.001');
-    layers.set(channel, paths);
-  }
-  return {
-    box,
-    layers: Array.from(layers, ([channel, paths]) => [channel, paths.join('')]),
-    d,
-  };
-}
-const samples = new Map<string, Promise<Example>>();
-function Sample({ face, ss, word, large }: { face: Face; ss: string; word: string; large: boolean }) {
-  const [data, setData] = useState<Example | string>();
-  useEffect(() => {
-    let live = true;
-    const key = face.id + ' ' + ss + (large ? ' large' : '');
-    const fixed = word === face.sample;
-    const load = window.setTimeout(
-      () => {
-        const pending = (fixed ? samples.get(key) : undefined) ?? example(face, ss, word, large);
-        if (fixed) samples.set(key, pending);
-        pending.then(
-          (result) => {
-            if (fixed && !result.layers.length) samples.delete(key);
-            if (live) setData(result);
-          },
-          (error: unknown) => {
-            samples.delete(key);
-            const missing =
-              error instanceof Error && error.message.match(/^Alfabetet saknar (.+?)\. (?:Prova|Byt)/u);
-            if (live) setData(missing ? 'Saknar ' + missing[1] : 'Ej tillgängligt');
-          },
-        );
-      },
-      fixed || face.id.startsWith('original:') ? 10 : 350,
-    );
-    return () => {
-      live = false;
-      window.clearTimeout(load);
-    };
-  }, [face, ss, word, large]);
-  if (!data || typeof data === 'string') return <span className={s.dots}>{data ?? '…'}</span>;
-  if (!data.layers.length) return <span className={s.dots}>Inga tecken</span>;
-  return (
-    <>
-      <svg className={s.dots} role="img" aria-label={word + ' i ' + face.label} viewBox={data.box}>
-        {data.layers.map(([channel, path]) => (
-          <path
-            key={channel}
-            d={path}
-            stroke={studioColor({ channel }, '#ffffff')}
-            strokeLinecap="round"
-            strokeWidth={data.d}
-            fill="none"
-          />
-        ))}
-      </svg>
-      {data.layers.length > 1 && <span>{data.layers.length} färglager</span>}
-    </>
-  );
-}
 export default function SourcePicker({
   design,
+  example,
   patch,
   children,
   copies = 1,
   comparison,
 }: {
   design: LetterDesign;
+  example?: boolean;
   copies?: number;
   comparison?: { active: boolean; set: (active: boolean) => void };
   children?: React.ReactNode;
@@ -113,10 +49,19 @@ export default function SourcePicker({
   const [selectedSize, setSize] = useState('');
   const size = querySize(query) || selectedSize;
   const filtering = !!(query.trim() || category || size);
-  const matches = sources.filter((face) =>
-    filtering ? matchFace(face, query, category, size) : defaultGroup(face.id) === group,
-  );
+  // Four Sport variations share one catalog entry. When filtering for a
+  // specific variation, select that variation on the family card.
+  const matches: Face[] = [...localSources, ...sources]
+    .filter((face) => (filtering ? matchFace(face, query, category, size) : defaultGroup(face.id) === group))
+    .filter(
+      (face, index, all) =>
+        !face.id.startsWith('family:') || all.findIndex((f) => f.label === face.label) === index,
+    );
   const select = (face: Face, trial = false) => {
+    if (face.localId) {
+      patch(familyDesign(example ? { ...design, word: face.sample } : design, face.localId));
+      return;
+    }
     const ss = targetFor(face, size || design.ss);
     tell(
       ss !== design.ss
@@ -142,9 +87,18 @@ export default function SourcePicker({
       </div>
       {compare && (
         <AlphabetCompare
-          design={design}
+          design={
+            example && matches.length === 1 && matches[0].localId
+              ? { ...design, word: matches[0].sample }
+              : design
+          }
           copies={copies}
-          initial={{ group: filtering ? '' : group, category, query, size }}
+          initial={{
+            group: filtering ? '' : group,
+            category,
+            query,
+            size: size || (matches.length && matches.every((f) => f.localId) ? 'SS10' : ''),
+          }}
           close={() => open(false)}
           choose={(choice) => {
             patch(choice);
@@ -207,14 +161,19 @@ export default function SourcePicker({
               search('');
             }}
           >
-            {groups[k]} · {sources.filter((f) => defaultGroup(f.id) === k).length}
+            {groups[k]} ·{' '}
+            {sources.filter((f) => defaultGroup(f.id) === k).length +
+              (k === 'font' ? new Set(localSources.map((f) => f.label)).size : 0)}
           </button>
         ))}
       </div>
       <div className={s.catalog} role="group" aria-label="Välj alfabet">
         {matches.map((face) => {
           const ss = targetFor(face, size || design.ss);
-          const word = mine && design.word.trim() ? design.word.trim().slice(0, 64) : face.sample;
+          const word =
+            mine && design.word.trim() && !(face.localId && example)
+              ? design.word.trim().slice(0, 64)
+              : face.sample;
           return (
             <button
               key={face.id}
@@ -231,7 +190,7 @@ export default function SourcePicker({
               />
               <strong>{face.label}</strong>
               <span>
-                {face.id.startsWith('original:')
+                {face.localId || face.id.startsWith('original:')
                   ? face.style + ' · ' + ss
                   : face.id.startsWith('studio:')
                     ? groups[defaultGroup(face.id)] + ' · ' + ss

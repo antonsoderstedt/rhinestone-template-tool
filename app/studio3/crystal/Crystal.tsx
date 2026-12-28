@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { nice, type Point, type Project } from '../project';
+import { hasFamilyPack } from '../alphabets/families';
 import { localCall } from '../ideas/ideas';
 import { instruction } from './intents.mjs';
 import { findGuide } from './help';
@@ -57,7 +58,13 @@ type Props = Context & {
 };
 const help =
   'Skriv en ändring eller klicka på ett förslag. Du får se resultatet på plagget innan du bestämmer dig.';
-const start = ['Lägg till ett hjärta', 'Lägg till en cirkel med ringar', 'Skriv ”Habibi” i guld'];
+const start = [
+  'Lägg till ett hjärta',
+  'Lägg till en cirkel med ringar',
+  ...(hasFamilyPack
+    ? ['Skriv ”Queen” med Queen', 'Skriv ”LOVE” med Simple Sport Narrow']
+    : ['Skriv ”Habibi” i guld']),
+];
 const fallback = 'Prova ”gör den rosa” eller ”flytta 5 mm upp”. Du kan också skapa en ny bild från din idé.';
 export function Jewel({ size = 22 }: { size?: number }) {
   return (
@@ -174,7 +181,7 @@ export default function Crystal({
       log(value, answer);
     }
     askFor(undefined);
-    const exactRequest = /(?:båda (?:bak|fram)?fick|hallon|nyans|färg|en liten bit)/iu.test(value);
+    const exactRequest = /(?:båda (?:bak|fram)?fick|hallon|nyans|färg|en liten bit|bokstav|teckenavstånd|böj|räta ut text|simple sport|sport narrow|\bqueen\b)/iu.test(value);
     const resume =
       /^(?:gör (?:den|det|högra|vänstra)|ta bort .+och ersätt|ersätt |byt .+ mot |jag har (?:bara )?\d)|behåll resten|anpassa designen/i.test(
         value
@@ -253,7 +260,11 @@ export default function Crystal({
         );
         return;
       }
-      const exact = literal || (direct.kind === 'edit' && (!!direct.edit.color || !!direct.edit.pockets));
+      const exact = literal || (direct.kind === 'edit' && (
+        !!direct.edit.color || !!direct.edit.pockets || !!direct.edit.alphabet || !!direct.edit.variant || !!direct.edit.replacement ||
+        direct.edit.bend !== undefined || direct.edit.letterSpacing !== undefined ||
+        direct.edit.letterShift !== undefined || !!direct.edit.letterMove
+      ));
       let command: Command = useModel && !exact ? { kind: 'unknown' as const } : direct;
       let via = useModel && exact ? 'Jag behöll dina exakta uppgifter. ' : '';
       if (command.kind === 'unknown') {
@@ -374,8 +385,16 @@ export default function Crystal({
       if (task === controller.current) loading(false);
     }
   }
+  const letters = focusLayer?.letterDesign;
   const options =
-    q && !area
+    !area && !focusLayer?.locked && !focusLayer?.hidden && letters && !letters.seam && letters.mode !== 'warp'
+      ? [
+          letters.bend ? 'Räta ut texten' : 'Böj texten 10 grader',
+          'Mer luft mellan bokstäverna',
+          'Gör texten rosa',
+          ...(q ? [] : ['Hur flyttar jag en bokstav?', 'Hur gör jag schabloner?']),
+        ]
+    : q && !area
       ? focusLayer?.kind === 'fabric'
         ? ['Fyll med ringar', 'Tona nedåt', 'Gör den rosa']
         : ['Flytta 5 mm upp', 'Gör 10 % mindre', 'Gör den guld']
@@ -837,6 +856,7 @@ export default function Crystal({
               new Set([
                 ...history,
                 ...start,
+                ...(hasFamilyPack ? ['Skriv ”MAX” med Simple Sport Narrow kontur', 'Sätt bokstavsavståndet till 7 mm', 'Flytta bokstav 2 1 mm åt höger'] : []),
                 'Flytta 5 mm upp',
                 'Rotera 15 grader',
                 'Jämför SS6 och SS10',

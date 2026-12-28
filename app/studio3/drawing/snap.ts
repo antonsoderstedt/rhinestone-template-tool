@@ -12,13 +12,13 @@ type Result = Point & { guides: SnapGuide[]; name?: string };
 // Cache the real projected artwork bounds once per drag, including hole radii.
 // Moving members follow alter(). On a mirrored drag only reflected copies
 // travel in the pointer's direction. Never target the moving group's originals.
-export function targets(entries: Entry[], layer: Layer, mirror: boolean) {
+export function targets(entries: Entry[], layer: Layer, mirror: boolean, ids?: readonly string[]) {
   const corners: Point[] = [],
     others: Box[] = [];
   for (const entry of entries) {
     const l = entry.layer;
     if (l.hidden || l.side !== layer.side || l.kind === 'fabric') continue;
-    const moving = l.id === layer.id || (layer.group && l.group === layer.group && !l.locked);
+    const moving = ids ? ids.includes(l.id) : l.id === layer.id || (layer.group && l.group === layer.group && !l.locked);
     for (const reflected of l.pair ? [false, true] : [false]) {
       if (moving && reflected !== mirror) continue;
       const n = entry.local.length;

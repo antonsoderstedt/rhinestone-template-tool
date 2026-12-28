@@ -35,6 +35,16 @@ export const sources: {
   .filter((a) => a.sizes.some((s) => sizes.includes(s)))
   .sort((a, b) => a.label.localeCompare(b.label, 'sv'));
 
+// Millimetres in the original alphabet. A triple can add clearance
+// before the last character when a swash reaches past the middle one.
+export type LetterKerning = {
+  ss: string;
+  tracking: number;
+  pairs: Record<string, number>;
+  triples?: Record<string, number>;
+  // Intermediate SS centres in the left letter's original coordinate system.
+  joins?: Record<string, { x: number; y: number }[]>;
+};
 export type LetterDesign = {
   mode: 'warp' | 'registered' | 'own';
   word: string;
@@ -61,6 +71,7 @@ export type LetterDesign = {
   pad: number;
   tracking: number;
   glyphs: LetterGlyph[];
+  kerning?: LetterKerning;
   pairs: number[];
   bend: number;
   budget: number;
@@ -132,17 +143,67 @@ export function validateGlyphs(value: unknown): asserts value is LetterGlyph[] {
     )
       throw Error('Varje tecken ska vara unikt. Välj högst 12 000 stenar per alfabet.');
     seen.add(glyph.character);
-    for (const p of glyph.points)
-      if (!p || !onlyKeys(p, ['x', 'y']) || !within(p.x, 0, 1200) || !within(p.y, -1200, 1200))
+    for (const p of glyph.points) {
+      if (!p || !within(p.x, 0, 1200) || !within(p.y, -1200, 1200))
         throw Error('Bokstaven har ogiltiga koordinater.');
+      const colored = p.channel !== undefined;
+      if (!onlyKeys(p, colored ? ['x', 'y', 'channel'] : ['x', 'y']) ||
+          (colored && (!Number.isInteger(p.channel) || !within(p.channel, 0, 3))))
+        throw Error('Kontrollera stenarnas färgkanaler i bokstavsfilen.');
+    }
   }
 }
+export function validateKerning(value: unknown, glyphs: LetterGlyph[]): asserts value is LetterKerning {
+  const k = value as LetterKerning;
+  const chars = new Set(glyphs.map((g) => g.character));
+  function validTable(table: Record<string, number>, length: number) {
+    if (!table || typeof table !== 'object' || Array.isArray(table)) return false;
+    const keys = Object.keys(table);
+    return keys.length <= 4096 && keys.every((key) => {
+      const letters = Array.from(key);
+      return letters.length === length && letters.every((c) => chars.has(c)) &&
+        within(table[key], length === 2 ? -50 : 0, 50);
+    });
+  }
+  if (
+    !k ||
+    !onlyKeys(k, [
+      'ss', 'tracking', 'pairs',
+      ...(k.triples === undefined ? [] : ['triples']),
+      ...(k.joins === undefined ? [] : ['joins']),
+    ]) ||
+    !sizes.includes(k.ss) ||
+    !within(k.tracking, 0, 50) ||
+    !validTable(k.pairs, 2) ||
+    (k.triples !== undefined && !validTable(k.triples, 3))
+  )
+    throw Error('Kontrollera bokstavsavstånden i alfabetfilen.');
+  if (k.joins === undefined) return;
+  const invalid = 'Kontrollera stenarna mellan bokstäverna i alfabetfilen.';
+  if (!k.joins || typeof k.joins !== 'object' || Array.isArray(k.joins)) throw Error(invalid);
+  let total = 0;
+  for (const [pair, points] of Object.entries(k.joins)) {
+    if (
+      !Object.hasOwn(k.pairs, pair) ||
+      !Array.isArray(points) ||
+      !points.length ||
+      points.length > 16 ||
+      (total += points.length) > 12000 ||
+      points.some((p) =>
+        !p || !onlyKeys(p, ['x', 'y']) || !within(p.x, 0, 1200) || !within(p.y, -1200, 1200)
+      )
+    )
+      throw Error(invalid);
+  }
+}
+
 export function validateLetterDesign(value: unknown): void {
   const v = value as LetterDesign;
   if (
     !v ||
     !onlyKeys(v, [
       ...Object.keys(initialDesign),
+      ...(Object.hasOwn(v, 'kerning') ? ['kerning'] : []),
       ...(Object.hasOwn(v, 'large') ? ['large'] : []),
       ...(Object.hasOwn(v, 'seam') ? ['seam'] : []),
     ]) ||
@@ -186,7 +247,7 @@ export function validateLetterDesign(value: unknown): void {
     !sources.some((a) => a.id === v.source && (v.mode !== 'registered' || a.sizes.includes(v.ss))) ||
     !['cards', 'word', 'preview'].includes(v.layout) ||
     !Array.isArray(v.glyphs) ||
-    (v.mode !== 'own' && v.glyphs.length !== 0)
+    (v.mode !== 'own' && (v.glyphs.length !== 0 || v.kerning !== undefined))
   )
     throw Error('Kontrollera alfabetet, texten och dess mått.');
   if (v.seam !== undefined) {
@@ -212,6 +273,7 @@ export function validateLetterDesign(value: unknown): void {
   }
   if (v.mode === 'own') {
     validateGlyphs(v.glyphs);
+    if (v.kerning !== undefined) validateKerning(v.kerning, v.glyphs);
     const characters = new Set(v.glyphs.map((g) => g.character));
     const absent = [
       ...new Set([...v.word.normalize('NFC')].filter((c) => c !== ' ' && c !== '\n' && !characters.has(c))),

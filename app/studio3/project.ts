@@ -14,7 +14,7 @@ import { validTextPath } from './lettering/path';
 export { arabicFont, fonts };
 
 export type Point = { x: number; y: number };
-export type Stone = Point & { ss: string; d: number; color: string };
+export type Stone = Point & { ss: string; d: number; color: string; fixedColor?: true };
 export type Recipe = ReturnType<typeof cleanRecipe>;
 export const profile = getDefaultMaterialProfile();
 export const gap = profile.minimumEdgeSpacingMm;
@@ -98,6 +98,7 @@ export type Layer = Point & {
   sleeveArc?: boolean;
   font?: string;
   curve?: number;
+  tracking?: number;
   exclusions?: Point[];
   drawing?: Drawing;
 };
@@ -256,7 +257,7 @@ export function add(p: Project, items: Layer[]): Project {
   });
   return { ...p, layers: [...p.layers, ...fresh] };
 }
-export function alter(p: Project, id: string, edit: Partial<Layer>): Project {
+export function alter(p: Project, id: string, edit: Partial<Layer>, moveGroup = true): Project {
   const l = p.layers.find((item) => item.id === id);
   if (!l || (l.locked && Object.keys(edit).some((k) => k !== 'locked' && k !== 'hidden'))) return p;
   const updated = { ...l, ...edit, id };
@@ -265,7 +266,7 @@ export function alter(p: Project, id: string, edit: Partial<Layer>): Project {
   }
   if (updated.side !== l.side) delete updated.group;
   const move =
-    l.group &&
+    moveGroup && l.group &&
     (updated.x !== l.x || updated.y !== l.y) &&
     (Object.keys(edit) as (keyof Layer)[]).every((k) => k === 'x' || k === 'y' || l[k] === edit[k]);
   return {
@@ -479,6 +480,8 @@ function validateProject(p: Project, editing = false): Project {
       check((l.kind === 'stroke' || l.kind === 'dots') && validDrawing(l.drawing));
       count += l.drawing.points.length + l.drawing.guards.length + (l.drawing.original?.length ?? 0);
     }
+    if (l.tracking !== undefined)
+      check(l.kind === 'text' && l.font !== arabicFont && num(l.tracking, -4, 30));
     if (l.textPath !== undefined) {
       check(l.kind === 'text' && !l.curve && validTextPath(l.textPath));
       count += l.textPath.length;
@@ -524,7 +527,7 @@ function validateProject(p: Project, editing = false): Project {
     if (l.dots) {
       check(
         Array.isArray(l.dots) &&
-          l.dots.every((d) => xy(d) && num(d.d, 0.5, 12) && color(d.color) && Object.hasOwn(holes, d.ss))
+          l.dots.every((d) => xy(d) && num(d.d, 0.5, 12) && color(d.color) && Object.hasOwn(holes, d.ss) && (d.fixedColor === undefined || d.fixedColor === true))
       );
       count += l.dots.length;
     }

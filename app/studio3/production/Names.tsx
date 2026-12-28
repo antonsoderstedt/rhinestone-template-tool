@@ -3,6 +3,7 @@ import { ArrowUpRight, Download, FileUp, Users } from 'lucide-react';
 import { faceLabel } from '../export';
 import { fontName } from '../lettering/fonts';
 import { sources } from '../alphabets/data';
+import { familyFaces, familyId } from '../alphabets/families';
 import { bounds, nice, parseProject, type Project } from '../project';
 import { path } from '../scene';
 import { download, filename } from '../storage';
@@ -46,6 +47,8 @@ export function Names({ p, onCopy }: Props) {
   useEffect(() => () => job.current?.abort(), [p]);
 
   const layer = layers.find(l => l.id === id);
+  const faceId = layer?.letterDesign && familyId(layer.letterDesign);
+  const face = faceId && familyFaces.find(f => f.id === faceId);
   const parts = pending ? [] : batchParts(rows);
   const valid = rows.filter(row => row.project).length;
 
@@ -95,7 +98,7 @@ export function Names({ p, onCopy }: Props) {
             {layers.map(l => <option key={l.id} value={l.id}>{faceLabel(l.side)} · {l.name}</option>)}
           </select>
         </label>
-        <p>{layer.letterDesign
+        <p>{face ? face.family + ' · ' + face.variant : layer.letterDesign
           ? layer.letterDesign.mode === 'own' ? 'Eget alfabet' : layer.letterDesign.mode === 'warp'
             ? fontName(layer.letterDesign.face) : sources.find(f => f.id === layer.letterDesign?.source)?.label
           : fontName(layer.font)} · {nice(layer.width)} mm · {

@@ -1,4 +1,4 @@
-import { add, layerBase, type Layer, type Project } from '../project';
+import { add, isArabic, layerBase, type Layer, type Project } from '../project';
 import { makeText } from '../lettering';
 import { textGuide } from '../lettering/path';
 import { garmentOrigin, ground } from '../preview/ground';
@@ -74,6 +74,7 @@ async function fitLetter(
 ): Promise<Layer> {
   const garment = { ...p.garment, side: 'back' as const };
   const { face, zones } = ground(garment);
+  const tracking = isArabic(word) ? undefined : old?.tracking;
   if (!zones.armL || !zones.armR || panels.legs) throw Error('Välj en överdel med två ärmar.');
   if (action === 'label') {
     if (!zones.neck) throw Error('Den här modellen saknar en markerad nacke.');
@@ -84,6 +85,8 @@ async function fitLetter(
       old?.font ?? 'archivo-black',
       0,
       old?.ss ?? 'SS6',
+      undefined,
+      tracking,
     );
     return {
       ...label,
@@ -114,7 +117,7 @@ async function fitLetter(
   const label = await makeText(word.trim(), line.width, old?.font ?? 'archivo-black', 0, old?.ss ?? 'SS6', {
     ...line,
     anchor: { ...line, source: layerBase('stroke', 'Båge') },
-  });
+  }, tracking);
   return {
     ...label,
     ...old,
@@ -124,6 +127,6 @@ async function fitLetter(
     name: 'Ärmbåge · ' + label.text,
   };
 }
-function labelGeometry({ x, y, rotation, width, curve, font, textPath, text, rings }: Layer) {
-  return { x, y, rotation, width, curve, font, textPath, text, rings };
+function labelGeometry({ x, y, rotation, width, curve, tracking, font, textPath, text, rings }: Layer) {
+  return { x, y, rotation, width, curve, tracking, font, textPath, text, rings };
 }

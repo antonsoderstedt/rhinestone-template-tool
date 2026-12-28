@@ -37,8 +37,10 @@ import { assemble } from '../scene';
 import { type LetterDesign, validateLetterDesign } from './data';
 
 import { studioColor, studioGlyphs } from './studioFonts';
+import { sportExtra, sportWord, familyId, sameFamilyGeometry } from './families';
 
 export function defaultTracking(d: LetterDesign) {
+  if (d.mode === 'own' && d.kerning) return d.kerning.tracking;
   return d.mode === 'registered' && d.source.startsWith('original:')
     ? originalTracking(d.source, d.ss, d.factor)
     : 2;
@@ -47,6 +49,7 @@ export function defaultTracking(d: LetterDesign) {
 // Use identical spacing for the size comparison and the selected result.
 export function editLetters(prev: LetterDesign, edit: Partial<LetterDesign>): LetterDesign {
   const next = { ...prev, ...edit };
+  if (next.mode !== 'own' || (edit.glyphs && !edit.kerning)) delete next.kerning;
   if (!next.large || next.mode !== 'registered' || !next.source.startsWith('original:')) delete next.large;
   if (next.large !== prev.large) next.widthOverride = 0;
   if (
@@ -58,7 +61,12 @@ export function editLetters(prev: LetterDesign, edit: Partial<LetterDesign>): Le
     prev.tracking === defaultTracking(prev)
   )
     next.tracking = defaultTracking(next);
-  if (next.word !== prev.word) next.pairs = [];
+  if (edit.word !== undefined && sportExtra(next) !== undefined) next.word = sportWord(next.word);
+  if(next.word!==prev.word||next.mode!==prev.mode)next.pairs=[];
+  else if(next.glyphs!==prev.glyphs){
+    const id=familyId(next);
+    if(!id||!sameFamilyGeometry(familyId(prev),id))next.pairs=[];
+  }
   if (next.mode === 'warp' || next.layout !== 'word') delete next.seam;
   if (next.width !== prev.width) next.widthOverride = 0;
   return next;
@@ -198,8 +206,52 @@ async function registeredGlyphs(design: LetterDesign, loader: SvgAlphabetGlyphLo
   };
 }
 
-function wordGeometry(d: LetterDesign, parts: WordPart[], points: LetterDot[]) {
-  return fitLetterWidth(adjustWord(d.word, parts, points, d.pairs, d.bend), d.widthOverride);
+// Extend the outgoing stroke only in words. The alphabet's standalone
+// letters and stencil cards are never modified. Spaces break the connection.
+function prepareWord(d: LetterDesign, parts: WordPart[], points: LetterDot[]) {
+  const k = d.kerning;
+  if (d.mode !== 'own' || !k) return { parts, points, offsets: d.pairs };
+  const chars = Array.from(d.word.normalize('NFC'));
+  const starts = new Map(d.glyphs.map((g) => [g.character, g.points[0]]));
+  const offsets: number[] = [];
+  const expanded: LetterDot[] = [];
+  const groups: WordPart[] = [];
+  let cursor = 0;
+  for (const [i, left] of chars.entries()) {
+    if (left === ' ' || left === '\n') continue;
+    const right = chars[i + 1];
+    const pair = right ? left + right : '';
+    const correction = k.pairs[pair];
+    // buildLetterCards scales the centres but leaves the hole and tracking
+    // in mm. Scale the authored advance and keep manual changes in mm.
+    const base = correction === undefined
+      ? 0
+      : (correction + holes[k.ss] + k.tracking) * d.factor - holes[d.ss] - k.tracking;
+    const extra = i > 0 && right ? k.triples?.[chars[i - 1] + pair] ?? 0 : 0;
+    const part = parts[offsets.length];
+    const fine = extra * d.factor + (d.pairs[offsets.length] ?? 0);
+    offsets.push(base + fine);
+    if (!k.joins) continue;
+    const first = points[cursor];
+    for (let t = 0; t < part.count; t++) expanded.push(points[cursor++]);
+    const join = k.joins[pair] ?? [];
+    if (join.length) {
+      const origin = starts.get(left)!;
+      // Spread any manual spacing correction across the stroke, retaining
+      // each physical diameter. adjustWord checks the complete result.
+      const delta = d.tracking - k.tracking + fine;
+      for (const [index, pt] of join.entries()) {
+        expanded.push({
+          ...first,
+          x: first.x + (pt.x - origin.x) * d.factor + delta * (index + 1) / (join.length + 1),
+          y: first.y + (pt.y - origin.y) * d.factor,
+        });
+      }
+    }
+    groups.push({ ...part, count: part.count + join.length });
+  }
+  if (expanded.length > 40000) throw Error('Högst 40 000 stenar. Dela upp ordet.');
+  return k.joins ? { parts: groups, points: expanded, offsets } : { parts, points, offsets };
 }
 
 export async function planLetters(
@@ -268,7 +320,7 @@ export async function planLetters(
     .filter((g) => 'shownAs' in g && g.shownAs === g.character.toUpperCase() && g.shownAs !== g.character)
     .map((g) => g.character);
   const cards = buildLetterCards(text, glyphs, settings);
-  const parts = cards.cards.map((c) => ({ character: c.character, count: c.points.length }));
+  let parts = cards.cards.map((c) => ({ character: c.character, count: c.points.length }));
   // Hidden word settings must not invalidate safe, independent card frames.
   // Garment geometry uses the true word settings from every tab.
   let placementIssue: string | undefined;
@@ -277,7 +329,10 @@ export async function planLetters(
       d.layout === 'word'
         ? cards
         : buildLetterCards(text, glyphs, { ...settings, layout: 'word', familyFrames: false });
-    cards.dots = wordGeometry({ ...d, word: text }, parts, word.dots);
+    const prepared = prepareWord({ ...d, word: text }, parts, word.dots);
+    const adjusted = adjustWord(text, prepared.parts, prepared.points, prepared.offsets, d.bend);
+    cards.dots = fitLetterWidth(adjusted, d.widthOverride);
+    parts = prepared.parts;
   } catch (e) {
     if (d.layout === 'word') throw e;
     placementIssue = e instanceof Error ? e.message : 'Kontrollera ordets mått.';
@@ -325,6 +380,7 @@ export async function placeLetters(
     d: dot.d,
     ss: dot.ss,
     color: studioColor(dot, design.color),
+    ...(dot.channel ? {fixedColor: true as const} : {}),
   }));
   const name =
     design.mode === 'warp' && design.paired

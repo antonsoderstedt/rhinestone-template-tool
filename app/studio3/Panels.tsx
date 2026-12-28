@@ -13,6 +13,7 @@ import MyGarments from './profile/MyGarments';
 import { garmentName, ground, type Guard, type Garment } from './preview/ground';
 import { frame } from './preview/framing';
 import GroundArt from './preview/GroundArt';
+import { GarmentColor } from './GarmentColor';
 import Preview from './preview/Preview';
 import { useJob } from './jobs';
 import PhotoEditor, { readPhoto } from './preview/PhotoEditor';
@@ -319,6 +320,7 @@ export function Wardrobe({
   const shown = Object.keys(models).filter((id) => fits(id, who, group));
   return (
     <div className={c.stack}>
+      <GarmentColor p={p} change={change} />
       <button className={c.secondary} onClick={() => openPersonal(true)}>
         <FolderOpen size={16} /> Mina plagg
       </button>
@@ -367,7 +369,8 @@ export function Wardrobe({
       <div className={c.gallery}>
         {shown.map((model) => {
           const m = models[model];
-          const alt = { model, tone: m[4], side: g.side, size: sizeFor(model, g.size) };
+          const keepColor = g.tone.toLowerCase() !== models[g.model][4].toLowerCase();
+          const alt = { model, tone: keepColor ? g.tone : m[4], side: g.side, size: sizeFor(model, g.size) };
           return (
             <button
               key={model}
@@ -379,7 +382,7 @@ export function Wardrobe({
                 }
               }}
             >
-              <Thumbnail g={alt} />
+              <Thumbnail g={model === g.model ? g : { ...alt, tone: m[4] }} />
               {m[0]}
             </button>
           );
@@ -415,23 +418,6 @@ export function Wardrobe({
           Fotots mått gäller även om du ändrar storlek här. Justera fotots mått för varje sida du har mätt.
         </small>
       )}
-      <Palette
-        label="Plaggfärg"
-        value={g.tone}
-        options={[
-          ...new Set([
-            models[g.model][4],
-            '#262633',
-            '#ffffff',
-            '#b4a493',
-            '#ce9cb0',
-            '#34517a',
-            '#71978a',
-            '#73334c',
-          ]),
-        ]}
-        set={(tone) => patch({ tone })}
-      />
       <Options
         label="Placering för nya motiv"
         values={{ '': 'Automatisk', ...Object.fromEntries(Object.entries(zones).map(([k, v]) => [k, v[0]])) }}

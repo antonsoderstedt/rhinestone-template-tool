@@ -130,7 +130,8 @@ export function makeDrawing(
     guards: pen.draft?.guards ?? [],
   };
   const style =
-    tool === 'free' ? (settings.smoothing === 0 && pen.style === 'smooth' ? 'raw' : pen.style) : 'raw';
+    tool === 'free' ? (settings.smoothing === 0 && pen.style === 'smooth' ? 'raw' : pen.style)
+    : source?.kind==='stroke' && source.drawing?.tool===tool ? source.style : 'raw';
   const conf = {
     ss: pen.ss,
     d: holes[pen.ss],

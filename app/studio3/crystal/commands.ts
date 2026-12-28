@@ -1,5 +1,6 @@
 import { sources } from '../alphabets/data';
 import { shapes, swatches, holes, type Layer } from '../project';
+import { markFamilyNames, takeLetterSettings, variantChange } from './letterCommands';
 
 export type Destination =
   | 'alphabets'
@@ -40,7 +41,13 @@ export type Edit = {
   accent?: boolean;
   shape?: keyof typeof shapes;
   lettering?: string;
+  replacement?: string;
   alphabet?: string;
+  variant?: ReturnType<typeof variantChange>;
+  letterSpacing?: number;
+  letterShift?: number;
+  letterMove?: { index: number; delta: number };
+  bend?: number;
   pockets?: 'current' | 'back' | 'front';
   pocketAnchor?: 'pL' | 'pR';
   seed?: boolean;
@@ -91,7 +98,8 @@ const familyFollowing =
   /^(?:i|med|på|och|för|till|vid|av|utan|max(?:imalt)?|högst|budget|tak|ss\d*|mm|cm|bred|bredd(?:en)?|stenar|kontur|spegelpar|strass|vänster|höger|båda|stenstorlek|storlek|stort|litet|centrera|centrerat|bak|fram)$/u;
 function namedAlphabet(suffix: string) {
   const selected = new Set<string>();
-  const attributes = suffix
+  const attributes = markFamilyNames(suffix, selected)
+    .replace(/\bi stället\b|\bistället\b/gu, ' ')
     .replace(/(?:eget|egna|mitt|mitt egna|mitt eget) (?:alfabet|strasstypsnitt|typsnitt)/gu, () => {
       selected.add('own');
       return '§';
@@ -127,7 +135,7 @@ function namedAlphabet(suffix: string) {
     else unknown();
   }
   for (const [, colour, after] of attributes.matchAll(/(?:^|[\s,])(?:med|i)\s+([\p{L}-]+)\s+([\p{L}-]+)/gu)) {
-    if (shadeWord.test(colour) && !familyFollowing.test(after) && !shadeWord.test(after)) unknown();
+    if (shadeWord.test(colour) && after !== 'färg' && !familyFollowing.test(after) && !shadeWord.test(after)) unknown();
   }
   return { id: [...selected][0], attributes, customShade };
 }
@@ -197,7 +205,8 @@ export function parseCommand(raw: string): Command {
       sizes: sizes.length > 1 ? sizes : Array.from(new Set([...sizes, 'SS6', 'SS10'])).slice(0, 2),
     };
   if (/varianter|versioner|alternativ/.test(t)) return { kind: 'variants' };
-  if (/kontrollera (motivet|placering)|kvalitet|ligger.*tätt|får.*plats|hur många stenar/.test(t))
+  if (/kontrollera (motivet|placering)|kvalitet|ligger.*tätt|får.*plats|hur många stenar/.test(t)
+    && !/^bokstäverna ligger för tätt\.?$/.test(t))
     return { kind: 'quality' };
   if (/produktion|kostar|kostnad|materialåtgång|export|skärfil|skära ut|provskär/.test(t))
     return { kind: 'open', tool: 'review' };
@@ -216,26 +225,40 @@ export function parseCommand(raw: string): Command {
   );
   if (image) return { kind: 'open', tool: 'image', prompt: image[1] };
   const e: Edit = {};
-  const prefix = source.match(/^(?:skriv|lägg till (?:texten|text)|skapa text(?:en)?)\s+(?:texten\s+)?/i);
+  const variant = variantChange(t);
+  if (variant) return { kind: 'edit', edit: { variant } };
+  const replace = source.match(/^(?:ändra|byt)\s+(?:den markerade |det markerade )?(?:text(?:en)?|ordet|namnet)\s+till\s+/iu);
+  const prefix = replace ?? source.match(/^(?:skriv|lägg till (?:texten|text)|skapa text(?:en)?)\s+(?:texten\s+)?/i);
   const match = prefix && quoted.exec(source.slice(prefix[0].length));
   const lettering = match?.index === 0 ? match : null;
-  if (lettering) e.lettering = lettering.slice(1).find(Boolean);
+  if (replace && lettering) e.replacement = lettering.slice(1).find(Boolean);
+  else if (lettering) e.lettering = lettering.slice(1).find(Boolean);
+  else if (replace && !palette.some(([rx]) => rx.test(t))) {
+    const value = source.slice(replace[0].length);
+    if (!/^[\p{L}\d]+$/u.test(value)) throw Error('Sätt citattecken runt den nya texten. Prova Byt texten till ”Max”.');
+    e.replacement = value;
+  }
   else if (/^(skriv|lägg till text|skapa text)/.test(t)) {
     const value = source.replace(/^(?:skriv|lägg till text(?:en)?|skapa text(?:en)?)\s*/i, '').trim();
     const named = value.match(/^([^"“”«»]+?)\s+((?:med|i|typsnittet|fonten|alfabetet)\s+.+)$/iu);
-    if (named && namedAlphabet(' ' + named[2].toLowerCase()).id)
+    if (named && namedAlphabet(takeLetterSettings(' ' + named[2].toLowerCase(), {})).id)
       return parseCommand('Skriv ”' + named[1] + '” ' + named[2]);
     return { kind: 'open', tool: 'text', prompt: value };
   }
-  let s = lettering ? source.slice(prefix![0].length + lettering[0].length).toLowerCase() : t;
-  if (lettering) {
+  let s = lettering ? source.slice(prefix![0].length + lettering[0].length).toLowerCase() : e.replacement ? '' : t;
+  if (/(?:^|\s)(?:inte|aldrig|utom|lås|behåll)(?:\s|$)/.test(s)) return { kind: 'unknown' };
+  s = takeLetterSettings(s, e);
+  const changeFamily = /^(?:byt|ändra|välj|använd|sätt)\s+(?:(?:strasstypsnitt|typsnitt|alfabet|font)(?:et|en)?\s+)?(?:till\s+)?(?=queen\b|(?:simple[ -]sport|sport[ -]narrow)\b)/u;
+  if (lettering || changeFamily.test(s)) {
+    if (!lettering) s = s.replace(changeFamily, ' ');
     const { id, attributes, customShade } = namedAlphabet(s);
+    if (e.replacement && id && id !== 'queen' && !id.startsWith('sport-'))
+      throw Error('Ändra texten först. Välj sedan alfabet i Text → Strasstypsnitt.');
     if (id) e.alphabet = id;
     s = attributes;
     if (customShade && !/#[0-9a-f]{6}(?![0-9a-f])/.test(s) && !palette.some(([r]) => r.test(s)))
       return { kind: 'swatch', prompt: source };
   }
-  if (/(?:^|\s)(?:inte|aldrig|utom|lås|behåll)(?:\s|$)/.test(s)) return { kind: 'unknown' };
   if (
     !lettering &&
     /^(lägg till|skapa|rita|gör en |gör ett |ny |nytt )/.test(s) &&
@@ -350,7 +373,7 @@ export function parseCommand(raw: string): Command {
     throw Error('Skriv exempelvis ”20 % färre stenar” eller ”10 % större”.');
   const cap = s.match(/(?:max(?:imalt)?|högst|budget|tak)\s*(\d[\d ]*)/);
   if (cap) e.budget = Number(cap[1].replaceAll(' ', ''));
-  const rotation = s.match(/(-?\d+(?:[,.]\d+)?)\s*(?:°|grader)/);
+  const rotation = s.replaceAll('−', '-').match(/(-?\d+(?:[,.]\d+)?)\s*(?:°|grader)/);
   if (rotation) e.rotation = num(rotation[1]) * (/moturs/.test(s) ? -1 : 1);
   const stone = s.match(/\bss\s*(\d+)/);
   if (stone) {
@@ -367,7 +390,7 @@ export function parseCommand(raw: string): Command {
     if (/accent|dekor/.test(s)) e.accent = true;
   }
   if (!color && /färg|nyans/.test(s))
-    return e.shape || lettering ? { kind: 'swatch', prompt: source } : { kind: 'swatch' };
+    return e.shape || lettering || e.alphabet ? { kind: 'swatch', prompt: source } : { kind: 'swatch' };
   const style = patterns.find(([rx]) => rx.test(s))?.[1];
   if (style && !(thin && style === 'hex')) e.style = style;
   if (/mer detaljer|fler detaljer|detaljrik/.test(s)) e.detail = 3;

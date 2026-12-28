@@ -1,11 +1,11 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { ChevronDown, ScanText } from 'lucide-react';
-import { useFontCatalogRevision } from '../../lib/useFontCatalog';
+import { useFamilies, FamilyGallery, VariantSelect } from './FamilyGallery';
 import { type Picture, upload } from '../ideas/pictures';
 import { bounds, fonts, gap, holes, nice, type Point, type Layer, type Stone } from '../project';
 import { path, renderLayer } from '../scene';
 import { makeText } from '../lettering';
-import { fontName, localId, visibleLibrary, scriptFonts, straightFonts } from './fonts';
+import { fontName, localId, scriptFonts, straightFonts } from './fonts';
 import { compareFonts, photoSample } from './match';
 import { openingCheck, type Guide } from './path';
 import c from '../Studio.module.css';
@@ -34,6 +34,7 @@ export function LetterPreview({
   width,
   font,
   curve,
+  tracking,
   ss,
   guide,
   material,
@@ -43,6 +44,7 @@ export function LetterPreview({
   width: number;
   font: string;
   curve: number;
+  tracking?: number;
   ss: string;
   guide?: Guide;
   material: Layer['material'];
@@ -55,6 +57,7 @@ export function LetterPreview({
     width,
     font,
     curve,
+    tracking,
     ss,
     guide?.points,
     guide?.anchor?.width,
@@ -66,7 +69,7 @@ export function LetterPreview({
     let active = true;
     const timer = window.setTimeout(async () => {
       try {
-        const layer = await makeText(text, width, font, curve, ss, guide);
+        const layer = await makeText(text, width, font, curve, ss, guide, tracking);
         if (!active) return;
         const rings = layer.rings!;
         const { w, h } = bounds(rings.flat());
@@ -89,7 +92,12 @@ export function LetterPreview({
         const dense = !!local && local.length > 2500;
         show({
           key,
-          view: { info: dense ? info + ' · Konturvy' : info, rings, dots: dense ? undefined : local, warning },
+          view: {
+            info: dense ? info + ' · Konturvy' : info,
+            rings,
+            dots: dense ? undefined : local,
+            warning,
+          },
         });
       } catch (e) {
         if (active) show({ key, error: (e as Error).message });
@@ -99,7 +107,7 @@ export function LetterPreview({
       active = false;
       clearTimeout(timer);
     };
-  }, [text, width, font, curve, ss, guide, key, initial, material]);
+  }, [text, width, font, curve, tracking, ss, guide, key, initial, material]);
   if (!text.trim()) return null;
   if (result?.key !== key)
     return (
@@ -170,8 +178,8 @@ function Match({ word, value, set, library }: Picker & { library: Record<string,
       </summary>
       <div className={s.body}>
         <small>
-          Skriv samma ord som på fotot, med rätt versaler. Ta med hela ordet och lite luft runtom.
-          Du får förslag på liknande typsnitt från din dator.
+          Skriv samma ord som på fotot, med rätt versaler. Ta med hela ordet och lite luft runtom. Du får
+          förslag på liknande typsnitt från din dator.
         </small>
         <label className={c.input}>
           Foto av text
@@ -270,7 +278,9 @@ function Match({ word, value, set, library }: Picker & { library: Record<string,
                   >
                     <Word rings={rings} />
                     <span className={s.rank}>
-                      <span id={scoreId + '-name-' + i}>{i + 1}. {fontName(id)}</span>
+                      <span id={scoreId + '-name-' + i}>
+                        {i + 1}. {fontName(id)}
+                      </span>
                       <span id={scoreId + '-score-' + i}>{Math.round(score * 100)} av 100</span>
                     </span>
                   </button>
@@ -297,15 +307,8 @@ function Match({ word, value, set, library }: Picker & { library: Record<string,
 }
 
 export function FontPicker({ word, value, set }: Picker) {
-  const revision = useFontCatalogRevision();
-  const { library } = useMemo(() => ({ revision, library: visibleLibrary() }), [revision]);
-  const [query, search] = useState('');
+  const { library, groups } = useFamilies();
   const [expanded, open] = useState(false);
-  const matches = useMemo(() => {
-    if (!expanded) return [];
-    const q = query.trim().toLocaleLowerCase('sv');
-    return Object.entries(library).filter(([, name]) => name.toLocaleLowerCase('sv').includes(q));
-  }, [library, expanded, query]);
   const choices = (values: Record<string, string>) =>
     Object.entries(values).map(([k, label]) => (
       <option key={k} value={k}>
@@ -322,46 +325,13 @@ export function FontPicker({ word, value, set }: Picker) {
           <optgroup label="Övriga stilar">{choices(straightFonts)}</optgroup>
         </select>
       </label>
-      {!!Object.keys(library).length && (
-        <details className={s.details} onToggle={(e) => open(e.currentTarget.open)}>
-          <summary>
-            Mina typsnitt · {nice(Object.keys(library).length, 0)}
-            <ChevronDown size={15} />
-          </summary>
-          {expanded && (
-            <div className={s.body}>
-              <label className={c.input}>
-                Sök i biblioteket
-                <input
-                  type="search"
-                  value={query}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') e.preventDefault();
-                  }}
-                  onChange={(e) => search(e.target.value)}
-                />
-              </label>
-              {matches.length ? (
-                <select
-                  aria-label="Typsnitt från biblioteket"
-                  className={s.library}
-                  size={6}
-                  value={value}
-                  onChange={(e) => set(e.target.value)}
-                >
-                  {matches.map(([k, label]) => (
-                    <option value={k} key={k}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <small>Inga matchande typsnitt.</small>
-              )}
-            </div>
-          )}
-        </details>
-      )}
+      <VariantSelect groups={groups} value={value} set={set} />
+      <details className={s.details} onToggle={(e) => open(e.currentTarget.open)}>
+        <summary>
+          Alla typsnitt · {nice(groups.length, 0)} familjer <ChevronDown size={15} />
+        </summary>
+        {expanded && <FamilyGallery word={word} groups={groups} value={value} set={set} />}
+      </details>
       <Match word={word} value={value} set={set} library={library} />
     </>
   );

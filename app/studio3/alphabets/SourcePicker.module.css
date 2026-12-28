@@ -161,3 +161,37 @@
 .compare .face > svg {
   flex: none;
 }
+.families {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.choices > button {
+  box-sizing: border-box;
+  min-width: 0;
+  white-space: normal;
+  cursor: pointer;
+}
+.choices > button:focus-visible {
+  outline: 2px solid #5433cf;
+  outline-offset: 2px;
+}
+.choices + .choices > button {
+  align-items: center;
+  flex-direction: row;
+  gap: 6px;
+}
+.choices + .choices .dots {
+  width: 30px;
+  flex: none;
+  height: 36px;
+  padding: 2px;
+}
+.choices + .choices .dots ~ span {
+  display: none;
+}

@@ -2,7 +2,7 @@ import { splitDotAlphabet, type LetterGlyph } from '@/src/lib/rhinestone-engine/
 import { portrait } from '@/src/lib/rhinestone-engine/studio3/portrait';
 import type { Picture } from '../ideas/pictures';
 import { gap, holes, type Point } from '../project';
-import { sizes, validateGlyphs } from './data';
+import { sizes, validateGlyphs, validateKerning } from './data';
 
 export function pictureDots(
   picture: Picture,
@@ -80,9 +80,12 @@ export function loadAlphabet(raw: string) {
   )
     throw Error('Välj ett alfabet sparat i Studio 3.');
   validateGlyphs(value.glyphs);
+  const kerning: unknown = value.kerning;
+  if (kerning !== undefined) validateKerning(kerning, value.glyphs);
   return {
     ss: value.ss as string,
     tracking: value.tracking as number,
     glyphs: value.glyphs as LetterGlyph[],
+    ...(kerning !== undefined ? { kerning } : {}),
   };
 }

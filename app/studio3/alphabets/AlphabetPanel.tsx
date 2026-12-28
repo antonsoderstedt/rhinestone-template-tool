@@ -24,6 +24,10 @@ import { WordPreview, SheetPreview, mm } from './Preview';
 import AlphabetSource from './AlphabetSource';
 import SourcePicker from './SourcePicker';
 import AlphabetKit from './AlphabetKit';
+import { fitBend } from './bendFit';
+import { FamilyPicker } from './FamilyPicker';
+import { familyFaces, familyId, sportExtra, withSportExtra } from './families';
+import { alphabetStencilZip, stencilIssue, stencilZip } from './stencils';
 import c from '../Studio.module.css';
 import m from './Letters.module.css';
 
@@ -36,7 +40,8 @@ type Props = {
   change: (p: Project, id?: string) => boolean;
 };
 type Patch = (d: Partial<LetterDesign>) => void;
-type Review = { plan: LetterPlan; issue?: never } | { issue: string; plan?: never };
+type BendOption = Pick<LetterDesign, 'factor' | 'widthOverride'> & { width: number };
+type Review = { plan: LetterPlan; issue?: never } | { issue: string; plan?: never; bend?: BendOption };
 type Results = { draft: LetterDesign; results: Record<string, Review> };
 const labels = { registered: 'Typsnitt och schabloner', warp: 'Formbar text', own: 'Eget alfabet' } as const;
 const layouts = { word: 'Helt ord', preview: 'Kort i rad', cards: 'Klippark' } as const;
@@ -63,7 +68,21 @@ function useReview(draft: LetterDesign) {
       for (const ss of [draft.ss, ...all.filter((a) => a !== draft.ss)]) {
         if (stale) return;
         try {
-          results[ss] = { plan: await planLetters(editLetters(draft, { ss })) };
+          const design = editLetters(draft, { ss });
+          if (design.bend && design.layout === 'word' && design.mode !== 'warp' && ss === draft.ss) {
+            const fit = await fitBend(design);
+            results[ss] =
+              fit.widened || fit.design.factor !== draft.factor
+                ? {
+                    issue: 'Hålen hamnar för tätt i böjen. Anpassa avståndet eller minska böjningen.',
+                    bend: {
+                      width: dotBounds(wordDots(fit.plan, fit.design)).w,
+                      widthOverride: fit.design.widthOverride,
+                      factor: fit.design.factor,
+                    },
+                  }
+                : { plan: fit.plan };
+          } else results[ss] = { plan: await planLetters(design) };
         } catch (e) {
           results[ss] = { issue: issueText(e) };
         }
@@ -163,7 +182,11 @@ function Pairs({ d, patch }: { d: LetterDesign; patch: Patch }) {
     <details>
       <summary>Justera enskilda bokstavspar</summary>
       <div className={c.stackSm}>
-        <span className={m.info}>Negativa mått drar ihop bokstäverna. Ändrad text återställer paren.</span>
+        <span className={m.info}>
+          {d.kerning
+            ? 'Här finjusterar du avstånden i det här ordet. När du ändrar texten används alfabetets avstånd igen.'
+            : 'Negativa mått drar ihop bokstäverna. Ändrad text återställer paren.'}
+        </span>
         <div className={c.cols}>
           {pairs.map((pair) => (
             <NumberBox
@@ -219,12 +242,14 @@ function LetterSettings({ d, patch }: { d: LetterDesign; patch: Patch }) {
       {d.layout === 'word' ? (
         <>
           <div className={c.cols}>
-            <NumberBox
-              label="Teckenavstånd (mm)"
-              value={d.tracking}
-              max={50}
-              onChange={(tracking) => patch({ tracking })}
-            />
+            {sportExtra(d) === undefined && (
+              <NumberBox
+                label="Teckenavstånd (mm)"
+                value={d.tracking}
+                max={50}
+                onChange={(tracking) => patch({ tracking })}
+              />
+            )}
             <NumberBox
               label="Radavstånd (mm)"
               value={d.lineSpacing}
@@ -507,6 +532,10 @@ export default function AlphabetPanel({ p, id, zone, change, draft: pending, rem
     [state],
   );
   const d = { ...draft, color, variant, budget };
+  const localId = familyId(d);
+  const local = familyFaces.find((face) => face.id === localId);
+  const extra = sportExtra(d);
+  const unavailable = local ? stencilIssue(d) : undefined;
   const results = useReview(draft);
   const active = results?.[d.ss],
     plan = active?.plan;
@@ -515,9 +544,10 @@ export default function AlphabetPanel({ p, id, zone, change, draft: pending, rem
   const single = plan ? wordDots(plan, d).length : 0;
   const count = single * (layer?.pair ? 2 : 1);
   const over = d.budget > 0 && count > d.budget;
+  const wordLayout = draft.layout === 'word';
   const minimum = useMemo(
-    () => (plan?.kind === 'cards' && d.layout === 'word' ? minimumWordWidth(plan.dots) : null),
-    [plan, d.layout],
+    () => (plan?.kind === 'cards' && wordLayout ? minimumWordWidth(plan.dots) : null),
+    [plan, wordLayout],
   );
   const patch: Patch = (edit) => {
     setIssue('');
@@ -536,9 +566,24 @@ export default function AlphabetPanel({ p, id, zone, change, draft: pending, rem
     const ss = sources.find((a) => a.id === state.source)?.sizes;
     patch({
       mode,
+      ...(local && mode === 'own' ? { glyphs: [], tracking: 2 } : {}),
       ...(mode === 'registered' && ss && !ss.includes(state.ss) ? { ss: ss[0] } : {}),
       ...(mode === 'warp' ? { word: d.word.replaceAll('\n', ' ') } : {}),
     });
+  }
+  async function saveStencils(alphabet = false) {
+    if (!local || busy || (!alphabet && (!plan || over || unavailable))) return;
+    setBusy(true);
+    setIssue('');
+    try {
+      const data = alphabet ? alphabetStencilZip(d) : await stencilZip(d);
+      const name = filename(local.family + '-' + local.variant + '-' + (alphabet ? 'Alfabet' : d.word));
+      download(data, 'application/zip', name + '-SS10.zip');
+    } catch (e) {
+      setIssue(message(e));
+    } finally {
+      setBusy(false);
+    }
   }
   async function apply(update: boolean) {
     if (!plan || busy) return;
@@ -575,10 +620,10 @@ export default function AlphabetPanel({ p, id, zone, change, draft: pending, rem
           <button
             className={c.secondary}
             key={mode}
-            aria-pressed={d.mode === mode}
+            aria-pressed={!local && d.mode === mode}
             onClick={() => selectMode(mode)}
           >
-            {labels[mode]}
+            {local && mode === 'registered' ? 'Fler typsnitt och schabloner' : labels[mode]}
           </button>
         ))}
       </div>
@@ -615,6 +660,44 @@ export default function AlphabetPanel({ p, id, zone, change, draft: pending, rem
           />
         )}
       </label>
+      {(d.mode === 'registered' || local) && (
+        <FamilyPicker design={state === newWord ? { ...d, word: '' } : d} onPick={patch} />
+      )}
+      {local && (
+        <div className={c.stackSm}>
+          <small>
+            {local.id === 'queen'
+              ? 'A–Z och a–z. Skarvar läggs till mellan bokstäverna där det behövs.'
+              : 'A–Z. Små bokstäver visas som stora.'}
+            {local.id === 'sport-duo' && ' Lila kant och valfri färg i mitten.'}
+          </small>
+          {extra !== undefined && d.layout === 'word' && (
+            <>
+              <label className={c.input}>
+                Extra bokstavsavstånd · {mm(extra)} mm
+                <input
+                  aria-label="Extra bokstavsavstånd"
+                  aria-valuetext={mm(extra) + ' mm'}
+                  type="range"
+                  min={0}
+                  max={15}
+                  step={0.5}
+                  value={extra}
+                  onChange={(e) => patch(withSportExtra(d, +e.target.value))}
+                />
+              </label>
+              <div className={c.between}>
+                <button className={c.link} onClick={() => patch(withSportExtra(d, 0))}>
+                  Förlagan · 0 mm
+                </button>
+                <button className={c.link} onClick={() => patch(withSportExtra(d, 5))}>
+                  Standard · +5 mm
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
       <div className={c.stackSm} aria-live="polite">
         {d.mode === 'registered' && (
           <div className={c.between}>
@@ -629,6 +712,19 @@ export default function AlphabetPanel({ p, id, zone, change, draft: pending, rem
         )}
         {!active && <span className={m.info}>Mäter bokstäverna…</span>}
         {active?.issue && <div className={c.warn}>{active.issue}</div>}
+        {active?.issue && active.bend && (
+          <>
+            <button
+              className={c.secondary}
+              onClick={() =>
+                patch({ factor: active.bend!.factor, widthOverride: active.bend!.widthOverride })
+              }
+            >
+              Anpassa för böjningen · {mm(active.bend.width)} mm bred
+            </button>
+            <span className={m.info}>Hålen behåller sin diameter.</span>
+          </>
+        )}
         {plan && (
           <>
             {plan.kind === 'warp' && (
@@ -720,9 +816,47 @@ export default function AlphabetPanel({ p, id, zone, change, draft: pending, rem
             ? 'Uppdatera texten'
             : 'Lägg ordet på plagget'}
       </button>
+      {local && (
+        <div className={c.stackSm}>
+          <button
+            className={c.secondary}
+            disabled={!plan || over || busy || !!unavailable}
+            onClick={() => void saveStencils()}
+          >
+            <Download size={15} aria-hidden="true" /> Hämta schabloner och passningsguide
+          </button>
+          <span className={m.info}>
+            {unavailable ??
+              'ZIP med återanvändbara SVG-kort och passningsguide. Skriv ut på liggande A4 i 100 %.'}
+          </span>
+          <button className={c.secondary} disabled={busy} onClick={() => void saveStencils(true)}>
+            <Download size={15} aria-hidden="true" /> Hämta hela alfabetet
+          </button>
+          <span className={m.info}>
+            Originalkort för SS10.{' '}
+            {localId === 'queen'
+              ? 'Skarvarna finns i ordets ZIP.'
+              : localId === 'sport-duo'
+                ? 'Ett kort per färg och bokstav.'
+                : 'Ett kort per bokstav.'}
+          </span>
+          {!!unavailable &&
+            d.layout === 'word' &&
+            !d.seam &&
+            (d.widthOverride > 0 || d.factor !== 1 || d.bend !== 0 || d.ss !== 'SS10') && (
+              <button
+                className={c.link}
+                onClick={() => patch({ bend: 0, factor: 1, widthOverride: 0, ss: 'SS10' })}
+              >
+                Räta ut och återställ kortmåtten
+              </button>
+            )}
+        </div>
+      )}
       {d.mode === 'registered' ? (
         <SourcePicker
           design={d}
+          example={state === newWord}
           patch={patch}
           copies={layer?.pair ? 2 : 1}
           comparison={{ active: comparing, set: setComparing }}
@@ -742,7 +876,7 @@ export default function AlphabetPanel({ p, id, zone, change, draft: pending, rem
           </button>
         </div>
       )}
-      {d.mode !== 'registered' && (
+      {d.mode !== 'registered' && !local && (
         <Options
           label="Stenstorlek"
           value={d.ss}
@@ -752,7 +886,7 @@ export default function AlphabetPanel({ p, id, zone, change, draft: pending, rem
           onChange={(ss) => patch({ ss })}
         />
       )}
-      {d.mode === 'own' && <AlphabetSource design={d} patch={patch} />}
+      {d.mode === 'own' && !local && <AlphabetSource design={d} patch={patch} />}
       {warp && <Curves d={d} patch={patch} />}
       {minimum !== null && (
         <button

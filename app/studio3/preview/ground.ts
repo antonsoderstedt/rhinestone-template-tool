@@ -7,6 +7,8 @@ export type Garment = {
   size: string;
   side: 'front' | 'back';
   tone: string;
+  // Uploaded fabric stays in its original colours until an explicit dye choice.
+  tintPhotos?: boolean;
   // The actual label can be e.g. W28/L32. Geometry still uses the base model's size.
   label?: GarmentLabel;
   measurement?: { w: number; h: number };
@@ -64,6 +66,7 @@ export function validBoundary(points: Vertex[]) {
   return Math.abs(area) >= w * h * 0.07;
 }
 export function validGarmentExtras(g: Garment) {
+  if (g.tintPhotos !== undefined && typeof g.tintPhotos !== 'boolean') return false;
   if (g.label !== undefined) {
     const text = (s: string, max: number) => typeof s === 'string' && s.trim() === s && s.length <= max &&
       !/[\p{Cc}\u202A-\u202E\u2066-\u2069]/u.test(s);

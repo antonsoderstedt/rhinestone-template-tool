@@ -6,7 +6,17 @@ import { Modal } from '../Panels';
 import { dotBounds } from '../scene';
 import { editLetters, planLetters, wordDots } from './build';
 import { sources, sizes, type LetterDesign } from './data';
-import { groups, categories, defaultGroup, matchFace, querySize, withoutSize, type Face } from './categories';
+import { familyDesign } from './families';
+import {
+  localSources,
+  groups,
+  categories,
+  defaultGroup,
+  matchFace,
+  querySize,
+  withoutSize,
+  type Face,
+} from './categories';
 import { openDiameter } from './openDiameter';
 import { WordPreview, mm } from './Preview';
 import c from '../Studio.module.css';
@@ -22,8 +32,9 @@ type Draft = {
   both: boolean;
 };
 async function measure(start: LetterDesign, draft: Draft, face: Face, large: boolean) {
-  const choice = editLetters(start, {
-    source: face.id,
+  const base = face.localId ? familyDesign(start, face.localId) : start;
+  const choice = editLetters(base, {
+    source: face.localId ? base.source : face.id,
     word: draft.word,
     ss: draft.ss,
     factor: draft.factor,
@@ -97,7 +108,7 @@ export default function AlphabetCompare({
     let live = true;
     const timer = window.setTimeout(async () => {
       const variants: Awaited<ReturnType<typeof measure>>[] = [];
-      const faces = sources.filter(
+      const faces: Face[] = [...localSources, ...sources].filter(
         (face) =>
           (!draft.group || defaultGroup(face.id) === draft.group) &&
           matchFace(face, draft.query, draft.category, draft.ss),
@@ -289,13 +300,20 @@ export default function AlphabetCompare({
                 disabled={!ready || !dots || over || wide || tall}
                 aria-pressed={face.id === start.source && !!start.large === large && draft.ss === start.ss}
                 onClick={() =>
-                  choose({
-                    source: face.id,
-                    large: large ? true : undefined,
-                    word: draft.word,
-                    ss: draft.ss,
-                    ...(draft.factor !== start.factor ? { factor: draft.factor } : {}),
-                  })
+                  choose(
+                    face.localId
+                      ? {
+                          ...familyDesign({ ...start, word: draft.word }, face.localId),
+                          factor: draft.factor,
+                        }
+                      : {
+                          source: face.id,
+                          large: large ? true : undefined,
+                          word: draft.word,
+                          ss: draft.ss,
+                          ...(draft.factor !== start.factor ? { factor: draft.factor } : {}),
+                        },
+                  )
                 }
               >
                 <strong>
@@ -310,7 +328,7 @@ export default function AlphabetCompare({
                     <WordPreview
                       points={dots}
                       color={color}
-                      name={draft.word + ' i ' + face.label}
+                      name={draft.word + ' i ' + face.label + (face.localId ? ' · ' + face.style : '')}
                       scale={scale}
                       fabric={fabrics[fabric]}
                     />

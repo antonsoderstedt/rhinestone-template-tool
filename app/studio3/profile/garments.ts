@@ -28,6 +28,7 @@ export function readOwnGarment(value: unknown): OwnGarment {
       size: g.size,
       side: g.side,
       tone: g.tone,
+      ...(g.tintPhotos && { tintPhotos: true }),
       label: g.label,
       measurement: { w: g.measurement.w, h: g.measurement.h },
       ...(g.photo && { photo: g.photo }),

@@ -5,9 +5,11 @@ import type { Project } from '../project';
 import type { Scene } from '../scene';
 import { arrange, groupMembers, movable, sizeShape, type Arrangement } from './arrange';
 import { combineLabels, combineLayers, type CombineMode } from './combine';
+import type { LayerSelection } from './layerSelection';
 import c from '../Studio.module.css';
+import styles from './LayerTabs.module.css';
 
-type Props = {
+type Props = LayerSelection & {
   p: Project;
   scene: Scene;
   id: string;
@@ -33,7 +35,7 @@ function combineHint(mode: CombineMode, count: number, closed: boolean) {
     : 'Stenar som skulle ligga för tätt mot det övre lagret räknas in i masken. Öka räckvidden för en bredare mask.';
 }
 
-export default function LayoutPanel({ p, scene, id, change }: Props) {
+export default function LayoutPanel({ p, scene, id, change, selectedIds, pickMany, toggleSelection }: Props) {
   const layers = p.layers.filter((l) => movable(p, l));
   const [picks, set] = useState(() => groupMembers(p, id));
   const [unit, setUnit] = useState('mm');
@@ -43,7 +45,7 @@ export default function LayoutPanel({ p, scene, id, change }: Props) {
   const [mode, combine] = useState<CombineMode>('unite');
   const [reach, setReach] = useState(0);
   const [error, report] = useState('');
-  const ids = picks.filter((k) => layers.some((l) => l.id === k));
+  const ids = (selectedIds ?? picks).filter((k) => layers.some((l) => l.id === k));
   const masking = mode === 'mask' || mode === 'punch';
   const [base, mask] = layers.filter((l) => ids.includes(l.id));
   const closed = mask && !mask.dots && !!scene.entries.find((e) => e.layer.id === mask.id)?.rings.length;
@@ -55,7 +57,8 @@ export default function LayoutPanel({ p, scene, id, change }: Props) {
   const factor = unit === 'mm' ? 1 : 10;
   const pick = (items: string[]) => {
     report('');
-    set(items);
+    if (pickMany) pickMany(items);
+    else set(items);
   };
   function run(fn: () => Project) {
     report('');
@@ -87,11 +90,15 @@ export default function LayoutPanel({ p, scene, id, change }: Props) {
         </div>
         <div className={c.arrangeList}>
           {layers.map((l) => (
-            <label key={l.id} className={c.check}>
+            <label key={l.id} className={c.check + ' ' + styles.pick} data-active={ids.includes(l.id)}>
               <input
                 type="checkbox"
                 checked={ids.includes(l.id)}
-                onChange={(e) => pick(e.target.checked ? [...ids, l.id] : ids.filter((k) => k !== l.id))}
+                onChange={(e) => {
+                  report('');
+                  if (toggleSelection) toggleSelection(l.id);
+                  else pick(e.target.checked ? [...ids, l.id] : ids.filter((k) => k !== l.id));
+                }}
               />
               <span>
                 {l.name}
@@ -101,7 +108,11 @@ export default function LayoutPanel({ p, scene, id, change }: Props) {
             </label>
           ))}
         </div>
-        <small>Välj flera lager här. Klick på ett motiv på plagget väljer motivet och dess grupp.</small>
+        <small>
+          {toggleSelection
+            ? 'Kryssa för flera lager här eller håll Skift, ⌘ eller Ctrl när du klickar på plagget.'
+            : 'Välj flera lager här. Klick på ett motiv på plagget väljer motivet och dess grupp.'}
+        </small>
         {anchor && (
           <div className={c.cols}>
             <button className={c.secondary} disabled={!many} onClick={() => apply({ type: 'group' })}>
@@ -288,7 +299,7 @@ export default function LayoutPanel({ p, scene, id, change }: Props) {
                   report('');
                   try {
                     const result = combineLayers(p, ids, mode, reach);
-                    if (change(result.p, result.id)) pick([result.id]);
+                    if (change(result.p, result.id) && !pickMany) pick([result.id]);
                   } catch (e) {
                     report(e instanceof Error ? e.message : 'Kontrollera lagren.');
                   }

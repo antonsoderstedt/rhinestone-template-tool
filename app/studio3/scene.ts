@@ -180,6 +180,7 @@ export function toStoneLayer(entry: Entry, remove = new Set<number>()): Layer {
     pattern,
     protection: l.kind === 'dots' ? l.protection : undefined,
     textPath: undefined,
+    tracking: undefined,
     material: 'stone',
     dots: dots.map((p) => ({ ...p, x: p.x - b.x, y: p.y - b.y })),
     width: b.w,

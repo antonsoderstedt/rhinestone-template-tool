@@ -60,3 +60,7 @@ next-env.d.ts
 
 # Studio 2 browser entry is built from tracked sources before dev and build.
 /public/studio-runtime/
+
+# Local alphabets used by the private Studio 3 installation
+/app/studio3/alphabets/faces/
+/app/studio3/alphabets/localFaces.ts

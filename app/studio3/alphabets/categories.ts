@@ -1,5 +1,16 @@
 import { sizes, sources } from './data';
-export type Face = (typeof sources)[number];
+import { familyFaces, type FamilyId } from './families';
+
+export type Face = (typeof sources)[number] & { localId?: FamilyId };
+export const localSources = familyFaces.map(({ id, family, sample, variant }) => ({
+  id: 'family:' + id,
+  localId: id,
+  label: family,
+  style: variant,
+  sample,
+  tags: id === 'queen' ? 'script handstil skarvar' : 'block versaler',
+  sizes: ['SS10'],
+}));
 export const groups = {
   original: 'Studio 3 · Typsnitt och schabloner',
   font: 'Strasstypsnitt',
@@ -35,8 +46,10 @@ const styles: [string, RegExp][] = [
 ];
 export const categories = styles.map(([name]) => name);
 export function categoriesFor(face: Face) {
-  const text = normalized([face.label, face.id, face.style, face.tags].join(' '));
-  return styles.filter(([, pattern]) => pattern.test(text)).map(([name]) => name);
+  const text = normalized([face.label, face.localId ? '' : face.id, face.style, face.tags].join(' '));
+  return styles
+    .filter(([name, pattern]) => !(face.localId && name === 'Siffror') && pattern.test(text))
+    .map(([name]) => name);
 }
 // An explicit SS in a search selects a physical size, not just a tag.
 export function querySize(query: string) {

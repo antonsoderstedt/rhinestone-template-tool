@@ -43,9 +43,15 @@ import {
   type Project,
   type Stone,
 } from './project';
-import type { Scene, Entry } from './scene';
+import { dotBounds, type Scene, type Entry } from './scene';
+import { arrange, movable } from './layout/arrange';
+import { letterEditIssue } from './letterAdjust';
+import LetterControls, { type LetterPreview } from './LetterControls';
+import { FloatingActions, type QuickActions } from './QuickActions';
+import { overlayPlacement } from './actionPlacement';
 import { ground } from './preview/ground';
 import GroundArt from './preview/GroundArt';
+import { CanvasColor } from './GarmentColor';
 import { frame as garmentFrame } from './preview/framing';
 import { libraryDrop } from './ideas/libraryDrop';
 import c from './Studio.module.css';
@@ -57,6 +63,7 @@ type Gesture = {
   type: 'move' | 'rotate' | 'size' | 'draw' | 'pan' | 'lasso';
   start: Point;
   layer?: Layer;
+  ids?: readonly string[];
   reverse?: boolean;
   targets?: ReturnType<typeof targets>;
   position?: Point;
@@ -75,6 +82,11 @@ type Props = {
   frame?: Point & { w: number; h: number };
   scene: Scene;
   selected: string;
+  selectedIds?: readonly string[];
+  toggleSelection?: (id: string) => void;
+  letterMode?: boolean;
+  closeLetters?: () => void;
+  quickActions?: QuickActions;
   select: (id: string) => void;
   change: (p: Project, id?: string) => true | undefined;
   side: (s: 'front' | 'back') => void;
@@ -104,7 +116,7 @@ function find(entry: Entry, p: Point, z: number, axis: number) {
 }
 function sparkle(ctx: CanvasRenderingContext2D, p: Stone, z: number, i: number) {
   const physical = STONE_SIZE_PROFILES[p.ss as keyof typeof STONE_SIZE_PROFILES]?.stoneDiameterMm;
-  const r = Math.max(0.78 / z, physical ? physical/2 : p.d * 0.425);
+  const r = Math.max(0.78 / z, physical ? physical / 2 : p.d * 0.425);
   ctx.beginPath();
   ctx.arc(p.x, p.y, r, 0, 2 * Math.PI);
   ctx.fillStyle = p.color;
@@ -138,6 +150,11 @@ export default function Canvas({
   wardrobe,
   scene,
   selected,
+  selectedIds,
+  toggleSelection,
+  letterMode,
+  closeLetters,
+  quickActions,
   select,
   change,
   side,
@@ -161,9 +178,16 @@ export default function Canvas({
   const [size, setSize] = useState({ w: 640, h: 760 });
   // Compare a whole composition without losing the user's previous zoom.
   const [normalView, setNormalView] = useState<View | null>(null);
+  const [letterView, setLetterView] = useState<{
+    id: string;
+    frame: ReturnType<typeof dotBounds>;
+    view?: View;
+  }>();
+  const [letterDrag, setLetterDrag] = useState<LetterPreview>();
   const [comparison, setComparison] = useState<{ source: Project; view: View } | null>(null);
   function setCamera(view: View | null) {
     if (overview) setComparison(view ? { source: overview, view } : null);
+    else if (letterView) setLetterView({ ...letterView, view: view ?? undefined });
     else setNormalView(view);
   }
   const [drag, setDrag] = useState<Layer | null>(null);
@@ -193,7 +217,11 @@ export default function Canvas({
   }, []);
   const [move, setMove] = useState(false),
     [help, setHelp] = useState(false),
-    [fabric, setFabric] = useState(true);
+    [hiddenColor, setHiddenColor] = useState<string>();
+  const colorKey = p.garment.tone + (p.garment.tintPhotos ? '-tint' : '');
+  const fabric = hiddenColor !== colorKey;
+  // Reveal a newly coloured garment even if the fabric had been hidden.
+  if (hiddenColor && fabric) setHiddenColor(undefined);
   const gridId = useId();
   const { grid, ruler, magnet: magnetic, toggle } = useCanvasOptions();
   const [snap, setSnap] = useState<ReturnType<typeof magnet>>();
@@ -204,6 +232,31 @@ export default function Canvas({
   const box = garmentFrame(p.garment);
   const fullScale = Math.max(0.04, Math.min((w - 42) / box.w, (h - 104) / box.h));
   const full = { x: box.x, y: box.y, scale: fullScale };
+  const entry = scene.entries.find((e) => e.layer.id === selected);
+  const active = drag ?? entry?.layer;
+  const selecting = entry && active && !pen && !lasso && !region && !preview && active.kind !== 'fabric';
+  const multi =
+    selecting && selectedIds && selectedIds.length > 1 && selectedIds.includes(selected)
+      ? selectedIds
+      : undefined;
+  const editingLetters = selecting && !multi && letterMode && !letterEditIssue(entry.layer);
+  const showBox = selecting && !multi && !editingLetters;
+  // Keep the framing stable while spacing edits change the word bounds.
+  // Leaving letter mode restores the user's previous view.
+  if (editingLetters && letterView?.id !== selected) {
+    setLetterView({ id: selected, frame: dotBounds(entry.dots) });
+    setMove(false);
+  } else if (!editingLetters && letterView) setLetterView(undefined);
+  const wordView =
+    letterView &&
+    (letterView.view ?? {
+      ...letterView.frame,
+      scale: Math.min(
+        Math.max(64, w - 100) / Math.max(20, letterView.frame.w),
+        Math.max(40, h - 220) / Math.max(20, letterView.frame.h),
+        fullScale * 24
+      ),
+    });
   const pocket =
     p.garment.model === 'jeans' &&
     p.garment.side === 'back' &&
@@ -221,15 +274,28 @@ export default function Canvas({
     ? comparison?.source === overview
       ? comparison.view
       : full
-    : (normalView ??
+    : (wordView ??
+      normalView ??
       (wardrobe ? full : artwork) ??
       (pocket ? { x: 0, y: 234, scale: Math.min((w - 58) / face.w, (h - 118) / 420) } : full));
   const z = v.scale,
     dx = w / 2 - v.x * z,
     dy = h / 2 - v.y * z;
-  const entry = scene.entries.find((e) => e.layer.id === selected);
-  const active = drag ?? entry?.layer;
-  const showBox = entry && active && !pen && !lasso && !region && !preview && active.kind !== 'fabric';
+  const moved = useMemo(() => {
+    if (!drag) return;
+    if (multi?.includes(drag.id)) {
+      const start = p.layers.find((layer) => layer.id === drag.id)!;
+      return new Map(
+        p.layers
+          .filter((layer) => multi.includes(layer.id))
+          .map((layer) => [
+            layer.id,
+            { ...layer, x: layer.x + drag.x - start.x, y: layer.y + drag.y - start.y },
+          ])
+      );
+    }
+    if (drag.group) return new Map(alter(p, drag.id, drag).layers.map((layer) => [layer.id, layer]));
+  }, [p, drag, multi]);
   useEffect(() => {
     const el = area.current;
     if (!el) return;
@@ -249,9 +315,6 @@ export default function Canvas({
     ctx.scale(dpr, dpr);
     ctx.translate(dx, dy);
     ctx.scale(z, z);
-    // Resolve grouped moves through the exact same lock, side and visibility
-    // rules used on release. Preserve the cached geometry during the drag.
-    const moved = drag?.group ? new Map(alter(p, drag.id, drag).layers.map((l) => [l.id, l])) : undefined;
     for (const e of scene.entries) {
       if (live?.brush.draft?.source === e.layer && live.result?.layer) continue;
       const l = moved?.get(e.layer.id) ?? (drag?.id === e.layer.id ? drag : e.layer);
@@ -278,12 +341,20 @@ export default function Canvas({
         continue;
       }
       e.dots.forEach((d, i) => {
-        const source = e.local[d.source];
+        const letter = letterDrag?.layer === l ? letterDrag : undefined;
+        const source = letter?.local?.[d.source] ?? e.local[d.source];
+        const shift =
+          letter && !letter.local && d.source >= letter.start && d.source < letter.end ? letter.delta : 0;
         const s =
-          l !== e.layer
+          l !== e.layer || letter
             ? {
                 ...d,
-                ...matrixPoint(l, { x: source.x * scale, y: source.y * scale }, i >= e.local.length, face.x),
+                ...matrixPoint(
+                  l,
+                  { x: source.x * scale + shift, y: source.y * scale },
+                  i >= e.local.length,
+                  face.x
+                ),
               }
             : d;
         if (s.x * z + dx < -12 || s.x * z + dx > w + 12 || s.y * z + dy < -12 || s.y * z + dy > h + 12)
@@ -316,14 +387,16 @@ export default function Canvas({
       }
     }
     live?.result?.dots.forEach((d, i) => sparkle(ctx, d, z, i));
-  }, [p, scene, z, dx, dy, w, h, drag, trace, pen, face.x, live]);
+  }, [scene, z, dx, dy, w, h, drag, moved, letterDrag, trace, pen, face.x, live]);
 
   function coords(e: { clientX: number; clientY: number }) {
     const rect = area.current!.getBoundingClientRect();
     return { x: (e.clientX - rect.left - dx) / z, y: (e.clientY - rect.top - dy) / z };
   }
   function begin(e: Pointer<SVGSVGElement>) {
-    if (gesture.current || e.button > 1) return;
+    // macOS can report Ctrl + primary click as a secondary button.
+    const ctrlMenu = e.button === 2 && e.ctrlKey;
+    if (gesture.current || (e.button > 1 && !ctrlMenu)) return;
     const start = coords(e);
     const handle = (e.target as Element).getAttribute('data-handle');
     const found =
@@ -334,10 +407,27 @@ export default function Canvas({
             .filter((e) => e.layer.kind !== 'fabric')
             .map((item) => find(item, start, z, face.x))
             .find(Boolean);
+    const canSelect = !lasso && !region && !preview && !pen && !move && (e.button === 0 || ctrlMenu);
+    if (canSelect && !handle && (e.shiftKey || e.metaKey || e.ctrlKey) && found && toggleSelection) {
+      e.preventDefault();
+      if (!movable(p, found.layer)) notice('Lås upp lagret för att markera det tillsammans med andra.');
+      else {
+        if (editingLetters) closeLetters?.();
+        toggleSelection(found.layer.id);
+      }
+      return;
+    }
+    if (ctrlMenu) return;
+    if (editingLetters && canSelect && found && found.layer.id !== selected) {
+      closeLetters?.();
+      select(found.layer.id);
+      return;
+    }
+    const ids = found && multi?.includes(found.layer.id) ? multi : undefined;
     const type =
       lasso && e.button === 0
         ? 'lasso'
-        : move || e.button === 1 || preview || region
+        : move || e.button === 1 || preview || region || editingLetters
           ? 'pan'
           : pen
             ? 'draw'
@@ -348,7 +438,7 @@ export default function Canvas({
                 : found && !found.layer.locked
                   ? 'move'
                   : 'pan';
-    if (!lasso && !region && !preview && !pen && !move && e.button !== 1) select(found?.layer.id ?? '');
+    if (canSelect && !ids && !editingLetters) select(found?.layer.id ?? '');
     area.current!.focus({ preventScroll: true });
     area.current!.setPointerCapture(e.pointerId);
     const index = Number((e.target as Element).getAttribute('data-guide') ?? -1);
@@ -358,8 +448,9 @@ export default function Canvas({
       pen,
       start,
       layer: found?.layer,
+      ids,
       reverse: found?.mirror,
-      targets: type === 'move' && found ? targets(scene.entries, found.layer, found.mirror) : undefined,
+      targets: type === 'move' && found ? targets(scene.entries, found.layer, found.mirror, ids) : undefined,
       view: v,
       pointer: e.pointerId,
       trace: [start],
@@ -462,6 +553,18 @@ export default function Canvas({
       return;
     }
     if (preview || lasso || region) return;
+    if (g.ids && g.type === 'move' && g.layer) {
+      if (!drag) select(g.layer.id);
+      else {
+        try {
+          const delta = { x: drag.x - g.layer.x, y: drag.y - g.layer.y };
+          change(arrange(p, g.ids, { type: 'shift', ...delta }));
+        } catch (e) {
+          notice(e instanceof Error ? e.message : 'Det gick inte att flytta markeringen.');
+        }
+      }
+      return;
+    }
     if (drag) {
       change(alter(p, drag.id, drag));
       return;
@@ -562,9 +665,27 @@ export default function Canvas({
   const gapGuide = snap?.guides.find((g) => 'gap' in g);
   const label = snap?.name ?? (gapGuide ? nice(gapGuide.gap, 1) + ' mm mellan' : undefined);
   const boxScale = active && entry ? active.width / entry.layer.width : 1;
-  const dropTools = () => libraryDrop(p, coords, change, notice, !!(pen || lasso || region || preview || overview));
+  const dropTools = () =>
+    libraryDrop(p, coords, change, notice, !!(pen || lasso || region || preview || overview));
   const bw = entry ? Math.max(20, entry.width * boxScale * z) : 0,
     bh = entry ? Math.max(20, entry.height * boxScale * z) : 0;
+  const overlay =
+    selecting && !editingLetters && !drag && !overview
+      ? overlayPlacement({
+          entries: scene.entries,
+          ids: multi ?? [selected],
+          size,
+          dx,
+          dy,
+          scale: z,
+          axis: face.x,
+          count: quickActions && !move && !help ? (quickActions.edit ? 3 : 2) : 0,
+        })
+      : undefined;
+  const dimensions = overlay?.dimensions ?? {
+    x: clamp(dx + (active?.x ?? 0) * z, 72, w - 66),
+    y: clamp(dy + (active?.y ?? 0) * z + bh / 2 + 24, 50, h - 56),
+  };
   return (
     <section
       className={c.stage + ' ' + aids.stage}
@@ -652,6 +773,10 @@ export default function Canvas({
         onPointerLeave={() => setCursor(undefined)}
         onWheel={wheel}
         onContextMenu={(e) => {
+          if (e.ctrlKey && toggleSelection && !pen && !lasso && !preview && !region && !move) {
+            e.preventDefault();
+            return;
+          }
           if (!ask || pen || lasso || preview || region) return;
           e.preventDefault();
           const point = coords(e);
@@ -661,7 +786,7 @@ export default function Canvas({
           ask(hit?.layer.id);
         }}
         onDoubleClick={() => {
-          if (active && !pen && !preview && !lasso && !region) {
+          if (active && !pen && !preview && !lasso && !region && !editingLetters) {
             focus();
             inspect();
           }
@@ -698,6 +823,33 @@ export default function Canvas({
           />
         )}
         {drag && snap && <Alignment guides={snap.guides} dx={dx} dy={dy} z={z} />}
+        {multi &&
+          scene.entries
+            .filter((e) => multi.includes(e.layer.id))
+            .map((e) => {
+              const item = moved?.get(e.layer.id) ?? e.layer;
+              const width = Math.max(20, e.width * z) + 10;
+              const height = Math.max(20, e.height * z) + 10;
+              return (item.pair ? [false, true] : [false]).map((reflected) => {
+                const x = reflected ? 2 * face.x - item.x : item.x;
+                return (
+                  <rect
+                    key={item.id + String(reflected)}
+                    data-selection={item.id}
+                    pointerEvents="none"
+                    transform={`translate(${dx + x * z} ${dy + item.y * z}) rotate(${reflected ? -item.rotation : item.rotation})`}
+                    x={-width / 2}
+                    y={-height / 2}
+                    width={width}
+                    height={height}
+                    fill="#8874ff16"
+                    stroke="#9785ff"
+                    strokeWidth="2"
+                    strokeDasharray={item.id === selected ? undefined : '5 3'}
+                  />
+                );
+              });
+            })}
         {showBox && (
           <g transform={`translate(${dx + active.x * z} ${dy + active.y * z}) rotate(${active.rotation})`}>
             <rect
@@ -747,10 +899,7 @@ export default function Canvas({
           </g>
         )}
         {showBox && (
-          <g
-            pointerEvents="none"
-            transform={`translate(${clamp(dx + active.x * z, 72, w - 66)} ${clamp(dy + active.y * z + bh / 2 + 24, 50, h - 56)})`}
-          >
+          <g pointerEvents="none" transform={`translate(${dimensions.x} ${dimensions.y})`}>
             <rect x="-61" y="-11" width="122" height="22" rx="6" fill="#28223e" />
             <text textAnchor="middle" y="4" fill="white" fontSize="11.5" fontWeight="550">
               {label || nice(entry.width * boxScale) + ' × ' + nice(entry.height * boxScale) + ' mm'}
@@ -770,7 +919,23 @@ export default function Canvas({
           </g>
         )}
       </svg>
-      <div className={c.viewTop + ' ' + aids.view}>
+      {quickActions && overlay?.actions && <FloatingActions actions={quickActions} box={overlay.actions} />}
+      {editingLetters && closeLetters && (
+        <LetterControls
+          key={entry.layer.id}
+          entry={entry}
+          project={p}
+          dx={dx}
+          dy={dy}
+          scale={z}
+          axis={face.x}
+          change={change}
+          close={closeLetters}
+          preview={setLetterDrag}
+          wheel={wheel}
+        />
+      )}
+      <div className={c.viewTop + ' ' + aids.view} hidden={editingLetters}>
         <div className={c.floating}>
           {(['front', 'back'] as const).map((s) => (
             <button
@@ -785,6 +950,7 @@ export default function Canvas({
             </button>
           ))}
         </div>
+        {!lasso && !preview && !overview && !pen?.draft && <CanvasColor p={p} change={change} />}
         {(lasso || preview) && (
           <span className={c.editBadge}>
             {lasso
@@ -803,7 +969,7 @@ export default function Canvas({
             title="Visa plagg"
             aria-label="Visa plagg"
             aria-pressed={fabric}
-            onClick={() => setFabric(!fabric)}
+            onClick={() => setHiddenColor(fabric ? colorKey : undefined)}
           >
             <Shirt size={17} />
           </button>
@@ -847,7 +1013,10 @@ export default function Canvas({
             title={move ? 'Markera' : 'Panorera'}
             aria-label={move ? 'Markera' : 'Panorera'}
             aria-pressed={move}
-            onClick={() => setMove(!move)}
+            onClick={() => {
+              if (editingLetters) closeLetters?.();
+              setMove(!move);
+            }}
           >
             {move ? <MousePointer2 size={17} /> : <Hand size={17} />}
           </button>

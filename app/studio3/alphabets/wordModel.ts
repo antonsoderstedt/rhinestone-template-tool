@@ -24,6 +24,7 @@ export function coloredDots(input: WordInput): Stone[] {
     d: v.d,
     ss: v.ss,
     color: studioColor(v, input.design.color),
+    ...(v.channel ? {fixedColor: true as const} : {}),
   }));
 }
 function select({ p, id, design, dots }: WordInput) {

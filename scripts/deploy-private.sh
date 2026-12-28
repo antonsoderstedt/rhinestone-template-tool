@@ -58,6 +58,7 @@ trap 'rm -rf "$WORK"' EXIT
 
 echo "Copying the project to a temporary folder..."
 rsync -a --exclude .git --exclude .next --exclude node_modules --exclude 'public/fonts' --exclude 'public/design-library' \
+  --exclude '/app/studio3/alphabets/faces/' --exclude '/app/studio3/alphabets/localFaces.ts' \
   --exclude 'public/font-library' --exclude .claude --exclude '.env*' --exclude backups --exclude .wrangler --exclude test-results --exclude playwright-report --exclude out --exclude output --exclude '*.zip' "$ROOT"/ "$WORK"/
 cp -Rc "$ROOT/node_modules" "$WORK/node_modules" 2>/dev/null || cp -R "$ROOT/node_modules" "$WORK/node_modules"
 

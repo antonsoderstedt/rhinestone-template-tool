@@ -1,0 +1,31 @@
+.actions {
+  display: flex;
+  position: absolute;
+  transform: translate(-50%, -50%);
+  background: white;
+  padding: 4px;
+  border-radius: 11px;
+  box-shadow:
+    0 2px 7px #18142b1c,
+    0 0 0 1px #1c173d10;
+}
+.actions button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  color: var(--ink);
+  background: transparent;
+  border-radius: 7px;
+}
+.actions button:hover,
+.actions button:focus-visible {
+  color: var(--accent);
+  background: var(--tint);
+}
+.actions button:last-child:hover,
+.actions button:last-child:focus-visible {
+  color: #b1173f;
+  background: #ffedf2;
+}
