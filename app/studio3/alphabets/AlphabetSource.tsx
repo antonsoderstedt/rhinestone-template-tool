@@ -1,5 +1,6 @@
+import FontWorkshop from './FontWorkshop';
 import { useMemo, useRef, useState } from 'react';
-import FontSheet from './FontSheet';
+import SheetImport from './SheetImport';
 import { upload, type Picture } from '../ideas/pictures';
 import { NumberBox, Options } from '../Inspector';
 import { holes } from '../project';
@@ -206,7 +207,7 @@ export default function AlphabetSource({ design, patch }: Props) {
     }
   }
   if (picture && sheet)
-    return <FontSheet picture={picture} close={() => setPicture(null)} design={design} patch={patch} />;
+    return <SheetImport picture={picture} close={() => setPicture(null)} design={design} patch={patch} />;
   if (picture)
     return <SplitRow picture={picture} close={() => setPicture(null)} design={design} patch={patch} />;
   if (loaded)
@@ -243,6 +244,7 @@ export default function AlphabetSource({ design, patch }: Props) {
       <span className={m.info}>
         Med Font Studio kan du läsa in flera rader med prickade bokstäver från samma bild.
       </span>
+      <FontWorkshop design={design} patch={patch} />
       <input type="file" hidden ref={sheetFile} accept="image/png,image/jpeg,image/webp"
         onChange={e => {
           const f = e.target.files?.[0];

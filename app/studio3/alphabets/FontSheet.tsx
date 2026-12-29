@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import {commonBaseline,letterCuts} from '@/src/lib/rhinestone-engine/studio3/fontAnalysis';
 import { rowCuts, sheetRows } from '@/src/lib/rhinestone-engine/studio3/fontSheet';
 import type { Picture } from '../ideas/pictures';
 import { NumberBox } from '../Inspector';
@@ -10,7 +11,7 @@ import c from '../Studio.module.css';
 import m from './Letters.module.css';
 
 type Props = {
-  picture: Picture;
+  picture: Picture; suggestion:string; initialWidth:number; done:()=>void;
   design: LetterDesign;
   patch: (edit: Partial<LetterDesign>) => void;
   close: () => void;
@@ -18,34 +19,40 @@ type Props = {
 type Guides = Record<number, { baseline?: number; edges?: number[] }>;
 const message = (error: unknown) => error instanceof Error ? error.message : 'Kontrollera bilden.';
 
-export default function FontSheet({ picture, design, patch, close }: Props) {
+export default function FontSheet({ suggestion,initialWidth,done,picture, design, patch, close }: Props) {
   const { ss, glyphs } = design;
-  const [text, setText] = useState('');
-  const [width, setWidth] = useState(180);
+  const [text, setText] = useState(suggestion);
+  const [width, setWidth] = useState(initialWidth);
   const [manual, setManual] = useState<number[] | null>(null);
   const [guides, setGuides] = useState<Guides>({});
   const [zoom, setZoom] = useState(1);
   const [original, setOriginal] = useState(false);
+  const [removed,setRemoved]=useState<number[]>([]);
+  const [extra,setExtra]=useState<{x:number;y:number}[]>([]);
+  const [edit,setEdit]=useState(false);
   const scan = picture.scan;
   const d = holes[ss];
   const height = scan ? width * scan.heightPx / scan.widthPx : 0;
   const count = text.split('\n').length;
   const source = useMemo(() => {
     try {
-      const points = pictureDots(picture, width, ss, true, 0, false);
+      const excluded=new Set(removed);
+      const points = pictureDots(picture, width, ss, true, 0, false)
+        .map((p,index)=>({...p,index})).filter(p=>!excluded.has(p.index));
+      points.push(...extra.map((p,i)=>({x:p.x*width,y:p.y*width,index:-i-1})));
+      if(points.length>12000)throw Error('För många stenar.');
       return { points, cuts: rowCuts(points, height, count), issue: '' };
     } catch (e) {
       return { points: [], cuts: [], issue: message(e) };
     }
-  }, [picture, width, ss, height, count]);
+  }, [picture, width, ss, height, count, removed, extra]);
   const cuts = manual ?? source.cuts;
   const review = useMemo(() => {
     try {
-      const rows = sheetRows(text, source.points, cuts, d).map((row, i) => ({
-        ...row,
-        baseline: guides[i]?.baseline ?? row.top + (row.bottom - row.top) * 0.84,
-        edges: guides[i]?.edges ?? partitions(row.keys, width, row.points, ss),
-      }));
+      const rows = sheetRows(text, source.points, cuts, d).map((row, i) => {
+        const edges=guides[i]?.edges ?? letterCuts(row.points,Array.from(row.keys).length,width,d) ?? partitions(row.keys,width,row.points,ss);
+        return {...row,edges,baseline:guides[i]?.baseline ?? Math.min(row.bottom,commonBaseline(row.points,edges,d))};
+      });
       let next = glyphs;
       for (const [i, r] of rows.entries()) {
         try {
@@ -76,7 +83,7 @@ export default function FontSheet({ picture, design, patch, close }: Props) {
       </label>
       <NumberBox label="Hela bildens bredd inklusive marginaler (mm)" min={10} max={1200}
         value={width} onChange={n => { setWidth(n); reset(); }} />
-      <span className={m.info}>Kontrollera bredden före import. 180 mm är ett startvärde. Alla hål följer {ss}.</span>
+      <span className={m.info}>Kontrollera bredden före import. Bredden uppskattas från prickarnas mediandiameter och vald hålstorlek. Alla hål följer {ss}.</span>
       {height > 0 && <>
         <div className={c.cols}>
           <button className={c.secondary} onClick={() => setOriginal(!original)}>
@@ -87,12 +94,20 @@ export default function FontSheet({ picture, design, patch, close }: Props) {
           </button>
         </div>
         <div style={{ maxHeight: 390, overflow: 'auto' }}>
-          <svg role="img" aria-label="Original med stenlägen, radgränser och baslinjer"
+          <svg onClick={e=>{
+              const matrix=e.currentTarget.getScreenCTM();
+              if(!matrix||!edit||original)return;
+              const q=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse());
+              const hit=source.points.find(p=>Math.hypot(p.x-q.x,p.y-q.y)<=d/2);
+              if(!hit)setExtra([...extra,{x:q.x/width,y:q.y/width}]);
+              else if(hit.index<0)setExtra(extra.filter((_,i)=>i!==-hit.index-1));
+              else setRemoved([...removed,hit.index]);
+            }} role="img"  aria-label="Original med stenlägen, radgränser och baslinjer"
             viewBox={`0 0 ${width} ${height}`} style={{ display: 'block', width: zoom * 100 + '%' }}>
             <image href={picture.preview} width={width} height={height} preserveAspectRatio="none" />
             {!original && <g fill="none" strokeWidth={width / 420}>
               {source.points.map((p, i) => <circle key={i} cx={p.x} cy={p.y} r={d / 2}
-                stroke={scan?.candidates[i]?.uncertain ? '#ff9700' : '#8456ff'} />)}
+                stroke={p.index<0 ? "#00c294" : scan?.candidates[p.index]?.uncertain ? '#ff9700' : '#8456ff'} />)}
               {cuts.slice(1, -1).map((y, i) =>
                 <path key={i} d={`M0 ${y}H${width}`} stroke="#0698ef" />)}
               {review.rows.map((r, i) => <g key={i}>
@@ -107,6 +122,8 @@ export default function FontSheet({ picture, design, patch, close }: Props) {
       <span className={m.info}>{source.points.length} hittade stenar · {uncertain} osäkra i orange.
         Blå linjer delar rader, gröna delar tecken och rosa visar baslinjer.</span>
       {scan?.reason && <div className={c.warn}>Osäker bildtolkning. Kontrollera alla rader mot originalet.</div>}
+      <label><input type="checkbox" checked={edit} onChange={e=>{setEdit(e.target.checked);setOriginal(false);}}/> Klicka för att lägga till eller ta bort stenar</label>
+      <button className={c.secondary} onClick={()=>{setExtra([]);setRemoved([]);}}>Återställ stenar · +{extra.length} / −{removed.length}</button>
       {cuts.slice(1, -1).map((y, i) => (
         <label className={c.input} key={i}>Efter rad {i + 1} · {mm(y)} mm
           <input type="range" min={cuts[i] + 0.01} max={cuts[i + 2] - 0.01} step={0.01} value={y}
@@ -142,11 +159,11 @@ export default function FontSheet({ picture, design, patch, close }: Props) {
       {issue && <div className={c.warn} role="status">{issue}</div>}
       {replaced.length > 0 && <div className={c.warn}>Ersätter {replaced.map(g => g.character).join(', ')} när du godkänner.</div>}
       <div className={c.cols}>
-        <button className={c.secondary} onClick={close}>Avbryt</button>
+        <button className={c.secondary} onClick={close}>Till analys</button>
         <button className={c.primary} disabled={!review.next || !!issue} onClick={() => {
           if (!review.next || issue) return;
           patch({ glyphs: review.next, ...(!glyphs.length ? { word: review.rows[0].keys } : {}) });
-          close();
+          done();
         }}>Godkänn {count} {count === 1 ? 'rad' : 'rader'}</button>
       </div>
     </div>

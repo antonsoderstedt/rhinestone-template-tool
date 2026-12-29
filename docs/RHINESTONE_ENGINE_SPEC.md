@@ -1579,3 +1579,7 @@ Apply width, line spacing, tracking, pair edits and bend to the garment word ind
 ## Studio 3 · Font Studio sheet import (ADR 0215)
 
 Row guides partition the observed centres in millimetres. Never resample or align their positions. Reject invalid guides, holes crossing a row boundary, empty rows, repeated NFC characters and missing cells. Validate the complete alphabet through the existing per-row spacing and glyph checks before a single user-confirmed replacement. Row labels are supplied by the user. The current format supports one SS profile at a time.
+
+## Font Studio import and output (ADR 0216)
+
+Use image coordinates only for detection. Convert to millimetres once at import. Use the median lower edge of letter groups to suggest a common baseline and retain explicit overrides. Limit each row to 64 characters and the complete alphabet to 128. Export one circle per cut, preserve the baseline across sheets, check spacing and re-read both installer formats before including them.

@@ -15,9 +15,9 @@ export function rowCuts(points: readonly Centre[], height: number, count: number
 export function sheetRows<T extends Centre>(raw: string, points: readonly T[], cuts: number[], diameter: number) {
   const lines = raw.normalize('NFC').split(/\r?\n/);
   const chars = Array.from(lines.join(''));
-  if (lines.some(l => !l) || chars.length > 64 || new Set(chars).size !== chars.length ||
+  if (lines.some(l => !l) || chars.length > 128 || lines.some(l => l.length > 64) || new Set(chars).size !== chars.length ||
       chars.some(k => !/^[\p{L}\p{N}\p{P}\p{S}]$/u.test(k)))
-    throw Error('Ange 1–64 unika tecken utan mellanslag eller tomma rader.');
+    throw Error('Ange 1–128 unika tecken (högst 64 per rad) utan mellanslag eller tomma rader.');
   if (cuts.length !== lines.length + 1 || cuts[0] !== 0 || !Number.isFinite(diameter) || diameter <= 0 ||
       cuts.some((c, i) => !Number.isFinite(c) || c > 1200 || (i > 0 && c <= cuts[i - 1])))
     throw Error('Kontrollera radgränserna och bildmåtten.');
