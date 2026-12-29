@@ -120,8 +120,8 @@ function Editor({design,patch,close}:{close:()=>void}&Props){
       <button className={c.secondary} onClick={()=>shift(0,.2)}>Ned 0,2 mm</button>
     </div>
     <div className={c.cols}>
-      <button className={c.secondary} disabled={!index} onClick={()=>{setIndex(index-1);select(-1);}}>Ångra</button>
-      <button className={c.secondary} disabled={index===history.length-1} onClick={()=>{setIndex(index+1);select(-1);}}>Gör om</button>
+      <button aria-label="Ångra teckenändring" className={c.secondary} disabled={!index} onClick={()=>{setIndex(index-1);select(-1);}}>Ångra</button>
+      <button aria-label="Gör om teckenändring" className={c.secondary} disabled={index===history.length-1} onClick={()=>{setIndex(index+1);select(-1);}}>Gör om</button>
     </div>
     <details><summary>Komplettera alfabetet</summary>
       <p>Saknas · {Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZÅÄÖabcdefghijklmnopqrstuvwxyzåäö0123456789').filter(k=>!draft.some(a=>a.character===k)).join(' ')||'Inga'}</p>

@@ -27,7 +27,7 @@ test('Font Studio scans four cards, edits and reopens the alphabet and exports b
   await button('Godkänn 2 rader').click();
   await button('Redigera och komplettera alfabet').click();
   await button('Upp 0,2 mm').click();
-  await button('Ångra').click();
+  await button('Ångra teckenändring').click();
   await button('Godkänn ändringar').click();
   await page.getByLabel('Typsnittsnamn',{exact:true}).first().fill('Proof');
   await button('Spara i Mina alfabet').click();
