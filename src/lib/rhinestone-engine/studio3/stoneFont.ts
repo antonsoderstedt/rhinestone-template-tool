@@ -1,18 +1,19 @@
-type Point={x:number;y:number};
+type Point={x:number;y:number;d?:number};
 type Glyph={character:string;points:Point[]};
 export function fontGeometry(glyphs:Glyph[],diameter:number,tracking:number){
   const all=glyphs.flatMap(g=>g.points);
   if(!all.length||all.length>12000||!Number.isFinite(diameter)||diameter<=0||!Number.isFinite(tracking)||tracking<0)
     throw Error('Kontrollera typsnittets mått.');
+  diameter=Math.max(diameter,...all.map(p=>p.d??diameter));
   const high=Math.max(0,...all.map(p=>-p.y))+diameter/2;
   const low=Math.max(0,...all.map(p=>p.y))+diameter/2;
   const scale=3350/(high+low),r=Math.round(diameter*scale/2);
   const top=Math.ceil(high*scale)+2,bottom=-Math.ceil(low*scale)-2;
   const letters=glyphs.map(g=>{
     const left=Math.min(...g.points.map(p=>p.x));
-    const points=g.points.map(p=>({x:Math.round((p.x-left+tracking/2)*scale)+r,y:Math.round(-p.y*scale)}));
+    const points=g.points.map(p=>({r:Math.round((p.d??diameter)*scale/2),x:Math.round((p.x-left+tracking/2)*scale)+r,y:Math.round(-p.y*scale)}));
     const advance=Math.max(...points.map(p=>p.x))+r+Math.round(tracking*scale/2);
-    if(!Number.isFinite(advance)||advance>30000||r<4||points.length>4000)
+    if(!Number.isFinite(advance)||advance>30000||points.some(p=>p.r<4||p.r>r)||points.length>4000)
       throw Error('Tecknet '+g.character+' kräver mindre bredd eller färre stenar för fontexport.');
     return {code:g.character.codePointAt(0)!,points,advance};
   }).sort((a,b)=>a.code-b.code);
@@ -28,7 +29,7 @@ function sum(a:ArrayLike<number>){
   for(let i=0;i<a.length;i+=4)n=(n+((a[i]<<24)|(a[i+1]<<16)|(a[i+2]<<8)|a[i+3]))>>>0;
   return n;
 }
-export function makeTTF({letters,r,top,bottom}:Geometry,name:string){
+export function makeTTF({letters,top,bottom}:Geometry,name:string){
   const glyphs=[{code:0,points:[],advance:1200},{code:32,points:[],advance:1200},...letters];
   const count=glyphs.length,max=Math.max(...glyphs.map(g=>g.advance));
   const glyf:number[]=[],loca:number[]=[],hmtx:number[]=[];
@@ -40,17 +41,18 @@ export function makeTTF({letters,r,top,bottom}:Geometry,name:string){
     maxContours=Math.max(n,maxContours);
     const xs:number[]=[],ys:number[]=[],flags:number[]=[];
     let px=0,py=0;
-    const k=Math.tan(Math.PI/8)*r;
+
     for(const p of points)for(let i=0;i<8;i++){
+      const r=p.r,k=Math.tan(Math.PI/8)*r;
       const a=-i*Math.PI/4,c=Math.cos(a),s=Math.sin(a);
       for(const t of [0,k]){
         const x=Math.round(p.x+r*c+t*s),y=Math.round(p.y+r*s-t*c);
         xs.push(x-px);ys.push(y-py);px=x;py=y;flags.push(t===0?1:0);
       }
     }
-    const xx=points.map(p=>p.x),yy=points.map(p=>p.y),left=Math.min(...xx)-r;
+    const left=Math.min(...points.map(p=>p.x-p.r));
     hmtx.push(...u(advance,left));
-    glyf.push(...u(n,left,Math.min(...yy)-r,Math.max(...xx)+r,Math.max(...yy)+r));
+    glyf.push(...u(n,left,Math.min(...points.map(p=>p.y-p.r)),Math.max(...points.map(p=>p.x+p.r)),Math.max(...points.map(p=>p.y+p.r))));
     for(let i=1;i<=n;i++)glyf.push(...u(i*16-1));
     glyf.push(0,0);
     for(const f of flags)glyf.push(f);

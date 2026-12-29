@@ -13,6 +13,8 @@ export default function SheetImport(props:Props){
   const [corners,setCorners]=useState<Corner[]>([]);
   const [threshold,setThreshold]=useState(128);
   const [polarity,setPolarity]=useState('auto');
+  const [enhance,setEnhance]=useState(false);
+  const [filter,setFilter]=useState(false);
   const [analysis,setAnalysis]=useState<ReturnType<typeof scanSheet>>();
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
@@ -23,7 +25,7 @@ export default function SheetImport(props:Props){
     try{
       const src=corners.length===4?await correctedPicture(props.picture,corners):picture;
       const raw=await rawSheet(src);
-      const next=scanSheet(src,raw,threshold,polarity);
+      const next=scanSheet(src,raw,threshold,polarity,enhance,filter);
       setPicture(next.result);setCorners([]);setAnalysis(next);
       if(next.rows.flat().length<=128)setGuess(recognize(next.rows,next.diameter));
     }catch(e){setError(String(e));}finally{setBusy(false);}
@@ -48,6 +50,8 @@ export default function SheetImport(props:Props){
     <label className={c.input}>Tröskel · {threshold}
       <input type="range" disabled={busy} min={25} max={230} value={threshold} onChange={e=>{setThreshold(+e.target.value);setAnalysis(undefined);}}/>
     </label>
+    <label><input type="checkbox" disabled={busy} checked={enhance} onChange={e=>{setEnhance(e.target.checked);setFilter(e.target.checked);setAnalysis(undefined);}}/> Ojämnt ljus eller låg kontrast</label>
+    <label><input type="checkbox" disabled={busy} checked={filter} onChange={e=>{setFilter(e.target.checked);setAnalysis(undefined);}}/> Filtrera avvikande prickstorlekar</label>
     <select aria-label="Prickarnas färg" disabled={busy} value={polarity} onChange={e=>{setPolarity(e.target.value);setAnalysis(undefined);}}>
       <option value="auto">Automatisk kontrast</option><option value="light">Ljusa prickar</option><option value="dark">Mörka prickar</option>
     </select>
@@ -55,6 +59,7 @@ export default function SheetImport(props:Props){
     {error&&<div className={c.warn}>{error}</div>}
     {analysis&&<>
       <span>{analysis.result.scan!.candidates.length} prickar · {analysis.rows.length} rader · {count} grupper</span>
+      {analysis.filtered>0&&<span>{analysis.filtered} markeringar bortfiltrerade. Avmarkera filtret för att behålla dem.</span>}
       <span>Kontrollera teckenförslaget. Du kan skriva för hand i nästa steg.</span>
       <textarea aria-label="Teckenförslag" value={guess} onChange={e=>setGuess(e.target.value)}/>
       {['ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz','0123456789'].filter(s=>s.length===count).map(s=>

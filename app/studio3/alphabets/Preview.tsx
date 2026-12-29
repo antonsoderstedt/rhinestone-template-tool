@@ -4,7 +4,11 @@ import type { LetterPlan } from './build';
 import { studioColor } from './studioFonts';
 import m from './Letters.module.css';
 
-export function Dots({ points, d }: { points: Point[]; d: number }) {
+export function Dots({ points, d }: { points: (Point & {d?:number})[]; d: number }) {
+  if(points.some(p=>p.d!==undefined&&p.d!==d)){
+    const sizes=[...new Set(points.map(p=>p.d??d))];
+    return <>{sizes.map(size=><Dots key={size} points={points.filter(p=>(p.d??d)===size)} d={size}/>)}</>;
+  }
   const r = d / 2;
   const arc = 'a' + r + ' ' + r + ' 0 1 0 ' + d + ' 0a' + r + ' ' + r + ' 0 1 0 ' + -d + ' 0';
   return <path d={points.map((p) => 'M' + (p.x - r).toFixed(3) + ' ' + p.y.toFixed(3) + arc).join('')} />;
@@ -28,6 +32,7 @@ export function WordPreview({
     right = -Infinity,
     bottom = -Infinity;
   for (const p of points) {
+    const d=p.d;
     left = Math.min(left, p.x - d / 2);
     top = Math.min(top, p.y - d / 2);
     right = Math.max(right, p.x + d / 2);

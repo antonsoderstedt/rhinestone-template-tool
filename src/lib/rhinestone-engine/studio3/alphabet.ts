@@ -153,7 +153,7 @@ export function bendLetters(top: Point[][], bottom: Point[][], options: Envelope
 
 // Baseline-relative source points in mm. Upper marks can extend above cap height,
 // while descenders stay below the same baseline on every card.
-export type LetterPoint = Point & { channel?: number };
+export type LetterPoint = Point & { channel?: number; ss?:string };
 export type LetterDot = Dot & { channel?: number };
 export type LetterGlyph = { character: string; points: LetterPoint[]; advance?: number };
 type Card = {
@@ -168,9 +168,15 @@ type Card = {
   y: number;
 };
 type Sheet = { cards: Card[]; width: number; height: number; preview?: boolean };
+function letterSize(p:LetterPoint,base:Size):Size {
+  if(!p.ss)return base;
+  const ss=profile.supportedStoneSizes.find(id=>id===p.ss);
+  if(!ss)throw Error('Okänd stenstorlek.');
+  return {ss,d:getRecommendedHoleDiameter(ss)};
+}
 export function splitDotAlphabet(
   keys: string,
-  points: Point[],
+  points: LetterPoint[],
   edges: number[],
   baseline: number,
   size: Size,
@@ -195,21 +201,22 @@ export function splitDotAlphabet(
     throw Error('Kontrollera bildmått, baslinje och delning.');
   const glyphs: LetterGlyph[] = chars.map((character) => ({ character, points: [] }));
   for (const p of points) {
+    const hole=letterSize(p,size).d;
     const i = edges.findIndex((x) => x > p.x) - 1;
     if (
       i < 0 ||
       !valid(p.y, 0, 1200) ||
-      p.x - size.d / 2 < edges[i] - 1e-8 ||
-      p.x + size.d / 2 > edges[i + 1] + 1e-8
+      p.x - hole / 2 < edges[i] - 1e-8 ||
+      p.x + hole / 2 > edges[i + 1] + 1e-8
     )
       throw Error('Ett hål går över fältkanten. Justera delningen, öka bredden eller välj mindre stenar.');
-    glyphs[i].points.push({ x: p.x - edges[i], y: p.y - baseline });
+    glyphs[i].points.push({ ...(p.ss?{ss:p.ss}:{}), x: p.x - edges[i], y: p.y - baseline });
   }
   for (const g of glyphs) {
     if (!g.points.length) throw Error('Inga stenar i fältet för ' + g.character + '. Justera delningen.');
     const left = Math.min(...g.points.map((p) => p.x));
     for (const p of g.points) p.x -= left;
-    verify(g.points.map(({ x, y }) => ({ x, y, ss: size.ss, d: size.d })));
+    verify(g.points.map(p => ({ ...p,...letterSize(p,size) })));
   }
   return glyphs;
 }
@@ -276,8 +283,8 @@ export function buildLetterCards(
   for (const letter of letters)
     for (const p of letter) {
       if (!valid(p.x, -1200, 1200) || !valid(p.y, -1200, 1200)) throw Error('Kontrollera alfabetets mått.');
-      top = Math.min(top, p.y - d / 2);
-      bottom = Math.max(bottom, p.y + d / 2);
+      top = Math.min(top, p.y - letterSize(p,settings).d / 2);
+      bottom = Math.max(bottom, p.y + letterSize(p,settings).d / 2);
     }
   const cards: Card[] = [],
     dots: LetterDot[] = [];
@@ -289,8 +296,8 @@ export function buildLetterCards(
     for (const g of glyphs)
       for (const p of g.points) {
         if (!valid(p.y, -1200, 1200)) throw Error('Kontrollera alfabetets höjd.');
-        frameTop = Math.min(frameTop, p.y - d / 2);
-        frameBottom = Math.max(frameBottom, p.y + d / 2);
+        frameTop = Math.min(frameTop, p.y - letterSize(p,settings).d / 2);
+        frameBottom = Math.max(frameBottom, p.y + letterSize(p,settings).d / 2);
       }
   const baseline = pad - frameTop + extraHeight / 2,
     height = frameBottom - frameTop + 2 * pad + extraHeight;
@@ -315,8 +322,8 @@ export function buildLetterCards(
       continue;
     }
     const letter = map.get(character)!;
-    const min = Math.min(...letter.map((p) => p.x)),
-      max = Math.max(...letter.map((p) => p.x));
+    const min = Math.min(...letter.map((p) => p.x+(d-letterSize(p,settings).d)/2)),
+      max = Math.max(...letter.map((p) => p.x+(letterSize(p,settings).d-d)/2));
     const advance = advances.get(character);
     const useAdvance = advance !== undefined && min >= d / 2 - 1e-6 && max + d / 2 <= advance + 1e-6;
     const width = Math.max(minWidth, (useAdvance ? advance : max - min + d) + 2 * pad);
@@ -324,8 +331,7 @@ export function buildLetterCards(
       ...p,
       x: p.x - (useAdvance ? advance : min + max) / 2 + width / 2,
       y: p.y + baseline,
-      d,
-      ss,
+      ...letterSize(p,{ss,d}),
     }));
     const card = {
       index: cards.length,
@@ -559,7 +565,17 @@ export function fitLetterWidth(points: LetterDot[], width: number) {
     if (Math.abs(width - d) < 1e-6 && right - left < 1e-8) return points;
     throw Error('Bredden fungerar inte med bokstaven. Välj originalbredd.');
   }
-  const factor = (width - d) / (right - left);
+  let factor = (width - d) / (right - left);
+  if(points.some(p=>p.d!==d)){
+    const extent=(k:number)=>Math.max(...points.map(p=>p.x*k+p.d/2))-Math.min(...points.map(p=>p.x*k-p.d/2));
+    if(width<extent(0))throw Error('Bredden är mindre än största hålet.');
+    let lo=0,hi=width/(right-left);
+    for(let i=0;i<48;i++){
+      const mid=(lo+hi)/2;
+      if(extent(mid)<width)lo=mid;else hi=mid;
+    }
+    factor=hi;
+  }
   const result = points.map((p) => ({ ...p, x: p.x * factor, y: p.y * factor }));
   if (collisions(result, gap).length)
     throw Error('Bokstäverna blir för täta vid den valda bredden. Välj originalbredd eller öka måttet.');

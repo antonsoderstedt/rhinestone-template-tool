@@ -12,7 +12,7 @@ export function rowCuts(points: readonly Centre[], height: number, count: number
   return [0, ...boundaries, height];
 }
 
-export function sheetRows<T extends Centre>(raw: string, points: readonly T[], cuts: number[], diameter: number) {
+export function sheetRows<T extends Centre>(raw: string, points: readonly T[], cuts: number[], diameter: number, hole?: (p:T)=>number) {
   const lines = raw.normalize('NFC').split(/\r?\n/);
   const chars = Array.from(lines.join(''));
   if (lines.some(l => !l) || chars.length > 128 || lines.some(l => l.length > 64) || new Set(chars).size !== chars.length ||
@@ -23,9 +23,10 @@ export function sheetRows<T extends Centre>(raw: string, points: readonly T[], c
     throw Error('Kontrollera radgränserna och bildmåtten.');
   const rows = lines.map((keys, i) => ({ keys, top: cuts[i], bottom: cuts[i + 1], points: [] as T[] }));
   for (const p of points) {
+    const radius=(hole?.(p)??diameter)/2;
     const row = rows.find(r => p.y < r.bottom);
     if (!row || !Number.isFinite(p.x) || !Number.isFinite(p.y) ||
-        p.y - diameter / 2 < row.top - 1e-8 || p.y + diameter / 2 > row.bottom + 1e-8)
+        p.y - radius < row.top - 1e-8 || p.y + radius > row.bottom + 1e-8)
       throw Error('Ett hål korsar en radgräns eller bildkant. Justera gränsen eller bildbredden.');
     row.points.push(p);
   }

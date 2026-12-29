@@ -132,7 +132,7 @@ export function validateGlyphs(value: unknown): asserts value is LetterGlyph[] {
       throw Error('Varje tecken ska vara unikt. Välj högst 12 000 stenar per alfabet.');
     seen.add(glyph.character);
     for (const p of glyph.points)
-      if (!p || !onlyKeys(p, ['x', 'y']) || !within(p.x, 0, 1200) || !within(p.y, -1200, 1200))
+      if (!p || !(onlyKeys(p, ['x', 'y']) || (onlyKeys(p, ['x','y','ss']) && sizes.includes(p.ss))) || !within(p.x, 0, 1200) || !within(p.y, -1200, 1200))
         throw Error('Bokstaven har ogiltiga koordinater.');
   }
 }

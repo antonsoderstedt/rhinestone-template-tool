@@ -1,3 +1,4 @@
+import {localContrast,filterSpecks} from '@/src/lib/rhinestone-engine/studio3/fontMatching';
 import { inspectSheet, inferRows } from '@/src/lib/rhinestone-engine/studio3/fontAnalysis';
 import type {Picture} from '../ideas/pictures';
 import type {Point} from '../project';
@@ -18,13 +19,14 @@ export async function rawSheet(picture:Picture){
   }finally{bitmap.close();}
 }
 
-export function scanSheet(picture:Picture,raw:Awaited<ReturnType<typeof rawSheet>>,threshold:number,polarity:string){
+export function scanSheet(picture:Picture,raw:Awaited<ReturnType<typeof rawSheet>>,threshold:number,polarity:string,enhance:boolean,filter:boolean){
   const {width:w,height:h,data}=raw.pixels;
-  const {dots,diameter,light}=inspectSheet(data,w,h,threshold,polarity);
+  const {dots:all,diameter,light}=inspectSheet(enhance?localContrast(data,w,h):data,w,h,threshold,polarity);
+  const dots=filter?filterSpecks(all,diameter):all;
   if(!dots.length||dots.length>12000)throw Error('Välj en annan tröskel eller beskär bilden.');
   const candidates=dots.map(p=>({...p,rgb:(light?[255,255,255]:[0,0,0]) as [number,number,number]}));
   const result:Picture={...picture,preview:raw.preview,scan:{widthPx:w,heightPx:h,candidates,pattern:null,reason:null}};
-  return {result,diameter,rows:inferRows(dots,diameter)};
+  return {result,diameter,filtered:all.length-dots.length,rows:inferRows(dots,diameter)};
 }
 
 // Compare normalized ink occupancy. Alphabetical order is only a proposal.
