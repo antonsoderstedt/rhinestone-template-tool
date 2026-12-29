@@ -28,3 +28,39 @@ export function vectors(plan:Plan,d:number,ss:string){
     0,'SECTION',2,'ENTITIES',...points.flatMap(p=>[0,'CIRCLE',100,'AcDbEntity',8,ss,100,'AcDbCircle',10,p.x,20,h-p.y,30,0,40,d/2]),0,'ENDSEC',0,'EOF',''].join('\r\n');
   return {svg,dxf};
 }
+
+// Preserve each glyph and only move the following origin. A bounded inset prevents
+// isolated punctuation on different vertical bands from collapsing together.
+export function opticalPairs(text:string,glyphs:Glyph[],factor:number,d:number,tracking:number,gap:number){
+  const map=new Map(glyphs.map(g=>[g.character,g.points]));
+  const letters=Array.from(text.normalize('NFC'));
+  const target=d+Math.max(tracking,gap+.01),pairs:number[]=[];
+  const cache=new Map<string,number>();
+  let prev='',separated=false;
+  for(const char of letters){
+    if(char===' '||char==='\n'){separated=true;continue;}
+    if(!map.has(char))throw Error('Saknar '+char);
+    if(prev){
+      const key=prev+char;
+      if(!separated&&!cache.has(key)){
+        const left=map.get(prev)!,right=map.get(char)!;
+        const end=Math.max(...left.map(p=>p.x)),start=Math.min(...right.map(p=>p.x));
+        let correction=-Math.min(d,tracking+d*.35);
+        const edge=right.filter(p=>(p.x-start)*factor<=target);
+        for(const a of left){
+          if((end-a.x)*factor>target)continue;
+          for(const b of edge){
+            const dy=(b.y-a.y)*factor;
+            if(Math.abs(dy)>=target)continue;
+            const dx=(end-a.x+b.x-start)*factor+d+tracking;
+            correction=Math.max(correction,Math.sqrt(target*target-dy*dy)-dx);
+          }
+        }
+        cache.set(key,Math.ceil(correction*100-1e-9)/100);
+      }
+      pairs.push(separated?0:cache.get(key)!);
+    }
+    prev=char;separated=false;
+  }
+  return pairs;
+}

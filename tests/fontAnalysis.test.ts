@@ -20,3 +20,13 @@ it('uses measured gaps for a narrow and a wide letter',()=>{
 it('aligns a row despite a dropped tail on Q',()=>{
   expect(commonBaseline([{x:1,y:5},{x:3,y:9},{x:6,y:5}],[0,2,4,8],2)).toEqual(6);
 });
+it('flags touching circles for review',()=>{
+  const rgba=new Uint8ClampedArray(100*100*4).fill(255);
+  for(let y=0;y<100;y++)for(let x=0;x<100;x++){
+    if([[15,15],[40,15],[25,50],[35,50]].some(([a,b])=>Math.hypot(x-a,y-b)<=5))
+      rgba.fill(0,(100*y+x)*4,(100*y+x)*4+3);
+  }
+  const scan=inspectSheet(rgba,100,100,128);
+  expect(scan.dots.length).toEqual(4);
+  expect(scan.dots.filter(p=>p.uncertain).length).toEqual(2);
+});

@@ -11,6 +11,7 @@ export function inspectSheet(data:ArrayLike<number>, w:number, h:number, thresho
     mask[i]=data[k+3]<64?0:(data[k]+data[k+1]+data[k+2]>=threshold*3?1:2);
   }
   const sets:Observation[][]=[[],[],[]];
+  const pairs:{v:number;size:number;points:XY[]}[]=[];
   function add(i:number,value:number,end:number){
     if(mask[i]===value){mask[i]=0;queue[end++]=i;}
     return end;
@@ -28,6 +29,19 @@ export function inspectSheet(data:ArrayLike<number>, w:number, h:number, thresho
       if(y+1<h)end=add(k+w,v,end);
     }
     const a=r-l+1,c=b-t+1,ratio=Math.max(a/c,c/a),fill=end/(a*c);
+    if(ratio>1.55&&ratio<2.2&&Math.min(a,c)>=4&&fill>.56&&fill<.9&&end<n*.1&&pairs.length<12000){
+      const horizontal=a>c,mid=horizontal?(l+r)/2:(t+b)/2;
+      const parts=[{x:0,y:0,n:0},{x:0,y:0,n:0}];
+      let neck=0;
+      for(let j=0;j<end;j++){
+        const x=queue[j]%w,y=Math.floor(queue[j]/w),z=horizontal?x:y;
+        if(z===Math.floor(mid))neck++;
+        const part=parts[z<=mid?0:1];
+        part.x+=x+.5;part.y+=y+.5;part.n++;
+      }
+      if(neck<Math.min(a,c)*.78&&parts.every(p=>p.n>end*.36))
+        pairs.push({v,size:Math.sqrt(2*end/Math.PI),points:parts.map(p=>({x:p.x/p.n,y:p.y/p.n}))});
+    }
     if(Math.min(a,c)<3||fill<.45||fill>.96||ratio>1.45||end>n*.15)continue;
     sets[v].push({x:sx/end+.5,y:sy/end+.5,diameter:2*Math.sqrt(end/Math.PI),uncertain:ratio>1.22||fill<.6||fill>.9});
     if(sets[v].length>40000)throw Error('För många markeringar. Beskär bilden.');
@@ -35,6 +49,8 @@ export function inspectSheet(data:ArrayLike<number>, w:number, h:number, thresho
   const light=polarity==='light'||(polarity==='auto'&&sets[1].length>sets[2].length);
   const all=sets[light?1:2],diameter=median(all.map(p=>p.diameter));
   const dots=all.map(p=>({...p,uncertain:p.uncertain||Math.abs(p.diameter-diameter)>diameter*.2}));
+  for(const pair of pairs)if(pair.v===(light?1:2)&&Math.abs(pair.size-diameter)<diameter*.2)
+    for(const p of pair.points)dots.push({...p,diameter:pair.size,uncertain:true});
   return {dots,diameter,light};
 }
 export function groups<T extends XY>(points:T[],axis:'x'|'y',distance:number) {

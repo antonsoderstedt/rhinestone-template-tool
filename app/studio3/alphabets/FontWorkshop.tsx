@@ -1,7 +1,8 @@
+import {opticalPairs} from '@/src/lib/rhinestone-engine/studio3/fontProof';
 import {useState} from 'react';
 import {nordicMarks,type LetterGlyph} from '@/src/lib/rhinestone-engine/studio3/alphabet';
 import {originalFaces,originalGlyphs} from '@/src/lib/rhinestone-engine/studio3/originals';
-import {holes} from '../project';
+import {holes,gap} from '../project';
 import {download} from '../storage';
 import {loadAlphabet} from './source';
 import type {LetterDesign} from './data';
@@ -165,6 +166,12 @@ export default function FontWorkshop({design,patch}:Props){
     </details>
     {glyphs.length>0&&<>
       <button className={c.secondary} onClick={()=>setEditing(true)}>Redigera och komplettera alfabet</button>
+      {design.layout==='word'&&<button className={c.secondary} onClick={()=>{
+        try{
+          const pairs=opticalPairs(design.word,glyphs,design.factor,holes[ss],tracking,gap);
+          patch({pairs});setStatus('Teckenavstånden gäller ordet i Studio 3. Kontrollera förhandsvisningen.');
+        }catch(e){setStatus(String(e));}
+      }}>Anpassa bokstavspar i ordet</button>}
       <label className={c.input}>Typsnittsnamn<input value={name} maxLength={40} onChange={e=>setName(e.target.value)}/></label>
       <button className={c.secondary} disabled={!name.trim()} onClick={()=>{
         try{
