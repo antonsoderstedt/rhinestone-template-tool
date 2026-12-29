@@ -241,7 +241,7 @@ export function wordDots(plan: LetterPlan, design: LetterDesign): LetterDot[] {
 // Width through the outermost hole edges. Every centre, including those
 // on a descender or a composed mark, moves by one uniform scale.
 export function minimumWordWidth(points: LetterDot[]) {
-  const d = points[0].d;
+  const d = Math.max(...points.map(p=>p.d));
   let left = Infinity,
     right = -Infinity;
   for (const p of points) {

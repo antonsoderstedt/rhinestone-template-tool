@@ -1583,3 +1583,7 @@ Row guides partition the observed centres in millimetres. Never resample or alig
 ## Font Studio import and output (ADR 0216)
 
 Use image coordinates only for detection. Convert to millimetres once at import. Use the median lower edge of letter groups to suggest a common baseline and retain explicit overrides. Limit each row to 64 characters and the complete alphabet to 128. Export one circle per cut, preserve the baseline across sheets, check spacing and re-read both installer formats before including them.
+
+## Font Studio · mixed-size reference sheets (ADR 0217)
+
+Optional local contrast correction and speck filtering precede sheet analysis. Calibrated per-centre SS overrides use the active profile in clearance checks, layout and export. Unmarked points inherit the alphabet size. Shape matching ranks original families and suggests missing glyphs for approval.
