@@ -1575,3 +1575,11 @@ One set contains 29 uppercase letters, 29 lowercase letters, 10 digits and 12 sy
 Dagg also supports two optional series at all four sizes. The 69 monotonic Greek letters include final sigma and combined marks. The 74 Cyrillic letters cover the Russian and Ukrainian alphabets. Use NFC before lookup. Keep both sets within the original Dagg envelope and include the base glyphs when measuring the frame. Each supplementary archive contains only its own letters. Retain the original source ID, text and case in saved projects, including mixed words.
 
 Apply width, line spacing, tracking, pair edits and bend to the garment word independently of card layout. If these settings result in an unsafe word, block placement and allow independently valid cards to export. Keep a single SVG circle per hole and a separate cutting frame per card. Bound each sheet to 287 × 287 mm. Use the sum of serialized frame origins and spans for sheet bounds and use those same mm values in the guide. The browser and the complete archive share the same generator.
+
+## Studio 3 · Font Studio sheet import (ADR 0215)
+
+Row guides partition the observed centres in millimetres. Never resample or align their positions. Reject invalid guides, holes crossing a row boundary, empty rows, repeated NFC characters and missing cells. Validate the complete alphabet through the existing per-row spacing and glyph checks before a single user-confirmed replacement. Row labels are supplied by the user. The current format supports one SS profile at a time.
+
+## Font Studio import and output (ADR 0216)
+
+Use image coordinates only for detection. Convert to millimetres once at import. Use the median lower edge of letter groups to suggest a common baseline and retain explicit overrides. Limit each row to 64 characters and the complete alphabet to 128. Export one circle per cut, preserve the baseline across sheets, check spacing and re-read both installer formats before including them.

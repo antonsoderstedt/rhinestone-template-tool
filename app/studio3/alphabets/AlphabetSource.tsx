@@ -1,4 +1,6 @@
+import FontWorkshop from './FontWorkshop';
 import { useMemo, useRef, useState } from 'react';
+import SheetImport from './SheetImport';
 import { upload, type Picture } from '../ideas/pictures';
 import { NumberBox, Options } from '../Inspector';
 import { holes } from '../project';
@@ -183,11 +185,14 @@ function SplitRow({ design, patch, picture, close }: Props & { picture: Picture;
 export default function AlphabetSource({ design, patch }: Props) {
   const { glyphs, ss, tracking } = design;
   const file = useRef<HTMLInputElement>(null);
+  const sheetFile = useRef<HTMLInputElement>(null);
+  const [sheet, setSheet] = useState(false);
   const [picture, setPicture] = useState<Picture | null>(null);
   const [busy, setBusy] = useState(false),
     [issue, setIssue] = useState('');
   const [loaded, setLoaded] = useState<ReturnType<typeof loadAlphabet> | null>(null);
-  async function read(source: File) {
+  async function read(source: File, whole = false) {
+    setSheet(whole);
     setBusy(true);
     setIssue('');
     try {
@@ -201,6 +206,8 @@ export default function AlphabetSource({ design, patch }: Props) {
       setBusy(false);
     }
   }
+  if (picture && sheet)
+    return <SheetImport picture={picture} close={() => setPicture(null)} design={design} patch={patch} />;
   if (picture)
     return <SplitRow picture={picture} close={() => setPicture(null)} design={design} patch={patch} />;
   if (loaded)
@@ -235,9 +242,18 @@ export default function AlphabetSource({ design, patch }: Props) {
   return (
     <div className={c.stackSm}>
       <span className={m.info}>
-        Välj en bild med en rad bokstäver eller öppna en sparad alfabetfil. Du kan lägga till fler rader efter
-        hand.
+        Med Font Studio kan du läsa in flera rader med prickade bokstäver från samma bild.
       </span>
+      <FontWorkshop design={design} patch={patch} />
+      <input type="file" hidden ref={sheetFile} accept="image/png,image/jpeg,image/webp"
+        onChange={e => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          if (f) void read(f, true);
+        }} />
+      <button className={c.primary} disabled={busy} onClick={() => sheetFile.current?.click()}>
+        Font Studio · Välj alfabetbild
+      </button>
       <input
         ref={file}
         type="file"

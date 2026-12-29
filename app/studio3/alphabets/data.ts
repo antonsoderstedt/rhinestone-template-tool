@@ -114,7 +114,7 @@ function word(value: unknown) {
   return typeof value === 'string' && value.length <= 64 && !/[\p{Cc}]/u.test(value.replaceAll('\n', ''));
 }
 export function validateGlyphs(value: unknown): asserts value is LetterGlyph[] {
-  if (!Array.isArray(value) || !value.length || value.length > 64) throw Error('Välj 1–64 bokstavsmallar.');
+  if (!Array.isArray(value) || !value.length || value.length > 128) throw Error('Välj 1–128 bokstavsmallar.');
   let count = 0;
   const seen = new Set<string>();
   for (const glyph of value) {
